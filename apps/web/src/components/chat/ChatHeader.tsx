@@ -27,7 +27,6 @@ import { isTrailingDoubleClick } from "../Sidebar.logic";
 import { CaptainAvatar, type CaptainAvatarState } from "../captains/CaptainAvatar";
 import { duetTurnFailed, resolveDuetOrbState } from "./duetStatus.logic";
 import { CaptainHeaderActions } from "../captains/CaptainHeaderActions";
-import { CaptainPeerInbox } from "../captains/CaptainPeerMailbox";
 import { useCaptain } from "../captains/useCaptain";
 import { Badge } from "../ui/badge";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -455,9 +454,6 @@ export const ChatHeader = memo(function ChatHeader({
                     From <Var>{activeThreadLinkOrigin}</Var>
                   </T>
                 </SharedTooltipTrigger>
-              ) : null}
-              {captainHero && captain.archivedAt === null && activeThreadLinkOrigin == null ? (
-                <CaptainPeerInbox captainId={captain.id} threadRef={activeThreadRef} />
               ) : null}
               {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
             </>

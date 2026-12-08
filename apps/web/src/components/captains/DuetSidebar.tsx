@@ -37,6 +37,7 @@ import {
   CheckIcon,
   ChevronsRightIcon,
   EllipsisIcon,
+  InboxIcon,
   TriangleAlertIcon,
   Settings2Icon,
   WifiOffIcon,
@@ -77,12 +78,18 @@ import { useSidebar } from "../ui/sidebar";
 import { CaptainAvatar } from "./CaptainAvatar";
 import { CaptainProfileDialogs, useCaptainProfile } from "./CaptainBriefPanel";
 import { CaptainTasksDrawer } from "./CaptainTasksDrawer";
-import { captainDrawerTabAtom, duetSidebarViewAtom, type DuetProfileTab } from "./captainBriefTab";
+import {
+  captainDrawerTabAtom,
+  duetSidebarViewAtom,
+  type DuetProfileTab,
+  type DuetSidebarView,
+} from "./captainBriefTab";
 import { useCaptainEnvironments, useFleetChorus } from "./captainsDirectory";
 import { DuetWorkspaceFallback } from "./DuetWorkspaceFallback";
 import { DuetContextRow } from "./DuetContextRow";
 import { DuetProfileAgentWork } from "./DuetProfileAgentWork";
 import { CaptainInboxCard } from "./CaptainsInbox";
+import { DuetHandoffsView, useDuetHandoffsUnread } from "./CaptainPeerMailbox";
 import { useOpenCaptainThread } from "./captainNavigation";
 import { DuetLibraryTab } from "./DuetLibraryTab";
 import {
@@ -123,6 +130,15 @@ export function DuetSidebar({
       />
     );
   }
+  if (view === "handoffs") {
+    return (
+      <DuetHandoffsView
+        key={scopedThreadKey(threadRef)}
+        threadRef={threadRef}
+        onBack={() => setView("now")}
+      />
+    );
+  }
   return <DuetProfilePanel threadRef={threadRef} onClose={onClose} view={view} setView={setView} />;
 }
 
@@ -135,7 +151,7 @@ function DuetProfilePanel({
   threadRef: ScopedThreadRef;
   onClose: () => void;
   view: DuetProfileTab;
-  setView: (view: DuetProfileTab | "tasks") => void;
+  setView: (view: DuetSidebarView) => void;
 }) {
   const gt = useGT();
   const { trailingEdge } = useLayoutPane();
@@ -199,7 +215,7 @@ function DuetProfile({
   threadRef: ScopedThreadRef;
   isCurrent: boolean;
   view: DuetProfileTab;
-  setView: (value: DuetProfileTab | "tasks") => void;
+  setView: (value: DuetSidebarView) => void;
   close: React.ReactNode;
   /** A window-controls overlay draws its caption buttons over this sidebar's top row. */
   trailingEdge: boolean;
@@ -446,6 +462,7 @@ function DuetProfile({
                       setView("tasks");
                     }}
                   />
+                  <DuetProfileHandoffs threadRef={threadRef} onOpen={() => setView("handoffs")} />
                   <ThreadAutomationsPanel
                     environmentId={environmentId}
                     threadId={current.primaryThreadId}
@@ -550,6 +567,36 @@ function ProfileNeedsYou({
         ))}
       </div>
     </DuetProfileSection>
+  );
+}
+
+/** The Duet's Handoffs entry, under its Tasks block. Notes still arrive from agents. */
+function DuetProfileHandoffs({
+  threadRef,
+  onOpen,
+}: {
+  threadRef: ScopedThreadRef;
+  onOpen: () => void;
+}) {
+  const gt = useGT();
+  const { enabled, count, label } = useDuetHandoffsUnread(threadRef);
+  if (!enabled) return null;
+  return (
+    <DuetProfileCard>
+      <DuetProfileRow
+        icon={<InboxIcon aria-hidden className="size-4" />}
+        title={gt`Handoffs`}
+        {...(count > 0 ? { ariaLabel: label } : {})}
+        titleDetail={
+          count > 0 ? (
+            <span className="text-(--duet-needs-input-text,var(--warning-foreground))">
+              {gt`${{ count }} unread`}
+            </span>
+          ) : undefined
+        }
+        onClick={onOpen}
+      />
+    </DuetProfileCard>
   );
 }
 

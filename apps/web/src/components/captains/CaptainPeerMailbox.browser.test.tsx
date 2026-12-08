@@ -3,6 +3,7 @@ import {
   CaptainId,
   EnvironmentId,
   ThreadId,
+  type Captain,
   type CaptainPeerContact,
   type CaptainPeerMessage,
 } from "@t3tools/contracts";
@@ -11,7 +12,11 @@ import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 import { act, fakeTimers, render } from "../../../test/render";
-import { LayoutPaneContext } from "../../layout/layoutPaneContext";
+import { LayoutPaneContext, type LayoutPaneState } from "../../layout/layoutPaneContext";
+
+const state = vi.hoisted(() => ({
+  captain: null as Captain | null,
+}));
 
 const { approve, dismiss, markRead, refreshStatus, send } = vi.hoisted(() => ({
   approve: vi.fn(),
@@ -40,7 +45,14 @@ vi.mock("../../state/server", () => ({
   },
 }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: (command: unknown) => command }));
-vi.mock("../../state/entities", () => ({ useQuietThreadProjection: () => null }));
+vi.mock("../../state/entities", () => ({
+  useQuietThreadProjection: () => null,
+  useQuietThreadShell: () => null,
+}));
+vi.mock(import("./useCaptain"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useCaptain: (() => state.captain) as never,
+}));
 vi.mock("../../state/environments", async () => {
   const { useAtomValue } = await import("@effect/atom-react");
   return {
@@ -58,7 +70,12 @@ vi.mock("../../hooks/useSettings", () => ({
 }));
 
 import { ComposerBannerStack } from "../chat/ComposerBannerStack";
-import { CaptainPeerInbox, useCaptainPeerApprovalBannerItems } from "./CaptainPeerMailbox";
+import {
+  DuetHandoffsView,
+  useCaptainPeerApprovalBannerItems,
+  useDuetHandoffsUnread,
+  useDuetHandoffsUnreadSignal,
+} from "./CaptainPeerMailbox";
 
 const host = EnvironmentId.make("host");
 const remote = EnvironmentId.make("remote");
@@ -108,9 +125,30 @@ function message(input: Partial<CaptainPeerMessage> & Pick<CaptainPeerMessage, "
   } satisfies CaptainPeerMessage;
 }
 
+/** The Duet profile's Handoffs row: its label carries the unread count. */
+function HandoffsRow() {
+  const { enabled, count, label } = useDuetHandoffsUnread(threadRef);
+  if (!enabled) return <p>No handoffs entry</p>;
+  return (
+    <button type="button" aria-label={count > 0 ? label : undefined}>
+      {count > 0 ? `${count} unread` : "Handoffs"}
+    </button>
+  );
+}
+
+/** The Duet sidebar toggle's signal, which polls on its own. */
+function HandoffsSignal() {
+  const { enabled, count } = useDuetHandoffsUnreadSignal(threadRef);
+  return <p>{enabled ? `${count} unread` : "handoffs off"}</p>;
+}
+
 function ApprovalCards() {
   const items = useCaptainPeerApprovalBannerItems({ threadRef, enabled: true });
   return <ComposerBannerStack detached items={items} />;
+}
+
+function handoffs() {
+  return <DuetHandoffsView threadRef={threadRef} onBack={() => {}} />;
 }
 
 function resetCommands() {
@@ -124,6 +162,7 @@ function resetCommands() {
   ] as const) {
     command.mockResolvedValue({ _tag: "Success", value: { status } });
   }
+  state.captain = { id: CaptainId.make("release"), archivedAt: null } as Captain;
 }
 
 function seed(registry: AtomRegistry.AtomRegistry, messages: CaptainPeerMessage[]) {
@@ -174,7 +213,7 @@ it("renders staged outgoing handoff approval and wires approve and dismiss", asy
   });
 });
 
-it("counts unread incoming notes and marks them read", async () => {
+it("counts unread incoming handoffs on the profile row and hides the entry when disabled", async () => {
   resetCommands();
   const deliveredId = "e5b2b897-ebb3-4d65-8542-3717816c5e4f";
   const registry = AtomRegistry.make();
@@ -197,19 +236,11 @@ it("counts unread incoming notes and marks them read", async () => {
 
   await using screen = await render(
     <RegistryContext.Provider value={registry}>
-      <CaptainPeerInbox threadRef={threadRef} captainId={CaptainId.make("release")} />
+      <HandoffsRow />
     </RegistryContext.Provider>,
   );
 
-  const inbox = screen.getByRole("button", { name: "Inbox" });
-  await expect.element(inbox.getByText("1")).toBeVisible();
-  await inbox.click();
-  await expect.element(page.getByText("The build is green.")).toBeVisible();
-  await page.getByRole("button", { name: "Mark read" }).click();
-  expect(markRead).toHaveBeenCalledWith({
-    environmentId: host,
-    input: { threadId: threadRef.threadId, id: deliveredId },
-  });
+  await expect.element(screen.getByRole("button", { name: "Handoffs, 1 unread" })).toBeVisible();
 
   await act(() =>
     registry.set(
@@ -233,30 +264,70 @@ it("counts unread incoming notes and marks them read", async () => {
       }),
     ),
   );
-  await expect.element(screen.getByText("1", { exact: true })).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: "Handoffs" })).toBeVisible();
+
+  await act(() => registry.set(peerMessaging, false));
+  await expect.element(screen.getByText("No handoffs entry")).toBeVisible();
 });
 
-it("sends a direct handoff to a non-Chorus Duet", async () => {
+it("renders an incoming note in Handoffs and marks it read", async () => {
+  resetCommands();
+  const deliveredId = "e5b2b897-ebb3-4d65-8542-3717816c5e4f";
+  const registry = AtomRegistry.make();
+  seed(registry, [
+    message({
+      id: deliveredId,
+      status: "delivered",
+      sourceEnvironmentId: remote,
+      sourceThreadId: scoutThreadId,
+      sourceTitle: "Scout",
+      sourceEnvironmentLabel: "Linux box",
+      recipientEnvironmentId: host,
+      recipientThreadId: threadRef.threadId,
+      recipientCaptainId: CaptainId.make("release"),
+      recipientName: "Release",
+      intent: "note",
+      text: "The build is green.",
+    }),
+  ]);
+
+  await using _screen = await render(
+    <RegistryContext.Provider value={registry}>{handoffs()}</RegistryContext.Provider>,
+  );
+
+  await expect.element(page.getByText("Handoffs", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("Note", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("The build is green.")).toBeVisible();
+  await page.getByRole("button", { name: "Mark read" }).click();
+  expect(markRead).toHaveBeenCalledWith({
+    environmentId: host,
+    input: { threadId: threadRef.threadId, id: deliveredId },
+  });
+});
+
+it("sends a handoff to a non-Chorus Duet with no intent picker", async () => {
   resetCommands();
   const registry = AtomRegistry.make();
   seed(registry, []);
 
-  await using screen = await render(
-    <RegistryContext.Provider value={registry}>
-      <CaptainPeerInbox threadRef={threadRef} captainId={CaptainId.make("release")} />
-    </RegistryContext.Provider>,
+  await using _screen = await render(
+    <RegistryContext.Provider value={registry}>{handoffs()}</RegistryContext.Provider>,
   );
 
-  await screen.getByRole("button", { name: "Inbox" }).click();
+  await expect.element(page.getByText("No handoffs yet.")).toBeVisible();
   const recipient = page.getByRole("combobox", { name: "Duet recipient" });
   await expect.element(recipient).toHaveTextContent("ChorusMac Studio");
+  expect(page.getByRole("combobox", { name: "Message intent" }).elements()).toHaveLength(0);
   await recipient.click();
   await page.getByRole("option", { name: "ScoutLinux box" }).click();
+  await expect
+    .element(page.getByRole("textbox", { name: "Peer message" }))
+    .toHaveAttribute("placeholder", "Write a handoff…");
   await page
     .getByRole("textbox", { name: "Peer message" })
     .fill("Finish the migration in your checkout.");
   send.mockResolvedValueOnce({ _tag: "Success", value: { status: "failed" } });
-  const sendButton = page.getByRole("button", { name: "Send", exact: true });
+  const sendButton = page.getByRole("button", { name: "Send handoff" });
   await sendButton.click();
   await expect
     .element(page.getByRole("textbox", { name: "Peer message" }))
@@ -280,68 +351,67 @@ it("sends a direct handoff to a non-Chorus Duet", async () => {
   expect(target.input.id).toMatch(/^[0-9a-f-]{36}$/u);
 });
 
-it("refreshes on open, foregrounding, and while visible so incoming peer mail is detected", async () => {
+it("refreshes the toggle's mailbox on mount, foregrounding, and while visible", async () => {
+  resetCommands();
   const registry = AtomRegistry.make();
   const refresh = seed(registry, []);
   const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
   using _visibility = visibility;
-  const inbox = (visible: boolean) => (
+  const pane = (visible: boolean): LayoutPaneState => ({
+    tabId: null,
+    paneId: null,
+    split: false,
+    narrow: false,
+    leadingEdge: true,
+    trailingEdge: true,
+    focused: visible,
+    related: false,
+    visible,
+  });
+  const signal = (visible: boolean) => (
     <RegistryContext.Provider value={registry}>
-      <LayoutPaneContext.Provider
-        value={{
-          tabId: null,
-          paneId: null,
-          split: false,
-          narrow: false,
-          leadingEdge: true,
-          trailingEdge: true,
-          focused: visible,
-          related: false,
-          visible,
-        }}
-      >
-        <CaptainPeerInbox threadRef={threadRef} captainId={CaptainId.make("release")} />
+      <LayoutPaneContext.Provider value={pane(visible)}>
+        <HandoffsSignal />
       </LayoutPaneContext.Provider>
     </RegistryContext.Provider>
   );
   using _timers = fakeTimers();
-  await using screen = await render(inbox(true));
+  await using screen = await render(signal(true));
 
-  expect(refresh).not.toHaveBeenCalled();
-  await screen.getByRole("button", { name: "Inbox" }).click();
   expect(refresh).toHaveBeenCalledTimes(1);
-  const opened = refresh.mock.calls.length;
+  const mounted = refresh.mock.calls.length;
 
   await act(() => {
     visibility.mockReturnValue("hidden");
     document.dispatchEvent(new Event("visibilitychange"));
     vi.advanceTimersByTime(5_000);
   });
-  expect(refresh).toHaveBeenCalledTimes(opened);
+  expect(refresh).toHaveBeenCalledTimes(mounted);
 
   await act(() => {
     visibility.mockReturnValue("visible");
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  expect(refresh).toHaveBeenCalledTimes(opened + 1);
+  expect(refresh).toHaveBeenCalledTimes(mounted + 1);
 
   await act(() => window.dispatchEvent(new Event("focus")));
-  expect(refresh).toHaveBeenCalledTimes(opened + 2);
+  expect(refresh).toHaveBeenCalledTimes(mounted + 2);
 
   await act(() => vi.advanceTimersByTime(5_000));
-  expect(refresh).toHaveBeenCalledTimes(opened + 3);
+  expect(refresh).toHaveBeenCalledTimes(mounted + 3);
 
-  await screen.rerender(inbox(false));
+  await screen.rerender(signal(false));
   await act(() => window.dispatchEvent(new Event("focus")));
   await act(() => vi.advanceTimersByTime(5_000));
-  expect(refresh).toHaveBeenCalledTimes(opened + 3);
+  expect(refresh).toHaveBeenCalledTimes(mounted + 3);
 
   await act(() => registry.set(peerMessaging, false));
   await act(() => window.dispatchEvent(new Event("focus")));
-  expect(refresh).toHaveBeenCalledTimes(opened + 3);
+  expect(refresh).toHaveBeenCalledTimes(mounted + 3);
 
   await act(() => registry.set(peerMessaging, true));
-  await screen.rerender(inbox(true));
+  await screen.rerender(signal(true));
   await act(() => window.dispatchEvent(new Event("focus")));
-  expect(refresh).toHaveBeenCalledTimes(opened + 5);
+  // Re-enabling resubscribes the mailbox, which refreshes on the way in, then answers focus.
+  expect(refresh).toHaveBeenCalledTimes(mounted + 5);
 });
