@@ -1806,70 +1806,77 @@ it("/side sends the draft's attachments and context, and keeps them when it does
   );
 });
 
-it("shows and accepts a suggested prompt on touch-only iPad and collapsed phone composers", async () => {
-  const viewport = { width: window.innerWidth, height: window.innerHeight };
-  await using _viewport = {
-    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
-  };
-  const thread = threadWithHistory("thread-touch-suggestion", 1);
-  const runId = thread.runs[0]!.id;
-  using _environment = installFakeEnvironment([thread], {
-    settings: { promptSuggestionsEnabled: true },
-  });
-  using _suggestion = answerRpc(ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion, () =>
-    Stream.make({ runId, text: "Check the touch composer tests" }).pipe(
-      Stream.concat(Stream.never),
-    ),
-  );
-  const realMatchMedia = window.matchMedia.bind(window);
-  using _touchOnly = vi.spyOn(window, "matchMedia").mockImplementation((query) => {
-    if (query === "(any-pointer: fine)" || query === "(pointer: coarse)") {
-      return {
-        matches: query === "(pointer: coarse)",
-        media: query,
-        onchange: null,
-        addEventListener: () => {},
-        removeEventListener: () => {},
-        addListener: () => {},
-        removeListener: () => {},
-        dispatchEvent: () => false,
-      } as MediaQueryList;
+it.each([
+  { device: "phone", width: 390, height: 844 },
+  { device: "iPad", width: 820, height: 1180 },
+])(
+  "shows and accepts a suggested prompt on a touch-only $device",
+  async ({ device, width, height }) => {
+    await using _viewport = await appViewport(width, height);
+    const thread = threadWithHistory(`thread-touch-suggestion-${device}`, 1);
+    const runId = thread.runs[0]!.id;
+    using _environment = installFakeEnvironment([thread], {
+      settings: { promptSuggestionsEnabled: true },
+    });
+    using _suggestion = answerRpc(ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion, () =>
+      Stream.make({ runId, text: "Check the touch composer tests" }).pipe(
+        Stream.concat(Stream.never),
+      ),
+    );
+    const touch = cdp();
+    await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await using _touch = {
+      [Symbol.asyncDispose]: () =>
+        touch.send("Emulation.setTouchEmulationEnabled", { enabled: false }),
+    };
+    const tap = async (button: ReturnType<typeof page.getByRole>) => {
+      await expect.element(button).toBeVisible();
+      const point = await vi.waitFor(() => {
+        const element = button.element();
+        const bounds = element.getBoundingClientRect();
+        const x = bounds.left + bounds.width / 2;
+        const y = bounds.top + bounds.height / 2;
+        expect(element.contains(document.elementFromPoint(x, y))).toBe(true);
+        const frame = window.frameElement?.getBoundingClientRect();
+        return { x: x + (frame?.left ?? 0), y: y + (frame?.top ?? 0) };
+      });
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [point],
+      });
+      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    };
+    expect(window.matchMedia("(pointer: coarse)").matches).toBe(true);
+    expect(window.matchMedia("(any-pointer: fine)").matches).toBe(false);
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const router = getRouter(
+      createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+    );
+    await router.load();
+    await using _app = await render(<AppRoot router={router} />, {
+      // AppRoot brings its own router.
+      container: appContainer(),
+      router: false,
+    });
+
+    await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
+    if (device === "phone") {
+      const expandComposer = page.getByRole("button", { name: "Expand composer" });
+      await expect.element(expandComposer).toHaveTextContent("Check the touch composer tests");
+      await tap(expandComposer);
     }
-    return realMatchMedia(query);
-  });
-  await page.viewport(390, 844);
-  __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-  });
-  const router = getRouter(
-    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
-  );
-  await router.load();
-  await using _app = await render(<AppRoot router={router} />, {
-    // AppRoot brings its own router.
-    router: false,
-  });
-
-  await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
-  // Collapsed phone composer surfaces the suggestion before expanding.
-  await expect
-    .element(page.getByRole("button", { name: "Expand composer" }))
-    .toHaveTextContent("Check the touch composer tests");
-  await page.getByRole("button", { name: "Expand composer" }).click();
-  await page.getByRole("button", { name: "Use suggested prompt" }).click();
-  const editor = page.getByTestId("composer-editor");
-  await expect.element(editor).toHaveTextContent("Check the touch composer tests");
-  await userEvent.click(editor);
-  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
-  await vi.waitFor(() => expect(editor.element().textContent).toBe(""));
-
-  // At iPad width with no fine pointer, the expanded composer shows and accepts the suggestion.
-  await page.viewport(820, 1180);
-  await expect.element(page.getByText(/Check the touch composer tests/)).toBeVisible();
-  await page.getByRole("button", { name: "Use suggested prompt" }).click();
-  await expect.element(editor).toHaveTextContent("Check the touch composer tests");
-});
+    await expect
+      .element(page.getByText("Check the touch composer tests", { exact: true }))
+      .toBeVisible();
+    await tap(page.getByRole("button", { name: "Use suggested prompt" }));
+    await expect
+      .element(page.getByTestId("composer-editor"))
+      .toHaveTextContent("Check the touch composer tests");
+  },
+);
 
 it("follows a live Duet rollover in a tab and opens a past conversation explicitly", async () => {
   useLayoutStore.getState().reset();

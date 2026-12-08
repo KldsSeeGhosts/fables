@@ -2350,11 +2350,11 @@ function ComposerPromptEditorTiptapInner(
                     placeholder
                   )}
                   {placeholderSuffix ? (
-                    // No width and one top-aligned line tall: a suffix can neither wrap onto a line of
-                    // its own nor push the baseline, so accepted text keeps the placeholder's layout.
+                    // A keyboard hint takes no layout space. On touch this is the accept control,
+                    // so it needs room to wrap if it would collide with the composer actions.
                     <span
                       data-composer-placeholder-suffix=""
-                      className="inline-flex h-lh w-0 items-center align-top whitespace-nowrap"
+                      className="inline-flex h-lh w-0 items-center align-top whitespace-nowrap pointer-coarse:w-auto"
                     >
                       {placeholderSuffix}
                     </span>
