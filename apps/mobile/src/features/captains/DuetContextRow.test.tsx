@@ -33,6 +33,7 @@ const state = vi.hoisted(() => ({
   canOperate: true,
   enqueue: vi.fn(),
   alert: vi.fn(),
+  fontScale: 1,
 }));
 
 vi.mock("@effect/atom-react", () => ({
@@ -71,13 +72,22 @@ vi.mock("../../components/ui/AppText", () => ({
   AppText: ({
     children,
     accessibilityLabel,
+    className,
   }: {
     children?: ReactNode;
     accessibilityLabel?: string;
-  }) => <span data-a11y={accessibilityLabel}>{children}</span>,
+    className?: string;
+  }) => (
+    <span data-a11y={accessibilityLabel} className={className}>
+      {children}
+    </span>
+  ),
 }));
 vi.mock("react-native", () => ({
-  View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  useWindowDimensions: () => ({ fontScale: state.fontScale }),
+  View: ({ children, className }: { children?: ReactNode; className?: string }) => (
+    <div className={className}>{children}</div>
+  ),
   Pressable: (props: {
     children?: ReactNode;
     accessibilityLabel?: string;
@@ -192,6 +202,7 @@ beforeEach(() => {
   state.enqueue.mockReset();
   state.enqueue.mockImplementation(async () => undefined);
   state.alert.mockReset();
+  state.fontScale = 1;
 });
 
 it("shows the conversation's context percent beside an enabled Compact", async () => {
@@ -346,6 +357,36 @@ it("says N/A and why while the provider reports no usage", async () => {
     );
   } finally {
     await act(() => root.unmount());
+  }
+});
+
+it("moves Compact under the usage at accessibility text sizes", async () => {
+  state.structure = { environmentId, projection: v2Projection };
+  state.shell = shell;
+  const normal = await renderRow();
+  try {
+    const row = normal.container.querySelector("button")!.parentElement!;
+    expect(row.classList.contains("flex-row")).toBe(true);
+    expect(normal.container.querySelector("[data-a11y]")!.classList.contains("shrink-0")).toBe(
+      true,
+    );
+  } finally {
+    await act(() => normal.root.unmount());
+  }
+
+  state.fontScale = 3.1;
+  const large = await renderRow();
+  try {
+    const compact = large.container.querySelector("button")!;
+    const row = compact.parentElement!;
+    expect(row.classList.contains("flex-row")).toBe(false);
+    const usage = row.firstElementChild!;
+    expect(usage).not.toBe(compact);
+    expect(usage.textContent).toBe("ContextN/A");
+    expect(usage.querySelector("[data-a11y]")!.classList.contains("shrink-0")).toBe(true);
+    expect(compact.textContent).toBe("Compact");
+  } finally {
+    await act(() => large.root.unmount());
   }
 });
 

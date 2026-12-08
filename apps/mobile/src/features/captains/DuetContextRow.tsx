@@ -9,11 +9,12 @@ import {
   type EnvironmentId,
 } from "@t3tools/contracts";
 import { msg, useGT } from "gt-react-native";
-import { Pressable, View } from "react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { AppText as Text } from "../../components/ui/AppText";
 import { m } from "../../i18n/messages";
+import { cn } from "../../lib/cn";
 import { makeQueuedMessageMetadata } from "../../lib/commandMetadata";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { useQuietThreadShell } from "../../state/entities";
@@ -40,6 +41,8 @@ export function DuetContextRow(props: {
 }) {
   const gt = useGT();
   const tokens = useDuetTokens();
+  // Matches ListRowLayout: large text puts Compact on its own line so the usage keeps room.
+  const stacked = useWindowDimensions().fontScale >= 1.5;
   const { environmentId, captain } = props;
   const threadRef = scopeThreadRef(environmentId, captain.primaryThreadId);
   const structure = useQuietThreadStructure(threadRef);
@@ -109,40 +112,47 @@ export function DuetContextRow(props: {
   return (
     <View className="mt-5">
       <ProfileCard>
-        <View className="min-h-[52px] flex-row items-center gap-2.5 px-3 py-2">
-          <Text
-            numberOfLines={1}
-            className="font-t3-medium text-sm"
-            style={{ color: tokens.cardMuted }}
-          >
-            {gt({ context: "context window row label" })`Context`}
-          </Text>
-          <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
-            {used !== null ? (
-              <View
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-                className="h-1 flex-1 overflow-hidden rounded-full"
-                style={{ backgroundColor: tokens.hairline }}
-              >
-                <View
-                  className="h-1 rounded-full"
-                  style={{ width: `${used}%`, backgroundColor: tokens.foreground }}
-                />
-              </View>
-            ) : null}
+        <View
+          className={cn(
+            "min-h-[52px] px-3 py-2",
+            stacked ? "gap-2" : "flex-row items-center gap-2.5",
+          )}
+        >
+          <View className={cn("flex-row items-center gap-2.5", stacked ? "" : "min-w-0 flex-1")}>
             <Text
-              accessibilityLabel={usageLabel}
               numberOfLines={1}
-              className="text-xs"
+              className="font-t3-medium text-sm"
               style={{ color: tokens.cardMuted }}
             >
-              {context === null
-                ? gt({ context: "context usage not reported" })`N/A`
-                : used !== null
-                  ? `${Math.round(used)}%`
-                  : ""}
+              {gt({ context: "context window row label" })`Context`}
             </Text>
+            <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
+              {used !== null ? (
+                <View
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  className="h-1 flex-1 overflow-hidden rounded-full"
+                  style={{ backgroundColor: tokens.hairline }}
+                >
+                  <View
+                    className="h-1 rounded-full"
+                    style={{ width: `${used}%`, backgroundColor: tokens.foreground }}
+                  />
+                </View>
+              ) : null}
+              <Text
+                accessibilityLabel={usageLabel}
+                numberOfLines={1}
+                className="shrink-0 text-xs"
+                style={{ color: tokens.cardMuted }}
+              >
+                {context === null
+                  ? gt({ context: "context usage not reported" })`N/A`
+                  : used !== null
+                    ? `${Math.round(used)}%`
+                    : ""}
+              </Text>
+            </View>
           </View>
           <Pressable
             accessibilityRole="button"
@@ -153,7 +163,7 @@ export function DuetContextRow(props: {
             accessibilityState={{ disabled: !enabled, busy: isCompacting }}
             disabled={!enabled}
             onPress={compact}
-            className="min-h-[44px] justify-center rounded-xl px-3"
+            className={cn("min-h-[44px] justify-center rounded-xl px-3", stacked && "items-center")}
             style={({ pressed }) => ({
               backgroundColor: pressed ? tokens.cardHover : tokens.cardActive,
               opacity: enabled ? 1 : 0.45,

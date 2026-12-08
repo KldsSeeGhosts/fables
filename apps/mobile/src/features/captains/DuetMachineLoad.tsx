@@ -1,10 +1,11 @@
 import { type EnvironmentId } from "@t3tools/contracts";
 import { formatBytes } from "@t3tools/shared/formatBytes";
 import { part, plural, useGT } from "gt-react-native";
-import { Pressable, View } from "react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { AppText as Text } from "../../components/ui/AppText";
+import { cn } from "../../lib/cn";
 import { useServerConfigs } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -28,13 +29,20 @@ export function DuetMachineLoad(props: {
     hostAvailable ? serverEnvironment.liveHostResources({ environmentId, input: {} }) : null,
   );
   const gauges = machineLoadGauges(resources.data, pressure);
+  // Matches ListRowLayout: large text stacks the gauges so each label and figure keeps a full row.
+  const stacked = useWindowDimensions().fontScale >= 1.5;
   if (gauges.length === 0) return null;
   return (
     <Section title={gt`Machine load`}>
       <ProfileCard>
-        <View className="flex-row">
+        <View className={stacked ? undefined : "flex-row"}>
           {gauges.map((gauge, index) => (
-            <MachineLoadGauge key={gauge.key} gauge={gauge} separated={index > 0} />
+            <MachineLoadGauge
+              key={gauge.key}
+              gauge={gauge}
+              separated={index > 0}
+              stacked={stacked}
+            />
           ))}
         </View>
       </ProfileCard>
@@ -45,6 +53,7 @@ export function DuetMachineLoad(props: {
 function MachineLoadGauge(props: {
   readonly gauge: MachineLoadGauge;
   readonly separated: boolean;
+  readonly stacked: boolean;
 }) {
   const gt = useGT();
   const tokens = useDuetTokens();
@@ -90,21 +99,26 @@ function MachineLoadGauge(props: {
       accessibilityRole="button"
       accessibilityLabel={gt`${{ label }}: ${{ value }}`}
       onPress={() => Dialog.alert(label, `${value}\n${description}`)}
-      className={
-        props.separated
-          ? "min-h-[52px] flex-1 justify-center gap-1.5 border-l px-2.5 py-2"
-          : "min-h-[52px] flex-1 justify-center gap-1.5 px-2.5 py-2"
-      }
+      className={cn(
+        "min-h-[52px] justify-center gap-1.5 px-2.5 py-2",
+        !props.stacked && "min-w-0 flex-1",
+        props.separated && (props.stacked ? "border-t" : "border-l"),
+      )}
       style={({ pressed }) => ({
         borderLeftColor: tokens.hairline,
+        borderTopColor: tokens.hairline,
         opacity: pressed ? 0.7 : 1,
       })}
     >
       <View className="flex-row items-center justify-between gap-1">
-        <Text numberOfLines={1} className="text-xs" style={{ color: tokens.cardMuted }}>
+        <Text
+          numberOfLines={1}
+          className="min-w-0 shrink text-xs"
+          style={{ color: tokens.cardMuted }}
+        >
           {label}
         </Text>
-        <Text className="text-xs" style={{ color: tokens.foreground }}>
+        <Text className="shrink-0 text-xs" style={{ color: tokens.foreground }}>
           {gauge.fill === null ? "–" : `${gauge.fill}%`}
         </Text>
       </View>

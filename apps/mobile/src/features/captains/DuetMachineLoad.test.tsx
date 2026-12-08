@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   resources: null as HostResourcesSnapshot | null,
   configs: new Map<EnvironmentId, { hostPressure?: HostPressure }>(),
   alert: vi.fn(),
+  fontScale: 1,
 }));
 
 vi.mock("../../state/entities", () => ({
@@ -34,13 +35,22 @@ vi.mock("../../components/ui/AppText", () => ({
   AppText: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
 }));
 vi.mock("react-native", () => ({
-  View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  useWindowDimensions: () => ({ fontScale: state.fontScale }),
+  View: ({ children, className }: { children?: ReactNode; className?: string }) => (
+    <div className={className}>{children}</div>
+  ),
   Pressable: (props: {
     children?: ReactNode;
     accessibilityLabel?: string;
+    className?: string;
     onPress?: () => void;
   }) => (
-    <button type="button" aria-label={props.accessibilityLabel} onClick={props.onPress}>
+    <button
+      type="button"
+      aria-label={props.accessibilityLabel}
+      className={props.className}
+      onClick={props.onPress}
+    >
       {props.children}
     </button>
   ),
@@ -82,6 +92,7 @@ beforeEach(() => {
   state.resources = null;
   state.configs = new Map([[environmentId, { hostPressure: CALM_HOST_PRESSURE }]]);
   state.alert.mockReset();
+  state.fontScale = 1;
 });
 
 it("shows CPU, memory and disk gauges with their percents", async () => {
@@ -102,6 +113,40 @@ it("shows CPU, memory and disk gauges with their percents", async () => {
     ]);
   } finally {
     await act(() => root.unmount());
+  }
+});
+
+it("stacks the gauges at accessibility text sizes and keeps three across otherwise", async () => {
+  state.resources = snapshot();
+  const normal = await renderLoad();
+  try {
+    const gauges = [...normal.container.querySelectorAll("button")];
+    expect(gauges[0]!.parentElement!.className).toBe("flex-row");
+    expect(gauges.map((gauge) => gauge.classList.contains("flex-1"))).toEqual([true, true, true]);
+    expect(gauges[1]!.classList.contains("border-l")).toBe(true);
+  } finally {
+    await act(() => normal.root.unmount());
+  }
+
+  state.fontScale = 3.1;
+  const large = await renderLoad();
+  try {
+    const gauges = [...large.container.querySelectorAll("button")];
+    expect(gauges[0]!.parentElement!.className).toBe("");
+    expect(gauges.some((gauge) => gauge.classList.contains("flex-1"))).toBe(false);
+    expect(gauges.map((gauge) => gauge.classList.contains("border-t"))).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    expect(gauges.map((gauge) => gauge.textContent)).toEqual(["CPU42%", "Memory75%", "Disk75%"]);
+    expect(gauges.map((gauge) => gauge.ariaLabel)).toEqual([
+      "CPU: 42%",
+      "Memory: 12.0 GB / 16.0 GB",
+      "Disk: 250.0 GB free",
+    ]);
+  } finally {
+    await act(() => large.root.unmount());
   }
 });
 
