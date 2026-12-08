@@ -101,12 +101,14 @@ export function createSidebarSortingStrategy(input: {
   items: readonly SidebarListItem[];
   enabled?: boolean;
   settledOrder: readonly string[];
+  activeOrder?: readonly string[];
   settledExpanded: boolean;
   settledVisibleCount?: number;
   routeThreadKey?: string | null;
   snoozedThreadCount?: number;
   cardHeight?: number;
   slimHeight?: number;
+  boundaryLabelHeight?: number;
 }): SortingStrategy {
   if (input.enabled === false) return () => stationary;
   const { items } = input;
@@ -148,13 +150,14 @@ export function createSidebarSortingStrategy(input: {
       slimHeight !== undefined ? slimHeight / 36 : (headerScale ?? (cardHeight ?? 56) / 56);
     cardHeight ??= 56 * scale;
     slimHeight ??= 36 * scale;
+    const labelHeight = (input.boundaryLabelHeight ?? 0) * scale;
     const group = groups[target.section];
     const order =
       target.section === "pinned"
         ? target.pinnedOrder
         : target.section === "settled"
           ? input.settledOrder
-          : target.activeOrder;
+          : (input.activeOrder ?? target.activeOrder);
     const ranks = new Map(order.map((key, index) => [key, index]));
     const rank = ranks.get(active.key) ?? Number.POSITIVE_INFINITY;
     const index = group.findIndex(
@@ -204,20 +207,15 @@ export function createSidebarSortingStrategy(input: {
         (item.section === "pinned" || item.section === "active" || item.section === "working")
           ? cardHeight
           : slimHeight;
-      const moved =
-        item.kind === "thread" && item.key === active.key && active.section !== item.section;
-      if (
-        item.kind === "marker" &&
+      const moved = item.kind === "thread" && item.key === active.key;
+      return item.kind === "marker" &&
         (item.marker === "pinned-header" || item.marker === "pinned-divider")
-      ) {
-        // Each boundary cancels the list's 1px gap with a negative margin.
-        return (rect?.height ?? 0) - 1;
-      }
-      return item.kind === "marker" && item.marker.endsWith("placeholder")
-        ? slimHeight
-        : moved
-          ? fallback
-          : (rect?.height ?? fallback);
+        ? labelHeight
+        : item.kind === "marker" && item.marker.endsWith("placeholder")
+          ? slimHeight
+          : moved
+            ? fallback
+            : (rect?.height ?? fallback);
     });
     const firstShelf = items.findIndex(isShelfHeader);
     const shelfRect = rects[firstShelf];

@@ -57,7 +57,7 @@ import { useDeviceState } from "~/state/device";
 import { DeviceStreamView } from "../device/DeviceStreamView";
 import type { DeviceScreenSize } from "@t3tools/client-runtime/device/stream";
 import { Atom } from "effect/reactivity";
-import { deviceScreenKey, deviceStreamScreenAtom } from "../device/deviceStreamSession";
+import { deviceScreenKey, deviceStreamScreenAtom } from "../device/deviceStreamScreen";
 import { previewBridge } from "./previewBridge";
 import { PreviewUnreachable } from "./PreviewUnreachable";
 import { showPreviewPopup } from "./showPreviewPopup";

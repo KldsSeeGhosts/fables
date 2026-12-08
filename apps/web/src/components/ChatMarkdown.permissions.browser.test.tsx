@@ -368,6 +368,7 @@ it("preserves keyboard activation of a file-options button", async () => {
       workspaceRelativePath="readme.md"
       panelPath={null}
       label="Readme"
+      spoken={true}
       copyMarkdown="[Readme](readme.md)"
       theme="dark"
       onOpenInPanel={vi.fn()}
