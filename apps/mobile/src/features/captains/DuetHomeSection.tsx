@@ -52,6 +52,7 @@ import { useOpenDuetNeedsYouEntry } from "./DuetNeedsYouSection";
 import { duetHomeListHorizontalPadding } from "./duetShell";
 import type { DuetTokens } from "./duetTokens";
 import { CHORUS_GLOW, CHORUS_WASH, CHORUS_WASH_TOP } from "./chorusSky";
+import { DuetColumnSkyContext } from "./DuetSidebarSky";
 import { useChorusSky } from "./useChorusSky";
 import { useDuetTokens } from "./useDuetTokens";
 
@@ -346,6 +347,9 @@ function ChorusMedallion(props: {
           ? tokens.failed
           : tokens.placeholder;
   // The band bleeds past the list's own padding so its wash reaches the surface's edges.
+  // When the column already paints the sky, the band's own wash would double it and stop
+  // hard at the column edge, so the column sky's glow carries this area instead.
+  const columnSky = use(DuetColumnSkyContext);
   const sidebar = usePaneRole() === "sidebar";
   const primaryColumn = use(NativePrimaryColumnContext);
   const { width: viewportWidth } = useWindowDimensions();
@@ -362,7 +366,7 @@ function ChorusMedallion(props: {
     >
       <MaskedView pointerEvents="none" style={BAND_FILL} maskElement={<ChorusBandFade />}>
         <View style={BAND_FILL}>
-          <ChorusBandWash color={sky.color} />
+          {columnSky ? null : <ChorusBandWash color={sky.color} />}
           <ChorusSkyMotion
             ready={ready}
             visible={visibility.visible}
