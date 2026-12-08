@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { T, useGT, useMessages, Var, plural, part, select } from "gt-react";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Select } from "gt-react";
 
 import { cn } from "~/lib/utils";
@@ -477,6 +477,11 @@ const LAST_SEEN_KEY_PREFIX = "t3code:pull-request-timeline-seen:";
 // The stamp each pull request had when this page first showed its timeline. The tab remounts as
 // its activity reloads, so the divider reads from here and stays put until the next page load.
 const lastSeenBaselines = new Map<string, number | null>();
+const timelinePositions = new Map<string, { rowKey: string; viewOffset: number }>();
+
+function timelineRowKey(entry: PullRequestRailEntry): string {
+  return `${entry.kind}:${entry.id}`;
+}
 
 function getTimelineLastSeen(key: string): number | null {
   if (!lastSeenBaselines.has(key)) {
@@ -567,6 +572,29 @@ export function PullRequestTimelineTab({
   }>({ url: detail.url, rows: {} });
   const rows = choices.url === detail.url ? choices.rows : {};
   const ordered = order === "newest" ? entries : entries.toReversed();
+  const positionKey = JSON.stringify([environmentId, detail.projectId, detail.url, order]);
+  const listRef = useRef<LegendListRef | null>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
+  const saved = timelinePositions.get(positionKey);
+  const initialIndex = saved
+    ? ordered.findIndex((entry) => timelineRowKey(entry) === saved.rowKey)
+    : -1;
+  const rememberPosition = () => {
+    const state = listRef.current?.getState();
+    if (!state?.scrollLength) return;
+    if (state.scroll <= 0) {
+      timelinePositions.delete(positionKey);
+      return;
+    }
+    const entry = ordered[state.start];
+    const rowTop = state.positionAtIndex(state.start);
+    if (!entry || !Number.isFinite(rowTop)) return;
+    const headerHeight = headerRef.current?.getBoundingClientRect().height ?? 0;
+    timelinePositions.set(positionKey, {
+      rowKey: timelineRowKey(entry),
+      viewOffset: headerHeight + rowTop - state.scroll,
+    });
+  };
   const newestCommitAt = newestPullRequestCommitAt(detail.commits);
   const lastSeen = useTimelineLastSeen(detail.url);
   const isNew = (entry: (typeof ordered)[number]) =>
@@ -581,7 +609,11 @@ export function PullRequestTimelineTab({
 
   return (
     <LegendList<PullRequestRailEntry>
-      ref={(list: LegendListRef | null) => scrollerRef?.(list?.getScrollableNode() ?? null)}
+      key={positionKey}
+      ref={(list: LegendListRef | null) => {
+        listRef.current = list;
+        scrollerRef?.(list?.getScrollableNode() ?? null);
+      }}
       data={ordered}
       extraData={{
         detail,
@@ -594,7 +626,11 @@ export function PullRequestTimelineTab({
         defaultOpen,
         rows,
       }}
-      keyExtractor={(entry) => `${entry.kind}:${entry.id}`}
+      keyExtractor={timelineRowKey}
+      {...(saved && initialIndex >= 0
+        ? { initialScrollIndex: { index: initialIndex, viewOffset: saved.viewOffset } }
+        : {})}
+      onScroll={rememberPosition}
       renderItem={({ item: entry, index }) => (
         <>
           {index === dividerIndex && lastSeen !== null ? (
@@ -642,7 +678,7 @@ export function PullRequestTimelineTab({
       data-workspace-focus-default
       className="h-full px-4"
       contentContainerClassName="relative min-w-0"
-      ListHeaderComponent={<div className="h-0.75" />}
+      ListHeaderComponent={<div ref={headerRef} className="h-0.75" />}
       ListFooterComponent={<div className="h-3" />}
     />
   );

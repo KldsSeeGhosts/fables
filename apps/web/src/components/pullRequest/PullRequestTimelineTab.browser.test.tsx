@@ -4,7 +4,7 @@ import {
   SourceControlProviderKind,
   type PullRequestDetailView,
 } from "@t3tools/contracts";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
@@ -85,6 +85,62 @@ it("mounts only the timeline rows near the viewport of a huge pull request", asy
   const mounted = screen.container.querySelectorAll("button").length;
   expect(mounted).toBeGreaterThan(0);
   expect(mounted).toBeLessThan(COMMITS / 10);
+});
+
+it("restores a visible timeline row and its offset after remount with new activity above it", async () => {
+  const tab = (value: PullRequestDetailView) => (
+    <div className="h-[600px]">
+      <PullRequestTimelineTab
+        detail={value}
+        environmentId={EnvironmentId.make("timeline-remount")}
+        order="newest"
+        onOpenCommit={() => {}}
+      />
+    </div>
+  );
+  const scroller = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>("[data-workspace-focus-default]")!;
+  const offset = (row: Element, container: HTMLElement) =>
+    row.closest("li")!.getBoundingClientRect().top -
+    scroller(container).getBoundingClientRect().top;
+  let saved: { label: string; offset: number };
+  {
+    await using screen = await render(tab(detail));
+    await expect.element(screen.getByText("Commit number 1999", { exact: true })).toBeVisible();
+    const list = scroller(screen.container);
+    list.scrollTop = 763;
+    list.dispatchEvent(new Event("scroll"));
+    saved = await vi.waitFor(() => {
+      const row = screen
+        .getByText(/^Commit number \d+$/)
+        .elements()
+        .find((element) => {
+          const bounds = element.closest("li")!.getBoundingClientRect();
+          const top = list.getBoundingClientRect().top;
+          return bounds.top <= top && bounds.bottom > top;
+        });
+      expect(row?.textContent).toMatch(/^Commit number (?!1999$)\d+$/);
+      return { label: row!.textContent!, offset: offset(row!, screen.container) };
+    });
+  }
+
+  const updated = {
+    ...detail,
+    commits: [
+      ...detail.commits,
+      {
+        oid: "f".repeat(40),
+        messageHeadline: "A new commit",
+        committedDate: "2026-09-04T00:00:00Z",
+      },
+    ],
+  };
+  await using screen = await render(tab(updated));
+  const row = screen.getByText(saved.label, { exact: true });
+  await expect.element(row).toBeVisible();
+  await vi.waitFor(() =>
+    expect(offset(row.element(), screen.container)).toBeCloseTo(saved.offset, 0),
+  );
 });
 
 it("opens sparse activity and keeps manual choices when more events arrive", async () => {
