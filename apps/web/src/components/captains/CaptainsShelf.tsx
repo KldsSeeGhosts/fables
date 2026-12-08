@@ -91,7 +91,6 @@ import { RelativeTime } from "../RelativeTime";
 import { ThreadHoverCard, ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { Button, ContentButton } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
-import { DuetSidebarWordmark } from "../sidebar/SidebarChrome";
 import { SidebarHeaderIconButton } from "../sidebar/SidebarThreadHeader";
 import {
   RelativeTimeLabel as SidebarRelativeTimeLabel,
@@ -996,7 +995,6 @@ type ChorusMedallionProps = {
   onOpenThread: (threadRef: ScopedThreadRef, request?: string | null) => void;
   selected: boolean;
   onOpen: () => void;
-  masthead?: ReactNode;
 };
 
 const chorusBadge =
@@ -1013,7 +1011,6 @@ function ChorusMedallion({
   onOpenThread,
   selected,
   onOpen,
-  masthead,
 }: ChorusMedallionProps) {
   const gt = useGT();
   const message = useMessages();
@@ -1094,7 +1091,6 @@ function ChorusMedallion({
           }
         />
       </span>
-      {masthead}
       <div className="relative mx-2.5 mt-1 mb-2 h-24 overflow-hidden rounded-xl">
         <Tooltip>
           <TooltipTrigger
@@ -1584,8 +1580,7 @@ export function CaptainShelfList({
   const rowsList =
     listedRows.length > 0 ? <ul className="space-y-px">{listedRows.map(renderRow)}</ul> : null;
 
-  const masthead = isDuet ? <DuetSidebarWordmark /> : null;
-  let medallion: ReactNode = masthead;
+  let medallion: ReactNode = null;
   if (chorusRow !== undefined) {
     const key = duetRowKey(chorusRow.environmentId, chorusRow.captain);
     const props = {
@@ -1600,7 +1595,6 @@ export function CaptainShelfList({
         activeThread.threadId === chorusRow.captain.primaryThreadId,
       onOpen: () =>
         onOpen(scopeThreadRef(chorusRow.environmentId, chorusRow.captain.primaryThreadId)),
-      masthead,
     };
     medallion =
       chorusRow.activityKey !== undefined && !chorusRow.activityUnknown ? (

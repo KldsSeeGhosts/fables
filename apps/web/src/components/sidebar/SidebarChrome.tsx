@@ -107,22 +107,9 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
   );
 }
 
-// Desktop shows the wordmark atop the Duet shelf (DuetSidebarWordmark), clear of the
-// traffic lights and Windows overlay; this one is for the narrow sheet only.
+// Beside the window controls and sidebar toggle, as upstream places its brand.
 const DUET_WORDMARK_CLASS_NAME =
-  "min-w-0 truncate font-display text-title text-sidebar-foreground max-md:pl-2 md:hidden [[data-macos-window-controls]_&]:hidden";
-
-export function DuetSidebarWordmark() {
-  return (
-    <div
-      data-duet-wordmark=""
-      data-duet-shelf-wordmark=""
-      className="relative flex h-7 min-w-0 items-center justify-center truncate font-display text-title text-sidebar-foreground max-md:hidden"
-    >
-      Fables
-    </div>
-  );
-}
+  "min-w-0 truncate font-display text-title text-sidebar-foreground max-md:pl-2 md:ps-1";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
@@ -167,7 +154,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
           </div>
           <div
             data-duet-sidebar-nav=""
-            className="order-3 flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag] [[data-macos-window-controls]_&]:order-1"
+            className="order-1 flex shrink-0 items-center gap-0.5 ps-1 [-webkit-app-region:no-drag]"
           >
             <NavigationHistoryButton direction="back" onStageBackdrop={false} />
             <NavigationHistoryButton direction="forward" onStageBackdrop={false} />

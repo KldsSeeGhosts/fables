@@ -222,7 +222,7 @@ function setup(threadId: ThreadId, captains: Captain[] = [duet, chorus]) {
   };
 }
 
-it("shows a tracked provider task in Now without a hosted chat card", async () => {
+it("shows a tracked provider task in Tasks without a hosted chat card", async () => {
   using fixture = setup(duet.primaryThreadId);
   const plan = {
     id: PlanId.make("claude-plan"),
@@ -272,7 +272,7 @@ it("shows a tracked provider task in Now without a hosted chat card", async () =
   }
 });
 
-it("shows a pending shell job in Now until its roster entry clears", async () => {
+it("shows a pending shell job in Tasks until its roster entry clears", async () => {
   using fixture = setup(duet.primaryThreadId);
   appAtomRegistry.set(duetBackground, [
     { taskId: "bg-evaluation-178", kind: "command", description: "pwsh ./evaluate.ps1" },
@@ -304,15 +304,16 @@ it("changes tabs with the keyboard, mounts only the active cards, and opens a do
   await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
   await expect.element(profile.getByText("Coordinator")).toBeVisible();
   await expect.element(profile.getByRole("region", { name: "Solos" })).toBeVisible();
-  await expect.element(profile.getByRole("region", { name: "Machine" })).toBeVisible();
   await expect
     .element(profile.getByText("Nothing scheduled. Ask Maria", { exact: false }))
     .toBeVisible();
   await expect.element(profile.getByRole("region", { name: "Documents" })).not.toBeInTheDocument();
-  expect(profile.getByRole("tab").elements()).toHaveLength(2);
+  expect(profile.getByRole("tab").elements()).toHaveLength(3);
 
-  const now = profile.getByRole("tab", { name: "Now" });
+  const now = profile.getByRole("tab", { name: "Tasks" });
   await now.click();
+  await userEvent.keyboard("{ArrowRight}");
+  await expect.element(profile.getByRole("region", { name: "Machine" })).toBeVisible();
   await userEvent.keyboard("{ArrowRight}");
   const library = profile.getByRole("tab", { name: "Library" });
   await expect.element(library).toHaveAttribute("aria-selected", "true");
@@ -330,7 +331,7 @@ it("changes tabs with the keyboard, mounts only the active cards, and opens a do
   await expect.element(page.getByRole("dialog", { name: "Edit Duet" })).toBeVisible();
 });
 
-it("hosts the chat's details card in Now and falls back without it", async () => {
+it("hosts the chat's details card in Workspace and falls back without it", async () => {
   using fixture = setup(duet.primaryThreadId);
   const handle = PopoverCreateHandle();
   const anchor = { current: null };
@@ -339,7 +340,8 @@ it("hosts the chat's details card in Now and falls back without it", async () =>
       <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
     </AppAtomRegistryProvider>,
   );
-  const workspace = page.getByRole("tabpanel", { name: "Now" });
+  await page.getByRole("tab", { name: "Workspace" }).click();
+  const workspace = page.getByRole("tabpanel", { name: "Workspace" });
   await expect.element(workspace.getByRole("region", { name: "Machine" })).toBeVisible();
 
   await screen.rerender(
@@ -387,7 +389,8 @@ it("fills the slot with one card, preferring a chat on screen, scoped to its env
       {card("Elsewhere", otherEnvironment)}
     </AppAtomRegistryProvider>,
   );
-  const workspace = page.getByRole("tabpanel", { name: "Now" });
+  await page.getByRole("tab", { name: "Workspace" }).click();
+  const workspace = page.getByRole("tabpanel", { name: "Workspace" });
   await expect.element(workspace.getByText("Visible hosted")).toBeVisible();
   await expect.element(page.getByText("Hidden hosted")).not.toBeInTheDocument();
   await expect.element(page.getByText("Elsewhere hosted")).not.toBeInTheDocument();
@@ -431,6 +434,7 @@ it("returns the card to the canvas when the sidebar closes", async () => {
       {card}
     </AppAtomRegistryProvider>,
   );
+  await page.getByRole("tab", { name: "Workspace" }).click();
   await expect.element(page.getByText("Hosted card")).toBeVisible();
   await screen.rerender(<AppAtomRegistryProvider>{card}</AppAtomRegistryProvider>);
   await expect.element(page.getByText("Hosted card")).not.toBeInTheDocument();
@@ -601,7 +605,7 @@ it("keeps the last known profile offline without writes or live counts", async (
   await profile.getByRole("tab", { name: "Library" }).click();
   await expect.element(profile.getByRole("button", { name: /^Notes/ })).toBeDisabled();
   await expect.element(profile.getByText("2 memories")).not.toBeInTheDocument();
-  await profile.getByRole("tab", { name: "Now" }).click();
+  await profile.getByRole("tab", { name: "Workspace" }).click();
   await expect.element(profile.getByText(/Live load is unavailable/)).toBeVisible();
 });
 
@@ -724,8 +728,9 @@ async function expectIdentityPinned(container: HTMLElement) {
   await expect.element(profile.getByRole("status")).toHaveTextContent("Unavailable");
 }
 
-it("keeps the name and live status above the scrolling Now panel", async () => {
+it("keeps the name and live status above the scrolling Workspace panel", async () => {
   using fixture = setup(duet.primaryThreadId);
+  appAtomRegistry.set(duetSidebarViewAtom(fixture.threadRef), "workspace");
   const handle = PopoverCreateHandle();
   await using _screen = await render(
     <AppAtomRegistryProvider>
@@ -749,6 +754,7 @@ it("keeps the name and live status above the scrolling Now panel", async () => {
 
 it("gives the name its own row under a narrow window-controls overlay", async () => {
   using fixture = setup(duet.primaryThreadId);
+  appAtomRegistry.set(duetSidebarViewAtom(fixture.threadRef), "workspace");
   const root = document.documentElement;
   root.classList.add("wco");
   const handle = PopoverCreateHandle();
@@ -779,6 +785,7 @@ it("gives the name its own row under a narrow window-controls overlay", async ()
 
 it("draws the hosted card as flat sections split by one line, skipping empty ones", async () => {
   using fixture = setup(duet.primaryThreadId);
+  appAtomRegistry.set(duetSidebarViewAtom(fixture.threadRef), "workspace");
   const handle = PopoverCreateHandle();
   await using _screen = await render(
     <AppAtomRegistryProvider>
@@ -805,7 +812,7 @@ it("draws the hosted card as flat sections split by one line, skipping empty one
       </ThreadDetailsCard>
     </AppAtomRegistryProvider>,
   );
-  const now = page.getByRole("tabpanel", { name: "Now" });
+  const now = page.getByRole("tabpanel", { name: "Workspace" });
   await expect.element(now.getByText("localhost:3000")).toBeVisible();
   const line = (element: Element) => getComputedStyle(element).borderTopWidth;
   // Every Now section after the first starts with one line, the hosted card among them.

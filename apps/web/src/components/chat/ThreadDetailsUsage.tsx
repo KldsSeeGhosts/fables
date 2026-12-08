@@ -529,6 +529,49 @@ function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly n
   );
 }
 
+export function UsageMeter({
+  fill,
+  tone,
+  tick = null,
+  className,
+}: {
+  readonly fill: number | null;
+  readonly tone: UsageTone;
+  readonly tick?: number | null;
+  readonly className?: string;
+}) {
+  return (
+    <span
+      data-usage-meter-track
+      className={cn(
+        "relative block h-1 rounded-full bg-(--usage-meter-track,color-mix(in_oklab,var(--contrast-muted-foreground)_20%,transparent))",
+        className,
+      )}
+    >
+      {fill !== null && fill > 0 ? (
+        <span
+          className={cn(
+            "absolute inset-y-0 left-0 rounded-full",
+            tone === "error"
+              ? "bg-error"
+              : tone === "warning"
+                ? "bg-warning"
+                : "bg-(--usage-meter-fill,color-mix(in_oklab,var(--contrast-foreground)_80%,transparent))",
+          )}
+          style={{ width: `max(${fill}%, 2px)` }}
+        />
+      ) : null}
+      {tick !== null ? (
+        <span
+          aria-hidden
+          className="absolute -top-[3px] h-2.5 w-0.5 rounded-sm bg-muted-foreground"
+          style={{ left: `${tick}%` }}
+        />
+      ) : null}
+    </span>
+  );
+}
+
 /** One label, hairline, and value row; the whole row opens the details tooltip. With `opensUsage` it links to the usage page. */
 export function UsageRow({
   label,
@@ -587,34 +630,12 @@ export function UsageRow({
           )}
           <span className={meterBelow ? "contents" : "flex items-center justify-end gap-1.5"}>
             {fill !== null ? (
-              <span
-                data-usage-meter-track
-                className={cn(
-                  "relative h-1 rounded-full bg-(--usage-meter-track,color-mix(in_oklab,var(--contrast-muted-foreground)_20%,transparent))",
-                  meterBelow ? "col-start-2 col-end-4 row-start-2" : "min-w-12 flex-1",
-                )}
-              >
-                {fill > 0 ? (
-                  <span
-                    className={cn(
-                      "absolute inset-y-0 left-0 rounded-full",
-                      tone === "error"
-                        ? "bg-error"
-                        : tone === "warning"
-                          ? "bg-warning"
-                          : "bg-(--usage-meter-fill,color-mix(in_oklab,var(--contrast-foreground)_80%,transparent))",
-                    )}
-                    style={{ width: `max(${fill}%, 2px)` }}
-                  />
-                ) : null}
-                {tick !== null ? (
-                  <span
-                    aria-hidden
-                    className="absolute -top-[3px] h-2.5 w-0.5 rounded-sm bg-muted-foreground"
-                    style={{ left: `${tick}%` }}
-                  />
-                ) : null}
-              </span>
+              <UsageMeter
+                fill={fill}
+                tone={tone}
+                tick={tick}
+                className={meterBelow ? "col-start-2 col-end-4 row-start-2" : "min-w-12 flex-1"}
+              />
             ) : null}
             <span
               className={cn(
