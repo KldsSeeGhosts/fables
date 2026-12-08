@@ -81,9 +81,7 @@ export function NativeColumnContent(props: {
               <NativeLayoutObserver onChange={onMetrics} />
               <NativeColumnLayoutMetricsContext value={metrics}>
                 <HeaderHeightContext value={metrics?.safeArea.top ?? undefined}>
-                  <DuetColumnSkyContext value={columnSky}>
-                    {props.children}
-                  </DuetColumnSkyContext>
+                  <DuetColumnSkyContext value={columnSky}>{props.children}</DuetColumnSkyContext>
                 </HeaderHeightContext>
               </NativeColumnLayoutMetricsContext>
             </SafeAreaProvider>
