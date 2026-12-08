@@ -8305,6 +8305,16 @@
   "d842d00ea0b81447": "Branche",
   "b92ed6e2a1ff7185": "Worktree",
   "4e224d52b9ff3685": "Espace de travail",
+  "9fec7a4e66b3bef2": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Waiting on a Solo",
+        "other": ["Waiting on ", ["count"], " Solos"]
+      }
+    ]
+  ],
   "63288c286cbe98fd": [
     [
       "count",
@@ -8386,6 +8396,8 @@
   "d6e16bc660376879": ["En cours · ", ["label"]],
   "82aeb2358dc16045": ["En attente de ", ["groups"]],
   "1bd9dfcadea4c554": ["Exécution de ", ["groups"]],
+  "c25fc292669a6717": "Waiting on a Solo",
+  "815b149a9b3e6910": "Running a Solo",
   "d0a56145cb89b208": "En attente d’un sous-agent",
   "b20c254fc4f4c948": "Exécution d’un sous-agent",
   "70e182db5b885c48": "En attente d’une commande",
@@ -8393,6 +8405,16 @@
   "40dd065b753f5977": "Exécution d’un moniteur",
   "e108919aa88baf5d": "En attente d’une tâche en arrière-plan",
   "dfc487f83a7aa517": "Exécution d’une tâche en arrière-plan",
+  "3ba3c425202c7248": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Solo"],
+        "other": [["count"], " Solos"]
+      }
+    ]
+  ],
   "d76439d85a38e5fe": "Objectif en cours",
   "1a1e09aebc2abf9c": "Objectif en pause",
   "d65b72af52d06bad": "Objectif bloqué",

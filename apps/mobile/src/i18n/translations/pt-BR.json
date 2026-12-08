@@ -8254,6 +8254,16 @@
   "d842d00ea0b81447": "Branch",
   "b92ed6e2a1ff7185": "Worktree",
   "4e224d52b9ff3685": "Workspace",
+  "9fec7a4e66b3bef2": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Waiting on a Solo",
+        "other": ["Waiting on ", ["count"], " Solos"]
+      }
+    ]
+  ],
   "63288c286cbe98fd": [
     [
       "count",
@@ -8335,6 +8345,8 @@
   "d6e16bc660376879": ["Executando · ", ["label"]],
   "82aeb2358dc16045": ["Aguardando ", ["groups"]],
   "1bd9dfcadea4c554": ["Executando ", ["groups"]],
+  "c25fc292669a6717": "Waiting on a Solo",
+  "815b149a9b3e6910": "Running a Solo",
   "d0a56145cb89b208": "Aguardando um subagente",
   "b20c254fc4f4c948": "Executando um subagente",
   "70e182db5b885c48": "Aguardando um comando",
@@ -8342,6 +8354,16 @@
   "40dd065b753f5977": "Executando um monitor",
   "e108919aa88baf5d": "Aguardando uma tarefa em segundo plano",
   "dfc487f83a7aa517": "Executando uma tarefa em segundo plano",
+  "3ba3c425202c7248": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Solo"],
+        "other": [["count"], " Solos"]
+      }
+    ]
+  ],
   "d76439d85a38e5fe": "Buscando o objetivo",
   "1a1e09aebc2abf9c": "Objetivo pausado",
   "d65b72af52d06bad": "Objetivo bloqueado",

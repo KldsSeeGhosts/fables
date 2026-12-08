@@ -216,11 +216,12 @@ export function backgroundWorkNowItem(
     readonly stopping: boolean;
     readonly onStop: () => Promise<void>;
     readonly onOpenThread: (threadId: ThreadId) => void;
+    readonly childNoun?: "subagent" | "solo";
   },
   resolve: MessageResolver = m,
 ): ThreadNowItem | null {
   const { onOpenThread } = input;
-  const presentation = presentPendingBackgroundWork(input.tasks, resolve);
+  const presentation = presentPendingBackgroundWork(input.tasks, resolve, input.childNoun);
   if (presentation === null) return null;
   const rows = presentation.items.map((task) => {
     const itemKey =

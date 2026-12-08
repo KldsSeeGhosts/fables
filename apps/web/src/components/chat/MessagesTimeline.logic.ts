@@ -2513,6 +2513,8 @@ export function deriveMessagesTimelineRows(
     slashCommands?: SlashCommandCatalog;
     /** Labs: the redesign's turn folds. Off keeps main's. */
     turnWorkFold?: boolean;
+    /** Duet threads use "Solo" wording for child agents. */
+    childNoun?: "subagent" | "solo";
   },
   resolve: MessageResolver = m,
 ): MessagesTimelineRow[] {
@@ -3444,7 +3446,14 @@ export function deriveMessagesTimelineRows(
         id: LIVE_ACTIVITY_ROW_ID,
         createdAt: activeTurnStartedAt,
         // The working line never counts or names subagents.
-        ...(waitingOn > 0 ? { label: resolve(msg("Waiting on subagents")) } : {}),
+        ...(waitingOn > 0
+          ? {
+              label:
+                input.childNoun === "solo"
+                  ? resolve(msg("Waiting on Solos"))
+                  : resolve(msg("Waiting on subagents")),
+            }
+          : {}),
       });
     }
   }
