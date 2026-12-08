@@ -2,11 +2,17 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import * as Option from "effect/Option";
 
 import { environmentCatalog } from "../connection/catalog";
+import { appAtomRegistry } from "../rpc/atomRegistry";
 import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
 import { environmentSession } from "./session";
 import { environmentShell } from "./shell";
 
 const syncingViews = Atom.make(0).pipe(Atom.keepAlive, Atom.withLabel("web-syncing-primary-views"));
+
+export function holdBrowserTraceUploads() {
+  appAtomRegistry.set(syncingViews, appAtomRegistry.get(syncingViews) + 1);
+  return () => appAtomRegistry.set(syncingViews, appAtomRegistry.get(syncingViews) - 1);
+}
 
 const legacyPolicy = { gzip: false, sampleRoutineSpans: false };
 
