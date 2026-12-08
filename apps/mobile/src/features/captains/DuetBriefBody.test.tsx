@@ -1,10 +1,4 @@
-import {
-  CaptainId,
-  EnvironmentId,
-  ThreadId,
-  type Captain,
-  type CaptainPeerMessage,
-} from "@t3tools/contracts";
+import { CaptainId, EnvironmentId, ThreadId, type Captain } from "@t3tools/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactNode } from "react";
 import { expect, it, vi } from "vite-plus/test";
@@ -22,7 +16,6 @@ vi.mock("@react-navigation/native", () => ({
 const state = vi.hoisted(() => ({
   appearance: "light" as "light" | "dark",
   peerMessaging: false,
-  messages: [] as ReadonlyArray<CaptainPeerMessage>,
 }));
 
 vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
@@ -88,10 +81,6 @@ vi.mock("../../state/use-atom-command", () => ({
 }));
 vi.mock("../../state/peerLinks", () => ({ useLinkedEnvironments: () => new Map() }));
 vi.mock("../../state/query", () => ({ useEnvironmentQuery: () => ({ data: null }) }));
-vi.mock("./captainPeerMailbox", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./captainPeerMailbox")>();
-  return { ...actual, useCaptainPeerMailbox: () => ({ data: { messages: state.messages } }) };
-});
 vi.mock("../settings/settings-navigation", () => ({ openSettings: () => undefined }));
 vi.mock("../threads/SubagentRow", () => ({ DuetSoloStatus: () => null }));
 vi.mock("../threads/useOpenDuetSolo", () => ({ useOpenDuetSolo: () => () => false }));
@@ -204,28 +193,7 @@ function renderBody(
   );
 }
 
-function incomingHandoff(id: string): CaptainPeerMessage {
-  return {
-    id,
-    status: "delivered",
-    sourceEnvironmentId: EnvironmentId.make("remote"),
-    sourceThreadId: ThreadId.make("captain:scout:0"),
-    sourceTitle: "Scout",
-    sourceEnvironmentLabel: "Linux box",
-    origin: "peer-mail",
-    recipientEnvironmentId: environmentId,
-    recipientThreadId: captain.primaryThreadId,
-    recipientCaptainId: captain.id,
-    recipientName: captain.name,
-    intent: "handoff",
-    text: "Take over the release checklist.",
-    createdAt: "2026-12-01T20:00:00.000Z",
-  };
-}
-
 it("holds the Duet's own work first, then Solos, the context row and the machine gauges", () => {
-  state.peerMessaging = false;
-  state.messages = [];
   const text = renderBody(agentWorkThread);
   const order = [
     "agent work marker",
@@ -241,27 +209,14 @@ it("holds the Duet's own work first, then Solos, the context row and the machine
 });
 
 it("keeps Solos on top when the Duet has no work thread of its own", () => {
-  state.peerMessaging = false;
-  state.messages = [];
   const text = renderBody(null);
   expect(text).not.toContain("agent work marker");
   expect(text.indexOf("No Solos yet")).toBeLessThan(text.indexOf("context row marker"));
 });
 
-it("hides the Handoffs row without peer messaging and counts unread handoffs with it", () => {
-  state.peerMessaging = false;
-  state.messages = [incomingHandoff("a")];
-  expect(renderBody(agentWorkThread)).not.toContain("Handoffs");
-
+it("has no Handoffs row in the Now tab, even with peer messaging enabled", () => {
   state.peerMessaging = true;
-  state.messages = [];
-  const plain = renderBody(agentWorkThread);
-  expect(plain).toContain("Handoffs");
-  expect(plain.indexOf("Handoffs")).toBeGreaterThan(plain.indexOf("No Solos yet"));
-  expect(plain.indexOf("Handoffs")).toBeLessThan(plain.indexOf("context row marker"));
-
-  state.messages = [incomingHandoff("a"), incomingHandoff("b")];
-  expect(renderBody(agentWorkThread)).toContain("2 unread");
+  expect(renderBody(agentWorkThread)).not.toContain("Handoffs");
 });
 
 it("rings the Chorus emblem in its own sky and leaves the Duet's emblem plain", () => {

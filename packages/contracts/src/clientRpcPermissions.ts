@@ -88,8 +88,6 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.serverPrepareTriage]: AuthOrchestrationOperateScope,
   [WS_METHODS.captainsCreate]: AuthOrchestrationOperateScope,
   [WS_METHODS.captainPeerSend]: AuthOrchestrationOperateScope,
-  [WS_METHODS.captainPeerApprove]: AuthOrchestrationOperateScope,
-  [WS_METHODS.captainPeerDismiss]: AuthOrchestrationOperateScope,
   [WS_METHODS.captainPeerRead]: AuthOrchestrationOperateScope,
   [WS_METHODS.captainPeerRefresh]: AuthOrchestrationOperateScope,
   [WS_METHODS.captainsUpdate]: AuthOrchestrationOperateScope,
