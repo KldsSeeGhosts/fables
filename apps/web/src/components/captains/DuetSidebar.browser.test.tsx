@@ -174,7 +174,6 @@ vi.mock(import("./CaptainTasksDrawer"), async () => {
 
 import { act, render } from "../../../test/render";
 import { Atom } from "effect/reactivity";
-import { serverEnvironment } from "../../state/server";
 import { persistClientSettingsPatch } from "../../hooks/useSettings";
 import { makeThreadFixture, makeThreadProjectionFixture } from "../../test-fixtures";
 import { appAtomRegistry, AppAtomRegistryProvider } from "../../rpc/atomRegistry";

@@ -248,9 +248,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
     >
       {duetConversationTabId !== null ? <DuetNewTabControl tabId={duetConversationTabId} /> : null}
       {showThreadPanelControl ? threadPanelControl : null}
-      {duet && rightPanel ? (
-        <DuetRightPanelToggle control={rightPanel} />
-      ) : null}
+      {duet && rightPanel ? <DuetRightPanelToggle control={rightPanel} /> : null}
       {closable && layoutTabId !== null ? <DuetClosePaneControl tabId={layoutTabId} /> : null}
     </div>
   );
