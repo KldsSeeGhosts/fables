@@ -45,7 +45,9 @@ const diffAtoms = await vi.hoisted(async () => {
         nextCursor: "page-2",
       },
       "page-2": {
-        patch: (shortPages ? filePatch("late.ts") : "") + filePatch("late.test.ts"),
+        patch: shortPages
+          ? filePatch("late.ts") + filePatch("late.test.ts")
+          : Array.from({ length: 12 }, (_, index) => filePatch(`late-${index}.ts`)).join(""),
         truncated: false,
         nextCursor: null,
       },
@@ -259,7 +261,7 @@ const tabIn =
         changedFiles: mocks.paged
           ? mocks.shortPages
             ? 4
-            : 41
+            : 52
           : mocks.withLeadingSpaceFile
             ? 2
             : 1,
@@ -577,16 +579,35 @@ it("keeps an expanded file expanded when remounted, as after a thread switch", a
 
 it("comes back at the diff scroll position it left when remounted", async () => {
   const { tab } = setup({ paged: true });
-  const surface = () => document.querySelector<HTMLElement>(".diff-render-surface")!;
+  const surface = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>(".diff-render-surface")!;
+  let savedTop: number;
   {
     await using screen = await render(tab(0), { container: pagedContainer() });
     await expectFileHeaderShown(screen, screen.container, "early-0.ts");
-    surface().scrollTop = 600;
-    surface().dispatchEvent(new Event("scroll"));
-    await vi.waitFor(() => expect(surface().scrollTop).toBe(600));
+    const scroller = surface(screen.container);
+    const firstPageEnd = scroller.scrollHeight - scroller.clientHeight;
+    scroller.scrollTop = firstPageEnd;
+    await vi.waitFor(() =>
+      expect(scroller.scrollHeight - scroller.clientHeight).toBeGreaterThan(firstPageEnd),
+    );
+    savedTop = scroller.scrollHeight - scroller.clientHeight;
+    scroller.scrollTop = savedTop;
+    await expectFileHeaderShown(screen, screen.container, "late-9.ts");
   }
 
-  await using screen = await render(tab(0), { container: pagedContainer() });
-  await expect.element(screen.getByText(/\.ts$/).first()).toBeInTheDocument();
-  await vi.waitFor(() => expect(surface().scrollTop).toBe(600));
+  {
+    await using screen = await render(tab(0), { container: pagedContainer() });
+    await expectFileHeaderShown(screen, screen.container, "late-9.ts");
+    await vi.waitFor(() => expect(surface(screen.container).scrollTop).toBe(savedTop));
+  }
+
+  await using screen = await render(tab(0, { path: "early-0.ts", nonce: 1 }), {
+    container: pagedContainer(),
+  });
+  await expectFileHeaderShown(screen, screen.container, "early-0.ts");
+  await expect
+    .element(screen.getByRole("button", { name: "Collapse diff", exact: true }).first())
+    .toHaveAttribute("aria-expanded", "true");
+  expect(surface(screen.container).scrollTop).toBeLessThan(32);
 });
