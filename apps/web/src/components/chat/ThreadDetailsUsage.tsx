@@ -196,6 +196,8 @@ interface ThreadDetailsContextProps {
   readonly onCompact?: (() => void) | undefined;
   /** Why compacting cannot start now; the button stays hoverable to say so. */
   readonly compactUnavailableReason?: string | null | undefined;
+  /** Keeps Compact on the row before the provider reports usage, as a Duet's sidebar does. */
+  readonly compactWithoutUsage?: boolean | undefined;
 }
 
 export function ThreadContextPopover(props: ThreadDetailsContextProps) {
@@ -232,6 +234,7 @@ export function ThreadDetailsContext({
   captainContextDiagnostics,
   onCompact,
   compactUnavailableReason,
+  compactWithoutUsage = false,
 }: ThreadDetailsContextProps) {
   const gt = useGT();
   const m = useMessages();
@@ -244,17 +247,33 @@ export function ThreadDetailsContext({
   const briefing = captainContextDiagnostics ? (
     <ThreadDetailsCaptainContext diagnostics={captainContextDiagnostics} />
   ) : null;
+  const compactButton = onCompact ? (
+    <CompactContextButton onCompact={onCompact} unavailableReason={compactUnavailableReason} />
+  ) : null;
   if (!usage) {
+    const row = (
+      <UsageRow
+        label={gt({ context: "context window row label" })`Context`}
+        icon={<GaugeIcon />}
+        fill={null}
+        tone={null}
+        value={gt({ context: "context usage not reported" })`N/A`}
+        tooltip={gt`The provider has not reported context usage.`}
+      />
+    );
     return (
       <ThreadDetailsSection title={gt`Context window`} variant="usage">
-        <UsageRow
-          label={gt({ context: "context window row label" })`Context`}
-          icon={<GaugeIcon />}
-          fill={null}
-          tone={null}
-          value={gt({ context: "context usage not reported" })`N/A`}
-          tooltip={gt`The provider has not reported context usage.`}
-        />
+        {compactWithoutUsage && compactButton ? (
+          <div className={USAGE_ROW_CLASS}>
+            {/* The subgrid's end padding keeps N/A clear of the button laid over its last column. */}
+            <div className="col-span-full row-start-1 grid grid-cols-subgrid pe-7.5">{row}</div>
+            <span className="col-start-3 row-start-1 flex self-center justify-self-end">
+              {compactButton}
+            </span>
+          </div>
+        ) : (
+          row
+        )}
         {briefing}
       </ThreadDetailsSection>
     );
@@ -293,28 +312,7 @@ export function ThreadDetailsContext({
               </span>
             </span>
           </CollapsibleTrigger>
-          <span className="col-start-3 row-start-1 flex justify-self-end">
-            {onCompact ? (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      size="icon-xs"
-                      variant="secondary"
-                      aria-label={gt`Compact context`}
-                      aria-disabled={compactUnavailableReason ? true : undefined}
-                      onClick={compactUnavailableReason ? undefined : onCompact}
-                    />
-                  }
-                >
-                  <Minimize2Icon className="size-[13px]" />
-                </TooltipTrigger>
-                <TooltipPopup side="top">
-                  {compactUnavailableReason ?? gt`Compact context`}
-                </TooltipPopup>
-              </Tooltip>
-            ) : null}
-          </span>
+          <span className="col-start-3 row-start-1 flex justify-self-end">{compactButton}</span>
         </div>
         <CollapsiblePanel className="col-span-full">
           <div className="px-0.5 pb-0.5">
@@ -356,6 +354,35 @@ export function ThreadDetailsContext({
       </Collapsible>
       {briefing}
     </ThreadDetailsSection>
+  );
+}
+
+function CompactContextButton({
+  onCompact,
+  unavailableReason,
+}: {
+  readonly onCompact: () => void;
+  readonly unavailableReason: string | null | undefined;
+}) {
+  const gt = useGT();
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            size="icon-xs"
+            variant="secondary"
+            aria-label={gt`Compact context`}
+            aria-disabled={unavailableReason ? true : undefined}
+            aria-description={unavailableReason ?? undefined}
+            onClick={unavailableReason ? undefined : onCompact}
+          />
+        }
+      >
+        <Minimize2Icon className="size-[13px]" />
+      </TooltipTrigger>
+      <TooltipPopup side="top">{unavailableReason ?? gt`Compact context`}</TooltipPopup>
+    </Tooltip>
   );
 }
 

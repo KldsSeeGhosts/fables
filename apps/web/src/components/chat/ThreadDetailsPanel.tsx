@@ -230,15 +230,15 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
 
   return (
     <>
-      {glanceSlot &&
-      visible.context &&
-      (props.usage.contextWindow || props.usage.captainContextDiagnostics)
+      {/* A Duet's sidebar keeps its context row from the start, before any usage arrives. */}
+      {glanceSlot && visible.context
         ? createPortal(
             <ThreadDetailsContext
               usage={props.usage.contextWindow}
               captainContextDiagnostics={props.usage.captainContextDiagnostics}
               onCompact={props.onCompactContext}
               compactUnavailableReason={props.compactUnavailableReason}
+              compactWithoutUsage
             />,
             glanceSlot,
           )

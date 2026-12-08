@@ -219,6 +219,7 @@ import { resolveChatCanvasLayout } from "./chatCanvasLayout";
 import { ThreadDetailsPanel } from "./ThreadDetailsPanel";
 import { THREAD_DETAILS_CARD_GAP } from "./threadDetailsCardLayout";
 import { threadDetailsSlotRef } from "../../layout/threadDetailsSlot";
+import { DuetContextRow } from "../captains/DuetContextRow";
 import type { TaskListPlan } from "@t3tools/client-runtime/state/thread-execution";
 
 const threadRef: ScopedThreadRef = {
@@ -344,9 +345,13 @@ function Panel({
   inline = true,
   withScripts = false,
   taskList = null,
+  onCompactContext,
+  compactUnavailableReason = null,
 }: {
   fixture: ReturnType<typeof setup>;
   taskList?: TaskListPlan | null;
+  onCompactContext?: () => void;
+  compactUnavailableReason?: string | null;
   draftId?: DraftId;
   /** Renders an unsent draft in this mode instead of a started thread. */
   draftEnvMode?: "local" | "worktree";
@@ -413,6 +418,8 @@ function Panel({
         onAddProjectScript={scriptResult}
         onUpdateProjectScript={scriptResult}
         onDeleteProjectScript={scriptResult}
+        {...(onCompactContext ? { onCompactContext } : {})}
+        compactUnavailableReason={compactUnavailableReason}
         usage={{
           providerInstanceId: null,
           model: null,
@@ -732,4 +739,54 @@ it("leads a Duet's hosted Now card with Tasks, and splits its flat sections with
     await persistClientSettingsPatch({ threadDetailsItems: {} }, keep);
     setDuetShellForTest(false);
   }
+});
+
+it("keeps a fresh Duet's context row with N/A and a disabled Compact before usage arrives", async () => {
+  using fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
+  const onCompact = vi.fn();
+  const keep = async () => {};
+  await persistClientSettingsPatch({ threadDetailsItems: {} }, keep);
+  try {
+    await using _screen = await render(
+      <>
+        <div className="w-80">
+          <DuetContextRow threadRef={threadRef} />
+        </div>
+        <Panel
+          fixture={fixture}
+          onCompactContext={onCompact}
+          compactUnavailableReason="Nothing to compact yet"
+        />
+      </>,
+    );
+    const row = page.elementLocator(document.querySelector("[data-duet-context]")!);
+    await expect.element(row).toBeVisible();
+    await expect.element(row.getByLabelText("Context: N/A")).toHaveTextContent("ContextN/A");
+    const compact = row.getByRole("button", { name: "Compact context" });
+    await expect.element(compact).toHaveAttribute("aria-disabled", "true");
+    await expect.element(compact).toHaveAccessibleDescription("Nothing to compact yet");
+    // aria-disabled keeps the reason hoverable, so a click still lands but must do nothing.
+    (compact.element() as HTMLElement).click();
+    expect(onCompact).not.toHaveBeenCalled();
+    const value = row.getByText("N/A").element().getBoundingClientRect();
+    expect(value.right).toBeLessThanOrEqual(compact.element().getBoundingClientRect().left);
+
+    await persistClientSettingsPatch({ threadDetailsItems: { context: false } }, keep);
+    await expect.element(row).not.toBeVisible();
+    expect(document.querySelector("[data-duet-context]")!.childElementCount).toBe(0);
+  } finally {
+    await persistClientSettingsPatch({ threadDetailsItems: {} }, keep);
+  }
+});
+
+it("keeps a regular thread's details free of an unreported context row", async () => {
+  using fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
+  await using _screen = await render(
+    <Panel fixture={fixture} onCompactContext={() => {}} compactUnavailableReason={null} />,
+  );
+  await expect.element(page.getByRole("region", { name: "Thread details" })).toBeVisible();
+  await expect.element(page.getByText("N/A")).not.toBeInTheDocument();
+  await expect
+    .element(page.getByRole("button", { name: "Compact context" }))
+    .not.toBeInTheDocument();
 });
