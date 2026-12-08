@@ -2800,7 +2800,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   const body = () => document.querySelector<HTMLElement>("[data-chat-composer-body]");
   await vi.waitFor(() => expect(body()).toHaveAttribute("data-composer-duet", "desktop"));
   await expect.element(screen.getByText(note.text, { exact: true })).not.toBeInTheDocument();
-  await expect.element(screen.getByRole("button", { name: "Inbox" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Inbox" })).not.toBeInTheDocument();
   await expect
     .element(screen.getByRole("button", { name: "Captain messages" }))
     .not.toBeInTheDocument();
