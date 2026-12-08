@@ -1826,8 +1826,9 @@ it.each([
     const touch = cdp();
     await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true });
     await using _touch = {
-      [Symbol.asyncDispose]: () =>
-        touch.send("Emulation.setTouchEmulationEnabled", { enabled: false }),
+      async [Symbol.asyncDispose]() {
+        await touch.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+      },
     };
     const tap = async (button: ReturnType<typeof page.getByRole>) => {
       await expect.element(button).toBeVisible();
