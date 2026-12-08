@@ -12,7 +12,9 @@ import { Text } from "../ui/text";
 export function useTimeOfDayGreeting() {
   const gt = useGT();
   const hour = new Date(`${useNowMinute()}Z`).getHours();
-  return hour < 12 ? gt`Good morning` : hour < 18 ? gt`Good afternoon` : gt`Good evening`;
+  // Late nights are still the evening; morning starts at 5.
+  if (hour >= 5 && hour < 12) return gt`Good morning`;
+  return hour >= 12 && hour < 18 ? gt`Good afternoon` : gt`Good evening`;
 }
 
 /** The terracotta spark above an empty conversation. Static, so it never repaints. */

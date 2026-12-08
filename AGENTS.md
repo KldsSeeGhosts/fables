@@ -22,6 +22,9 @@
 - Upstream checks compare the exact included upstream nightly, not KSG's larger
   encoded run number or the calendar date. Keep fleet installs separate from
   upstream review and merging.
+- For UI work on a machine running the Fables desktop app, run `vp run dev:web`
+  in your worktree and send the user its Local URL to open with **View → Use
+  Custom Frontend…**. See [custom frontends](docs/user/custom-frontends.md).
 - Read [KSG fork procedures](docs/operations/ksg-fork.md) before syncing,
   releasing, signing, or cutting over.
   Do not push, publish, or update running devices unless requested.

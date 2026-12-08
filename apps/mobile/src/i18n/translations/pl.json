@@ -135,7 +135,7 @@
   "e5d6452f7cc33d19": "Zapisz obraz",
   "206e7ded56e57bd0": "Zapisano w Zdjęciach",
   "5d9ec13a4496fad2": "Nie udało się zapisać obrazu",
-  "3b4425712658dc07": "Zezwól aplikacji T3 Code na dodawanie zdjęć w Ustawieniach.",
+  "70323499d27724db": "Zezwól aplikacji Fables na dodawanie zdjęć w Ustawieniach.",
   "2d73953823ca7484": [["position"], " z ", ["total"]],
   "222febaf80bd2401": "Nieaktualne",
   "8f29268b15b0a3c9": "Nieudane",
@@ -286,12 +286,12 @@
   "82bcca755b3375da": "Tunel podglądu jest tam wyłączony, więc jego lokalne serwery otwierają się tylko w przesyłanej przeglądarce.",
   "02149a5e94cf92b9": "To urządzenie nie może otwierać stron localhost",
   "01e9eeba94f16e47": [["reason"], " Nadal możesz używać przesyłanej przeglądarki dla tej karty."],
-  "dfeb121b3d5b58c6": ["Update T3 Code on ", ["environment"]],
+  "19b1b34d4807998a": ["Update Fables on ", ["environment"]],
   "75468727bc97f171": ["Brak połączenia z ", ["environment"]],
   "ef0966762e0bc8a2": ["Nie można połączyć się z ", ["host"]],
-  "af5b12bdf2165f3d": [
+  "8ab22cb5b9e365fe": [
     ["environment"],
-    " runs a version of T3 Code that can't open its localhost pages on this device. Update it there, then try again."
+    " runs a version of Fables that can't open its localhost pages on this device. Update it there, then try again."
   ],
   "e0024a2eaf9b5531": [
     "Strony na localhoście ",
@@ -350,13 +350,13 @@
       }
     ]
   ],
-  "dc169b011b0738a6": [
+  "7b64f93cc5c78116": [
     ["device"],
     " connected through ",
     ["product"],
-    ". If this was not you, remove it in Settings → Access in T3 Code on that computer."
+    ". If this was not you, remove it in Settings → Access in Fables on that computer."
   ],
-  "c8b9648b261cadc6": [
+  "e5b6fc3644321976": [
     [
       "count",
       "plural",
@@ -367,15 +367,15 @@
     ],
     " connected through ",
     ["product"],
-    ". If this was not you, remove them in Settings → Access in T3 Code on that computer."
+    ". If this was not you, remove them in Settings → Access in Fables on that computer."
   ],
-  "264a434905bff2fe": [
+  "a8f38760a85314db": [
     ["device"],
     " połączyło się przez ",
     ["product"],
-    ". Jeśli to nie ty, usuń je w Ustawienia → Dostęp w T3 Code na każdym komputerze."
+    ". Jeśli to nie ty, usuń je w Ustawienia → Dostęp w Fables na każdym komputerze."
   ],
-  "6d9f3fb9c7f97392": [
+  "26bd3e08dbd01f4c": [
     [
       "count",
       "plural",
@@ -388,7 +388,7 @@
     ],
     " przez ",
     ["product"],
-    ". Jeśli to nie ty, usuń je w Ustawienia → Dostęp w T3 Code na każdym komputerze."
+    ". Jeśli to nie ty, usuń je w Ustawienia → Dostęp w Fables na każdym komputerze."
   ],
   "1b724aa461039271": "Odmów",
   "24cb27df6ff1c9fc": "Zatwierdź",
@@ -694,10 +694,10 @@
   "20de429f218cecde": [["name"], " jest przeciążona"],
   "cc68f10e6c5a1150": "Agenci ciągle czekają, aż system zwolni pamięć, więc mogą przestać odpowiadać. Zatrzymanie największego agenta pomoże pozostałym.",
   "86bfd4007360f1b2": "Gdy dysk się zapełni, agenci przestaną działać. Usuń niepotrzebne worktree.",
-  "54088d2b7b56b87b": [
+  "925f4e3511da4066": [
     "Zostało ",
     ["free"],
-    " tam, gdzie T3 Code trzyma dane i worktree. Gdy miejsce się skończy, agenci przestaną działać. Usuń niepotrzebne worktree."
+    " tam, gdzie Fables trzyma dane i worktree. Gdy miejsce się skończy, agenci przestaną działać. Usuń niepotrzebne worktree."
   ],
   "79c1175191d93fb9": "Praca przez większość czasu czeka na wolny procesor, więc agenci i kompilacje działają wolno.",
   "a6932d527b6e3772": "Praca przez większość czasu czeka na odczyty i zapisy dysku, więc agenci działają wolno.",
@@ -1181,7 +1181,7 @@
   "06f372b474ad4cc7": "Środowisko offline",
   "d499607681259951": "Połącz ponownie, aby wczytać zgłoszenia.",
   "9d4dd7d1d3c2c1bf": "Zgłoszenia niedostępne",
-  "129754340233135d": "Update the environment's T3 Code server to browse issues.",
+  "bb7b913d4c5d1a82": "Update the environment's Fables server to browse issues.",
   "a20baba0c6f9c47f": "Połącz środowisko",
   "6302509a41c43566": "Dodaj środowisko w Ustawieniach, aby przeglądać jego zgłoszenia.",
   "ee07a37a7d4fa36f": "Pobranie następnej strony nie powiodło się.",
@@ -2706,6 +2706,10 @@
   "f162c234def3ab67": "Tried in this order. Add a route by pairing this environment again with a link from another network.",
   "d6d44db75e57322b": "W użyciu",
   "40f2237f3d34185f": "Logowanie odmówione",
+  "e0714695efb14842": "znaleziono automatycznie",
+  "7277ba8fdbec9bf4": "sparowano bezpośrednio",
+  "ef47854ab3206640": "Parowanie…",
+  "38d7dab5d4d934bd": "Sparuj bezpośrednio",
   "56a8ce1ec65b9995": ["Zaktualizowano do ", ["version"], "."],
   "33568e1ec527ca9b": "Ponowne uruchamianie i łączenie…",
   "b87311431b699e09": "Instalowanie aktualizacji…",
@@ -2748,6 +2752,8 @@
   "305873990baf4738": "Grupuj wątki panelu bocznego w foldery projektów. Przypięte wątki zostają na górze, a Uśpione i Dokończone pod folderami.",
   "ccc1e5c173b087a2": "Nieciekawy panel boczny (grupowanie po projekcie)",
   "7f4410b72f4ab572": ["Beta: ", ["feature"]],
+  "2f50aa20dc2b1bf0": "Grupy wątków",
+  "af6b4f3907152a1f": "Trzymaj powiązane wątki komputera razem na liście wątków, z wątkami z innych projektów i komputerów. Jego agenci mogą odczytywać i zmieniać grupy. Włącz to dla każdego komputera. Grupy twórz i edytuj w wersji internetowej lub na komputerze.",
   "1c1929d5704758d3": "Powiązane środowiska",
   "c7bf5f50c9f01bd4": "Pozwól agentom na maszynie pracować na Twoich innych maszynach, a ich agentom na niej. Włącz to dla każdej maszyny. Gdy wyłączone, nic nowego nie startuje przez łącze; działające zadania się kończą.",
   "eaa192350a5a77de": "Szybki checkout worktree",
@@ -4246,6 +4252,7 @@
     ]
   ],
   "46215f972e430c49": "Gość",
+  "31bba4f1e8eedc76": "Synchronizowanie wiadomości…",
   "6852a074969dc277": "Brak rozmowy",
   "6b6c65f2ed1d5b86": "Poproś agenta o zbadanie repo, uruchomienie polecenia lub kontynuowanie aktywnego wątku.",
   "f3867dc4375508d8": "Czaty boczne",
@@ -4987,10 +4994,10 @@
     ". It stops when that app quits."
   ],
   "6a98d6150acb70c7": "Manual",
-  "935f25319cc754d1": [
+  "c1f1bc175bf61ef0": [
     "Runs independently on ",
     ["platform"],
-    ". Disconnecting this device does not stop it. T3 Code does not restart it."
+    ". Disconnecting this device does not stop it. Fables does not restart it."
   ],
   "a279312cbf1d834e": "Oczekiwanie w oryginalnym wątku",
   "ba8d5d38bac36bdf": "Wysłano",
@@ -8293,6 +8300,14 @@
     ["host"],
     ", innej maszyny. Dodaj go jako osobne środowisko."
   ],
+  "a00650204a67f954": "Bezpośrednio można sparować tylko adres znaleziony przez T3 Connect.",
+  "3706b4712aa54731": "Połącz się z tym środowiskiem przed bezpośrednim parowaniem.",
+  "4d46008614db6682": "Połącz się z tym środowiskiem przez T3 Connect przed bezpośrednim parowaniem.",
+  "9d050497bcffdc91": "Zaktualizuj Fables w tym środowisku, aby sparować bezpośrednio.",
+  "2f27f3ecb9bf8c15": ["Środowisko nie mogło wydać kodu parowania: ", ["cause"]],
+  "fdf05ae83a79abfe": "To środowisko nie jest już zapisane.",
+  "515cd49a93147b17": "To urządzenie nie mogło podpisać żądania parowania.",
+  "392aee0f679754d8": "Wylogowano z T3 Connect podczas parowania.",
   "9e0bfb0117e752dd": "URL środowiska jest nieprawidłowy.",
   "78b74c9039fcde9a": "Edytować można tylko środowiska z zapisanym bearer.",
   "3aebd53b885b54da": "Zapisane poświadczenie bearer jest niedostępne.",
@@ -8315,6 +8330,7 @@
     ["host"],
     ", który jest już zapisany. Dodaj go jako trasę w ustawieniach tego środowiska."
   ],
+  "cf60d69dc03bf548": "Podczas parowania ta trasa została zmieniona lub usunięta.",
   "dbd54874f8c4c135": "Kolejność tras musi wymieniać każdą zapisaną trasę raz.",
   "35ae3cbd471897be": ["Profil połączenia ", ["connectionId"], " nie jest połączeniem bearer."],
   "da5aa1c1c5cb3638": ["Profil połączenia ", ["connectionId"], " nie jest połączeniem SSH."],
@@ -8581,6 +8597,7 @@
   "f3a20bc869f9c539": "Running",
   "5a7e44a538c37a3c": "Wymaga odpowiedzi",
   "16cd8bf81e62872d": "Zakończono, ale nie zapisano wyniku",
+  "93d09b982a05c1cd": "Delivered",
   "4ae37de6f27f1119": "Failed",
   "c5da2bee092d7758": "Cancelled",
   "91c33a156932da65": "Offline, stan nieznany",
@@ -12384,11 +12401,6 @@
   "f85063dff043ecce": ["Adres ", ["url"], ". Pokaż kontrolki przeglądarki"],
   "c2e9b932ea44799a": "Wyjdź z obrazu w obrazie",
   "ae2afe28c1d8d481": "Obraz w obrazie",
-  "19b1b34d4807998a": ["Update Fables on ", ["environment"]],
-  "8ab22cb5b9e365fe": [
-    ["environment"],
-    " runs a version of Fables that can't open its localhost pages on this device. Update it there, then try again."
-  ],
   "ca6caf15eddf0fb3": "Wysyłka została odrzucona.",
   "1e1462aa94650d01": "Nie udało się zapisać pobrania",
   "e0dba26c06830eb7": "Wybierz pliki",
@@ -12657,7 +12669,7 @@
   "3c064832bcd53bea": "Praca czeka na procesor lub dysk, więc agenci działają wolno.",
   "1c528b5b00db717f": ["Dostępne: ", ["available"]],
   "e66fe4ed3b24dc9d": "Agenci czekają, aż system zwolni pamięć.",
-  "b1f5101e4ce5006d": "Miejsce, w którym T3 Code przechowuje dane i worktrees",
+  "a2df00de05b0ce9f": "Miejsce, w którym Fables przechowuje dane i worktrees",
   "63a6e6f43bf1dfcb": "Nothing is waiting on you.",
   "8e29458dd3fdf5c1": "Zatwierdzenie",
   "ba008f583c9d24bc": "Question",
@@ -13068,7 +13080,6 @@
   "6fe4f3dc8564a2e4": "Wczytywanie kolejnych zgłoszeń",
   "916ef61df1b2381a": "Ponów wczytywanie kolejnych zgłoszeń",
   "ceb3277ddbff1866": "Wczytaj więcej zgłoszeń",
-  "bb7b913d4c5d1a82": "Update the environment's Fables server to browse issues.",
   "c0a2d58ea50122a3": "Tracker to odrzucił.",
   "f101ed3586e8039c": "Zamknij paletę poleceń",
   "fc080539514cc277": "Szukaj poleceń, projektów i wątków",
@@ -13637,6 +13648,7 @@
   "b42f1e77c4462130": "Wszyscy, którzy używają go do dyktowania, stracą dostęp.",
   "ecfde332cd778baf": "Usuń klucz",
   "a2f4d7c36423bbe5": "Żaden model transkrypcji nie pasuje.",
+  "d26940b4c84bc412": "Nie udało się sparować bezpośrednio",
   "13ae98076a9970ef": ["Usunąć ", ["route"], "?"],
   "78901263cee625c0": "Twoje uprawnienia",
   "d1df54e97a50d299": [["scope"], ": Dozwolone"],
@@ -13645,8 +13657,11 @@
   "9baafd679777cbfd": "Host odmówił logowania tego urządzenia. Sparuj ten adres ponownie przez Dodaj trasę.",
   "7b7075fbefa09a51": ["Usuń trasę ", ["route"]],
   "8b2c656056276495": "Znaleziono automatycznie",
+  "e5b172ccc7d67441": "Sparowano bezpośrednio",
+  "58e50732a57c3e94": "Usuwane po wylogowaniu z T3 Connect lub zmianie konta.",
   "3d4be11b053efa4a": ["Trasa ", ["position"], " z ", ["count"]],
   "ebecc712208e02ad": [["address"], " · znaleziono automatycznie"],
+  "5a6ecd53c23f1ef1": [["address"], " · sparowano bezpośrednio"],
   "369d06ab8037283f": "Dotyczy trasy oznaczonej W użyciu. Inne trasy mogą mieć inne uprawnienia i nie zostały sprawdzone.",
   "09b131a81b2a523b": "Nie udało się rozpocząć logowania przez OpenRouter. Spróbuj ponownie.",
   "02157f2744ed96c4": "OpenRouter nie zaakceptował tego logowania. Zaloguj się ponownie.",
@@ -13714,7 +13729,7 @@
   "06159fe223ae0433": "Pomijaj bloki kodu",
   "95be9183d2878d55": "Zatrzymaj podgląd",
   "92d17671e6a4dff8": "Odtwórz podgląd",
-  "184c28e16922152d": "To jest T3 Code. Odpowiedź Twojego agenta jest gotowa do przeczytania na głos.",
+  "79f342244003fee1": "To jest Fables. Odpowiedź Twojego agenta jest gotowa do przeczytania na głos.",
   "8ed56457c94b3078": "Działa w wybranym środowisku, więc odpowiedzi są czytane bez opuszczania go.",
   "635dac88b4f0e978": ["Anuluj pobieranie ", ["name"]],
   "f3df412f1662e110": ["Pobrano ", ["percent"], "%"],
@@ -13837,6 +13852,7 @@
   "2e6a07a7d9171845": ["Powiadomienia wymagają ", ["product"], " w tej wersji aplikacji."],
   "ef321515d35aa916": "Zainstaluj nowszą wersję aplikacji, aby włączyć powiadomienia",
   "a4003c18149ab034": "Powiadomienia agenta są niedostępne na tej platformie.",
+  "d54834c9ff78cc32": "Nie udało się wyłączyć aktualizacji aktywności agenta.",
   "5446e5374cd0f737": "Szukaj licencji open source",
   "4a80e125de9c47ab": "Wyczyść wyszukiwanie pakietów",
   "3b9f6d1b64931317": "Otwiera stronę projektu",
@@ -13979,6 +13995,8 @@
   "8fad9df87dfc16db": "Szukaj modeli lub języków",
   "840f960ceb691cbb": "Zamknij modele transkrypcji",
   "0a70d902051d79b2": "Wyczyść wyszukiwanie modeli",
+  "45ec8af7ad5160ba": "Nie udało się wczytać modeli transkrypcji",
+  "7ee572efc5170f66": [["environment"], " nie zwróciło listy modeli."],
   "e72fc91d7b66d8a9": "Żaden model nie pasuje",
   "855412abbed9880e": "Brak modeli transkrypcji",
   "bdd86981622f76e5": "Spróbuj innej nazwy lub języka.",
@@ -14077,6 +14095,9 @@
   "5e1c8b8b6c8dc95c": "preferowany mikrofon",
   "344f18b7e0c9de55": "kolejność mikrofonów",
   "854d61dc6458ad00": "bluetooth",
+  "4caa6ffee1092bb4": "czytanie na głos",
+  "546215171deda60b": "zamiana tekstu na mowę",
+  "2146c98fa97a90de": "dostawca mowy",
   "dc845cca193227bc": "przypięte projekty",
   "4152826c1131416d": "tłumaczenie",
   "ecda66e1e997fa4d": "angielski",
@@ -14677,9 +14698,12 @@
   "234faf7d865dd9e7": "Nie udało się przeszukać wiadomości wątku",
   "de4527462589ccca": ["Brak wątków w ", ["project"]],
   "660cc8dae49b790d": "Nie udało się wysłać wiadomości z kolejki",
+  "1f14011de2815e3b": "Could not reorder queued message",
   "5d10a3131a8d5949": "Automatyzacja",
   "4fb2612d7b539d95": "Nie udało się wznowić kolejki",
   "88fd7892a67d9bac": "Otwiera tę wiadomość w composerze do edycji",
+  "80e57cd0062cce7a": ["Move queued message ", ["number"], " up"],
+  "84385049d2e40a79": ["Move queued message ", ["number"], " down"],
   "b5e9dcc6e500bf20": ["Wyślij teraz, wiadomość w kolejce ", ["number"]],
   "2ef0a0cae25e2ffd": "Kolejka wstrzymana",
   "62180f6d3648fd2f": "Brak wiadomości czekających w tej kolejce.",
@@ -14987,7 +15011,6 @@
   "26e3b5867302b070": "Wiadomości nie są zapisane w pamięci podręcznej",
   "c090d9a671e29ce6": "Połącz to środowisko ponownie, aby załadować rozmowę.",
   "b93a0fc300745519": "Nie udało się zsynchronizować wiadomości",
-  "31bba4f1e8eedc76": "Synchronizowanie wiadomości…",
   "df4264a13829e7f0": "Ładowanie wiadomości…",
   "ed12ae36a17a12b7": [
     [
@@ -15099,7 +15122,7 @@
   "76f33bfd46f00759": "Quota unavailable.",
   "1f8486f9b5a75976": "Nie udało się zapisać dostępu do użycia",
   "411d9136c9e0dae3": "Pokazać użycie agentów?",
-  "b8621dc367f22530": "T3 Code odczytuje te dane z każdego agenta w całym systemie. Wybierz, którym agentom na to pozwolić.",
+  "61920a107faaf395": "Fables odczytuje te dane z każdego agenta w całym systemie. Wybierz, którym agentom na to pozwolić.",
   "16d1331d666983ae": "Możesz to zmienić dla każdego agenta w wersji webowej lub desktopowej: Ustawienia → Dostawcy.",
   "20b2af0ee024aed5": [["environment"], " · ", ["detail"]],
   "a4620bf76d66be52": "Zezwól",
@@ -15535,34 +15558,5 @@
   "b69448db9ed41631": "Same as other threads",
   "4adf676eba86b357": "In Duets",
   "33e8919ab260d875": "Choose a different tool-call view for a Duet's current and earlier conversations. Solo and other subagent threads keep the main setting.",
-  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne.",
-  "d54834c9ff78cc32": "Nie udało się wyłączyć aktualizacji aktywności agenta.",
-  "45ec8af7ad5160ba": "Nie udało się wczytać modeli transkrypcji",
-  "7ee572efc5170f66": [["environment"], " nie zwróciło listy modeli."],
-  "4caa6ffee1092bb4": "czytanie na głos",
-  "546215171deda60b": "zamiana tekstu na mowę",
-  "2146c98fa97a90de": "dostawca mowy",
-  "af6b4f3907152a1f": "Trzymaj powiązane wątki komputera razem na liście wątków, z wątkami z innych projektów i komputerów. Jego agenci mogą odczytywać i zmieniać grupy. Włącz to dla każdego komputera. Grupy twórz i edytuj w wersji internetowej lub na komputerze.",
-  "2f50aa20dc2b1bf0": "Grupy wątków",
-  "a00650204a67f954": "Bezpośrednio można sparować tylko adres znaleziony przez T3 Connect.",
-  "3706b4712aa54731": "Połącz się z tym środowiskiem przed bezpośrednim parowaniem.",
-  "19ec7f443ee94399": "Zaktualizuj T3 Code w tym środowisku, aby sparować bezpośrednio.",
-  "2f27f3ecb9bf8c15": ["Środowisko nie mogło wydać kodu parowania: ", ["cause"]],
-  "fdf05ae83a79abfe": "To środowisko nie jest już zapisane.",
-  "515cd49a93147b17": "To urządzenie nie mogło podpisać żądania parowania.",
-  "e0714695efb14842": "znaleziono automatycznie",
-  "ef47854ab3206640": "Parowanie…",
-  "38d7dab5d4d934bd": "Sparuj bezpośrednio",
-  "4d46008614db6682": "Połącz się z tym środowiskiem przez T3 Connect przed bezpośrednim parowaniem.",
-  "392aee0f679754d8": "Wylogowano z T3 Connect podczas parowania.",
-  "7277ba8fdbec9bf4": "sparowano bezpośrednio",
-  "e5b172ccc7d67441": "Sparowano bezpośrednio",
-  "58e50732a57c3e94": "Usuwane po wylogowaniu z T3 Connect lub zmianie konta.",
-  "5a6ecd53c23f1ef1": [["address"], " · sparowano bezpośrednio"],
-  "d26940b4c84bc412": "Nie udało się sparować bezpośrednio",
-  "cf60d69dc03bf548": "Podczas parowania ta trasa została zmieniona lub usunięta.",
-  "1f14011de2815e3b": "Could not reorder queued message",
-  "80e57cd0062cce7a": ["Move queued message ", ["number"], " up"],
-  "84385049d2e40a79": ["Move queued message ", ["number"], " down"],
-  "93d09b982a05c1cd": "Delivered"
+  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne."
 }

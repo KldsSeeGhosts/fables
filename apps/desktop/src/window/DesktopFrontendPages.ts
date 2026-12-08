@@ -4,7 +4,9 @@ import type { CustomFrontendSource } from "../app/DesktopCustomFrontend.ts";
 import { m } from "../i18n/messages.ts";
 
 export const PICKER_ORIGIN = "https://frontend-picker.invalid";
-export const GUIDE = "https://t3.codes/docs/custom-frontends";
+// Fables keeps its own guide: upstream's tells agents to rebase onto an upstream tag.
+export const GUIDE =
+  "https://github.com/KldsSeeGhosts/fables/blob/ksg/dev/docs/user/custom-frontends.md";
 export const TERMS = "https://t3.codes/terms-of-service#liability";
 
 const escapeHtml = (value: string) =>
@@ -22,12 +24,12 @@ const styles = `
   --text: light-dark(#18181b, #f5f5f5);
   --muted: light-dark(#62626b, #a3a3a3);
   --border: light-dark(#d4d4d8, #393939);
-  --accent: light-dark(oklch(0.488 0.217 264), oklch(0.571 0.21 264));
+  --accent: #ba5936;
   --warning: light-dark(#92400e, #fbbf24);
 }
 * { box-sizing: border-box; }
 body, h1, p { margin: 0; }
-body { color: var(--text); background: light-dark(#fdfdfd, #101010); }
+body { color: var(--text); background: light-dark(#fcfcfa, #101010); }
 h1 { font-size: 18px; font-weight: 600; }
 input, button {
   height: 34px; border: 1px solid var(--border); border-radius: 8px;
@@ -77,7 +79,7 @@ footer a:hover { color: var(--text); text-decoration: underline; }
 <form action="${PICKER_ORIGIN}/use">
 <header>
 <h1>${escapeHtml(m(msg("Custom frontend")))}</h1>
-<p>${escapeHtml(m(msg("T3 Code will load this frontend at startup. Switch back anytime from View.")))}</p>
+<p>${escapeHtml(m(msg("Fables will load this frontend at startup. Switch back anytime from View.")))}</p>
 </header>
 <div>
 <div class="field">

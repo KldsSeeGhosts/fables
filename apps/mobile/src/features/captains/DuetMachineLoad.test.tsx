@@ -163,7 +163,7 @@ it("says the exact figures and the stall on tap", async () => {
     expect(state.alert).toHaveBeenNthCalledWith(
       3,
       "Disk",
-      "250.0 GB free\nWhere T3 Code keeps its data and worktrees",
+      "250.0 GB free\nWhere Fables keeps its data and worktrees",
     );
   } finally {
     await act(() => root.unmount());

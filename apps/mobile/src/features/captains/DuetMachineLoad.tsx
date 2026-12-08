@@ -87,7 +87,7 @@ function MachineLoadGauge(props: {
         ? gauge.tone === "none"
           ? gt`${{ available: formatBytes(gauge.availableMemoryBytes) }} available`
           : gt`Agents wait while the system frees up memory.`
-        : gt`Where T3 Code keeps its data and worktrees`;
+        : gt`Where Fables keeps its data and worktrees`;
   const fill =
     gauge.tone === "severe"
       ? tokens.failed

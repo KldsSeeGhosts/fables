@@ -71,7 +71,7 @@ export function environmentLifetimeCopy(
       return {
         label: resolve(msg({ context: "server lifetime badge" })`Manual`),
         description: resolve(
-          msg`Runs independently on ${{ platform }}. Disconnecting this device does not stop it. T3 Code does not restart it.`,
+          msg`Runs independently on ${{ platform }}. Disconnecting this device does not stop it. Fables does not restart it.`,
         ),
       };
     default:
