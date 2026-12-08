@@ -25,8 +25,8 @@ export function createScrollVisibility() {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    isVisible(top: number, bottom: number) {
-      return height > 0 && top < scroll + height && bottom > scroll;
+    isVisible(top: number, bottom: number, overscan = 0) {
+      return height > 0 && top < scroll + height + overscan && bottom > scroll - overscan;
     },
   };
 }
@@ -39,17 +39,20 @@ export function useScrollRowVisibility(
   viewport: ScrollVisibility,
   offset: number,
   enabled: boolean,
+  overscan = 0,
 ) {
   const [layout, setLayout] = useState<{ y: number; height: number } | null>(null);
-  const visible = useSyncExternalStore(
-    enabled ? viewport.subscribe : subscribeNever,
-    () =>
-      enabled &&
-      layout !== null &&
-      viewport.isVisible(offset + layout.y, offset + layout.y + layout.height),
-  );
+  const visibility = useSyncExternalStore(enabled ? viewport.subscribe : subscribeNever, () => {
+    if (!enabled || layout === null) return "hidden";
+    const top = offset + layout.y;
+    const bottom = top + layout.height;
+    if (viewport.isVisible(top, bottom)) return "visible";
+    return viewport.isVisible(top, bottom, overscan) ? "nearby" : "hidden";
+  });
   return {
-    visible,
+    visible: visibility === "visible",
+    nearby: visibility !== "hidden",
+    height: layout?.height,
     onLayout: (event: LayoutChangeEvent) => {
       const { y, height } = event.nativeEvent.layout;
       setLayout((old) => (old?.y === y && old.height === height ? old : { y, height }));
