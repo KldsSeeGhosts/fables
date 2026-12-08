@@ -39,6 +39,18 @@ export interface DuetCompactionState {
 const isBareCompactCommand = (text: string) => text.trim().toLowerCase() === "/compact";
 
 /**
+ * Whether the thread's queue already holds a bare `/compact`, wherever it sits. A thread sends
+ * one message at a time, so a tap while one waits would only queue a duplicate of it.
+ */
+export function hasQueuedCompactCommand(
+  queuedMessages: ReadonlyArray<QueuedThreadMessage>,
+): boolean {
+  return queuedMessages.some(
+    (message) => isBareCompactCommand(message.text) && message.attachments.length === 0,
+  );
+}
+
+/**
  * The compaction state the composer tracks for the thread it shows, read here for the Duet's
  * own conversation so the brief's Compact action can reflect it from anywhere.
  */

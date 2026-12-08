@@ -255,6 +255,54 @@ it("says Compacting… while a queued /compact is delivering now", async () => {
   }
 });
 
+it("holds Compact while a /compact waits in the queue behind the delivering message", async () => {
+  state.structure = usageStructure();
+  state.shell = shell;
+  state.queues = { [threadKey]: [queuedCompact()] };
+  const { container, root } = await renderRow();
+  try {
+    const compact = container.querySelector("button")!;
+    // It has not started delivering, so the label stays truthful while the tap is held.
+    expect(compact.textContent).toBe("Compact");
+    expect(compact.disabled).toBe(true);
+    await act(async () => {
+      compact.click();
+    });
+    expect(state.enqueue).not.toHaveBeenCalled();
+  } finally {
+    await act(() => root.unmount());
+  }
+});
+
+it("enqueues one /compact across repeated taps", async () => {
+  state.structure = usageStructure();
+  state.shell = shell;
+  // The outbox publishes the message as soon as it is enqueued, as the real manager does.
+  state.enqueue.mockImplementation(async (message: QueuedThreadMessage) => {
+    state.queues = { [threadKey]: [message] };
+  });
+  const { container, root } = await renderRow();
+  try {
+    const row = () => (
+      <DuetContextRow environmentId={environmentId} captain={captain} hostAvailable={true} />
+    );
+    await act(async () => {
+      container.querySelector("button")!.click();
+    });
+    expect(state.enqueue).toHaveBeenCalledTimes(1);
+    // The next tap lands on the re-rendered row, which now sees the queued /compact.
+    await act(() => root.render(row()));
+    const compact = container.querySelector("button")!;
+    expect(compact.disabled).toBe(true);
+    await act(async () => {
+      compact.click();
+    });
+    expect(state.enqueue).toHaveBeenCalledTimes(1);
+  } finally {
+    await act(() => root.unmount());
+  }
+});
+
 it("holds Compact while the conversation holds nothing to summarize", async () => {
   state.structure = usageStructure([]);
   state.shell = shell;

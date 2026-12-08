@@ -17,7 +17,7 @@ import {
   v2Projection,
 } from "../../../../../packages/client-runtime/src/state/orchestrationV2TestFixtures";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
-import { duetCompactionState, duetContextWindow } from "./duetContext";
+import { duetCompactionState, duetContextWindow, hasQueuedCompactCommand } from "./duetContext";
 
 const environmentId = EnvironmentId.make("duet-environment");
 const threadId = v2Projection.thread.id;
@@ -268,6 +268,32 @@ describe("duetCompactionState", () => {
         queuedMessages: [],
         dispatchingMessageId: null,
       }).hasCompactableConversation,
+    ).toBe(false);
+  });
+});
+
+describe("hasQueuedCompactCommand", () => {
+  it("holds a /compact waiting its turn, wherever it sits in the queue", () => {
+    const compact = queuedCompact();
+    const other: QueuedThreadMessage = { ...compact, messageId: MessageId.make("queued-other") };
+    expect(hasQueuedCompactCommand([compact])).toBe(true);
+    expect(hasQueuedCompactCommand([{ ...other, text: "Fix the failing test" }, compact])).toBe(
+      true,
+    );
+    expect(hasQueuedCompactCommand([compact, { ...other, text: "Then ship it" }])).toBe(true);
+  });
+
+  it("holds a /compact only while the queue holds a bare one", () => {
+    expect(hasQueuedCompactCommand([])).toBe(false);
+    expect(
+      hasQueuedCompactCommand([
+        { ...queuedCompact(), messageId: MessageId.make("queued-typed"), text: "/compact now" },
+      ]),
+    ).toBe(false);
+    expect(
+      hasQueuedCompactCommand([
+        { ...queuedCompact(), messageId: MessageId.make("queued-chat"), text: "Fix the test" },
+      ]),
     ).toBe(false);
   });
 });

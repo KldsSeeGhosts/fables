@@ -25,7 +25,7 @@ import {
   useThreadOutboxMessages,
 } from "../../state/use-thread-outbox";
 import { ProfileCard } from "./DuetProfileRows";
-import { duetCompactionState, duetContextWindow } from "./duetContext";
+import { duetCompactionState, duetContextWindow, hasQueuedCompactCommand } from "./duetContext";
 import { useDuetTokens } from "./useDuetTokens";
 
 /**
@@ -58,12 +58,16 @@ export function DuetContextRow(props: {
     queuedMessages: queue,
     dispatchingMessageId,
   });
+  // A `/compact` still waiting its turn is not delivering, so it reads as idle yet must not
+  // be asked for twice.
+  const compactQueued = hasQueuedCompactCommand(queue);
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const enabled =
     props.hostAvailable &&
     canOperate &&
     shell !== null &&
     !isCompacting &&
+    !compactQueued &&
     hasCompactableConversation;
 
   const compact = () => {

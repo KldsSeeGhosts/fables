@@ -11642,9 +11642,9 @@
       }
     ]
   ],
-  "84abaaf04253aea5": "O trabalho espera por uma CPU livre ou pelo disco, então os agentes ficam lentos.",
+  "3c064832bcd53bea": "O trabalho espera por uma CPU ou pelo disco, então os agentes ficam lentos.",
   "1c528b5b00db717f": [["available"], " disponíveis"],
-  "2a38ecc77815d9a8": "Os agentes ficam esperando enquanto o sistema libera memória.",
+  "e66fe4ed3b24dc9d": "Os agentes esperam enquanto o sistema libera memória.",
   "b1f5101e4ce5006d": "Onde o T3 Code guarda seus dados e worktrees",
   "63a6e6f43bf1dfcb": "Nothing is waiting on you.",
   "8e29458dd3fdf5c1": "Aprovação",

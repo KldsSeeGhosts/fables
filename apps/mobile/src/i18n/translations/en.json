@@ -11470,9 +11470,9 @@
       }
     ]
   ],
-  "84abaaf04253aea5": "Work waits for a free CPU or for the disk, so agents run slowly.",
+  "3c064832bcd53bea": "Work waits for a CPU or disk, so agents run slowly.",
   "1c528b5b00db717f": [["available"], " available"],
-  "2a38ecc77815d9a8": "Agents keep waiting while the system frees up memory.",
+  "e66fe4ed3b24dc9d": "Agents wait while the system frees up memory.",
   "b1f5101e4ce5006d": "Where T3 Code keeps its data and worktrees",
   "63a6e6f43bf1dfcb": "Nothing is waiting on you.",
   "8e29458dd3fdf5c1": "Approval",

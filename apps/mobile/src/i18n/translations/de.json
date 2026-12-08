@@ -11688,9 +11688,9 @@
       }
     ]
   ],
-  "84abaaf04253aea5": "Die Arbeit wartet auf eine freie CPU oder auf die Festplatte, daher laufen Agents langsam.",
+  "3c064832bcd53bea": "Die Arbeit wartet auf eine CPU oder Festplatte, daher laufen Agents langsam.",
   "1c528b5b00db717f": [["available"], " verfügbar"],
-  "2a38ecc77815d9a8": "Agents warten immer wieder, während das System Arbeitsspeicher freigibt.",
+  "e66fe4ed3b24dc9d": "Agents warten, während das System Arbeitsspeicher freigibt.",
   "b1f5101e4ce5006d": "Wo T3 Code seine Daten und Worktrees speichert",
   "63a6e6f43bf1dfcb": "Nothing is waiting on you.",
   "8e29458dd3fdf5c1": "Genehmigung",

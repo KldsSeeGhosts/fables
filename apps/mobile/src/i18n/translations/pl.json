@@ -12661,9 +12661,9 @@
       }
     ]
   ],
-  "84abaaf04253aea5": "Praca czeka na wolny procesor lub na dysk, więc agenci działają wolno.",
+  "3c064832bcd53bea": "Praca czeka na procesor lub dysk, więc agenci działają wolno.",
   "1c528b5b00db717f": ["Dostępne: ", ["available"]],
-  "2a38ecc77815d9a8": "Agenci ciągle czekają, aż system zwolni pamięć.",
+  "e66fe4ed3b24dc9d": "Agenci czekają, aż system zwolni pamięć.",
   "b1f5101e4ce5006d": "Miejsce, w którym T3 Code przechowuje dane i worktrees",
   "63a6e6f43bf1dfcb": "Nothing is waiting on you.",
   "8e29458dd3fdf5c1": "Zatwierdzenie",

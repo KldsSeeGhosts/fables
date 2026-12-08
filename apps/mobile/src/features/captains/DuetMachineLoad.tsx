@@ -73,11 +73,11 @@ function MachineLoadGauge(props: {
               other: part`${{ count: gauge.cpuCount }} CPUs`,
             },
           )}`
-        : gt`Work waits for a free CPU or for the disk, so agents run slowly.`
+        : gt`Work waits for a CPU or disk, so agents run slowly.`
       : gauge.key === "memory"
         ? gauge.tone === "none"
           ? gt`${{ available: formatBytes(gauge.availableMemoryBytes) }} available`
-          : gt`Agents keep waiting while the system frees up memory.`
+          : gt`Agents wait while the system frees up memory.`
         : gt`Where T3 Code keeps its data and worktrees`;
   const fill =
     gauge.tone === "severe"

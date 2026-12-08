@@ -137,7 +137,7 @@ it("carries a storage stall into the CPU gauge", async () => {
     });
     expect(state.alert).toHaveBeenCalledWith(
       "CPU",
-      "42%\nWork waits for a free CPU or for the disk, so agents run slowly.",
+      "42%\nWork waits for a CPU or disk, so agents run slowly.",
     );
   } finally {
     await act(() => root.unmount());
