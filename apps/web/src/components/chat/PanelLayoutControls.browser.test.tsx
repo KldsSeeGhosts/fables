@@ -267,6 +267,12 @@ it("dots the Duet sidebar toggle while the Duet has unread handoffs", async () =
   const toggle = screen.getByRole("button", { name: "Toggle right panel" });
   await expect.element(toggle).toHaveAttribute("aria-description", "Handoffs, 2 unread");
   expect(toggle.element().querySelectorAll("span")).toHaveLength(1);
+
+  // The open sidebar's Handoffs row carries the count instead.
+  await screen.rerender(headerControls({ tabId: "duet-tab", rightPanelOpen: true }));
+  const open = screen.getByRole("button", { name: "Toggle right panel" });
+  await expect.element(open).not.toHaveAttribute("aria-description");
+  expect(open.element().querySelectorAll("span")).toHaveLength(0);
 });
 
 function Workspace() {

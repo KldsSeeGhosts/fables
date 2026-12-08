@@ -75,7 +75,7 @@ function DuetRightPanelToggle({
       <button
         type="button"
         aria-label={label}
-        aria-description={count > 0 ? unreadLabel : undefined}
+        aria-description={count > 0 && !control.open ? unreadLabel : undefined}
         aria-pressed={control.open}
         onPointerDown={() => {
           closeFromPanelByPointer.current =
@@ -93,7 +93,7 @@ function DuetRightPanelToggle({
         className="relative shrink-0 [-webkit-app-region:no-drag]"
       >
         <PanelRightIcon aria-hidden className="size-4" strokeWidth={2.25} />
-        {count > 0 ? (
+        {count > 0 && !control.open ? (
           <span
             aria-hidden
             className="absolute -end-0.5 -top-0.5 size-2 rounded-full bg-(--duet-needs-input,var(--warning-foreground))"
