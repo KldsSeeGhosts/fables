@@ -17,6 +17,7 @@ import type { MenuAction } from "@react-native-menu/menu";
 import { useGT, useMessages, plural, part } from "gt-react-native";
 import { useContext, useState } from "react";
 import { Pressable, View } from "react-native";
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
 
 import { Atom } from "effect/reactivity";
 import { environmentThreadDetails } from "../../state/threads";
@@ -46,6 +47,8 @@ import {
 import type { DuetNeedsYouEntry } from "./duetNavigation";
 import { useOpenDuetNeedsYouEntry } from "./DuetNeedsYouSection";
 import type { DuetTokens } from "./duetTokens";
+import { CHORUS_GLOW, CHORUS_WASH, CHORUS_WASH_TOP } from "./chorusSky";
+import { useChorusSky } from "./useChorusSky";
 import { useDuetTokens } from "./useDuetTokens";
 
 export interface DuetHomeRow {
@@ -247,6 +250,33 @@ const CHORUS_BADGE: Record<Exclude<DuetRowTrail["kind"], "quiet">, AppSymbolName
   failed: "exclamationmark.circle",
 };
 
+/** The band's sky: PR 40's wash ramp and centered glow, behind the stars. */
+function ChorusBandWash(props: { readonly color: string }) {
+  return (
+    <Svg
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      pointerEvents="none"
+      style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+    >
+      <Defs>
+        <LinearGradient id="chorusBandWash" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={props.color} stopOpacity={CHORUS_WASH_TOP} />
+          <Stop offset="0.24" stopColor={props.color} stopOpacity={CHORUS_WASH} />
+          <Stop offset="0.6" stopColor={props.color} stopOpacity={CHORUS_WASH} />
+          <Stop offset="1" stopColor={props.color} stopOpacity={0} />
+        </LinearGradient>
+        <RadialGradient id="chorusBandGlow" cx="50%" cy="55%" rx="75%" ry="50%" fx="50%" fy="55%">
+          <Stop offset="0" stopColor={props.color} stopOpacity={CHORUS_GLOW} />
+          <Stop offset="1" stopColor={props.color} stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Rect width="100%" height="100%" fill="url(#chorusBandWash)" />
+      <Rect width="100%" height="100%" fill="url(#chorusBandGlow)" />
+    </Svg>
+  );
+}
+
 /** Chorus leads Home as one centered disc with its name; its state is a corner badge. */
 function ChorusMedallion(props: {
   readonly row: DuetHomeRow;
@@ -262,6 +292,7 @@ function ChorusMedallion(props: {
   const { row, tokens } = props;
   const gt = useGT();
   const message = useMessages();
+  const sky = useChorusSky();
   const trailLabel = useTrailLabel();
   const ready = row.fleetState === undefined || row.fleetState === "ready";
   const trail = duetRowTrail({ captain: row.captain, activity: row.activity });
@@ -290,6 +321,7 @@ function ChorusMedallion(props: {
           : tokens.placeholder;
   return (
     <View className="items-center pb-1 pt-2" onLayout={visibility.onLayout}>
+      <ChorusBandWash color={sky.color} />
       <ChorusSkyMotion
         ready={ready}
         visible={visibility.visible}
@@ -382,6 +414,13 @@ function ChorusMedallion(props: {
         >
           {row.captain.name}
         </Text>
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          pointerEvents="none"
+          className="absolute inset-0 rounded-xl"
+          style={{ borderWidth: 1, borderColor: sky.ring }}
+        />
       </Pressable>
     </View>
   );

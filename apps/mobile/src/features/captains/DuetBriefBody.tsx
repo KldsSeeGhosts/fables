@@ -80,7 +80,10 @@ import {
   useCaptainsDirectory,
   useCaptainEnvironments,
 } from "./useCaptainsDirectory";
+import { useChorusSky } from "./useChorusSky";
 import { useDuetTokens } from "./useDuetTokens";
+import { DuetContextRow } from "./DuetContextRow";
+import { DuetMachineLoad } from "./DuetMachineLoad";
 import { DuetProfileAgentWork } from "./DuetProfileAgentWork";
 import { ProfileCard, ProfileRow, Section } from "./DuetProfileRows";
 import { soloRowModelName, SoloRowTime, SoloSpeedBolt } from "./SoloRowMeta";
@@ -408,6 +411,7 @@ export function DuetBriefBody(props: {
 }) {
   const gt = useGT();
   const tokens = useDuetTokens();
+  const sky = useChorusSky();
   const navigation = useNavigation();
   const { environmentId, captain, hostAvailable } = props;
   const [tab, setTab] = useState<DuetProfileTab>("now");
@@ -430,6 +434,15 @@ export function DuetBriefBody(props: {
               />
             )}
           </NightSkyViewportItem>
+          {captain.kind === "chorus" ? (
+            <View
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              pointerEvents="none"
+              className="absolute inset-0 rounded-full"
+              style={{ borderWidth: 1, borderColor: sky.ring }}
+            />
+          ) : null}
           {status.badge ? (
             <View
               accessibilityElementsHidden
@@ -497,12 +510,22 @@ export function DuetBriefBody(props: {
       <DuetProfileTabs selected={tab} onSelect={setTab} />
       {tab === "now" ? (
         <>
+          {/* The Duet's own work leads; the Solos it delegates follow. */}
+          {props.agentWorkThread ? (
+            <DuetProfileAgentWork threadRef={props.agentWorkThread} />
+          ) : null}
           <ProfileSolos
             environmentId={environmentId}
             captain={captain}
             hostAvailable={hostAvailable}
             onOpenLineage={props.onOpenLineage}
           />
+          <DuetContextRow
+            environmentId={environmentId}
+            captain={captain}
+            hostAvailable={hostAvailable}
+          />
+          <DuetMachineLoad environmentId={environmentId} hostAvailable={hostAvailable} />
           {captain.kind === "chorus" ? <ProfileFleet /> : null}
           <Section title={gt`Scheduled tasks`}>
             <DuetBriefAutomations
@@ -511,9 +534,6 @@ export function DuetBriefBody(props: {
               hostAvailable={hostAvailable}
             />
           </Section>
-          {props.agentWorkThread ? (
-            <DuetProfileAgentWork threadRef={props.agentWorkThread} />
-          ) : null}
           <DuetProfileComputer
             environmentId={environmentId}
             captain={captain}
