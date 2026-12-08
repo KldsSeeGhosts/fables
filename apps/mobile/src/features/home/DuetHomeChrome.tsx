@@ -157,12 +157,13 @@ export function DuetHomeChrome(props: {
     <View
       className="flex-1"
       style={{
-        backgroundColor: tokens.background,
+        backgroundColor: columnSky ? undefined : tokens.background,
         paddingLeft: safeArea.left,
         paddingRight: safeArea.right,
       }}
     >
-      {/* The column's sky already covers this surface; a second one doubles the wash. */}
+      {/* The column's sky owns this surface: a second sky doubles the wash, and an opaque
+          root fill would hide the first. */}
       {columnSky ? null : <DuetSidebarSky visible={props.visible} />}
       {/* The sky fills the whole surface, so the status-bar inset pads the content, not the root. */}
       <View className="flex-1" style={{ paddingTop: Math.max(safeArea.top, 8) }}>

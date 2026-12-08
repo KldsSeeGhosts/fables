@@ -27,6 +27,7 @@ import {
   useNativeColumnLayoutMetrics,
   useNativeLayoutMetrics,
 } from "../../../native/native-layout-metrics";
+import { DuetColumnSkyContext } from "../../captains/DuetSidebarSky";
 import { duetShellEnabled } from "../../captains/duetShell";
 import { HomeRouteScreen } from "../../home/HomeRouteScreen";
 import { WorkspaceConnectionTitle } from "../../home/WorkspaceConnectionTitle";
@@ -96,6 +97,7 @@ function WorkspaceRootContent() {
   const { width: windowWidth } = useWindowDimensions();
   const { layout, startNewTask } = useAdaptiveWorkspaceLayout();
   const primaryColumn = use(NativePrimaryColumnContext);
+  const columnSky = use(DuetColumnSkyContext);
   const columnMetrics = useNativeColumnLayoutMetrics();
   const nativeMetrics = useNativeLayoutMetrics();
   const deviceType = useDeviceType();
@@ -162,7 +164,10 @@ function WorkspaceRootContent() {
 
   return (
     <WorkspaceTabsContext value={context}>
-      <View className={sidebarPicker ? "flex-1 bg-drawer" : "flex-1 bg-screen"}>
+      {/* The column's sky paints this surface, so an opaque fill here would hide the wash. */}
+      <View
+        className={columnSky ? "flex-1" : sidebarPicker ? "flex-1 bg-drawer" : "flex-1 bg-screen"}
+      >
         <NativeStackScreenOptions
           optionsVersion={[
             settingsOpen,

@@ -9,6 +9,7 @@ import {
 } from "react-native-safe-area-context";
 import { DuetColumnSkyContext, DuetSidebarSky } from "../features/captains/DuetSidebarSky";
 import { duetShellEnabled } from "../features/captains/duetShell";
+import { useDuetTokens } from "../features/captains/useDuetTokens";
 import { NativeColumnLayoutMetricsContext } from "./native-layout-metrics";
 import type { NativeLayoutMetrics } from "../lib/reserved-regions";
 import { NativeLayoutObserver } from "./NativeLayoutObserver";
@@ -33,7 +34,10 @@ export function NativeColumnContent(props: {
   const tabActivity = use(NativeWorkspaceTabActivityContext);
   // The Duet shell draws columns flush on one surface, split from the sidebar by a hairline.
   const duetShell = duetShellEnabled;
+  // The column sky paints every pixel of the surface, so no opaque fill beneath it may cover
+  // the wash: the column root and the content wrapper keep theirs only when no sky paints.
   const columnSky = props.sky === true && duetShell;
+  const tokens = useDuetTokens();
   const shared = use(WorkspaceColumnMetricsContext);
   const [measured, setMeasured] = useState<NativeLayoutMetrics | null>(null);
   const onMetrics = (next: NativeLayoutMetrics) => {
@@ -57,7 +61,10 @@ export function NativeColumnContent(props: {
     },
   };
   return (
-    <View className={props.primary ? "flex-1 bg-drawer" : "flex-1 bg-header"}>
+    <View
+      className={columnSky ? "flex-1" : props.primary ? "flex-1 bg-drawer" : "flex-1 bg-header"}
+      style={columnSky ? { backgroundColor: tokens.background } : undefined}
+    >
       {columnSky ? <DuetSidebarSky visible={props.skyVisible === true} /> : null}
       <SafeAreaProvider style={{ flex: 1 }}>
         <SafeAreaView
@@ -69,7 +76,7 @@ export function NativeColumnContent(props: {
           style={{ flex: 1 }}
         >
           <View
-            className={`flex-1 overflow-hidden ${props.primary ? "bg-drawer" : "bg-screen"} ${props.insetTop === false || duetShell ? "" : "rounded-t-[28px]"}`}
+            className={`flex-1 overflow-hidden ${columnSky ? "" : props.primary ? "bg-drawer" : "bg-screen"} ${props.insetTop === false || duetShell ? "" : "rounded-t-[28px]"}`}
             style={
               props.backgroundColor === undefined
                 ? undefined
