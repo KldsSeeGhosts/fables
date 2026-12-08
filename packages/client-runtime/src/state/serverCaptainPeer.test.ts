@@ -38,7 +38,7 @@ const linkedEnvironmentId = EnvironmentId.make("linked-peer-host");
 const sourceThreadId = ThreadId.make("captain:release:0");
 const recipientThreadId = ThreadId.make("captain:scout:0");
 const messageId = "bb5986d5-90df-48b1-b0f8-68c54f03c9c7";
-const pendingMessage = {
+const peerFixture = {
   id: messageId,
   sourceEnvironmentId: environmentId,
   sourceThreadId,
@@ -50,7 +50,7 @@ const pendingMessage = {
   origin: "peer-mail",
   intent: "handoff",
   text: "Take over the release checklist.",
-  status: "pending_approval",
+  status: "delivered",
   createdAt: "2026-11-30T20:00:00.000Z",
 } satisfies CaptainPeerMessage;
 const target = new PrimaryConnectionTarget({
@@ -75,7 +75,7 @@ it.effect("peer mutations revalidate the affected mailbox queries", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const mailboxReads = yield* Queue.unbounded<{ readonly threadId: ThreadId }>();
-      let message: CaptainPeerMessage = pendingMessage;
+      let message: CaptainPeerMessage = peerFixture;
       let linkedMessage: CaptainPeerMessage | null = null;
       const client = {
         [WS_METHODS.captainPeerMailbox]: (input: { readonly threadId: ThreadId }) =>
@@ -89,16 +89,6 @@ it.effect("peer mutations revalidate the affected mailbox queries", () =>
                   : [],
             }),
           ),
-        [WS_METHODS.captainPeerApprove]: () =>
-          Effect.sync(() => {
-            message = { ...message, status: "delivered" };
-            return { id: messageId, status: message.status };
-          }),
-        [WS_METHODS.captainPeerDismiss]: () =>
-          Effect.sync(() => {
-            message = { ...message, status: "dismissed" };
-            return { id: messageId, status: message.status };
-          }),
         [WS_METHODS.captainPeerRead]: () =>
           Effect.sync(() => {
             message = { ...message, status: "read" };
@@ -108,7 +98,7 @@ it.effect("peer mutations revalidate the affected mailbox queries", () =>
           Effect.sync(() => {
             if (input.environmentId === linkedEnvironmentId) {
               linkedMessage = {
-                ...pendingMessage,
+                ...peerFixture,
                 recipientEnvironmentId: linkedEnvironmentId,
                 status: "delivered",
               };
@@ -201,18 +191,6 @@ it.effect("peer mutations revalidate the affected mailbox queries", () =>
       expect(yield* readSourceMailbox).toEqual({ messages: [message] });
       expect(yield* Queue.poll(mailboxReads)).toEqual(Option.none());
 
-      const approved = yield* Effect.promise(() =>
-        runAtomCommand(
-          registry,
-          atoms.captainPeerApprove,
-          { environmentId, input: { threadId: sourceThreadId, id: messageId } },
-          { reportFailure: false, reportDefect: false },
-        ),
-      );
-      expect(approved._tag).toBe("Success");
-      expect(yield* Queue.take(mailboxReads)).toEqual({ threadId: sourceThreadId });
-      expect(yield* Queue.take(mailboxReads)).toEqual({ threadId: recipientThreadId });
-
       const readRecipientMailbox = AtomRegistry.getResult(registry, recipientMailbox, {
         suspendOnWaiting: true,
       });
@@ -252,7 +230,6 @@ it.effect("peer mutations revalidate the affected mailbox queries", () =>
                 sourceThreadId,
                 recipientThreadId,
                 captainId: CaptainId.make("scout"),
-                intent: "handoff",
                 text: "Take over the release checklist.",
                 ...(to === undefined ? {} : { environmentId: to }),
               },
@@ -280,29 +257,12 @@ it.effect("peer mutations revalidate the affected mailbox queries", () =>
       expect(yield* Queue.take(linkedMailboxReads)).toEqual({ threadId: recipientThreadId });
       expect(yield* Queue.take(mailboxReads)).toEqual({ threadId: sourceThreadId });
 
-      message = pendingMessage;
+      message = peerFixture;
       yield* SubscriptionRef.set(session, Option.some({ client } as RpcSession));
       expect(new Set([yield* Queue.take(mailboxReads), yield* Queue.take(mailboxReads)])).toEqual(
         new Set([{ threadId: sourceThreadId }, { threadId: recipientThreadId }]),
       );
-      expect(yield* readSourceMailbox).toEqual({ messages: [pendingMessage] });
-
-      const dismissed = yield* Effect.promise(() =>
-        runAtomCommand(
-          registry,
-          atoms.captainPeerDismiss,
-          {
-            environmentId,
-            input: { threadId: sourceThreadId, id: messageId },
-          },
-          { reportFailure: false, reportDefect: false },
-        ),
-      );
-      expect(dismissed._tag).toBe("Success");
-      expect(yield* Queue.take(mailboxReads)).toEqual({ threadId: sourceThreadId });
-      expect(yield* readSourceMailbox).toEqual({
-        messages: [{ ...pendingMessage, status: "dismissed" }],
-      });
+      expect(yield* readSourceMailbox).toEqual({ messages: [peerFixture] });
     }),
   ),
 );
