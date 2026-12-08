@@ -25,6 +25,8 @@ export function NativeColumnContent(props: {
   readonly backgroundColor?: ColorValue;
   /** Paints the Duet sky across the whole column surface, under the rail and the status band. */
   readonly sky?: boolean;
+  /** Whether the column's route is on screen; false parks its winks. */
+  readonly skyVisible?: boolean;
   /** Shares this column's metrics across workspace tabs; see `WorkspaceColumnMetricsContext`. */
   readonly column?: string;
 }) {
@@ -56,7 +58,7 @@ export function NativeColumnContent(props: {
   };
   return (
     <View className={props.primary ? "flex-1 bg-drawer" : "flex-1 bg-header"}>
-      {columnSky ? <DuetSidebarSky visible /> : null}
+      {columnSky ? <DuetSidebarSky visible={props.skyVisible === true} /> : null}
       <SafeAreaProvider style={{ flex: 1 }}>
         <SafeAreaView
           edges={{
