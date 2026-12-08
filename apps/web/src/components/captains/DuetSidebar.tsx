@@ -80,7 +80,7 @@ import { CaptainTasksDrawer } from "./CaptainTasksDrawer";
 import { captainDrawerTabAtom, duetSidebarViewAtom, type DuetProfileTab } from "./captainBriefTab";
 import { useCaptainEnvironments, useFleetChorus } from "./captainsDirectory";
 import { DuetWorkspaceFallback } from "./DuetWorkspaceFallback";
-import { DuetGlanceRow } from "./DuetGlance";
+import { DuetContextRow } from "./DuetContextRow";
 import { DuetProfileAgentWork } from "./DuetProfileAgentWork";
 import { CaptainInboxCard } from "./CaptainsInbox";
 import { useOpenCaptainThread } from "./captainNavigation";
@@ -369,7 +369,7 @@ function DuetProfile({
           </div>
         </div>
       </div>
-      <DuetGlanceRow threadRef={threadRef} conversationRef={primaryRef} />
+      <DuetContextRow threadRef={threadRef} />
       <ScrollArea scrollFade orientation="vertical" className="min-h-0 flex-1">
         <div className="px-3 pb-6">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-0.5">

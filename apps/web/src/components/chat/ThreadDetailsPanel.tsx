@@ -37,7 +37,6 @@ import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
 import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
 import { useCaptain } from "../captains/useCaptain";
 import { openDuetWorkspace } from "../captains/captainBriefTab";
-import { DuetGlanceTiles } from "../captains/DuetGlance";
 import { isThreadDetailsHosted, useThreadDetailsSlot } from "../../layout/threadDetailsSlot";
 import { HiddenThreadContext } from "./backgroundThread";
 import { useStableCallback } from "../../hooks/useStableCallback";
@@ -231,13 +230,13 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
 
   return (
     <>
-      {glanceSlot
+      {glanceSlot &&
+      visible.context &&
+      (props.usage.contextWindow || props.usage.captainContextDiagnostics)
         ? createPortal(
-            <DuetGlanceTiles
-              environmentId={props.environmentId}
-              usage={props.usage}
-              showUsage={visible.usage}
-              showContext={visible.context}
+            <ThreadDetailsContext
+              usage={props.usage.contextWindow}
+              captainContextDiagnostics={props.usage.captainContextDiagnostics}
               onCompact={props.onCompactContext}
               compactUnavailableReason={props.compactUnavailableReason}
             />,
@@ -563,8 +562,8 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                         </div>
                       </DuetDetailsSection>
                     ) : null}
-                    {/* The sidebar's glance row shows context and usage above every tab. */}
-                    {!glanceSlot && (visible.usage || visible.context) ? (
+                    {/* The sidebar shows context above every tab; usage stays here. */}
+                    {visible.usage || (!glanceSlot && visible.context) ? (
                       // The first row already reads "Context"; a visible title covers it and the usage limits.
                       <DuetDetailsSection title={hosted ? gt`Usage` : gt`Context`} hosted={hosted}>
                         <div className="grid grid-cols-[1rem_minmax(0,max-content)_minmax(min-content,1fr)] gap-x-1.5 ps-3 pe-2">
@@ -574,7 +573,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                               environmentId={props.environmentId}
                             />
                           ) : null}
-                          {visible.context ? (
+                          {!glanceSlot && visible.context ? (
                             <ThreadDetailsContext
                               usage={props.usage.contextWindow}
                               captainContextDiagnostics={props.usage.captainContextDiagnostics}

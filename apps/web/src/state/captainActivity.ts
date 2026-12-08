@@ -38,7 +38,6 @@ import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
 import { environmentShell } from "./shell";
-import { duetOpenPullRequests, sameDuetPullRequests } from "./duetPullRequests";
 import { environmentThreadShells, threadEnvironment } from "./threads";
 
 const liveSnapshotAtom = Atom.family((environmentId: EnvironmentId) =>
@@ -154,28 +153,6 @@ const liveCaptainConversationShellsAtom = Atom.family((key: string) => {
 
 export function useLiveCaptainConversationShells(ref: ScopedThreadRef) {
   return useAtomValue(liveCaptainConversationShellsAtom(threadKey(ref)));
-}
-
-// The conversation's shells compare without their pull requests, so each shell is read again.
-const duetPullRequestsAtom = Atom.family((key: string) =>
-  Atom.make((get) =>
-    duetOpenPullRequests(
-      get(liveCaptainConversationShellsAtom(key)).map(
-        (shell) =>
-          get(
-            liveThreadShells.quietThreadShellAtom({
-              environmentId: shell.environmentId,
-              threadId: shell.id,
-            }),
-          ) ?? shell,
-      ),
-    ),
-  ).pipe(Atom.withEquality(sameDuetPullRequests), Atom.withLabel(`web-duet-pull-requests:${key}`)),
-);
-
-/** Open pull requests across a Duet's conversation and its Solos. */
-export function useDuetPullRequests(ref: ScopedThreadRef) {
-  return useAtomValue(duetPullRequestsAtom(threadKey(ref)));
 }
 
 export interface CaptainShelfActivity {

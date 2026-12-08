@@ -251,18 +251,35 @@ html:root[data-app-shell="duet"] {
     }
   }
 
-  /* Chorus sits in the sidebar's sky, so its band only adds a glow around the emblem. */
-  [data-chorus-sky] {
+  /* Chorus's band sits deeper than the sky around it, so it keeps its own place at the top. */
+  [data-chorus-sky],
+  [data-chorus-medallion] {
     --chorus-sky: #4f48b5;
-    background: radial-gradient(
-      75% 50% at 50% 55%,
-      color-mix(in srgb, var(--chorus-sky) 10%, transparent),
-      transparent
-    );
 
     @variant dark {
       --chorus-sky: #aaa4f6;
     }
+  }
+
+  [data-chorus-sky] {
+    background:
+      radial-gradient(
+        75% 55% at 50% 55%,
+        color-mix(in srgb, var(--chorus-sky) 16%, transparent),
+        transparent
+      ),
+      linear-gradient(
+        to bottom,
+        color-mix(in srgb, var(--chorus-sky) 6%, transparent),
+        color-mix(in srgb, var(--chorus-sky) 12%, transparent) 1.5rem,
+        color-mix(in srgb, var(--chorus-sky) 12%, transparent) 60%,
+        transparent
+      );
+  }
+
+  [data-chorus-medallion] {
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chorus-sky) 22%, transparent);
   }
 
   [data-duet-overview-card] {
@@ -378,11 +395,12 @@ html:root[data-app-shell="duet"] {
   }
 }
 
-/* A Duet's Now tab is one panel. Its sections, the details card it hosts among them, sit on the
+/* A Duet's Tasks and Workspace tabs are each one panel. Its sections, the details card it hosts among them, sit on the
    sidebar and are split by one hairline each; the components drop their own cards. A section
    that renders nothing (a details block whose rows are all empty) is skipped, so lines never
    double or dangle. */
 [data-duet-profile-now],
+[data-duet-profile-workspace-tab],
 [data-duet-now-group] {
   --duet-now-line: color-mix(in srgb, var(--foreground) 9%, transparent);
 
@@ -393,7 +411,9 @@ html:root[data-app-shell="duet"] {
   }
 }
 
-[data-duet-profile-now] [data-thread-details-panel="slot"] .thread-details-stack {
+:is([data-duet-profile-now], [data-duet-profile-workspace-tab])
+  [data-thread-details-panel="slot"]
+  .thread-details-stack {
   gap: 0;
 
   > [data-thread-details-hosted]:has(> :last-child > :only-child:empty) {

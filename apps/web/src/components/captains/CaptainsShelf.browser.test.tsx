@@ -638,7 +638,7 @@ async function renderSidebarShelf(rows: Parameters<typeof CaptainShelfList>[0]["
   };
 }
 
-it("spreads the Chorus sky to the sidebar edges under one Fables wordmark", async () => {
+it("spreads the Chorus sky to the sidebar edges", async () => {
   vi.mocked(useCaptainActivity).mockReturnValue(liveChorus());
   await using shelf = await renderSidebarShelf([
     {
@@ -653,18 +653,13 @@ it("spreads the Chorus sky to the sidebar edges under one Fables wordmark", asyn
   ]);
   const medallion = shelf.screen.getByRole("button", { name: /^Chorus, Ready/ });
   await expect.element(medallion).toBeVisible();
-  const wordmarks = shelf.group.querySelectorAll<HTMLElement>("[data-duet-wordmark]");
-  expect(wordmarks).toHaveLength(1);
-  await expect.element(shelf.screen.getByText("Fables", { exact: true })).toBeVisible();
 
   const group = shelf.group.getBoundingClientRect();
   const sky = shelf.group.querySelector("[data-chorus-sky]")!.getBoundingClientRect();
   expect(sky.left).toBe(group.left);
   expect(sky.right).toBe(group.right);
   expect(sky.top).toBe(group.top);
-  const wordmark = wordmarks[0]!.getBoundingClientRect();
   const button = medallion.element().getBoundingClientRect();
-  expect(wordmark.bottom).toBeLessThanOrEqual(button.top);
   expect(button.left).toBeGreaterThan(sky.left);
   expect(button.right).toBeLessThan(sky.right);
   const duets = shelf.group.querySelector('[data-sidebar-row="shelf:captains"]')!;
@@ -693,17 +688,16 @@ it("paints the Chorus sky at both sidebar edges in light and dark", async () => 
       },
       { environmentId, captain: captainNamed("alpha", "Alpha"), attention: 0, working: false },
     ]);
-    await expect
-      .element(shelf.screen.getByRole("button", { name: /^Chorus, Ready/ }))
-      .toBeVisible();
+    const medallion = shelf.screen.getByRole("button", { name: /^Chorus, Ready/ });
+    await expect.element(medallion).toBeVisible();
     const pixel = await renderedPixels(shelf.group);
     const box = shelf.group.getBoundingClientRect();
-    const fables = shelf.group.querySelector("[data-duet-wordmark]")!.getBoundingClientRect();
+    const emblem = medallion.element().getBoundingClientRect();
     const duets = shelf.group
       .querySelector('[data-sidebar-row="shelf:captains"]')!
       .getBoundingClientRect();
     const unpainted = pixel(box.left + 1, duets.top + 2);
-    for (const y of [box.top + 2, (fables.top + fables.bottom) / 2, fables.bottom + 40]) {
+    for (const y of [box.top + 2, (emblem.top + emblem.bottom) / 2, emblem.bottom - 4]) {
       const left = pixel(box.left + 1, y);
       const right = pixel(box.right - 2, y);
       expect(colorDistance(left, unpainted), `${mode} left edge at ${y}`).toBeGreaterThan(12);
@@ -732,15 +726,6 @@ async function renderedPixels(element: Element) {
 
 const colorDistance = (a: number[], b: number[]) =>
   a.reduce((sum, value, index) => sum + Math.abs(value - (b[index] ?? 0)), 0);
-
-it("keeps the Fables wordmark above the Duets when no Chorus is pinned", async () => {
-  await using shelf = await renderSidebarShelf([
-    { environmentId, captain: captainNamed("alpha", "Alpha"), attention: 0, working: false },
-  ]);
-  await expect.element(shelf.screen.getByText("Fables", { exact: true })).toBeVisible();
-  expect(shelf.group.querySelector("[data-chorus-sky]")).toBeNull();
-  expect(shelf.group.querySelectorAll("[data-duet-wordmark]")).toHaveLength(1);
-});
 
 it("shows a running Chorus from its live activity, not the row's placeholder", async () => {
   await using screen = await renderChorus(liveChorus({ working: true }));
