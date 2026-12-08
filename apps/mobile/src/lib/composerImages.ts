@@ -462,10 +462,9 @@ export async function pickComposerImages(input: { readonly existingCount: number
 export type ComposerMediaSource = "library" | "camera";
 
 async function isCameraUnavailableIosSimulator(): Promise<boolean> {
-  const [{ Platform }, { isDevice }] = await Promise.all([
-    import("react-native"),
-    import("expo-device"),
-  ]);
+  // Metro's dynamic import enumerates React Native getters, including unavailable native modules.
+  const { Platform } = require("react-native") as typeof import("react-native");
+  const { isDevice } = await import("expo-device");
   return Platform.OS === "ios" && !isDevice;
 }
 
