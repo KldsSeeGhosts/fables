@@ -3859,9 +3859,6 @@
   "202218c66cf95127": "Sent by T3 Code",
   "79dc8f0e03d92a29": "Editando",
   "a4a5a4c55a65e00d": ["Ações da mensagem da fila ", ["number"]],
-  "80e57cd0062cce7a": ["Move queued message ", ["number"], " up"],
-  "84385049d2e40a79": ["Move queued message ", ["number"], " down"],
-  "1f14011de2815e3b": "Could not reorder queued message",
   "30acc752519ca54c": "Enviar agora",
   "d6b87a22ba495d54": "Editar",
   "7e1dfa006cfc266b": "Remover",
@@ -14458,5 +14455,8 @@
   "58e50732a57c3e94": "Removido quando você sai do T3 Connect ou troca de conta.",
   "5a6ecd53c23f1ef1": [["address"], " · pareado diretamente"],
   "d26940b4c84bc412": "Não foi possível parear diretamente",
-  "cf60d69dc03bf548": "Esta rota foi alterada ou removida durante o pareamento."
+  "cf60d69dc03bf548": "Esta rota foi alterada ou removida durante o pareamento.",
+  "1f14011de2815e3b": "Could not reorder queued message",
+  "80e57cd0062cce7a": ["Move queued message ", ["number"], " up"],
+  "84385049d2e40a79": ["Move queued message ", ["number"], " down"]
 }

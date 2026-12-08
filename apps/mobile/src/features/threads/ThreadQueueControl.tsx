@@ -421,15 +421,13 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                   </Pressable>
                 </Menu>
                 {queuedRuns.length > 1 ? (
-                  // Outside the edit row and full row height, so a near miss never opens the editor.
-                  <View className="shrink-0 flex-col justify-center self-stretch">
+                  <View className="shrink-0 flex-row items-center">
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={gt`Move queued message ${{ number: index + 1 }} up`}
                       disabled={!controls.canMoveUp}
                       onPress={() => void move(run.id, "up")}
-                      hitSlop={{ left: 8, right: 8 }}
-                      className="flex-1 items-center justify-center px-2 active:opacity-70 disabled:opacity-40"
+                      className="size-[44px] items-center justify-center active:opacity-70 disabled:opacity-40"
                     >
                       <SymbolView
                         name="chevron.up"
@@ -442,8 +440,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                       accessibilityLabel={gt`Move queued message ${{ number: index + 1 }} down`}
                       disabled={!controls.canMoveDown}
                       onPress={() => void move(run.id, "down")}
-                      hitSlop={{ left: 8, right: 8 }}
-                      className="flex-1 items-center justify-center px-2 active:opacity-70 disabled:opacity-40"
+                      className="size-[44px] items-center justify-center active:opacity-70 disabled:opacity-40"
                     >
                       <SymbolView
                         name="chevron.down"

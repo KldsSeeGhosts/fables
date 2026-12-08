@@ -3970,9 +3970,6 @@
   "202218c66cf95127": "Sent by T3 Code",
   "79dc8f0e03d92a29": "Редактируется",
   "a4a5a4c55a65e00d": ["Действия для сообщения в очереди ", ["number"]],
-  "80e57cd0062cce7a": ["Move queued message ", ["number"], " up"],
-  "84385049d2e40a79": ["Move queued message ", ["number"], " down"],
-  "1f14011de2815e3b": "Could not reorder queued message",
   "30acc752519ca54c": "Отправить сейчас",
   "d6b87a22ba495d54": "Изменить",
   "7e1dfa006cfc266b": "Удалить",
@@ -15343,5 +15340,8 @@
   "58e50732a57c3e94": "Удаляется при выходе из T3 Connect или смене аккаунта.",
   "5a6ecd53c23f1ef1": [["address"], " · сопряжено напрямую"],
   "d26940b4c84bc412": "Не удалось выполнить прямое сопряжение",
-  "cf60d69dc03bf548": "Во время сопряжения этот маршрут был изменён или удалён."
+  "cf60d69dc03bf548": "Во время сопряжения этот маршрут был изменён или удалён.",
+  "1f14011de2815e3b": "Could not reorder queued message",
+  "80e57cd0062cce7a": ["Move queued message ", ["number"], " up"],
+  "84385049d2e40a79": ["Move queued message ", ["number"], " down"]
 }

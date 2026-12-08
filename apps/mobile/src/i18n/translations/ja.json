@@ -3702,9 +3702,6 @@
   "202218c66cf95127": "Sent by T3 Code",
   "79dc8f0e03d92a29": "編集中",
   "a4a5a4c55a65e00d": ["キュー内のメッセージ ", ["number"], " の操作"],
-  "80e57cd0062cce7a": ["Move queued message ", ["number"], " up"],
-  "84385049d2e40a79": ["Move queued message ", ["number"], " down"],
-  "1f14011de2815e3b": "Could not reorder queued message",
   "30acc752519ca54c": "今すぐ送信",
   "d6b87a22ba495d54": "編集",
   "7e1dfa006cfc266b": "削除",
@@ -13688,5 +13685,8 @@
   "58e50732a57c3e94": "T3 Connect からサインアウトするか、アカウントを切り替えると削除されます。",
   "5a6ecd53c23f1ef1": [["address"], " · 直接ペアリング済み"],
   "d26940b4c84bc412": "直接ペアリングできませんでした",
-  "cf60d69dc03bf548": "ペアリング中にこのルートが変更または削除されました。"
+  "cf60d69dc03bf548": "ペアリング中にこのルートが変更または削除されました。",
+  "1f14011de2815e3b": "Could not reorder queued message",
+  "80e57cd0062cce7a": ["Move queued message ", ["number"], " up"],
+  "84385049d2e40a79": ["Move queued message ", ["number"], " down"]
 }

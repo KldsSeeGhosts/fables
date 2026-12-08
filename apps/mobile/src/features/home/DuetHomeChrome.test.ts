@@ -38,7 +38,7 @@ function duetLabelsOpeningSettingsEnvironments(): string[] {
 describe("Duet home environments entry", () => {
   it("labels every entry that opens SettingsEnvironments with the route title", () => {
     const labels = duetLabelsOpeningSettingsEnvironments();
-    expect(labels.length).toBeGreaterThanOrEqual(2);
+    expect(labels).toHaveLength(3);
     expect(labels).toEqual(labels.map(() => settingsEnvironmentsRouteTitle()));
   });
 });

@@ -3623,9 +3623,6 @@
   "202218c66cf95127": "Sent by T3 Code",
   "79dc8f0e03d92a29": "编辑中",
   "a4a5a4c55a65e00d": ["排队消息 ", ["number"], " 的操作"],
-  "80e57cd0062cce7a": ["Move queued message ", ["number"], " up"],
-  "84385049d2e40a79": ["Move queued message ", ["number"], " down"],
-  "1f14011de2815e3b": "Could not reorder queued message",
   "30acc752519ca54c": "立即发送",
   "d6b87a22ba495d54": "编辑",
   "7e1dfa006cfc266b": "移除",
@@ -13312,5 +13309,8 @@
   "58e50732a57c3e94": "退出 T3 Connect 或切换账号时会被移除。",
   "5a6ecd53c23f1ef1": [["address"], " · 已直接配对"],
   "d26940b4c84bc412": "无法直接配对",
-  "cf60d69dc03bf548": "配对期间，此线路已更改或移除。"
+  "cf60d69dc03bf548": "配对期间，此线路已更改或移除。",
+  "1f14011de2815e3b": "Could not reorder queued message",
+  "80e57cd0062cce7a": ["Move queued message ", ["number"], " up"],
+  "84385049d2e40a79": ["Move queued message ", ["number"], " down"]
 }

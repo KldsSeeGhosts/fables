@@ -3726,9 +3726,6 @@
   "202218c66cf95127": "Sent by T3 Code",
   "79dc8f0e03d92a29": "편집 중",
   "a4a5a4c55a65e00d": ["대기 메시지 ", ["number"], " 작업"],
-  "80e57cd0062cce7a": ["Move queued message ", ["number"], " up"],
-  "84385049d2e40a79": ["Move queued message ", ["number"], " down"],
-  "1f14011de2815e3b": "Could not reorder queued message",
   "30acc752519ca54c": "지금 보내기",
   "d6b87a22ba495d54": "편집",
   "7e1dfa006cfc266b": "제거",
@@ -13608,5 +13605,8 @@
   "58e50732a57c3e94": "T3 Connect에서 로그아웃하거나 계정을 전환하면 제거됩니다.",
   "5a6ecd53c23f1ef1": [["address"], " · 직접 페어링됨"],
   "d26940b4c84bc412": "직접 페어링하지 못했습니다",
-  "cf60d69dc03bf548": "페어링 중에 이 경로가 변경되거나 삭제되었습니다."
+  "cf60d69dc03bf548": "페어링 중에 이 경로가 변경되거나 삭제되었습니다.",
+  "1f14011de2815e3b": "Could not reorder queued message",
+  "80e57cd0062cce7a": ["Move queued message ", ["number"], " up"],
+  "84385049d2e40a79": ["Move queued message ", ["number"], " down"]
 }
