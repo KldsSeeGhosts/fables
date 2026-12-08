@@ -570,6 +570,72 @@ it("keeps a Solo restart under the owner and only uses the latest attempt's dest
   expect(landed?.changesRequested).toBeUndefined();
 });
 
+it("merges a remote peer handoff into one card", () => {
+  const home = EnvironmentId.make("home");
+  const remote = EnvironmentId.make("remote");
+  const duet = CaptainId.make("duet");
+  const sourceThread = ThreadId.make("captain:duet:1");
+  const recipientThread = ThreadId.make("captain:release:1");
+  const runId = RunId.make("run-1");
+
+  const source = {
+    id: "peer:handoff-1",
+    captainId: duet,
+    ownerEnvironmentId: home,
+    sourceThreadId: sourceThread,
+    receiptKey: "peer:handoff-1",
+    destinationProjection: false,
+    environmentId: home,
+    threadId: sourceThread,
+    runId: null,
+    title: "Handoff to release",
+    delivery: "source_queued",
+    execution: "queued",
+    settlement: "none",
+    statusAvailable: true,
+    pendingRequest: null,
+    updatedAt: "2026-12-08T10:00:00.000Z",
+  } satisfies CaptainAssignmentSummary;
+
+  const destination = {
+    id: "incoming-peer:handoff-1",
+    captainId: duet,
+    ownerEnvironmentId: home,
+    sourceThreadId: sourceThread,
+    receiptKey: "peer:handoff-1",
+    destinationProjection: true,
+    environmentId: home,
+    threadId: recipientThread,
+    runId,
+    title: "Handoff to release",
+    delivery: "destination_accepted",
+    execution: "running",
+    settlement: "none",
+    statusAvailable: true,
+    pendingRequest: null,
+    updatedAt: "2026-12-08T10:01:00.000Z",
+  } satisfies CaptainAssignmentSummary;
+
+  const index = indexCaptainAssignments([
+    { environmentId: home, page: { assignments: [source], nextCursor: null }, connected: true },
+    {
+      environmentId: remote,
+      page: { assignments: [destination], nextCursor: null },
+      connected: true,
+    },
+  ]);
+
+  const cards = index.byEnvironment.get(home)?.get(duet);
+  expect(cards).toHaveLength(1);
+  expect(cards?.[0]).toMatchObject({
+    id: "peer:handoff-1",
+    delivery: "destination_accepted",
+    threadId: recipientThread,
+    runId,
+    execution: "running",
+  });
+});
+
 import { threadKey } from "./entities.ts";
 import { scopeThreadShell, type EnvironmentThreadShell } from "./models.ts";
 import { v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
