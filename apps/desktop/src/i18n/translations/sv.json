@@ -201,7 +201,10 @@
   "65b878f79a7dbd5a": "Återställ standardgränssnittet",
   "0ab7f3c4b5dc0f32": "Återställ det inbyggda gränssnittet",
   "cfbdf75fdb0c8102": "Anpassat gränssnitt",
-  "a2177e063575e325": "T3 Code läser in gränssnittet vid start. Du kan byta tillbaka när som helst via Visa.",
+  "64080aa390f14a0e": [
+    ["appName"],
+    " will load this frontend at startup. Switch back anytime from View."
+  ],
   "8186594f19285dea": "Utvecklingsserverns URL eller byggmapp",
   "d0e24bc088b596e9": "Bläddra…",
   "823f1de841139edb": "Använd bara kod du litar på.",

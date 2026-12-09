@@ -200,7 +200,10 @@
   "65b878f79a7dbd5a": "Restaurar interface padrão",
   "0ab7f3c4b5dc0f32": "Restaurar interface integrada",
   "cfbdf75fdb0c8102": "Interface personalizada",
-  "a2177e063575e325": "O T3 Code carregará esta interface ao iniciar. Você pode voltar à anterior em Exibir.",
+  "64080aa390f14a0e": [
+    ["appName"],
+    " will load this frontend at startup. Switch back anytime from View."
+  ],
   "8186594f19285dea": "URL do servidor de desenvolvimento ou pasta de compilação",
   "d0e24bc088b596e9": "Procurar…",
   "823f1de841139edb": "Use apenas código em que você confia.",

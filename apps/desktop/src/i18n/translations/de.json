@@ -201,7 +201,10 @@
   "65b878f79a7dbd5a": "Standard-Frontend wiederherstellen",
   "0ab7f3c4b5dc0f32": "Mitgeliefertes Frontend wiederherstellen",
   "cfbdf75fdb0c8102": "Eigenes Frontend",
-  "a2177e063575e325": "T3 Code lädt dieses Frontend beim Start. Über „Ansicht“ kannst du jederzeit zurückwechseln.",
+  "64080aa390f14a0e": [
+    ["appName"],
+    " will load this frontend at startup. Switch back anytime from View."
+  ],
   "8186594f19285dea": "Entwicklungsserver-URL oder Build-Ordner",
   "d0e24bc088b596e9": "Durchsuchen…",
   "823f1de841139edb": "Verwende nur Code, dem du vertraust.",

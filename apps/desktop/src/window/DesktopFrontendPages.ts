@@ -43,7 +43,7 @@ a { color: inherit; text-underline-offset: 3px; }
 a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 `;
 
-export function pickerHtml(source: string, error?: string) {
+export function pickerHtml(appName: string, source: string, error?: string) {
   return `<!doctype html><html lang="${escapeHtml(getLocale())}"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action ${PICKER_ORIGIN}">
 <title>${escapeHtml(m(msg("Custom frontend")))}</title>
@@ -77,7 +77,7 @@ footer a:hover { color: var(--text); text-decoration: underline; }
 <form action="${PICKER_ORIGIN}/use">
 <header>
 <h1>${escapeHtml(m(msg("Custom frontend")))}</h1>
-<p>${escapeHtml(m(msg("T3 Code will load this frontend at startup. Switch back anytime from View.")))}</p>
+<p>${escapeHtml(m(msg`${{ appName }} will load this frontend at startup. Switch back anytime from View.`))}</p>
 </header>
 <div>
 <div class="field">

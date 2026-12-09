@@ -103,7 +103,7 @@ export const pickCustomFrontend = Effect.fn("desktop.menu.pickCustomFrontend")(f
       if (picker.isDestroyed()) return;
       void picker
         .loadURL(
-          `data:text/html;charset=utf-8,${encodeURIComponent(Pages.pickerHtml(value, error))}`,
+          `data:text/html;charset=utf-8,${encodeURIComponent(Pages.pickerHtml(environment.branding.baseName, value, error))}`,
         )
         .catch(() => resume(Effect.undefined));
     };

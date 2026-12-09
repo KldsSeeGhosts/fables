@@ -197,7 +197,10 @@
   "65b878f79a7dbd5a": "Restore Default Frontend",
   "0ab7f3c4b5dc0f32": "Restore Bundled Frontend",
   "cfbdf75fdb0c8102": "Custom frontend",
-  "a2177e063575e325": "T3 Code will load this frontend at startup. Switch back anytime from View.",
+  "64080aa390f14a0e": [
+    ["appName"],
+    " will load this frontend at startup. Switch back anytime from View."
+  ],
   "8186594f19285dea": "Development server URL or build folder",
   "d0e24bc088b596e9": "Browse…",
   "823f1de841139edb": "Only use code you trust.",

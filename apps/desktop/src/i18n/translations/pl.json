@@ -197,7 +197,10 @@
   "65b878f79a7dbd5a": "Przywróć domyślny interfejs",
   "0ab7f3c4b5dc0f32": "Przywróć wbudowany interfejs",
   "cfbdf75fdb0c8102": "Własny interfejs",
-  "a2177e063575e325": "T3 Code wczyta ten interfejs przy uruchomieniu. W każdej chwili możesz wrócić do wbudowanego interfejsu w menu Widok.",
+  "64080aa390f14a0e": [
+    ["appName"],
+    " will load this frontend at startup. Switch back anytime from View."
+  ],
   "8186594f19285dea": "Adres URL serwera deweloperskiego lub folder kompilacji",
   "d0e24bc088b596e9": "Przeglądaj…",
   "823f1de841139edb": "Używaj tylko zaufanego kodu.",

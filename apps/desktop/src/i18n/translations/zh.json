@@ -193,7 +193,10 @@
   "65b878f79a7dbd5a": "恢复默认前端",
   "0ab7f3c4b5dc0f32": "恢复内置前端",
   "cfbdf75fdb0c8102": "自定义前端",
-  "a2177e063575e325": "T3 Code 将在启动时加载此前端。你可以随时通过“视图”菜单切换回来。",
+  "64080aa390f14a0e": [
+    ["appName"],
+    " will load this frontend at startup. Switch back anytime from View."
+  ],
   "8186594f19285dea": "开发服务器 URL 或构建目录",
   "d0e24bc088b596e9": "浏览…",
   "823f1de841139edb": "请仅使用你信任的代码。",
