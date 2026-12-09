@@ -68,6 +68,7 @@ export function SidebarBrandWidthProbe({
   if (isDuetShellEnabled()) {
     // The Duet header's row at its natural width: the macOS traffic lights move the
     // wordmark right, and the sidebar must stay wide enough that "Fables" never truncates.
+    // Mirrors SidebarChromeHeader's Duet row; change both together.
     return (
       <div
         aria-hidden="true"
