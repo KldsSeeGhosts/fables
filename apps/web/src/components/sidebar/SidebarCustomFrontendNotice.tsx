@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { customFrontendBranch, restoreBundledFrontend } from "~/state/customFrontend";
 import { Button } from "../ui/button";
+import { MiddleTruncate } from "../ui/middle-truncate";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 /** Shown while this desktop window runs a custom frontend, so a preview is never forgotten. */
@@ -21,13 +22,16 @@ export function SidebarCustomFrontendNotice() {
           render={
             <span className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5">
               <GitBranchIcon aria-hidden className="size-3.5 shrink-0" />
-              <span className="truncate">
-                {branch ? gt`Previewing ${{ branch }}` : gt`Previewing a custom frontend`}
-              </span>
+              {/* Every locale puts the branch last, and branch names differ most at their end. */}
+              <MiddleTruncate
+                showTitle={false}
+                value={branch ? gt`Previewing ${{ branch }}` : gt`Previewing a custom frontend`}
+              />
             </span>
           }
         />
         <TooltipPopup side="top">
+          {branch ? <div className="mb-1 break-all">{branch}</div> : null}
           <T>
             This window runs a frontend from a development server or build folder. The branch is the
             one it was started or built from.
