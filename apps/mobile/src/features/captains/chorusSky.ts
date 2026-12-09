@@ -90,7 +90,7 @@ export function duetSkyStarColor(appearance: MobileThemeAppearance, foreground: 
 }
 
 /** The deepest sky behind the Duet rows, and a selected row on it, for the contrast floor. */
-const DUET_SKY_ROW_DEPTH = 0.16;
+const DUET_SKY_ROW_DEPTH = 0.22;
 const DUET_SKY_ROW_SELECTED = 0.13;
 
 function mixHex(color: string, toward: string, amount: number): string {
@@ -127,7 +127,7 @@ export function duetSkyTokens(tokens: DuetTokens, appearance: MobileThemeAppeara
     ];
     const ink = (color: string, amount: number) =>
       themeColorWithContrast(mixHex(color, tokens.foreground, amount), surfaces);
-    const muted = ink(tokens.muted, 0.78);
+    const muted = ink(tokens.muted, 0.7);
     resolved = Object.freeze({
       ...tokens,
       row: withAlpha(CHORUS_SKY.light, DUET_SKY_ROW_SELECTED),
@@ -135,8 +135,8 @@ export function duetSkyTokens(tokens: DuetTokens, appearance: MobileThemeAppeara
       meta: muted,
       icon: muted,
       cardMuted: muted,
-      workingText: ink(tokens.workingText, 0.8),
-      needsInputText: ink(tokens.needsInputText, 0.85),
+      workingText: ink(tokens.workingText, 0.68),
+      needsInputText: ink(tokens.needsInputText, 0.7),
       needsInput: themeColorWithContrast(
         mixHex(tokens.needsInput, tokens.foreground, 0.8),
         "#ffffff",

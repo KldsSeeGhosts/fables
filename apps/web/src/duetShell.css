@@ -277,19 +277,21 @@ html:root[data-app-shell="duet"] {
       --duet-badge-ink: #ffffff;
       --sidebar-muted-foreground: color-mix(
         in oklab,
-        var(--duet-sky-muted-base) 78%,
+        var(--duet-sky-muted-base) 70%,
         var(--sidebar-foreground)
       );
       --muted-foreground: var(--sidebar-muted-foreground);
+      --contrast-muted-foreground: var(--sidebar-muted-foreground);
+      --contrast-sidebar-muted-foreground: var(--sidebar-muted-foreground);
       --duet-chrome-icon: var(--sidebar-muted-foreground);
       --duet-working-text: color-mix(
         in oklab,
-        var(--duet-sky-working-base) 80%,
+        var(--duet-sky-working-base) 68%,
         var(--sidebar-foreground)
       );
       --duet-needs-input-text: color-mix(
         in oklab,
-        var(--duet-sky-needs-text-base) 85%,
+        var(--duet-sky-needs-text-base) 70%,
         var(--sidebar-foreground)
       );
       --duet-needs-input: color-mix(
