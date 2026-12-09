@@ -1,28 +1,32 @@
 import type { MobileThemeAppearance } from "../../lib/mobileTheme";
 
 /**
- * PR 40's duetShell.css gives Chorus its own sky: a glow and wash behind the Home band, and
- * an inset ring on the medallion and the brief's emblem. The shared theme palettes are out of
- * this fork's scope, so the two sky colors stay hardcoded here.
+ * duetShell.css gives the Duet sidebar one night sky, and the brief's Chorus emblem an inset
+ * ring. The shared theme palettes are out of this fork's scope, so the two sky colors stay
+ * hardcoded here.
  */
 const CHORUS_SKY: Record<MobileThemeAppearance, string> = {
   light: "#4f48b5",
   dark: "#aaa4f6",
 };
 
-/** The band's radial glow peaks here, over a linear wash that settles below it. */
-export const CHORUS_GLOW = 0.16;
-export const CHORUS_WASH_TOP = 0.06;
-export const CHORUS_WASH = 0.12;
-/** The medallion and emblem rings sit here. */
+/** The brief emblem's ring sits here. */
 export const CHORUS_RING = 0.22;
 
-/** The sidebar's whole-surface wash: a glow over a ramp that thins toward the footer. */
-export const DUET_SKY_GLOW = 0.12;
-export const DUET_SKY_WASH_TOP = 0.08;
-export const DUET_SKY_WASH_MID = 0.05;
-export const DUET_SKY_WASH_LOW = 0.03;
-export const DUET_SKY_WASH_BOTTOM = 0.02;
+/**
+ * The sidebar's whole-surface sky, matching duetShell.css: a broad glow from the top, a
+ * smaller one behind Chorus, a faint lift at the footer, over a ramp that settles in between.
+ */
+export const DUET_SKY_GLOW = 0.1;
+export const DUET_SKY_CHORUS_GLOW = 0.09;
+export const DUET_SKY_FOOTER_GLOW = 0.05;
+export const DUET_SKY_WASH = [
+  [0, 0.09],
+  [0.22, 0.06],
+  [0.5, 0.035],
+  [0.8, 0.02],
+  [1, 0.025],
+] as const;
 /** How much of the sky `--duet-sky-star` mixes into the foreground. */
 export const DUET_SKY_STAR_MIX = 0.7;
 

@@ -1097,7 +1097,6 @@ function ChorusMedallion({
             render={
               <button
                 type="button"
-                data-chorus-medallion=""
                 aria-current={selected ? "page" : undefined}
                 aria-label={gt`${{ name: captain.name }}, ${{ status }}`}
                 aria-disabled={ready ? undefined : true}

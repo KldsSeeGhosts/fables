@@ -109,7 +109,7 @@ export function ChorusSkyMotion({
           data-chorus-star=""
           viewBox="0 0 268 112"
           preserveAspectRatio="none"
-          className="absolute inset-0 size-full fill-foreground transition-opacity duration-600 motion-reduce:duration-150 forced-colors:duration-150"
+          className="absolute inset-0 size-full fill-(--duet-sky-star,var(--foreground)) transition-opacity duration-600 motion-reduce:duration-150 forced-colors:duration-150"
           style={{ opacity: online ? 0.45 : 0.18, transformOrigin: `${cx / 2.68}% ${cy / 1.12}%` }}
         >
           <circle cx={cx} cy={cy} r={r} />

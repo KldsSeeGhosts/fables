@@ -18,7 +18,7 @@ import type { MenuAction } from "@react-native-menu/menu";
 import { useGT, useMessages, plural, part } from "gt-react-native";
 import { useContext, use, useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
-import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
 import { Atom } from "effect/reactivity";
 import { environmentThreadDetails } from "../../state/threads";
@@ -51,9 +51,6 @@ import type { DuetNeedsYouEntry } from "./duetNavigation";
 import { useOpenDuetNeedsYouEntry } from "./DuetNeedsYouSection";
 import { duetHomeListHorizontalPadding } from "./duetShell";
 import type { DuetTokens } from "./duetTokens";
-import { CHORUS_GLOW, CHORUS_WASH, CHORUS_WASH_TOP } from "./chorusSky";
-import { DuetColumnSkyContext } from "./DuetSidebarSky";
-import { useChorusSky } from "./useChorusSky";
 import { useDuetTokens } from "./useDuetTokens";
 
 export interface DuetHomeRow {
@@ -277,33 +274,6 @@ function ChorusBandFade() {
   );
 }
 
-/** The band's sky: PR 40's wash ramp and centered glow, behind the stars. */
-function ChorusBandWash(props: { readonly color: string }) {
-  return (
-    <Svg
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      pointerEvents="none"
-      style={BAND_FILL}
-    >
-      <Defs>
-        <LinearGradient id="chorusBandWash" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={props.color} stopOpacity={CHORUS_WASH_TOP} />
-          <Stop offset="0.24" stopColor={props.color} stopOpacity={CHORUS_WASH} />
-          <Stop offset="0.6" stopColor={props.color} stopOpacity={CHORUS_WASH} />
-          <Stop offset="1" stopColor={props.color} stopOpacity={0} />
-        </LinearGradient>
-        <RadialGradient id="chorusBandGlow" cx="50%" cy="55%" rx="75%" ry="50%" fx="50%" fy="55%">
-          <Stop offset="0" stopColor={props.color} stopOpacity={CHORUS_GLOW} />
-          <Stop offset="1" stopColor={props.color} stopOpacity={0} />
-        </RadialGradient>
-      </Defs>
-      <Rect width="100%" height="100%" fill="url(#chorusBandWash)" />
-      <Rect width="100%" height="100%" fill="url(#chorusBandGlow)" />
-    </Svg>
-  );
-}
-
 /** Chorus leads Home as one centered disc with its name; its state is a corner badge. */
 function ChorusMedallion(props: {
   readonly row: DuetHomeRow;
@@ -319,7 +289,6 @@ function ChorusMedallion(props: {
   const { row, tokens } = props;
   const gt = useGT();
   const message = useMessages();
-  const sky = useChorusSky();
   const trailLabel = useTrailLabel();
   const ready = row.fleetState === undefined || row.fleetState === "ready";
   const trail = duetRowTrail({ captain: row.captain, activity: row.activity });
@@ -346,10 +315,9 @@ function ChorusMedallion(props: {
         : kind === "failed"
           ? tokens.failed
           : tokens.placeholder;
-  // The band bleeds past the list's own padding so its wash reaches the surface's edges.
-  // When the column already paints the sky, the band's own wash would double it and stop
-  // hard at the column edge, so the column sky's glow carries this area instead.
-  const columnSky = use(DuetColumnSkyContext);
+  // The band bleeds past the list's own padding so its stars reach the surface's edges. It
+  // paints no wash: the surface's sky stays put while the list scrolls, so a second wash
+  // here would read as a separate panel.
   const sidebar = usePaneRole() === "sidebar";
   const primaryColumn = use(NativePrimaryColumnContext);
   const { width: viewportWidth } = useWindowDimensions();
@@ -366,7 +334,6 @@ function ChorusMedallion(props: {
     >
       <MaskedView pointerEvents="none" style={BAND_FILL} maskElement={<ChorusBandFade />}>
         <View style={BAND_FILL}>
-          {columnSky ? null : <ChorusBandWash color={sky.color} />}
           <ChorusSkyMotion
             ready={ready}
             visible={visibility.visible}
@@ -461,13 +428,6 @@ function ChorusMedallion(props: {
         >
           {row.captain.name}
         </Text>
-        <View
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          pointerEvents="none"
-          className="absolute inset-0 rounded-xl"
-          style={{ borderWidth: 1, borderColor: sky.ring }}
-        />
       </Pressable>
     </View>
   );

@@ -13,17 +13,16 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import {
   chorusSkyColors,
   duetSkyStarColor,
+  DUET_SKY_CHORUS_GLOW,
+  DUET_SKY_FOOTER_GLOW,
   DUET_SKY_GLOW,
-  DUET_SKY_WASH_BOTTOM,
-  DUET_SKY_WASH_LOW,
-  DUET_SKY_WASH_MID,
-  DUET_SKY_WASH_TOP,
+  DUET_SKY_WASH,
 } from "./chorusSky";
 import { sampleNightSkyTrack } from "./nightSkyAnimation";
 import { useDuetTokens } from "./useDuetTokens";
 
-/** duetShell.css sets the glow's height in `rem`, which has no unit React Native SVG understands. */
-const GLOW_HEIGHT = 18 * 16;
+/** duetShell.css sizes the glows in `rem`, which has no unit React Native SVG understands. */
+const REM = 16;
 
 /**
  * Whether the enclosing native column already paints this sky (see `NativeColumnContent`).
@@ -56,25 +55,48 @@ export function DuetSidebarSky(props: { readonly visible: boolean }) {
         <Svg style={StyleSheet.absoluteFill}>
           <Defs>
             <LinearGradient id="duetSidebarSkyWash" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={color} stopOpacity={DUET_SKY_WASH_TOP} />
-              <Stop offset="0.3" stopColor={color} stopOpacity={DUET_SKY_WASH_MID} />
-              <Stop offset="0.7" stopColor={color} stopOpacity={DUET_SKY_WASH_LOW} />
-              <Stop offset="1" stopColor={color} stopOpacity={DUET_SKY_WASH_BOTTOM} />
+              {DUET_SKY_WASH.map(([offset, opacity]) => (
+                <Stop key={offset} offset={offset} stopColor={color} stopOpacity={opacity} />
+              ))}
             </LinearGradient>
             <RadialGradient
               id="duetSidebarSkyGlow"
               gradientUnits="userSpaceOnUse"
               cx={size.width / 2}
               cy={0}
-              rx={size.width * 1.2}
-              ry={GLOW_HEIGHT}
+              rx={size.width * 1.4}
+              ry={20 * REM}
             >
               <Stop offset="0" stopColor={color} stopOpacity={DUET_SKY_GLOW} />
+              <Stop offset="0.75" stopColor={color} stopOpacity={0} />
+            </RadialGradient>
+            <RadialGradient
+              id="duetSidebarSkyChorusGlow"
+              gradientUnits="userSpaceOnUse"
+              cx={size.width / 2}
+              cy={6 * REM}
+              rx={size.width * 0.9}
+              ry={9 * REM}
+            >
+              <Stop offset="0" stopColor={color} stopOpacity={DUET_SKY_CHORUS_GLOW} />
+              <Stop offset="1" stopColor={color} stopOpacity={0} />
+            </RadialGradient>
+            <RadialGradient
+              id="duetSidebarSkyFooterGlow"
+              gradientUnits="userSpaceOnUse"
+              cx={size.width / 2}
+              cy={size.height}
+              rx={size.width * 1.3}
+              ry={8 * REM}
+            >
+              <Stop offset="0" stopColor={color} stopOpacity={DUET_SKY_FOOTER_GLOW} />
               <Stop offset="1" stopColor={color} stopOpacity={0} />
             </RadialGradient>
           </Defs>
           <Rect width="100%" height="100%" fill="url(#duetSidebarSkyWash)" />
+          <Rect width="100%" height="100%" fill="url(#duetSidebarSkyFooterGlow)" />
           <Rect width="100%" height="100%" fill="url(#duetSidebarSkyGlow)" />
+          <Rect width="100%" height="100%" fill="url(#duetSidebarSkyChorusGlow)" />
         </Svg>
       )}
       {DUET_SIDEBAR_STARS.map(([left, top, diameter, opacity], index) => {
