@@ -27,7 +27,6 @@ import {
   captainLocalTaskStatus,
   captainTaskActivityMs,
   captainTaskFinishedMs,
-  compareCaptainTasks,
   isActiveDuetSoloStatus,
   captainWorkingVisibleCount,
   duetFinishedExpansionKey,
@@ -2040,14 +2039,76 @@ export function DuetProfileLineage(props: {
   const running = solos?.working ?? 0;
   // The Solos list is the Duet's task list: live work, then the last day's finished work folded.
   // Older work, archived Solos included, stays in the history view.
+  // A shell's updatedAt moves on later bookkeeping, so finished work is dated by when it ended.
+  const endedAtMs = (row: NonNullable<typeof solos>["rows"][number]) =>
+    row.thread == null && row.subagent == null
+      ? row.updatedAtMs
+      : (captainTaskFinishedMs(row) ?? captainTaskActivityMs(row));
   const finished = (solos?.rows ?? [])
     .filter(
       (row) =>
         !isActiveDuetSoloStatus(row.status) &&
-        row.updatedAtMs >= lineage.nowMs - DUET_RECENTLY_FINISHED_WINDOW_MS,
+        endedAtMs(row) >= lineage.nowMs - DUET_RECENTLY_FINISHED_WINDOW_MS,
     )
-    .sort(compareCaptainTasks);
-  const rows = [...(solos?.visible ?? []), ...(showFinished ? finished : [])];
+    .sort((left, right) => endedAtMs(right) - endedAtMs(left));
+  const renderSolo = ({
+    key,
+    target,
+    thread,
+    subagent,
+    title,
+    status,
+  }: NonNullable<typeof solos>["rows"][number]) => {
+    const selection = thread?.modelSelection ?? subagent?.modelSelection;
+    const providers =
+      target === null || target.environmentId === lineage.ref.environmentId
+        ? lineage.providers
+        : lineage.providersByEnvironment.get(target.environmentId);
+    const provider = providers?.find(
+      ({ instanceId }) =>
+        instanceId ===
+        (selection?.instanceId ?? subagent?.providerInstanceId ?? thread?.providerInstanceId),
+    );
+    const savedModel = selection?.model ?? subagent?.model ?? null;
+    const modelSlug =
+      provider && savedModel
+        ? (resolveSelectableModel(provider.driver, savedModel, provider.models) ?? savedModel)
+        : savedModel;
+    return (
+      <DuetProfileSolo
+        key={key}
+        panelRef={lineage.ref}
+        target={target}
+        title={
+          target?.threadId === title
+            ? (lineage.resolvedThreadTitles[target.threadId] ?? title)
+            : title
+        }
+        driver={provider?.driver ?? subagent?.driver}
+        provider={provider}
+        status={status}
+        meta={
+          <SoloMetaParts
+            model={modelSlug ? soloModelLabel(modelSlug, provider) : null}
+            effort={
+              modelSlug
+                ? formatSubagentEffort({ modelSlug, modelSelection: selection, provider })
+                : null
+            }
+            speed={modelSelectionSpeed(selection)}
+          />
+        }
+        time={
+          <SoloTime
+            status={status}
+            activityAtMs={captainTaskActivityMs({ status, thread, subagent })}
+            finishedAtMs={captainTaskFinishedMs({ thread, subagent })}
+          />
+        }
+        unavailable={props.unavailable}
+      />
+    );
+  };
   const linkClass =
     "rounded-item px-1 text-meta text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-45";
   return (
@@ -2091,60 +2152,7 @@ export function DuetProfileLineage(props: {
               {solos?.total ? gt`Nothing in the last day` : gt`No Solos yet`}
             </DuetProfileNote>
           )}
-          {rows.map(({ key, target, thread, subagent, title, status }) => {
-            const selection = thread?.modelSelection ?? subagent?.modelSelection;
-            const providers =
-              target === null || target.environmentId === lineage.ref.environmentId
-                ? lineage.providers
-                : lineage.providersByEnvironment.get(target.environmentId);
-            const provider = providers?.find(
-              ({ instanceId }) =>
-                instanceId ===
-                (selection?.instanceId ??
-                  subagent?.providerInstanceId ??
-                  thread?.providerInstanceId),
-            );
-            const savedModel = selection?.model ?? subagent?.model ?? null;
-            const modelSlug =
-              provider && savedModel
-                ? (resolveSelectableModel(provider.driver, savedModel, provider.models) ??
-                  savedModel)
-                : savedModel;
-            return (
-              <DuetProfileSolo
-                key={key}
-                panelRef={lineage.ref}
-                target={target}
-                title={
-                  target?.threadId === title
-                    ? (lineage.resolvedThreadTitles[target.threadId] ?? title)
-                    : title
-                }
-                driver={provider?.driver ?? subagent?.driver}
-                provider={provider}
-                status={status}
-                meta={
-                  <SoloMetaParts
-                    model={modelSlug ? soloModelLabel(modelSlug, provider) : null}
-                    effort={
-                      modelSlug
-                        ? formatSubagentEffort({ modelSlug, modelSelection: selection, provider })
-                        : null
-                    }
-                    speed={modelSelectionSpeed(selection)}
-                  />
-                }
-                time={
-                  <SoloTime
-                    status={status}
-                    activityAtMs={captainTaskActivityMs({ status, thread, subagent })}
-                    finishedAtMs={captainTaskFinishedMs({ thread, subagent })}
-                  />
-                }
-                unavailable={props.unavailable}
-              />
-            );
-          })}
+          {(solos?.visible ?? []).map(renderSolo)}
           {finished.length > 0 ? (
             <DuetProfileRow
               separator={false}
@@ -2166,6 +2174,7 @@ export function DuetProfileLineage(props: {
               onClick={() => setShowFinished((value) => !value)}
             />
           ) : null}
+          {showFinished ? finished.map(renderSolo) : null}
         </DuetProfileCard>
       </DuetProfileSection>
     </>

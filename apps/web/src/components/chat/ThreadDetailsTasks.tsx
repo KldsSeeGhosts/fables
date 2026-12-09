@@ -32,6 +32,7 @@ export function ThreadDetailsTasks({
   const current = currentTaskListStep(plan.steps);
   const [toggled, setToggled] = useState<boolean | null>(null);
   const expanded = toggled ?? current !== undefined;
+  const shown = expanded ? plan.steps : current ? [current] : [];
   const doneLabel = gt`${{ done }}/${{ total: plan.steps.length }} done`;
   const count = (
     <span
@@ -86,57 +87,60 @@ export function ThreadDetailsTasks({
         </Button>
       }
     >
-      <ul
-        data-thread-details-task-list
-        className="flex max-h-48 flex-col overflow-y-auto text-meta"
-      >
-        {(expanded ? plan.steps : current ? [current] : []).map((step) => (
-          <li key={step.id} className="flex min-w-0 items-start gap-2 px-2.5 py-1">
-            <span
-              aria-hidden
-              className={cn(
-                "flex h-4 shrink-0 items-center [&>svg]:size-3.5",
-                step.status === "completed"
-                  ? "text-success"
-                  : step.status === "running"
-                    ? "text-primary"
-                    : "text-muted-foreground/40",
-              )}
-            >
-              {step.status === "completed" ? (
-                <CheckIcon />
-              ) : step.status === "running" ? (
-                <CircleDotIcon />
-              ) : (
-                <CircleIcon />
-              )}
-            </span>
-            <span
-              className={cn(
-                "min-w-0 flex-1 wrap-anywhere",
-                step.status === "completed"
-                  ? "text-muted-foreground/60"
-                  : step.status === "running"
-                    ? "text-foreground/90"
-                    : "text-muted-foreground",
-              )}
-            >
-              <span className="sr-only">{m(TASK_STEP_STATUS_LABELS[step.status])}: </span>
-              <span>{step.text}</span>
-              {hosted && providerTaskStepId(step) ? (
-                <code className="block break-all text-caption text-muted-foreground">
-                  {providerTaskStepId(step)}
-                </code>
-              ) : null}
-            </span>
-            {step.durationMs !== undefined ? (
-              <span className="shrink-0 text-micro text-muted-foreground/50 tabular-nums">
-                {formatDuration(step.durationMs, m)}
+      {/* The section's frame hides itself when empty, so a folded, finished list renders nothing. */}
+      {shown.length > 0 ? (
+        <ul
+          data-thread-details-task-list
+          className="flex max-h-48 flex-col overflow-y-auto text-meta"
+        >
+          {shown.map((step) => (
+            <li key={step.id} className="flex min-w-0 items-start gap-2 px-2.5 py-1">
+              <span
+                aria-hidden
+                className={cn(
+                  "flex h-4 shrink-0 items-center [&>svg]:size-3.5",
+                  step.status === "completed"
+                    ? "text-success"
+                    : step.status === "running"
+                      ? "text-primary"
+                      : "text-muted-foreground/40",
+                )}
+              >
+                {step.status === "completed" ? (
+                  <CheckIcon />
+                ) : step.status === "running" ? (
+                  <CircleDotIcon />
+                ) : (
+                  <CircleIcon />
+                )}
               </span>
-            ) : null}
-          </li>
-        ))}
-      </ul>
+              <span
+                className={cn(
+                  "min-w-0 flex-1 wrap-anywhere",
+                  step.status === "completed"
+                    ? "text-muted-foreground/60"
+                    : step.status === "running"
+                      ? "text-foreground/90"
+                      : "text-muted-foreground",
+                )}
+              >
+                <span className="sr-only">{m(TASK_STEP_STATUS_LABELS[step.status])}: </span>
+                <span>{step.text}</span>
+                {hosted && providerTaskStepId(step) ? (
+                  <code className="block break-all text-caption text-muted-foreground">
+                    {providerTaskStepId(step)}
+                  </code>
+                ) : null}
+              </span>
+              {step.durationMs !== undefined ? (
+                <span className="shrink-0 text-micro text-muted-foreground/50 tabular-nums">
+                  {formatDuration(step.durationMs, m)}
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </ThreadDetailsSection>
   );
 }
