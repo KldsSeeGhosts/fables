@@ -12210,11 +12210,13 @@
   "261dc1d79b08bab9": ["Impossible de rediriger le port ", ["port"]],
   "b59db11faa0ed7ac": "Impossible d’ouvrir l’aperçu",
   "db2ab9179ba7afa9": "Impossible d’arrêter le serveur",
+  "fbaca3dc14bffdb2": "Impossible d’ouvrir le sélecteur de frontend",
   "09592a930d28bb13": "Serveurs",
   "3a350f23b8a86181": [["count"], " en cours"],
   "df16ec348abc57fe": ["Redirigé vers :", ["port"]],
   "7e061a21f32d4640": "Agent",
   "96dbbbeda9fe9308": "Terminal",
+  "5e20ab83592a32d3": ["Utiliser localhost:", ["port"], " dans Fables"],
   "934e34d29c3f289b": ["Arrêter de rediriger localhost:", ["port"]],
   "91c91cc1064bd723": ["Rediriger localhost:", ["port"], " vers cette machine"],
   "09756246b4f00416": ["Arrêter localhost:", ["port"]],
@@ -12226,6 +12228,7 @@
     },
     " pour votre navigateur."
   ],
+  "5385ac7ba407ff55": "Utiliser dans Fables. Vous confirmez avant que cette fenêtre ne bascule.",
   "b24eb03e35d6ddef": [
     "Redirigé vers localhost:",
     {
@@ -23634,6 +23637,9 @@
   "9648647691fbd9e4": "Changer le raccourci",
   "5d79960ab601b701": "Choisir un raccourci",
   "5593aad380b671e7": "Fables home",
+  "2d9f4efb3824bff0": ["Aperçu : ", ["branch"]],
+  "d3f83bd2f59402e2": "Aperçu d’un frontend personnalisé",
+  "93d3277f13e8f492": "Cette fenêtre utilise un frontend fourni par un serveur de développement ou un dossier de build. La branche est celle depuis laquelle il a été lancé ou compilé.",
   "aba2fe3ecdb4e1ed": [
     [
       "count",

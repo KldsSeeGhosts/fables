@@ -12125,11 +12125,13 @@
   "261dc1d79b08bab9": ["No se pudo reenviar el puerto ", ["port"]],
   "b59db11faa0ed7ac": "No se puede abrir la vista previa",
   "db2ab9179ba7afa9": "No se pudo detener el servidor",
+  "fbaca3dc14bffdb2": "No se pudo abrir el selector de frontend",
   "09592a930d28bb13": "Servidores",
   "3a350f23b8a86181": [["count"], " en curso"],
   "df16ec348abc57fe": ["Reenviado a :", ["port"]],
   "7e061a21f32d4640": "Agente",
   "96dbbbeda9fe9308": "Terminal",
+  "5e20ab83592a32d3": ["Usar localhost:", ["port"], " en Fables"],
   "934e34d29c3f289b": ["Dejar de reenviar localhost:", ["port"]],
   "91c91cc1064bd723": ["Reenviar localhost:", ["port"], " a este equipo"],
   "09756246b4f00416": ["Detener localhost:", ["port"]],
@@ -12141,6 +12143,7 @@
     },
     " para tu navegador."
   ],
+  "5385ac7ba407ff55": "Usar en Fables. Confirmas antes de que esta ventana cambie.",
   "b24eb03e35d6ddef": [
     "Reenviado a localhost:",
     {
@@ -23524,6 +23527,9 @@
   "9648647691fbd9e4": "Cambiar atajo",
   "5d79960ab601b701": "Elegir atajo",
   "5593aad380b671e7": "Fables home",
+  "2d9f4efb3824bff0": ["Vista previa: ", ["branch"]],
+  "d3f83bd2f59402e2": "Vista previa de un frontend personalizado",
+  "93d3277f13e8f492": "Esta ventana usa un frontend de un servidor de desarrollo o una carpeta de compilación. La rama es aquella desde la que se inició o compiló.",
   "aba2fe3ecdb4e1ed": [
     [
       "count",

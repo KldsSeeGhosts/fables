@@ -156,6 +156,15 @@ export const openDevFrontend = Effect.fn("desktop.protocol.openDevFrontend")(fun
   };
 });
 
+export const isDevFrontend = Effect.fn("desktop.protocol.isDevFrontend")(function* (
+  server: string,
+) {
+  const opened = yield* openDevFrontend({ server });
+  if (!opened) return false;
+  yield* opened.cancel;
+  return true;
+});
+
 // Untraced: it runs inside proxyRequest's span.
 const proxySigned = Effect.fnUntraced(function* (
   request: Request,

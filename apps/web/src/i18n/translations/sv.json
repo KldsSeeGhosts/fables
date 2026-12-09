@@ -12098,11 +12098,13 @@
   "261dc1d79b08bab9": ["Kunde inte vidarebefordra port ", ["port"]],
   "b59db11faa0ed7ac": "Det gick inte att öppna förhandsvisningen",
   "db2ab9179ba7afa9": "Kunde inte stoppa servern",
+  "fbaca3dc14bffdb2": "Det gick inte att öppna frontendväljaren",
   "09592a930d28bb13": "Servrar",
   "3a350f23b8a86181": [["count"], " körs"],
   "df16ec348abc57fe": ["Vidarebefordrad till :", ["port"]],
   "7e061a21f32d4640": "Agent",
   "96dbbbeda9fe9308": "Terminal",
+  "5e20ab83592a32d3": ["Använd localhost:", ["port"], " i Fables"],
   "934e34d29c3f289b": ["Sluta vidarebefordra localhost:", ["port"]],
   "91c91cc1064bd723": ["Vidarebefordra localhost:", ["port"], " till den här datorn"],
   "09756246b4f00416": ["Stoppa localhost:", ["port"]],
@@ -12114,6 +12116,7 @@
     },
     " för din webbläsare."
   ],
+  "5385ac7ba407ff55": "Använd i Fables. Du bekräftar innan fönstret byter.",
   "b24eb03e35d6ddef": [
     "Vidarebefordrad till localhost:",
     {
@@ -23445,6 +23448,9 @@
   "9648647691fbd9e4": "Ändra kortkommando",
   "5d79960ab601b701": "Välj kortkommando",
   "5593aad380b671e7": "Fables home",
+  "2d9f4efb3824bff0": ["Förhandsvisar ", ["branch"]],
+  "d3f83bd2f59402e2": "Förhandsvisar en egen frontend",
+  "93d3277f13e8f492": "Det här fönstret kör en frontend från en utvecklingsserver eller en byggmapp. Grenen är den som den startades eller byggdes från.",
   "aba2fe3ecdb4e1ed": [
     [
       "count",

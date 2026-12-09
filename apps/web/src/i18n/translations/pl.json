@@ -13120,11 +13120,13 @@
   "261dc1d79b08bab9": ["Nie udało się przekierować portu ", ["port"]],
   "b59db11faa0ed7ac": "Nie można otworzyć podglądu",
   "db2ab9179ba7afa9": "Nie udało się zatrzymać serwera",
+  "fbaca3dc14bffdb2": "Nie udało się otworzyć wyboru frontendu",
   "09592a930d28bb13": "Serwery",
   "3a350f23b8a86181": [["count"], " działa"],
   "df16ec348abc57fe": ["Przekierowano na :", ["port"]],
   "7e061a21f32d4640": "Agent",
   "96dbbbeda9fe9308": "Terminal",
+  "5e20ab83592a32d3": ["Użyj localhost:", ["port"], " w Fables"],
   "934e34d29c3f289b": ["Zatrzymaj przekierowanie localhost:", ["port"]],
   "91c91cc1064bd723": ["Przekieruj localhost:", ["port"], " na ten komputer"],
   "09756246b4f00416": ["Zatrzymaj localhost:", ["port"]],
@@ -13136,6 +13138,7 @@
     },
     " dla Twojej przeglądarki."
   ],
+  "5385ac7ba407ff55": "Użyj w Fables. Potwierdzisz, zanim to okno się przełączy.",
   "b24eb03e35d6ddef": [
     "Przekierowano na localhost:",
     {
@@ -24981,6 +24984,9 @@
   "9648647691fbd9e4": "Zmień skrót",
   "5d79960ab601b701": "Wybierz skrót",
   "5593aad380b671e7": "Fables home",
+  "2d9f4efb3824bff0": ["Podgląd: ", ["branch"]],
+  "d3f83bd2f59402e2": "Podgląd własnego frontendu",
+  "93d3277f13e8f492": "To okno korzysta z frontendu z serwera deweloperskiego lub folderu kompilacji. Gałąź to ta, z której go uruchomiono lub zbudowano.",
   "aba2fe3ecdb4e1ed": [
     [
       "count",

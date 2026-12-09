@@ -19,6 +19,7 @@ const PICKER_HEIGHT = 355;
 export const pickCustomFrontend = Effect.fn("desktop.menu.pickCustomFrontend")(function* (
   getSaved: Effect.Effect<CustomFrontend | null>,
   choose: DesktopCustomFrontend["Service"]["choose"],
+  initial?: string,
 ) {
   const saved = yield* getSaved;
   const windows = yield* ElectronWindow.ElectronWindow;
@@ -159,7 +160,7 @@ export const pickCustomFrontend = Effect.fn("desktop.menu.pickCustomFrontend")(f
     picker.once("ready-to-show", () => {
       if (!picker.isDestroyed()) picker.show();
     });
-    render(saved ? ("server" in saved ? saved.server : saved.directory) : "");
+    render(initial ?? (saved ? ("server" in saved ? saved.server : saved.directory) : ""));
   }).pipe(
     Effect.ensuring(
       Effect.sync(() => {

@@ -12173,11 +12173,13 @@
   "261dc1d79b08bab9": ["Não foi possível encaminhar a porta ", ["port"]],
   "b59db11faa0ed7ac": "Não foi possível abrir a pré-visualização",
   "db2ab9179ba7afa9": "Não foi possível parar o servidor",
+  "fbaca3dc14bffdb2": "Não foi possível abrir o seletor de frontend",
   "09592a930d28bb13": "Servidores",
   "3a350f23b8a86181": [["count"], " em execução"],
   "df16ec348abc57fe": ["Encaminhada para :", ["port"]],
   "7e061a21f32d4640": "Agente",
   "96dbbbeda9fe9308": "Terminal",
+  "5e20ab83592a32d3": ["Usar localhost:", ["port"], " no Fables"],
   "934e34d29c3f289b": ["Parar de encaminhar localhost:", ["port"]],
   "91c91cc1064bd723": ["Encaminhar localhost:", ["port"], " para esta máquina"],
   "09756246b4f00416": ["Parar localhost:", ["port"]],
@@ -12189,6 +12191,7 @@
     },
     " para o seu navegador."
   ],
+  "5385ac7ba407ff55": "Usar no Fables. Você confirma antes de esta janela mudar.",
   "b24eb03e35d6ddef": [
     "Encaminhada para localhost:",
     {
@@ -23544,6 +23547,9 @@
   "9648647691fbd9e4": "Alterar atalho",
   "5d79960ab601b701": "Escolher atalho",
   "5593aad380b671e7": "Fables home",
+  "2d9f4efb3824bff0": ["Pré-visualizando ", ["branch"]],
+  "d3f83bd2f59402e2": "Pré-visualizando um frontend personalizado",
+  "93d3277f13e8f492": "Esta janela usa um frontend de um servidor de desenvolvimento ou de uma pasta de build. O branch é aquele em que ele foi iniciado ou compilado.",
   "aba2fe3ecdb4e1ed": [
     [
       "count",

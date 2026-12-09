@@ -37,6 +37,8 @@ import * as DesktopEnvironment from "../../app/DesktopEnvironment.ts";
 import * as DesktopManagedPolicy from "../../app/DesktopManagedPolicy.ts";
 import * as DesktopPrimaryPaste from "../../app/DesktopPrimaryPaste.ts";
 import * as DesktopAppSettings from "../../settings/DesktopAppSettings.ts";
+import { isDevFrontend } from "../../electron/FrontendServer.ts";
+import { pickCustomFrontend } from "../../window/DesktopFrontendPicker.ts";
 import * as DesktopShellEnvironment from "../../shell/DesktopShellEnvironment.ts";
 import * as DesktopWslBackend from "../../wsl/DesktopWslBackend.ts";
 import * as DesktopWslEnvironment from "../../wsl/DesktopWslEnvironment.ts";
@@ -101,6 +103,30 @@ export const restoreBundledFrontend = DesktopIpc.makeIpcMethod({
   result: Schema.Void,
   handler: Effect.fn("desktop.ipc.window.restoreBundledFrontend")(function* () {
     yield* (yield* DesktopCustomFrontend.DesktopCustomFrontend).restore;
+  }),
+});
+
+export const probeCustomFrontend = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.PROBE_CUSTOM_FRONTEND_CHANNEL,
+  payload: Schema.String,
+  result: Schema.Boolean,
+  handler: Effect.fn("desktop.ipc.window.probeCustomFrontend")(function* (server) {
+    return yield* isDevFrontend(server);
+  }),
+});
+
+export const chooseCustomFrontend = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.CHOOSE_CUSTOM_FRONTEND_CHANNEL,
+  payload: Schema.String,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.chooseCustomFrontend")(function* (server) {
+    const settings = yield* DesktopAppSettings.DesktopAppSettings;
+    const frontend = yield* DesktopCustomFrontend.DesktopCustomFrontend;
+    yield* pickCustomFrontend(
+      settings.get.pipe(Effect.map((current) => current.customFrontend)),
+      frontend.choose,
+      server,
+    );
   }),
 });
 

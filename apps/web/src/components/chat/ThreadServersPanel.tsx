@@ -15,7 +15,14 @@ import {
 import { isLoopbackHost } from "@t3tools/shared/preview";
 import { T, useGT, Var } from "gt-react";
 import { m } from "~/i18n/messages";
-import { CableIcon, GlobeIcon, SquareIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
+import {
+  AppWindowIcon,
+  CableIcon,
+  GlobeIcon,
+  SquareIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+} from "lucide-react";
 import { type MouseEvent, useState } from "react";
 
 import {
@@ -35,6 +42,7 @@ import {
   useForwardLocality,
   usePortForwards,
 } from "../../state/portForwards";
+import { chooseCustomFrontend, useCustomFrontendOrigins } from "../../state/customFrontend";
 import { previewEnvironment } from "../../state/preview";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -89,7 +97,21 @@ function ThreadServersList(props: ThreadServersPanelProps) {
   });
   const [stoppingKey, setStoppingKey] = useState<string | null>(null);
   const [forwardingPort, setForwardingPort] = useState<number | null>(null);
+  const [choosingFrontend, setChoosingFrontend] = useState(false);
   const [visibleCount, setVisibleCount] = useState(SERVER_PAGE_COUNT);
+
+  // Where this machine's desktop app reaches the server; another machine's localhost needs a forward.
+  const desktopUrl = (server: DiscoveredLocalServer): string | null => {
+    const forward = findPortForward(forwards, props.environmentId, server.port);
+    if (forward) return forwardedUrl(forward, server.url);
+    const url = resolveExternalServerUrl(props.environmentId, server.url);
+    const elsewhere =
+      locality !== "local" &&
+      tunnelsEnvironmentLoopback(environment?.entry.target) &&
+      isLoopbackHost(new URL(url).hostname);
+    return elsewhere ? null : url;
+  };
+  const frontendOrigins = useCustomFrontendOrigins(servers.map(desktopUrl));
 
   if (servers.length === 0) return null;
 
@@ -164,6 +186,16 @@ function ThreadServersList(props: ThreadServersPanelProps) {
     }
   };
 
+  // The picker stays open until it is answered, so one press at a time keeps it to one window.
+  const switchToFrontend = async (url: string) => {
+    if (choosingFrontend) return;
+    setChoosingFrontend(true);
+    await chooseCustomFrontend(url).catch((error: unknown) =>
+      reportFailure(gt`Could not open the frontend picker`, error),
+    );
+    setChoosingFrontend(false);
+  };
+
   const toggleForward = async (server: DiscoveredLocalServer, forwarded: boolean) => {
     if (forwardingPort !== null) return;
     setForwardingPort(server.port);
@@ -188,7 +220,10 @@ function ThreadServersList(props: ThreadServersPanelProps) {
           const key = serverKey(server);
           const stoppable = canStop && supportsStop && server.pid !== null;
           const forward = findPortForward(forwards, props.environmentId, server.port);
-          const actionCount = Number(stoppable) + Number(canForward);
+          const frontendUrl = desktopUrl(server);
+          const usableAsFrontend =
+            frontendUrl !== null && frontendOrigins.has(new URL(frontendUrl).origin);
+          const actionCount = Number(stoppable) + Number(canForward) + Number(usableAsFrontend);
           return (
             <li
               key={key}
@@ -220,6 +255,7 @@ function ThreadServersList(props: ThreadServersPanelProps) {
                       "flex min-w-0 flex-1 flex-col gap-0.5",
                       actionCount === 1 && "pe-6",
                       actionCount === 2 && "pe-12",
+                      actionCount === 3 && "pe-18",
                     )}
                   >
                     <span className="truncate text-label leading-4 text-foreground">
@@ -258,6 +294,24 @@ function ThreadServersList(props: ThreadServersPanelProps) {
                       "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
                   )}
                 >
+                  {usableAsFrontend ? (
+                    <SharedTooltipTrigger
+                      render={
+                        <ThreadDetailsControl
+                          size="icon-xs"
+                          variant="ghost"
+                          part="icon"
+                          aria-label={gt`Use localhost:${{ port: server.port }} in Fables`}
+                          disabled={choosingFrontend}
+                          onClick={() => void switchToFrontend(frontendUrl)}
+                        />
+                      }
+                      label={<T>Use in Fables. You confirm before this window switches.</T>}
+                      side="left"
+                    >
+                      <AppWindowIcon aria-hidden className="size-3.5" />
+                    </SharedTooltipTrigger>
+                  ) : null}
                   {canForward ? (
                     <SharedTooltipTrigger
                       render={
