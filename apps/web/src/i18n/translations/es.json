@@ -23529,7 +23529,7 @@
   "5593aad380b671e7": "Fables home",
   "2d9f4efb3824bff0": ["Vista previa: ", ["branch"]],
   "d3f83bd2f59402e2": "Vista previa de un frontend personalizado",
-  "d4dcf014d8079683": "Esta ventana usa un frontend de un servidor de desarrollo o una carpeta de compilación.",
+  "93d3277f13e8f492": "Esta ventana usa un frontend de un servidor de desarrollo o una carpeta de compilación. La rama es aquella desde la que se inició o compiló.",
   "aba2fe3ecdb4e1ed": [
     [
       "count",

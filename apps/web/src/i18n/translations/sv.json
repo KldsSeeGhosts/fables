@@ -23450,7 +23450,7 @@
   "5593aad380b671e7": "Fables home",
   "2d9f4efb3824bff0": ["Förhandsvisar ", ["branch"]],
   "d3f83bd2f59402e2": "Förhandsvisar en egen frontend",
-  "d4dcf014d8079683": "Det här fönstret kör en frontend från en utvecklingsserver eller en byggmapp.",
+  "93d3277f13e8f492": "Det här fönstret kör en frontend från en utvecklingsserver eller en byggmapp. Grenen är den som den startades eller byggdes från.",
   "aba2fe3ecdb4e1ed": [
     [
       "count",

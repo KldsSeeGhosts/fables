@@ -28,7 +28,10 @@ export function SidebarCustomFrontendNotice() {
           }
         />
         <TooltipPopup side="top">
-          <T>This window runs a frontend from a development server or build folder.</T>
+          <T>
+            This window runs a frontend from a development server or build folder. The branch is the
+            one it was started or built from.
+          </T>
         </TooltipPopup>
       </Tooltip>
       <Button

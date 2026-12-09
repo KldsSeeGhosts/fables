@@ -23623,7 +23623,7 @@
   "5593aad380b671e7": "Fables home",
   "2d9f4efb3824bff0": ["Vorschau: ", ["branch"]],
   "d3f83bd2f59402e2": "Vorschau eines eigenen Frontends",
-  "d4dcf014d8079683": "Dieses Fenster nutzt ein Frontend von einem Entwicklungsserver oder Build-Ordner.",
+  "93d3277f13e8f492": "Dieses Fenster nutzt ein Frontend von einem Entwicklungsserver oder Build-Ordner. Der Branch ist der, von dem es gestartet oder gebaut wurde.",
   "aba2fe3ecdb4e1ed": [
     [
       "count",

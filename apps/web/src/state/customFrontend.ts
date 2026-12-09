@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Atom } from "effect/reactivity";
 
@@ -12,13 +13,30 @@ const probe = (origin: string) =>
     (desktopBridge()?.probeCustomFrontend?.(origin) ?? Promise.resolve(false)).catch(() => false),
   );
 
+const probeAll = (origins: ReadonlyArray<string>) =>
+  Effect.filter(origins, probe, { concurrency: "unbounded" });
+
+// A port can be listed before its Vite serves the signed endpoint, so misses get one late retry.
+const probeWithRetry = (origins: ReadonlyArray<string>) =>
+  Stream.fromEffect(probeAll(origins)).pipe(
+    Stream.flatMap((found) => {
+      const missed = origins.filter((origin) => !found.includes(origin));
+      if (missed.length === 0) return Stream.make(found);
+      const late = Effect.sleep("3 seconds").pipe(
+        Effect.andThen(probeAll(missed)),
+        Effect.map((more) => [...found, ...more]),
+      );
+      return Stream.concat(Stream.make(found), Stream.fromEffect(late));
+    }),
+    Stream.map((found): ReadonlySet<string> => new Set(found)),
+  );
+
 // Keyed by the origins in view, so a restarted dev server on the same port keeps its answer.
 const probesAtom = Atom.family((key: string) =>
-  Atom.make(
-    Effect.filter(key.split(" "), probe, { concurrency: "unbounded" }).pipe(
-      Effect.map((origins): ReadonlySet<string> => new Set(origins)),
-    ),
-  ).pipe(Atom.setIdleTTL(60_000), Atom.withLabel(`desktop:custom-frontend-probe:${key}`)),
+  Atom.make(probeWithRetry(key.split(" "))).pipe(
+    Atom.setIdleTTL(60_000),
+    Atom.withLabel(`desktop:custom-frontend-probe:${key}`),
+  ),
 );
 
 const NONE: ReadonlySet<string> = new Set();

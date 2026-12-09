@@ -97,6 +97,7 @@ function ThreadServersList(props: ThreadServersPanelProps) {
   });
   const [stoppingKey, setStoppingKey] = useState<string | null>(null);
   const [forwardingPort, setForwardingPort] = useState<number | null>(null);
+  const [choosingFrontend, setChoosingFrontend] = useState(false);
   const [visibleCount, setVisibleCount] = useState(SERVER_PAGE_COUNT);
 
   // Where this machine's desktop app reaches the server; another machine's localhost needs a forward.
@@ -185,10 +186,15 @@ function ThreadServersList(props: ThreadServersPanelProps) {
     }
   };
 
-  const switchToFrontend = (url: string) =>
-    void chooseCustomFrontend(url).catch((error: unknown) =>
+  // The picker stays open until it is answered, so one press at a time keeps it to one window.
+  const switchToFrontend = async (url: string) => {
+    if (choosingFrontend) return;
+    setChoosingFrontend(true);
+    await chooseCustomFrontend(url).catch((error: unknown) =>
       reportFailure(gt`Could not open the frontend picker`, error),
     );
+    setChoosingFrontend(false);
+  };
 
   const toggleForward = async (server: DiscoveredLocalServer, forwarded: boolean) => {
     if (forwardingPort !== null) return;
@@ -296,7 +302,8 @@ function ThreadServersList(props: ThreadServersPanelProps) {
                           variant="ghost"
                           part="icon"
                           aria-label={gt`Use localhost:${{ port: server.port }} in Fables`}
-                          onClick={() => switchToFrontend(frontendUrl)}
+                          disabled={choosingFrontend}
+                          onClick={() => void switchToFrontend(frontendUrl)}
                         />
                       }
                       label={<T>Use in Fables. You confirm before this window switches.</T>}

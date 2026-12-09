@@ -23284,7 +23284,7 @@
   "5593aad380b671e7": "Fables home",
   "2d9f4efb3824bff0": ["Previewing ", ["branch"]],
   "d3f83bd2f59402e2": "Previewing a custom frontend",
-  "d4dcf014d8079683": "This window runs a frontend from a development server or build folder.",
+  "93d3277f13e8f492": "This window runs a frontend from a development server or build folder. The branch is the one it was started or built from.",
   "aba2fe3ecdb4e1ed": [
     [
       "count",

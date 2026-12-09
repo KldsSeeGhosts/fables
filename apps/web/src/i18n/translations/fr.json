@@ -23639,7 +23639,7 @@
   "5593aad380b671e7": "Fables home",
   "2d9f4efb3824bff0": ["Aperçu : ", ["branch"]],
   "d3f83bd2f59402e2": "Aperçu d’un frontend personnalisé",
-  "d4dcf014d8079683": "Cette fenêtre utilise un frontend fourni par un serveur de développement ou un dossier de build.",
+  "93d3277f13e8f492": "Cette fenêtre utilise un frontend fourni par un serveur de développement ou un dossier de build. La branche est celle depuis laquelle il a été lancé ou compilé.",
   "aba2fe3ecdb4e1ed": [
     [
       "count",
