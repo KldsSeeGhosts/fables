@@ -109,7 +109,7 @@ export function ThreadDetailsMachineLoad({
             fill: percent((diskTotal - diskFree) / diskTotal),
             tone: toneOf(pressure?.disk),
             value: gt`${{ free: formatBytes(diskFree) }} free`,
-            tooltip: gt`Where T3 Code keeps its data and worktrees`,
+            tooltip: gt`Where Fables keeps its data and worktrees`,
           },
         ]
       : []),
