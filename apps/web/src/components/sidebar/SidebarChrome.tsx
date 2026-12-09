@@ -50,6 +50,10 @@ import { NavigationHistoryButton } from "../NavigationHistoryButton";
 
 const SIDEBAR_BRAND_OFFSET = "ml-[var(--workspace-titlebar-content-left)]";
 
+// Beside the window controls and sidebar toggle, as upstream places its brand.
+const DUET_WORDMARK_CLASS_NAME =
+  "min-w-0 truncate font-display text-title text-sidebar-foreground max-md:pl-2 md:ps-1";
+
 // The pill yields first; the minimum always reserves both history buttons.
 export function SidebarBrandWidthProbe({
   onWidthChange,
@@ -60,6 +64,29 @@ export function SidebarBrandWidthProbe({
     observeResize(probe, ([entry]) => {
       if (entry) onWidthChange(entry.borderBoxSize[0]?.inlineSize ?? probe.offsetWidth);
     });
+
+  if (isDuetShellEnabled()) {
+    // The Duet header's row at its natural width: the macOS traffic lights move the
+    // wordmark right, and the sidebar must stay wide enough that "Fables" never truncates.
+    return (
+      <div
+        aria-hidden="true"
+        className="pointer-events-none invisible fixed top-0 left-0 flex w-max items-center pr-2.5"
+        ref={observeWidth}
+      >
+        <div className="w-[calc(var(--workspace-controls-left)+var(--workspace-titlebar-control-size)+4px)] shrink-0" />
+        <div data-duet-wordmark="" className={cn(DUET_WORDMARK_CLASS_NAME, "shrink-0")}>
+          Fables
+        </div>
+        <div className="flex shrink-0 gap-0.5 ps-1">
+          <div className="size-8 sm:size-7" />
+          <div className="size-8 sm:size-7" />
+        </div>
+        <div className="w-2 shrink-0" />
+        <div className="size-8 shrink-0 sm:size-7" />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -107,10 +134,6 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
     </span>
   );
 }
-
-// Beside the window controls and sidebar toggle, as upstream places its brand.
-const DUET_WORDMARK_CLASS_NAME =
-  "min-w-0 truncate font-display text-title text-sidebar-foreground max-md:pl-2 md:ps-1";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
