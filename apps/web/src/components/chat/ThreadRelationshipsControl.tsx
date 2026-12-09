@@ -27,6 +27,8 @@ import {
   captainLocalTaskStatus,
   captainTaskActivityMs,
   captainTaskFinishedMs,
+  compareCaptainTasks,
+  isActiveDuetSoloStatus,
   captainWorkingVisibleCount,
   duetFinishedExpansionKey,
   foldCaptainFinishedTasks,
@@ -87,6 +89,7 @@ import { useNavigate, useRouter } from "@tanstack/react-router";
 import {
   ArrowLeftIcon,
   BotIcon,
+  ChevronRightIcon,
   EllipsisIcon,
   CornerLeftUpIcon,
   GitForkIcon,
@@ -141,7 +144,8 @@ import { ThreadRelationshipIcon, threadRelationshipStatusLabel } from "./ThreadR
 import { ThreadLineageWorkflowRow } from "./ThreadLineageWorkflowRow";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { useNowMinute } from "../../hooks/useNowMinute";
-import { openCaptainTasks } from "../captains/captainBriefTab";
+import { openSoloHistory } from "../captains/captainBriefTab";
+import { cn } from "../../lib/utils";
 import { useCaptain } from "../captains/useCaptain";
 import { useCaptainScratchLineage } from "../captains/useCaptainScratchLineage";
 import { useDuetThreadTrigger } from "../captains/useDuetThreadTrigger";
@@ -1883,7 +1887,7 @@ export function ThreadRelationshipsPanel(props: {
                 </MenuTrigger>
                 <MenuPopup align="end">
                   {duetParent ? (
-                    <MenuItem onClick={() => openCaptainTasks(ref, "all")}>
+                    <MenuItem onClick={() => openSoloHistory(ref)}>
                       <HistoryIcon />
                       <MenuItemLabel>
                         <T>View Solo history</T>
@@ -2019,9 +2023,10 @@ export function DuetProfileLineage(props: {
   isCurrent: boolean;
   statusLabel: string;
   unavailable: boolean;
-  onOpenTasks: () => void;
+  onOpenHistory: () => void;
 }) {
   const gt = useGT();
+  const [showFinished, setShowFinished] = useState(false);
   const lineage = useThreadLineage({
     environmentId: props.environmentId,
     threadId: props.threadId,
@@ -2033,6 +2038,16 @@ export function DuetProfileLineage(props: {
   );
   const { solos } = lineage;
   const running = solos?.working ?? 0;
+  // The Solos list is the Duet's task list: live work, then the last day's finished work folded.
+  // Older work, archived Solos included, stays in the history view.
+  const finished = (solos?.rows ?? [])
+    .filter(
+      (row) =>
+        !isActiveDuetSoloStatus(row.status) &&
+        row.updatedAtMs >= lineage.nowMs - DUET_RECENTLY_FINISHED_WINDOW_MS,
+    )
+    .sort(compareCaptainTasks);
+  const rows = [...(solos?.visible ?? []), ...(showFinished ? finished : [])];
   const linkClass =
     "rounded-item px-1 text-meta text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-45";
   return (
@@ -2063,16 +2078,20 @@ export function DuetProfileLineage(props: {
               // oxlint-disable-next-line t3code/no-styled-raw-controls -- A section header link sized to the header's meta text.
               className={linkClass}
               disabled={props.unavailable}
-              onClick={props.onOpenTasks}
+              onClick={props.onOpenHistory}
             >
-              {gt`All tasks ${{ count: solos?.total ?? 0 }}`}
+              {gt({ context: "Duet profile link to every Solo it delegated" })`History`}
             </button>
           </span>
         }
       >
         <DuetProfileCard>
-          {solos?.visible.length ? null : <DuetProfileNote>{gt`No Solos yet`}</DuetProfileNote>}
-          {solos?.visible.map(({ key, target, thread, subagent, title, status }) => {
+          {solos?.visible.length || finished.length ? null : (
+            <DuetProfileNote>
+              {solos?.total ? gt`Nothing in the last day` : gt`No Solos yet`}
+            </DuetProfileNote>
+          )}
+          {rows.map(({ key, target, thread, subagent, title, status }) => {
             const selection = thread?.modelSelection ?? subagent?.modelSelection;
             const providers =
               target === null || target.environmentId === lineage.ref.environmentId
@@ -2126,6 +2145,27 @@ export function DuetProfileLineage(props: {
               />
             );
           })}
+          {finished.length > 0 ? (
+            <DuetProfileRow
+              separator={false}
+              icon={
+                <ChevronRightIcon
+                  aria-hidden
+                  className={cn("size-3.5 transition-transform", showFinished && "rotate-90")}
+                />
+              }
+              title={
+                <span className="text-muted-foreground">
+                  {gt({
+                    context: "finished Solo tasks",
+                  })`${{ count: finished.length }} finished today`}
+                </span>
+              }
+              chevron={false}
+              aria-expanded={showFinished}
+              onClick={() => setShowFinished((value) => !value)}
+            />
+          ) : null}
         </DuetProfileCard>
       </DuetProfileSection>
     </>

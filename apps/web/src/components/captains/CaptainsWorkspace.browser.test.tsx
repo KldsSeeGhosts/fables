@@ -179,7 +179,7 @@ vi.mock(import("../../state/query"), async (importOriginal) => ({
 }));
 
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { captainDrawerTabAtom } from "./captainBriefTab";
+import { duetSidebarViewAtom } from "./captainBriefTab";
 import { CaptainsWorkspace } from "./CaptainsWorkspace";
 
 const threadRef = { environmentId, threadId: captain.primaryThreadId };
@@ -222,7 +222,7 @@ it("lays out Duets, active work and a markdown brief, and opens cards in the con
 
   await activate(screen.getByRole("button", { name: "Open Maria" }));
   expect(openThread).toHaveBeenLastCalledWith(threadRef);
-  expect(appAtomRegistry.get(captainDrawerTabAtom(threadRef))).toBe("today");
+  expect(appAtomRegistry.get(duetSidebarViewAtom(threadRef))).toBe("now");
 
   openThread.mockClear();
   await activate(screen.getByRole("button", { name: "Review" }));
@@ -231,7 +231,7 @@ it("lays out Duets, active work and a markdown brief, and opens cards in the con
   openThread.mockClear();
   await activate(screen.getByRole("button", { name: "Open Maria's conversation" }));
   expect(openThread).toHaveBeenCalledWith(threadRef);
-  expect(appAtomRegistry.get(captainDrawerTabAtom(threadRef))).toBe("today");
+  expect(appAtomRegistry.get(duetSidebarViewAtom(threadRef))).toBe("now");
 });
 
 it("shows long briefs three items at a time and collects Duets without a brief", async () => {
@@ -280,9 +280,11 @@ it("shows long briefs three items at a time and collects Duets without a brief",
 
   await expect.element(screen.getByRole("article", { name: "Iris" })).not.toBeInTheDocument();
   await expect.element(screen.getByText("No recap yet")).toBeVisible();
+  // The recap lives in the profile's Activity tab, so setting it up leaves any other tab.
+  appAtomRegistry.set(duetSidebarViewAtom(irisRef), "workspace");
   await activate(screen.getByRole("button", { name: "Set up the recap for Iris" }));
   expect(openThread).toHaveBeenLastCalledWith(irisRef);
-  expect(appAtomRegistry.get(captainDrawerTabAtom(irisRef))).toBe("scheduled");
+  expect(appAtomRegistry.get(duetSidebarViewAtom(irisRef))).toBe("now");
 });
 
 it("shows a brief with four items in full and keeps 3+ references under the text", async () => {

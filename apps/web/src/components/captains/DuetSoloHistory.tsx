@@ -1,5 +1,4 @@
-/* oxlint-disable t3code/no-styled-raw-controls, shadcn/no-arbitrary-values, t3code/no-raw-type-classes, t3code/no-dot-separated-text, t3code/no-outset-state-indicators -- Duet drawer tabs and task rows are semantic custom rows with exact channel geometry, not shared button controls. */
-import { useAtom, useAtomValue } from "@effect/atom-react";
+/* oxlint-disable t3code/no-styled-raw-controls, shadcn/no-arbitrary-values, t3code/no-raw-type-classes, t3code/no-dot-separated-text -- Duet drawer tabs and task rows are semantic custom rows with exact channel geometry, not shared button controls. */
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import {
   captainAssignmentsOf,
@@ -8,7 +7,6 @@ import {
   captainAssignmentTaskStatus,
   captainDelegatedLocalTasks,
   captainForThread,
-  captainScheduledTasks,
   type CaptainAssignmentCard,
   type CaptainDelegatedLocalTask,
 } from "@t3tools/client-runtime/state/captains";
@@ -20,78 +18,48 @@ import {
   type CaptainId,
   type EnvironmentId,
   type OrchestrationV2Subagent,
-  type ScheduledTask,
   type ScopedThreadRef,
   ThreadId,
 } from "@t3tools/contracts";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
-import {
-  CalendarClockIcon,
-  ChevronDownIcon,
-  MoreHorizontalIcon,
-  PauseIcon,
-  PencilIcon,
-  PlayIcon,
-  PlusIcon,
-  ChevronLeftIcon,
-  Trash2Icon,
-  XIcon,
-} from "lucide-react";
+import { ChevronDownIcon, ChevronLeftIcon, XIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { isElectron } from "../../env";
-import { requestConfirmDialog } from "../../confirmDialog";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import type { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { useLayoutPane } from "../../layout/layoutPaneContext";
 import { cn } from "../../lib/utils";
-import { newMessageId } from "../../lib/utils";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import {
   useProjects,
   useQuietThreadProjection,
-  useQuietThreadShell,
   useQuietThreadShells,
   useServerConfigs,
 } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { useArchivedThreadSnapshots } from "../../lib/archivedThreadsState";
 import { serverEnvironment } from "../../state/server";
-import { threadEnvironment, threadFamilies } from "../../state/threads";
-import { useAtomCommand } from "../../state/use-atom-command";
-import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+import { threadFamilies } from "../../state/threads";
 import { formatRelativeElapsed } from "../../timestampFormat";
-import { scheduleLabel } from "../settings/scheduledTasksSettings.logic";
 import { usePanelTabSlots } from "../PanelTabBreadcrumb";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { WorkingStatusShine } from "../WorkingStatusShine";
 import { Button } from "../ui/button";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
-import { toastManager } from "../ui/toast";
-import { CaptainMorningBriefControl, captainMorningBriefTask } from "./CaptainDigest";
 import { CaptainTaskPreview, type CaptainTaskPreviewProps } from "./CaptainTaskPreview";
 import { CaptainTaskRing, useCaptainTaskStatusLabel } from "./CaptainTaskRing";
 import {
   captainLocalTaskStatus,
   captainTaskActivityMs,
   captainTaskDetail,
-  captainTaskIsRecent,
   compareCaptainTasks,
   type CaptainTaskStatus,
 } from "@t3tools/client-runtime/state/captain-tasks";
 import { CaptainAssignmentDetails } from "./CaptainAssignmentDetails";
-import { captainDrawerTabAtom } from "./captainBriefTab";
 import { useCaptainAssignments } from "./captainsDirectory";
 import { useCaptains } from "./useCaptain";
 import { useDuetThreadTrigger } from "./useDuetThreadTrigger";
-import { useClientSettings } from "../../hooks/useSettings";
-import { DEFAULT_INTERACTION_MODE } from "../../types";
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -282,15 +250,6 @@ function remoteTaskRow(
     title: task.title ?? task.remoteChild?.title ?? task.remoteChild?.label ?? null,
     detail: captainTaskDetail({ status, subagent: task }) ?? task.remoteChild?.label ?? null,
   };
-}
-
-function visibleTaskRows(rows: ReadonlyArray<TaskRow>, cutoff: number | null) {
-  return rows
-    .filter(
-      ({ status, updatedAtMs }) =>
-        cutoff === null || captainTaskIsRecent(status, updatedAtMs, cutoff),
-    )
-    .sort(compareCaptainTasks);
 }
 
 function dayKey(timestampMs: number): string {
@@ -525,130 +484,6 @@ function DrawerEmpty({ children }: { readonly children: ReactNode }) {
   return <p className="py-2 text-left text-[13px] text-muted-foreground">{children}</p>;
 }
 
-function ScheduledRoutineRow({
-  environmentId,
-  task,
-  timestampFormat,
-  archived,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly task: ScheduledTask;
-  readonly timestampFormat: Parameters<typeof scheduleLabel>[1];
-  readonly archived: boolean;
-}) {
-  const gt = useGT();
-  const messages = useMessages();
-  const navigate = useNavigate();
-  const canRun = useAtomValue(serverEnvironment.runScheduledTaskNow.permissionAtom(environmentId));
-  const canSetEnabled = useAtomValue(
-    serverEnvironment.setScheduledTaskEnabled.permissionAtom(environmentId),
-  );
-  const canEdit = useAtomValue(serverEnvironment.upsertScheduledTask.permissionAtom(environmentId));
-  const canDelete = useAtomValue(
-    serverEnvironment.deleteScheduledTask.permissionAtom(environmentId),
-  );
-  const runNow = useAtomCommand(serverEnvironment.runScheduledTaskNow, { reportFailure: false });
-  const setEnabled = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
-    reportFailure: false,
-  });
-  const deleteTask = useAtomCommand(serverEnvironment.deleteScheduledTask, {
-    reportFailure: false,
-  });
-  const [pendingAction, setPendingAction] = useState<"run" | "toggle" | "delete" | null>(null);
-
-  const act = async (action: "run" | "toggle" | "delete") => {
-    if (pendingAction !== null) return;
-    if (action === "delete") {
-      const message = `${gt`Delete "${{ title: task.title }}"?`}\n${gt`This cannot be undone.`}`;
-      const confirmed =
-        (await requestConfirmDialog(message, { variant: "destructive" })) ??
-        window.confirm(message);
-      if (!confirmed) return;
-    }
-    setPendingAction(action);
-    const result =
-      action === "run"
-        ? await runNow({ environmentId, input: { id: task.id } })
-        : action === "toggle"
-          ? await setEnabled({ environmentId, input: { id: task.id, enabled: !task.enabled } })
-          : await deleteTask({ environmentId, input: { id: task.id } });
-    setPendingAction(null);
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      toastManager.add({
-        type: "error",
-        title:
-          action === "run"
-            ? gt`Could not run the routine.`
-            : action === "toggle"
-              ? gt`Could not update the routine.`
-              : gt`Could not delete the routine.`,
-        description: String(squashAtomCommandFailure(result)),
-      });
-    }
-  };
-
-  const pending = pendingAction !== null;
-  return (
-    <li className="flex min-w-0 items-center gap-2 px-1 py-1">
-      <CaptainTaskRing status="scheduled" />
-      <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{task.title}</span>
-      <CalendarClockIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-      <span className="shrink-0 text-[12px] text-muted-foreground">
-        {task.enabled
-          ? scheduleLabel(task.schedule, timestampFormat, undefined, task.nextRunAt, messages)
-          : gt`Paused`}
-      </span>
-      <Menu>
-        <MenuTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              disabled={pending}
-              aria-label={gt`Actions for ${{ title: task.title }}`}
-            />
-          }
-        >
-          <MoreHorizontalIcon aria-hidden />
-        </MenuTrigger>
-        <MenuPopup align="end">
-          {task.schedule.type === "webhook" ? null : (
-            <MenuItem disabled={!canRun || archived || pending} onClick={() => void act("run")}>
-              <PlayIcon aria-hidden />
-              <T>Run now</T>
-            </MenuItem>
-          )}
-          <MenuItem disabled={!canSetEnabled || pending} onClick={() => void act("toggle")}>
-            {task.enabled ? <PauseIcon aria-hidden /> : <PlayIcon aria-hidden />}
-            {task.enabled ? <T>Pause</T> : <T>Resume</T>}
-          </MenuItem>
-          <MenuItem
-            disabled={!canEdit || pending}
-            onClick={() =>
-              void navigate({
-                to: "/settings/scheduled-tasks",
-                search: { environmentId, taskId: task.id },
-              })
-            }
-          >
-            <PencilIcon aria-hidden />
-            <T>Edit</T>
-          </MenuItem>
-          <MenuSeparator />
-          <MenuItem
-            variant="destructive"
-            disabled={!canDelete || pending}
-            onClick={() => void act("delete")}
-          >
-            <Trash2Icon aria-hidden />
-            <T>Delete</T>
-          </MenuItem>
-        </MenuPopup>
-      </Menu>
-    </li>
-  );
-}
-
 function TaskRowCard({
   parent,
   row,
@@ -669,28 +504,24 @@ function TaskRowCard({
   );
 }
 
-/** The right-side Duet task drawer for one Captain channel. */
-export function CaptainTasksDrawer({
+/**
+ * Every piece of work a Duet delegated, newest day first, archived Solos and handoffs included. The
+ * profile's Solos list shows what is live; this is where finished work stays reachable.
+ */
+export function DuetSoloHistory({
   threadRef,
   onClose,
   onBack,
 }: {
   readonly threadRef: ScopedThreadRef;
   readonly onClose: () => void;
-  /** Returns to the Duet profile this drawer opened from. */
+  /** Returns to the Duet profile this view opened from. */
   readonly onBack?: (() => void) | undefined;
 }) {
   const gt = useGT();
-  const messages = useMessages();
-  const navigate = useNavigate();
   const panelTabSlots = usePanelTabSlots();
   const hideDrawerHeader = panelTabSlots?.showPanelTabs === true;
   const addSurfaceButton = hideDrawerHeader ? null : (panelTabSlots?.addSurfaceButton ?? null);
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const canCreateRoutine = useAtomValue(
-    serverEnvironment.upsertScheduledTask.permissionAtom(threadRef.environmentId),
-  );
-  const [tab, setTab] = useAtom(captainDrawerTabAtom(threadRef));
   const captains = useCaptains(threadRef.environmentId);
   const captain = captainForThread(captains.data, threadRef.threadId);
   const assignmentIndex = useCaptainAssignments();
@@ -698,7 +529,7 @@ export function CaptainTasksDrawer({
   // Joined so a Captain snapshot refresh with the same conversations keeps the mounts.
   const conversationIdsKey =
     captain === undefined ? "" : [captain.primaryThreadId, ...captain.earlierThreadIds].join("\n");
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds each Captain conversation's family rows in shell state while the drawer is open
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds each Captain conversation's family rows in shell state while the history is open
   useEffect(() => {
     if (conversationIdsKey === "") return;
     const releases = conversationIdsKey
@@ -711,7 +542,6 @@ export function CaptainTasksDrawer({
     };
   }, [conversationIdsKey, threadRef.environmentId]);
 
-  const parentShell = useQuietThreadShell(threadRef);
   const liveShells = useQuietThreadShells();
   const archived = useArchivedThreadSnapshots([threadRef.environmentId]);
   const archivedShells =
@@ -731,17 +561,8 @@ export function CaptainTasksDrawer({
   const currentDelegated = (projection?.subagents ?? []).filter(
     (task) => task.origin === "app_owned",
   );
-  const tasksQuery = useEnvironmentQuery(
-    serverEnvironment.scheduledTasksLive({ environmentId: threadRef.environmentId, input: {} }),
-    messages,
-  );
   const nowMinute = useNowMinute();
   const nowMs = Date.parse(`${nowMinute}Z`);
-  const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
-    reportFailure: false,
-  });
-  const [taskText, setTaskText] = useState("");
-  const [addingTask, setAddingTask] = useState(false);
   const [groupExpansion, setGroupExpansion] = useState<Readonly<Record<string, boolean>>>({});
   const serverConfigs = useServerConfigs();
   const historySupported =
@@ -758,7 +579,7 @@ export function CaptainTasksDrawer({
       <div className="flex h-full flex-col bg-background dark:bg-[#1f1f1f]">
         {hideDrawerHeader ? null : (
           <DrawerHeader
-            title={gt`Tasks`}
+            title={gt`Solo history`}
             onClose={onClose}
             onBack={onBack}
             addSurfaceButton={addSurfaceButton}
@@ -775,7 +596,6 @@ export function CaptainTasksDrawer({
     );
   }
 
-  const cutoff = nowMs - DAY_MS;
   const delegatedById = new Map<string, OrchestrationV2Subagent>();
   for (const task of history.subagents) delegatedById.set(task.id, task);
   for (const task of currentDelegated) delegatedById.set(task.id, task);
@@ -805,66 +625,37 @@ export function CaptainTasksDrawer({
         ),
       ),
   ];
-  const rows = withAssignments(
+  const visibleRows = withAssignments(
     shellRows,
     captainAssignmentsOf(assignmentIndex, threadRef.environmentId, captain.id),
     threadRef.environmentId,
-  );
-  const recent = tab === "today";
-  const visibleRows = visibleTaskRows(rows, recent ? cutoff : null);
-  const morningBrief = captainMorningBriefTask(tasksQuery.data?.tasks ?? [], captain);
-  const scheduled = captainScheduledTasks(tasksQuery.data?.tasks ?? [], captain).filter(
-    (task) => task.id !== morningBrief?.id,
-  );
-  const canAddTask = parentShell !== null && captain.archivedAt === null && !addingTask;
-  const addTask = async () => {
-    const text = taskText.trim();
-    if (text === "" || parentShell === null || !canAddTask) return;
-    setAddingTask(true);
-    const result = await startThreadTurn({
-      environmentId: threadRef.environmentId,
-      input: {
-        threadId: threadRef.threadId,
-        message: { messageId: newMessageId(), role: "user", text, attachments: [] },
-        runtimeMode: parentShell.runtimeMode,
-        interactionMode: DEFAULT_INTERACTION_MODE,
-        dispatchMode: "queue",
-        createdAt: new Date().toISOString(),
-      },
-    });
-    setAddingTask(false);
-    if (result._tag === "Success") setTaskText("");
-    else toastManager.add({ type: "error", title: gt`Could not add the task.` });
-  };
+  ).sort(compareCaptainTasks);
 
-  const todayKey = dayKey(nowMs);
-  const groups: Array<{ key: string; label: string; rows: TaskRow[] }> = [];
-  if (tab === "all") {
-    const byDay = new Map<string, TaskRow[]>();
-    for (const row of visibleRows) {
-      const key = dayKey(row.activityAtMs);
-      const existing = byDay.get(key);
-      if (existing) existing.push(row);
-      else byDay.set(key, [row]);
-    }
-    for (const [key, groupRows] of byDay) {
-      const date = new Date(groupRows[0]?.activityAtMs ?? nowMs);
-      const ageDays = Math.floor((startOfDay(nowMs) - startOfDay(rowTime(date))) / DAY_MS);
-      const label =
-        key === todayKey
-          ? gt({ context: "Duet task group" })`Today`
-          : ageDays === 1
-            ? gt({ context: "Duet task group" })`Yesterday`
-            : ageDays < 7
-              ? date.toLocaleDateString(undefined, { weekday: "long" })
-              : date.toLocaleDateString(undefined, {
-                  month: "short",
-                  day: "numeric",
-                  year:
-                    date.getFullYear() === new Date(nowMs).getFullYear() ? undefined : "numeric",
-                });
-      groups.push({ key, label, rows: groupRows });
-    }
+  const groups: Array<{ key: string; label: string; today: boolean; rows: TaskRow[] }> = [];
+  const byDay = new Map<string, TaskRow[]>();
+  for (const row of visibleRows) {
+    const key = dayKey(row.activityAtMs);
+    const existing = byDay.get(key);
+    if (existing) existing.push(row);
+    else byDay.set(key, [row]);
+  }
+  for (const [key, groupRows] of byDay) {
+    const date = new Date(groupRows[0]?.activityAtMs ?? nowMs);
+    const ageDays = Math.floor((startOfDay(nowMs) - startOfDay(rowTime(date))) / DAY_MS);
+    // A day ahead of this clock is today on a server whose clock runs ahead.
+    const today = ageDays <= 0;
+    const label = today
+      ? gt({ context: "Duet task group" })`Today`
+      : ageDays === 1
+        ? gt({ context: "Duet task group" })`Yesterday`
+        : ageDays < 7
+          ? date.toLocaleDateString(undefined, { weekday: "long" })
+          : date.toLocaleDateString(undefined, {
+              month: "short",
+              day: "numeric",
+              year: date.getFullYear() === new Date(nowMs).getFullYear() ? undefined : "numeric",
+            });
+    groups.push({ key, label, today, rows: groupRows });
   }
 
   return (
@@ -877,141 +668,85 @@ export function CaptainTasksDrawer({
         }
       }}
     >
-      {hideDrawerHeader ? null : (
+      {hideDrawerHeader ? (
+        onBack ? (
+          <div className="mt-3 flex h-[26px] shrink-0 items-center px-4">
+            {/* With the panel's tab bar shown there is no header to hold the way back. */}
+            <BackToProfileButton onBack={onBack} />
+          </div>
+        ) : null
+      ) : (
         <DrawerHeader
-          title={gt`Tasks in #${{ channel: captain.name }}`}
+          title={gt`Solo history in #${{ channel: captain.name }}`}
           onClose={onClose}
           onBack={onBack}
           addSurfaceButton={addSurfaceButton}
         />
       )}
-      <div
-        role="tablist"
-        aria-label={gt`Duet task views`}
-        className={cn(
-          "flex h-[26px] shrink-0 items-center gap-0.5 px-4",
-          hideDrawerHeader ? "mt-3" : "mt-1",
-        )}
-      >
-        {/* With the panel's tab bar shown there is no drawer header to hold the way back. */}
-        {hideDrawerHeader && onBack ? <BackToProfileButton onBack={onBack} /> : null}
-        {(["today", "all", "scheduled"] as const).map((entry) => (
-          <button
-            key={entry}
-            type="button"
-            role="tab"
-            aria-selected={tab === entry}
-            className={cn(
-              "h-[26px] cursor-pointer rounded-[6px] px-2 text-[13px] leading-none outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              tab === entry
-                ? "bg-[#e5e5e5] font-medium text-foreground dark:bg-[#333333]"
-                : "text-[#555555] hover:text-foreground dark:text-[#a3a3a3]",
-            )}
-            onClick={() => setTab(entry)}
-          >
-            {entry === "today"
-              ? gt({ context: "Duet tasks drawer tab" })`Today`
-              : entry === "all"
-                ? gt({ context: "Duet tasks drawer tab" })`All`
-                : gt({ context: "Duet tasks drawer tab" })`Scheduled`}
-          </button>
-        ))}
-      </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-4">
-        {tab === "all" && historyIncomplete ? (
+        {historyIncomplete ? (
           <div className="mb-2 text-[12px] text-[#737373] dark:text-[#9a9a9a]">
             <T>Some older delegated tasks are not available from this server.</T>
           </div>
         ) : null}
-        {tab === "today" ? (
-          visibleRows.length === 0 ? (
-            history.isFirstPagePending ? (
-              <DrawerEmpty>
-                <T>Loading delegated tasks…</T>
-              </DrawerEmpty>
-            ) : (
-              <DrawerEmpty>
-                <T>No recent tasks.</T>
-              </DrawerEmpty>
-            )
-          ) : (
-            <ul className="flex flex-col gap-[18px]">
-              {visibleRows.map((row) => (
-                <TaskRowCard
-                  key={row.key}
-                  parent={threadRef}
-                  row={row}
-                  project={
-                    row.kind === "local" && row.thread
-                      ? projectsById.get(row.thread.projectId)
-                      : undefined
-                  }
-                  nowMs={nowMs}
-                />
-              ))}
-            </ul>
+        {visibleRows.length === 0 ? (
+          history.isPending ? (
+            <DrawerEmpty>
+              <T>Loading delegated tasks…</T>
+            </DrawerEmpty>
+          ) : historyIncomplete || history.hasMore ? null : (
+            <DrawerEmpty>
+              <T>No delegated tasks yet.</T>
+            </DrawerEmpty>
           )
-        ) : null}
-        {tab === "all" ? (
-          visibleRows.length === 0 ? (
-            history.isPending ? (
-              <DrawerEmpty>
-                <T>Loading delegated tasks…</T>
-              </DrawerEmpty>
-            ) : historyIncomplete || history.hasMore ? null : (
-              <DrawerEmpty>
-                <T>No delegated tasks yet.</T>
-              </DrawerEmpty>
-            )
-          ) : (
-            <div className="flex flex-col gap-3">
-              {groups.map((group) => {
-                const expanded = groupExpansion[group.key] ?? group.key === todayKey;
-                return (
-                  <section key={group.key}>
-                    <button
-                      type="button"
-                      aria-expanded={expanded}
-                      className="mb-2 flex h-6 cursor-pointer items-center gap-1 rounded-full bg-black/[0.045] px-2 text-[12px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:bg-white/[0.055]"
-                      onClick={() =>
-                        setGroupExpansion((current) => ({
-                          ...current,
-                          [group.key]: !expanded,
-                        }))
-                      }
-                    >
-                      <span>{group.label}</span>
-                      <span aria-hidden>·</span>
-                      <span>{group.rows.length}</span>
-                      <ChevronDownIcon
-                        aria-hidden
-                        className={cn("size-3 transition-transform", !expanded && "-rotate-90")}
-                      />
-                    </button>
-                    {expanded ? (
-                      <ul className="flex flex-col gap-[18px]">
-                        {group.rows.map((row) => (
-                          <TaskRowCard
-                            key={row.key}
-                            parent={threadRef}
-                            row={row}
-                            project={
-                              row.kind === "local" && row.thread
-                                ? projectsById.get(row.thread.projectId)
-                                : undefined
-                            }
-                            nowMs={nowMs}
-                          />
-                        ))}
-                      </ul>
-                    ) : null}
-                  </section>
-                );
-              })}
-            </div>
-          )
-        ) : null}
-        {tab === "all" && history.hasMore ? (
+        ) : (
+          <div className="flex flex-col gap-3">
+            {groups.map((group) => {
+              const expanded = groupExpansion[group.key] ?? group.today;
+              return (
+                <section key={group.key}>
+                  <button
+                    type="button"
+                    aria-expanded={expanded}
+                    className="mb-2 flex h-6 cursor-pointer items-center gap-1 rounded-full bg-black/[0.045] px-2 text-[12px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:bg-white/[0.055]"
+                    onClick={() =>
+                      setGroupExpansion((current) => ({
+                        ...current,
+                        [group.key]: !expanded,
+                      }))
+                    }
+                  >
+                    <span>{group.label}</span>
+                    <span aria-hidden>·</span>
+                    <span>{group.rows.length}</span>
+                    <ChevronDownIcon
+                      aria-hidden
+                      className={cn("size-3 transition-transform", !expanded && "-rotate-90")}
+                    />
+                  </button>
+                  {expanded ? (
+                    <ul className="flex flex-col gap-[18px]">
+                      {group.rows.map((row) => (
+                        <TaskRowCard
+                          key={row.key}
+                          parent={threadRef}
+                          row={row}
+                          project={
+                            row.kind === "local" && row.thread
+                              ? projectsById.get(row.thread.projectId)
+                              : undefined
+                          }
+                          nowMs={nowMs}
+                        />
+                      ))}
+                    </ul>
+                  ) : null}
+                </section>
+              );
+            })}
+          </div>
+        )}
+        {history.hasMore ? (
           <button
             type="button"
             disabled={history.isPending}
@@ -1021,75 +756,6 @@ export function CaptainTasksDrawer({
             <T>Load more</T>
           </button>
         ) : null}
-        {tab === "scheduled" ? (
-          <div className="flex flex-col gap-3">
-            {captain.archivedAt !== null ? (
-              <DrawerEmpty>
-                <T>Routines don't run while this Duet is archived.</T>
-              </DrawerEmpty>
-            ) : null}
-            <CaptainMorningBriefControl
-              key={captain.id}
-              captain={captain}
-              environmentId={threadRef.environmentId}
-              thread={parentShell ?? undefined}
-              task={morningBrief}
-            />
-            {scheduled.length === 0 ? (
-              <DrawerEmpty>
-                <T>No scheduled tasks yet.</T>
-              </DrawerEmpty>
-            ) : (
-              <ul className="flex flex-col gap-3">
-                {scheduled.map((task) => (
-                  <ScheduledRoutineRow
-                    key={task.id}
-                    environmentId={threadRef.environmentId}
-                    task={task}
-                    timestampFormat={timestampFormat}
-                    archived={captain.archivedAt !== null}
-                  />
-                ))}
-              </ul>
-            )}
-            <div className="flex justify-end pt-1">
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={!canCreateRoutine || captain.archivedAt !== null}
-                onClick={() =>
-                  void navigate({
-                    to: "/settings/scheduled-tasks",
-                    search: {
-                      environmentId: threadRef.environmentId,
-                      templateThreadId: captain.primaryThreadId,
-                    },
-                  })
-                }
-              >
-                <PlusIcon aria-hidden />
-                <T>New routine</T>
-              </Button>
-            </div>
-          </div>
-        ) : null}
-      </div>
-      <div className="shrink-0 p-3">
-        <input
-          value={taskText}
-          disabled={parentShell === null || captain.archivedAt !== null}
-          readOnly={addingTask}
-          aria-label={gt`Add a task...`}
-          placeholder={gt`Add a task...`}
-          className="h-9 w-full rounded-full border border-transparent bg-[#f9f9f9] px-3 text-[13px] outline-none placeholder:text-muted-foreground focus:border-[#e0e0e0] dark:bg-[#262626] duet:rounded-[10px] duet:bg-black/[0.035] duet:focus:border-transparent duet:focus:ring-1 duet:focus:ring-(--duet-hairline) dark:duet:bg-white/[0.045]"
-          onChange={(event) => setTaskText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              void addTask();
-            }
-          }}
-        />
       </div>
     </div>
   );
@@ -1151,7 +817,7 @@ function DrawerHeader({
           variant="ghost"
           size="icon-xs"
           className="size-7"
-          aria-label={gt`Close tasks`}
+          aria-label={gt`Close Solo history`}
           onClick={onClose}
         >
           <XIcon />

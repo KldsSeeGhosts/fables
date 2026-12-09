@@ -102,7 +102,7 @@ import { ChorusSkyMotion, observeSkyBadge } from "./ChorusSkyMotion";
 import { SoloMoon, useProviderInstanceDriver } from "../chat/SoloMoon";
 import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import { CaptainTaskRing } from "./CaptainTaskRing";
-import { openCaptainTasks, type CaptainDrawerTab } from "./captainBriefTab";
+import { openDuetProfile } from "./captainBriefTab";
 import { CaptainProfileDialogs, useCaptainProfile } from "./CaptainBriefPanel";
 import { CaptainEditorDialog } from "./CaptainEditorDialog";
 import { useDuetPrewarm } from "./duetWarmCache";
@@ -679,8 +679,8 @@ const CaptainShelfRow = memo(function CaptainShelfRow({
   const message = useMessages();
   const isDuet = isDuetShellEnabled();
   const threadRef = scopeThreadRef(environmentId, captain.primaryThreadId);
-  const openView = (tab: CaptainDrawerTab) => {
-    openCaptainTasks(threadRef, tab);
+  const openProfile = () => {
+    openDuetProfile(threadRef, "now");
     onOpen(threadRef);
   };
   const profile = useCaptainProfile({
@@ -696,7 +696,7 @@ const CaptainShelfRow = memo(function CaptainShelfRow({
       const clicked = await settlePromise(() =>
         api.contextMenu.show(
           [
-            { id: "open-tasks", label: gt`Open Tasks` },
+            { id: "open-profile", label: gt`Open profile` },
             { id: "memory", label: gt`Memory` },
             {
               id: "customize",
@@ -729,8 +729,8 @@ const CaptainShelfRow = memo(function CaptainShelfRow({
       );
       if (!profile.isCurrent() || clicked._tag === "Failure" || clicked.value === null) return;
       switch (clicked.value) {
-        case "open-tasks":
-          openView("today");
+        case "open-profile":
+          openProfile();
           return;
         case "memory":
           profile.edit("memory");
@@ -785,8 +785,8 @@ const CaptainShelfRow = memo(function CaptainShelfRow({
         <EllipsisIcon />
       </MenuTrigger>
       <MenuPopup align="end">
-        <MenuItem onClick={() => openView("today")}>
-          <T>Open Tasks</T>
+        <MenuItem onClick={openProfile}>
+          <T>Open profile</T>
         </MenuItem>
         <MenuItem onClick={() => profile.edit("memory")}>
           <T>Memory</T>

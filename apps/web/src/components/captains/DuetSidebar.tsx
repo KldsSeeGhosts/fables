@@ -1,5 +1,5 @@
 import { Tabs } from "@base-ui/react/tabs";
-import { useAtom, useAtomSet } from "@effect/atom-react";
+import { useAtom } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   captainForEarlierConversation,
@@ -55,6 +55,8 @@ import { getAppModelOptionsForInstance } from "../../modelSelection";
 import { useLiveCaptainConversationShells } from "../../state/captainActivity";
 import { useProjects, useQuietThreadShell } from "../../state/entities";
 import { useEnvironment, useEnvironmentProviders } from "../../state/environments";
+import { useEnvironmentQuery } from "../../state/query";
+import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useUiStateStore } from "../../uiStateStore";
@@ -75,18 +77,15 @@ import { ScrollArea } from "../ui/scroll-area";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useSidebar } from "../ui/sidebar";
 import { CaptainAvatar } from "./CaptainAvatar";
+import { CaptainMorningBriefControl, captainMorningBriefTask } from "./CaptainDigest";
+import { captainMorningBriefTaskId } from "./captainMorningBrief";
 import { CaptainProfileDialogs, useCaptainProfile } from "./CaptainBriefPanel";
-import { CaptainTasksDrawer } from "./CaptainTasksDrawer";
-import {
-  captainDrawerTabAtom,
-  duetSidebarViewAtom,
-  type DuetProfileTab,
-  type DuetSidebarView,
-} from "./captainBriefTab";
+import { duetSidebarViewAtom, type DuetProfileTab, type DuetSidebarView } from "./captainBriefTab";
 import { useCaptainEnvironments, useFleetChorus } from "./captainsDirectory";
 import { DuetWorkspaceFallback } from "./DuetWorkspaceFallback";
 import { DuetContextRow } from "./DuetContextRow";
 import { DuetProfileAgentWork } from "./DuetProfileAgentWork";
+import { DuetSoloHistory } from "./DuetSoloHistory";
 import { CaptainInboxCard } from "./CaptainsInbox";
 import { useOpenCaptainThread } from "./captainNavigation";
 import { DuetLibraryTab } from "./DuetLibraryTab";
@@ -118,9 +117,9 @@ export function DuetSidebar({
   onClose: () => void;
 }) {
   const [view, setView] = useAtom(duetSidebarViewAtom(threadRef));
-  if (view === "tasks") {
+  if (view === "history") {
     return (
-      <CaptainTasksDrawer
+      <DuetSoloHistory
         key={scopedThreadKey(threadRef)}
         threadRef={threadRef}
         onClose={onClose}
@@ -211,7 +210,6 @@ function DuetProfile({
 }) {
   const gt = useGT();
   const navigate = useNavigate();
-  const setTasksTab = useAtomSet(captainDrawerTabAtom(threadRef));
   const { environmentId } = threadRef;
   const environment = useEnvironment(environmentId);
   const canRead = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
@@ -263,7 +261,7 @@ function DuetProfile({
   const BadgeIcon = badge?.[0] ?? EllipsisIcon;
   const customize = isChorus ? gt`Customize Chorus` : gt`Customize Duet`;
   const tabLabels: Record<DuetProfileTab, string> = {
-    now: gt({ context: "Duet profile tab" })`Tasks`,
+    now: gt({ context: "Duet profile tab" })`Activity`,
     workspace: gt({ context: "Duet profile tab" })`Workspace`,
     library: gt({ context: "Duet profile tab" })`Library`,
   };
@@ -446,10 +444,7 @@ function DuetProfile({
                     isCurrent={isCurrent}
                     statusLabel={statusLabel}
                     unavailable={unavailable}
-                    onOpenTasks={() => {
-                      setTasksTab("all");
-                      setView("tasks");
-                    }}
+                    onOpenHistory={() => setView("history")}
                   />
                   <ThreadAutomationsPanel
                     environmentId={environmentId}
@@ -458,6 +453,21 @@ function DuetProfile({
                     presentation="profile"
                     profileName={current.name}
                     profileReadOnly={!profile.canUpdate}
+                    archived={archived}
+                    profileLead={
+                      isCurrent && !unavailable && canRead
+                        ? {
+                            taskId: captainMorningBriefTaskId(current.id),
+                            node: (
+                              <ProfileRecap
+                                key={current.id}
+                                captain={current}
+                                primaryRef={primaryRef}
+                              />
+                            ),
+                          }
+                        : undefined
+                    }
                   />
                 </DuetNowPanelContext>
               ) : null}
@@ -523,6 +533,24 @@ function ProfileWorkspace({ threadRef }: { threadRef: ScopedThreadRef }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** The Duet's daily recap, which writes DIGEST.md on its own schedule. */
+function ProfileRecap({ captain, primaryRef }: { captain: Captain; primaryRef: ScopedThreadRef }) {
+  const m = useMessages();
+  const tasks = useEnvironmentQuery(
+    serverEnvironment.scheduledTasksLive({ environmentId: primaryRef.environmentId, input: {} }),
+    m,
+  );
+  const thread = useQuietThreadShell(primaryRef);
+  return (
+    <CaptainMorningBriefControl
+      captain={captain}
+      environmentId={primaryRef.environmentId}
+      thread={thread ?? undefined}
+      task={captainMorningBriefTask(tasks.data?.tasks ?? [], captain)}
+    />
   );
 }
 

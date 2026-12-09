@@ -693,8 +693,12 @@ it("leads a Duet's hosted Now card with Tasks, and splits its flat sections with
       </>,
     );
     const slot = page.elementLocator(document.querySelector("[data-duet-details-slot]")!);
+    // Every step shows while one is still running.
     await expect
-      .element(slot.getByRole("listitem"))
+      .element(slot.getByRole("listitem").first())
+      .toHaveTextContent("Completed: Read the review");
+    await expect
+      .element(slot.getByRole("listitem").last())
       .toHaveTextContent("Running: Flatten the hosted sections");
     const stack = document.querySelector("[data-duet-details-slot] .thread-details-stack")!;
     const shown = [...stack.children].filter((element) => element.getClientRects().length > 0);
@@ -739,7 +743,7 @@ it("leads a Duet's hosted Now card with Tasks, and splits its flat sections with
     await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
     await expect.element(slot.getByRole("listitem")).not.toBeInTheDocument();
     await toggle.click();
-    await expect.element(slot.getByRole("listitem")).toBeVisible();
+    await expect.element(slot.getByRole("listitem").first()).toBeVisible();
   } finally {
     localStorage.removeItem("thread-details:collapsed:Tasks");
     await persistClientSettingsPatch({ threadDetailsItems: {} }, keep);

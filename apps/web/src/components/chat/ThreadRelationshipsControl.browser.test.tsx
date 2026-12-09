@@ -31,7 +31,7 @@ const state = vi.hoisted(() => ({
   threadTitles: {} as Record<string, string>,
   archivedThreads: [] as unknown[],
   captain: undefined as unknown,
-  openCaptainTasks: vi.fn(),
+  openSoloHistory: vi.fn(),
   scratchRows: [] as unknown[],
   environments: {} as Record<string, unknown>,
   nowMinute: null as string | null,
@@ -65,7 +65,7 @@ vi.mock(import("../captains/useCaptain"), async (original) => ({
 }));
 vi.mock(import("../captains/captainBriefTab"), async (original) => ({
   ...(await original()),
-  openCaptainTasks: ((...args: unknown[]) => state.openCaptainTasks(...args)) as never,
+  openSoloHistory: ((...args: unknown[]) => state.openSoloHistory(...args)) as never,
 }));
 
 vi.mock(import("../../state/query"), async (original) => ({
@@ -167,7 +167,7 @@ function setup() {
   state.threadTitles = { source: "Source" };
   state.archivedThreads = [];
   state.captain = undefined;
-  state.openCaptainTasks.mockReset();
+  state.openSoloHistory.mockReset();
   state.scratchRows = [];
   state.environments = {};
   state.nowMinute = null;
@@ -1005,7 +1005,7 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
     ...captainProjection,
     subagents: captainProjection.subagents.filter(({ id }) => profileTasks.has(id)),
   };
-  const openTasks = vi.fn();
+  const openHistory = vi.fn();
   {
     await using profile = await render(
       <DuetProfileLineage
@@ -1030,7 +1030,7 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
         isCurrent
         statusLabel="Quiet"
         unavailable={false}
-        onOpenTasks={openTasks}
+        onOpenHistory={openHistory}
       />,
       { router: "/environment/captain:duet:0" },
     );
@@ -1043,8 +1043,16 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
     await expect.element(profile.getByText("Stale failure")).not.toBeInTheDocument();
     await expect.element(profile.getByText("Stale success")).not.toBeInTheDocument();
     await expect.element(profile.getByText("Newest success")).not.toBeInTheDocument();
-    await profile.getByRole("button", { name: "All tasks 5" }).click();
-    expect(openTasks).toHaveBeenCalledOnce();
+    // The last day's finished work folds under the live rows; older work stays in History.
+    const finished = profile.getByRole("button", { name: "1 finished today" });
+    await expect.element(finished).toHaveAttribute("aria-expanded", "false");
+    await finished.click();
+    await expect
+      .element(profile.getByRole("button", { name: /Newest success, Done/ }))
+      .toBeVisible();
+    await expect.element(profile.getByText("Stale success")).not.toBeInTheDocument();
+    await profile.getByRole("button", { name: "History" }).click();
+    expect(openHistory).toHaveBeenCalledOnce();
   }
   state.projection = captainProjection;
   const renderPanel = (targetEnvironment = environmentId) => (
@@ -1130,10 +1138,10 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
     .not.toBeInTheDocument();
   await screen.getByRole("button", { name: "Lineage actions" }).click();
   await screen.getByRole("menuitem", { name: "View Solo history" }).click();
-  expect(state.openCaptainTasks).toHaveBeenCalledWith(
-    { environmentId, threadId: captainThreadId },
-    "all",
-  );
+  expect(state.openSoloHistory).toHaveBeenCalledWith({
+    environmentId,
+    threadId: captainThreadId,
+  });
 });
 
 it("uses an already connected remote child shell for live approval state", async () => {
@@ -1260,10 +1268,10 @@ it.each([false, true])(
       .element(screen.getByRole("menuitem", { name: "Disconnect agent session" }))
       .not.toBeInTheDocument();
     await screen.getByRole("menuitem", { name: "View Solo history" }).click();
-    expect(state.openCaptainTasks).toHaveBeenCalledWith(
-      { environmentId: remoteEnvironmentId, threadId: captainThreadId },
-      "all",
-    );
+    expect(state.openSoloHistory).toHaveBeenCalledWith({
+      environmentId: remoteEnvironmentId,
+      threadId: captainThreadId,
+    });
   },
 );
 

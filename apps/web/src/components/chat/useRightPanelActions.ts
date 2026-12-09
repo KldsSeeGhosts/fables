@@ -440,7 +440,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     if (activeThreadRef === null) return;
     if (isCaptainThreadId(activeThreadRef.threadId)) {
       const view = duetSidebarViewAtom(activeThreadRef);
-      if (appAtomRegistry.get(view) === "tasks") appAtomRegistry.set(view, "now");
+      if (appAtomRegistry.get(view) === "history") appAtomRegistry.set(view, "now");
     }
     toggleThreadSidePane(activeThreadRef, openSidePaneDefaultStable);
   };
