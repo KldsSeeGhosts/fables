@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { themeColorContrastRatio } from "../../lib/mobileTheme";
+import { DEFAULT_MOBILE_THEME_ID, themeColorContrastRatio } from "../../lib/mobileTheme";
 import { getMobileThemeRuntimeVariables } from "../../lib/mobileThemeVariables";
 import { chorusSkyColors, DUET_SKY_WASH, duetSkyStarColor, duetSkyTokens } from "./chorusSky";
 import { resolveDuetTokens } from "./duetTokens";
@@ -28,7 +28,7 @@ describe("chorusSky", () => {
     }
   });
 
-  it("darkens light ink over the sky to at least 4.5:1 and keeps dark ink", () => {
+  it("holds sky ink at 4.5:1, darkening it in light and keeping dark ink where it passes", () => {
     const light = duetSkyTokens(salon("light"), "light");
     const deepest = "#dddcec";
     for (const ink of [light.muted, light.workingText, light.needsInputText]) {
@@ -38,7 +38,33 @@ describe("chorusSky", () => {
       4.5,
     );
     expect(light.row).toBe("#4f48b521");
+    const fables = resolveDuetTokens(
+      DEFAULT_MOBILE_THEME_ID,
+      "light",
+      getMobileThemeRuntimeVariables(DEFAULT_MOBILE_THEME_ID, "light", "ios"),
+    );
+    const fablesSky = duetSkyTokens(fables, "light");
+    for (const [ink, base] of [
+      [fablesSky.muted, fables.muted],
+      [fablesSky.needsInputText, fables.needsInputText],
+    ] as const) {
+      expect(themeColorContrastRatio(ink, deepest)).toBeGreaterThanOrEqual(4.5);
+      expect(themeColorContrastRatio(ink, deepest)).toBeGreaterThan(
+        themeColorContrastRatio(base, deepest),
+      );
+    }
+    const fablesDark = resolveDuetTokens(
+      DEFAULT_MOBILE_THEME_ID,
+      "dark",
+      getMobileThemeRuntimeVariables(DEFAULT_MOBILE_THEME_ID, "dark", "ios"),
+    );
+    expect(
+      themeColorContrastRatio(duetSkyTokens(fablesDark, "dark").muted, "#25242d"),
+    ).toBeGreaterThanOrEqual(4.5);
     const dark = salon("dark");
-    expect(duetSkyTokens(dark, "dark")).toMatchObject({ muted: dark.muted, row: "#ffffff1c" });
+    const darkSky = duetSkyTokens(dark, "dark");
+    expect(darkSky.row).toBe("#ffffff1c");
+    expect(themeColorContrastRatio(darkSky.muted, "#3c3b45")).toBeGreaterThanOrEqual(4.5);
+    expect(darkSky.needsInputText).toBe(dark.needsInputText);
   });
 });

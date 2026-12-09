@@ -90,7 +90,7 @@ export function duetSkyStarColor(appearance: MobileThemeAppearance, foreground: 
 }
 
 /** The deepest sky behind the Duet rows, and a selected row on it, for the contrast floor. */
-const DUET_SKY_ROW_DEPTH = 0.22;
+const DUET_SKY_ROW_DEPTH: Record<MobileThemeAppearance, number> = { light: 0.22, dark: 0.17 };
 const DUET_SKY_ROW_SELECTED = 0.13;
 
 function mixHex(color: string, toward: string, amount: number): string {
@@ -111,39 +111,43 @@ const duetSkyTokensCache = new WeakMap<DuetTokens, DuetTokens>();
 /**
  * The Duet home's ink over its sky, matching duetShell.css: translucent rows so the sky shows
  * through, and in light mode muted, working and attention ink and the attention badge mixed
- * toward the theme's foreground, then held at 4.5:1 on the deepest sky and a selected row.
+ * toward the theme's foreground. Ink in both modes is held at 4.5:1 on the deepest sky behind
+ * the rows and on a selected row there.
  */
 export function duetSkyTokens(tokens: DuetTokens, appearance: MobileThemeAppearance): DuetTokens {
   const cached = duetSkyTokensCache.get(tokens);
   if (cached !== undefined) return cached;
-  let resolved: DuetTokens;
-  if (appearance === "dark") {
-    resolved = Object.freeze({ ...tokens, row: "#ffffff1c" });
-  } else {
-    const sky = flattenThemeColor(withAlpha(CHORUS_SKY.light, DUET_SKY_ROW_DEPTH), tokens.sidebar);
-    const surfaces = [
-      sky,
-      flattenThemeColor(withAlpha(CHORUS_SKY.light, DUET_SKY_ROW_SELECTED), sky),
-    ];
-    const ink = (color: string, amount: number) =>
-      themeColorWithContrast(mixHex(color, tokens.foreground, amount), surfaces);
-    const muted = ink(tokens.muted, 0.7);
-    resolved = Object.freeze({
-      ...tokens,
-      row: withAlpha(CHORUS_SKY.light, DUET_SKY_ROW_SELECTED),
-      muted,
-      meta: muted,
-      icon: muted,
-      cardMuted: muted,
-      workingText: ink(tokens.workingText, 0.68),
-      needsInputText: ink(tokens.needsInputText, 0.7),
-      needsInput: themeColorWithContrast(
-        mixHex(tokens.needsInput, tokens.foreground, 0.8),
-        "#ffffff",
-      ),
-      badgeForeground: "#ffffff",
-    });
-  }
+  const dark = appearance === "dark";
+  const sidebar = flattenThemeColor(tokens.sidebar, tokens.background);
+  const sky = flattenThemeColor(
+    withAlpha(CHORUS_SKY[appearance], DUET_SKY_ROW_DEPTH[appearance]),
+    sidebar,
+  );
+  const row = dark ? "#ffffff1c" : withAlpha(CHORUS_SKY.light, DUET_SKY_ROW_SELECTED);
+  const surfaces = [sky, flattenThemeColor(row, sky)];
+  // Dark keeps the theme's ink and only lifts it if the sky would drop it under 4.5:1.
+  const ink = (color: string, amount: number) =>
+    themeColorWithContrast(dark ? color : mixHex(color, tokens.foreground, amount), surfaces);
+  const muted = ink(tokens.muted, 0.7);
+  const resolved: DuetTokens = Object.freeze({
+    ...tokens,
+    row,
+    muted,
+    meta: muted,
+    icon: muted,
+    cardMuted: muted,
+    workingText: ink(tokens.workingText, 0.68),
+    needsInputText: ink(tokens.needsInputText, 0.7),
+    ...(dark
+      ? {}
+      : {
+          needsInput: themeColorWithContrast(
+            mixHex(tokens.needsInput, tokens.foreground, 0.8),
+            "#ffffff",
+          ),
+          badgeForeground: "#ffffff",
+        }),
+  });
   duetSkyTokensCache.set(tokens, resolved);
   return resolved;
 }
