@@ -6,7 +6,7 @@ import { Atom } from "effect/reactivity";
 
 const desktopBridge = () => (typeof window === "undefined" ? undefined : window.desktopBridge);
 
-const canChooseCustomFrontend = () => desktopBridge()?.chooseCustomFrontend !== undefined;
+export const canChooseCustomFrontend = () => desktopBridge()?.chooseCustomFrontend !== undefined;
 
 const probe = (origin: string) =>
   Effect.promise(() =>
@@ -55,8 +55,16 @@ export function useCustomFrontendOrigins(urls: ReadonlyArray<string | null>): Re
   return AsyncResult.isSuccess(result) ? result.value : NONE;
 }
 
-export function chooseCustomFrontend(url: string): Promise<void> {
-  return desktopBridge()?.chooseCustomFrontend?.(new URL(url).origin) ?? Promise.resolve();
+/** With no `url`, the picker opens filled in with the saved frontend, like the menu's entry. */
+export function chooseCustomFrontend(url?: string): Promise<void> {
+  const bridge = desktopBridge()?.chooseCustomFrontend;
+  if (bridge === undefined) return Promise.resolve();
+  return url === undefined ? bridge() : bridge(new URL(url).origin);
+}
+
+/** Whether this desktop window currently runs a custom frontend. */
+export function isCustomFrontendActive(): boolean {
+  return desktopBridge()?.isCustomFrontend?.() === true;
 }
 
 /** The branch the running web bundle was built from, when this window runs a custom frontend. */

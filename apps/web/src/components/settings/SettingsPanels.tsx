@@ -45,6 +45,7 @@ import * as Schema from "effect/Schema";
 import { APP_VERSION, HOSTED_APP_CHANNEL, HOSTED_APP_CHANNEL_LABEL } from "../../branding";
 import { AboutVersionTitle } from "./AboutVersionTitle";
 import { CliCommandSettingsRow } from "./CliCommandSettingsRow";
+import { CustomFrontendSettingsRow } from "./CustomFrontendSettingsRow";
 import { MobileAppSettingsRow } from "./MobileAppSettingsRow";
 import {
   canCheckForUpdate,
@@ -2793,6 +2794,7 @@ export function AboutSettingsPanel() {
             />
           </>
         )}
+        <CustomFrontendSettingsRow />
         <UpstreamNightlySettings />
         <MobileAppSettingsRow />
         {primaryEnvironmentId === null ? null : (

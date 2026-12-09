@@ -1209,6 +1209,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     desktopOnly: true,
   },
   {
+    id: "custom-frontend",
+    title: msg("Custom frontend"),
+    to: "/settings/about",
+    searchTerms: [msg("preview development server build folder interface restore bundled")],
+    desktopOnly: true,
+  },
+  {
     id: "mobile-app",
     title: msg("Mobile app"),
     to: "/settings/about",

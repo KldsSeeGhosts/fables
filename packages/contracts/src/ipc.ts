@@ -1163,8 +1163,8 @@ export interface DesktopBridge {
   restoreBundledFrontend?: () => Promise<void>;
   /** Whether a root URL is a signed development server that can stand in for the bundled frontend. */
   probeCustomFrontend?: (server: string) => Promise<boolean>;
-  /** Opens the custom frontend picker filled in with this server; the user still confirms it. */
-  chooseCustomFrontend?: (server: string) => Promise<void>;
+  /** Opens the custom frontend picker, filled in with this server or the saved one; the user still confirms it. */
+  chooseCustomFrontend?: (server?: string) => Promise<void>;
   readonly connectConfig?: {
     readonly clerkPublishableKey: string;
     readonly clerkJwtTemplate: string;

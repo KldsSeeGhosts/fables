@@ -117,7 +117,7 @@ export const probeCustomFrontend = DesktopIpc.makeIpcMethod({
 
 export const chooseCustomFrontend = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.CHOOSE_CUSTOM_FRONTEND_CHANNEL,
-  payload: Schema.String,
+  payload: Schema.UndefinedOr(Schema.String),
   result: Schema.Void,
   handler: Effect.fn("desktop.ipc.window.chooseCustomFrontend")(function* (server) {
     const settings = yield* DesktopAppSettings.DesktopAppSettings;
