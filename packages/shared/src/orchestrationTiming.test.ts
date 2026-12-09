@@ -22,6 +22,15 @@ describe("deriveSubagentElapsedMs", () => {
       expect(deriveSubagentElapsedMs({ status, startedAt, completedAt }, now)).toBe(10_000);
     },
   );
+  it("shows no elapsed time for pending work, whose startedAt stamp is its enqueue time", () => {
+    expect(
+      deriveSubagentElapsedMs({ status: "pending", startedAt, completedAt: null }, now),
+    ).toBeNull();
+    expect(deriveSubagentElapsedMs({ status: "pending", startedAt, completedAt }, now)).toBeNull();
+    expect(deriveSubagentElapsedMs({ status: "waiting", startedAt, completedAt: null }, now)).toBe(
+      3_600_000,
+    );
+  });
   it("counts a resumed activation despite a stale previous completion timestamp", () => {
     expect(deriveSubagentElapsedMs({ status: "running", startedAt, completedAt }, now)).toBe(
       3_600_000,

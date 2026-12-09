@@ -16,6 +16,7 @@ import {
   captainTaskDetail,
   captainTaskFinishedMs,
   captainTaskIsRecent,
+  captainTaskRunStartedMs,
   captainThreadTaskStatus,
   captainWorkingVisibleCount,
   compareCaptainTasks,
@@ -282,6 +283,35 @@ describe("captainTaskFinishedMs", () => {
       }),
     ).toBe(Date.parse(completedAt));
     expect(captainTaskFinishedMs({ thread: { latestRun: null } as never })).toBeNull();
+  });
+});
+
+describe("captainTaskRunStartedMs", () => {
+  const stampedAt = "2026-11-25T09:00:00.000Z";
+  it("returns no start for a pending delegation stamped at enqueue", () => {
+    expect(
+      captainTaskRunStartedMs({ subagent: delegation("pending", stampedAt, null) }),
+    ).toBeNull();
+    expect(captainTaskRunStartedMs({ subagent: delegation("running", stampedAt, null) })).toBe(
+      Date.parse(stampedAt),
+    );
+  });
+  it("uses the follow-up run's own start, not its request time", () => {
+    const thread = childWithRun("queued", "2026-11-25T11:00:00.000Z", null);
+    (thread.latestRun as { startedAt: string | null }).startedAt = null;
+    expect(
+      captainTaskRunStartedMs({
+        thread,
+        subagent: delegation("completed", stampedAt, "2026-11-25T10:00:00.000Z"),
+      }),
+    ).toBeNull();
+    (thread.latestRun as { startedAt: string | null }).startedAt = "2026-11-25T11:05:00.000Z";
+    expect(
+      captainTaskRunStartedMs({
+        thread,
+        subagent: delegation("completed", stampedAt, "2026-11-25T10:00:00.000Z"),
+      }),
+    ).toBe(Date.parse("2026-11-25T11:05:00.000Z"));
   });
 });
 

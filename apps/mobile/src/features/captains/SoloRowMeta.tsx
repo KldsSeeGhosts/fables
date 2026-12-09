@@ -7,6 +7,7 @@ import {
 } from "@t3tools/client-runtime/soloRowMeta";
 import {
   captainTaskFinishedMs,
+  captainTaskRunStartedMs,
   type CaptainTaskRow,
 } from "@t3tools/client-runtime/state/captain-tasks";
 import { formatModelSlugName } from "@t3tools/shared/model";
@@ -20,7 +21,10 @@ import { useNowMinuteMs } from "../../lib/clock";
 /** A working row's activity time is its start, a waiting one's its last change. */
 const soloTimeInput = (row: CaptainTaskRow): SoloTimeInput => ({
   status: row.status,
-  activityAtMs: row.updatedAtMs || null,
+  activityAtMs:
+    row.status === "working"
+      ? captainTaskRunStartedMs({ thread: row.thread, subagent: row.subagent })
+      : row.updatedAtMs || null,
   finishedAtMs:
     captainTaskFinishedMs({ thread: row.thread, subagent: row.subagent }) ??
     (row.updatedAtMs || null),
@@ -35,6 +39,7 @@ function SoloTime(props: SoloTimeInput) {
 export function SoloRowTime({ row }: { readonly row: CaptainTaskRow }) {
   const time = soloTimeInput(row);
   if (soloTimeAnchor(time)) return <SoloTime {...time} />;
+  if (row.status === "working") return null;
   return row.updatedAtMs > 0 ? (
     <RelativeTime timestamp={new Date(row.updatedAtMs).toISOString()} />
   ) : null;

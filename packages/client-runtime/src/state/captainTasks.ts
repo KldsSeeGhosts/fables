@@ -293,6 +293,31 @@ export function captainTaskActivityMs(input: {
   return Date.parse(input.thread?.updatedAt ?? input.thread?.createdAt ?? "") || 0;
 }
 
+/**
+ * When the task's own run started, for a working row's elapsed time. A pending delegation's
+ * startedAt is its enqueue stamp, so a queued row that never ran has no start.
+ */
+export function captainTaskRunStartedMs(input: {
+  readonly thread?: Pick<EnvironmentThreadShell, "latestRun"> | null;
+  readonly subagent?: TaskSubagent | null | undefined;
+}): number | null {
+  const runStartedMs = (startedAt: string | null | undefined) => {
+    if (startedAt == null) return null;
+    const millis = Date.parse(startedAt);
+    return Number.isFinite(millis) ? millis : null;
+  };
+  if (captainChildRunSupersedesDelegation(input.thread, input.subagent)) {
+    return runStartedMs(input.thread?.latestRun?.startedAt);
+  }
+  if (input.subagent) {
+    if (input.subagent.status === "pending") return null;
+    return input.subagent.startedAt == null
+      ? null
+      : DateTime.toEpochMillis(input.subagent.startedAt);
+  }
+  return runStartedMs(input.thread?.latestRun?.startedAt);
+}
+
 /** Recent keeps open work regardless of age and finished work from the last day. */
 export const captainTaskIsRecent = (
   status: CaptainTaskStatus,

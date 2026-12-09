@@ -27,6 +27,7 @@ import {
   captainLocalTaskStatus,
   captainTaskActivityMs,
   captainTaskFinishedMs,
+  captainTaskRunStartedMs,
   captainWorkingVisibleCount,
   duetFinishedExpansionKey,
   foldCaptainFinishedTasks,
@@ -226,6 +227,7 @@ type LineageRow = ThreadRelationshipWalkRow | { readonly remote: RemoteSubagent 
 interface DuetSoloTaskMeta {
   readonly status: CaptainTaskStatus;
   readonly activityAtMs: number;
+  readonly startedAtMs: number | null;
   readonly finishedAtMs: number | null;
   readonly needsApproval: boolean;
 }
@@ -247,7 +249,7 @@ const duetRowSection = (meta: DuetSoloTaskMeta) =>
 
 const soloTimeInput = (meta: DuetSoloTaskMeta): SoloTimeInput => ({
   status: meta.status,
-  activityAtMs: meta.activityAtMs,
+  activityAtMs: meta.status === "working" ? meta.startedAtMs : meta.activityAtMs,
   finishedAtMs: meta.finishedAtMs,
 });
 
@@ -1122,6 +1124,7 @@ function useThreadLineage(props: {
       return {
         status,
         activityAtMs: captainTaskActivityMs({ status, thread, subagent: row.remote }),
+        startedAtMs: captainTaskRunStartedMs({ thread, subagent: row.remote }),
         finishedAtMs: captainTaskFinishedMs({ thread, subagent: row.remote }),
         needsApproval:
           thread?.hasPendingApprovals === true || thread?.pendingSubagentRequest === "approval",
@@ -1146,6 +1149,7 @@ function useThreadLineage(props: {
     return {
       status,
       activityAtMs: captainTaskActivityMs({ status, thread, subagent }),
+      startedAtMs: captainTaskRunStartedMs({ thread, subagent }),
       finishedAtMs: captainTaskFinishedMs({ thread, subagent }),
       needsApproval:
         thread?.hasPendingApprovals === true || thread?.pendingSubagentRequest === "approval",
@@ -2118,7 +2122,11 @@ export function DuetProfileLineage(props: {
                 time={
                   <SoloTime
                     status={status}
-                    activityAtMs={captainTaskActivityMs({ status, thread, subagent })}
+                    activityAtMs={
+                      status === "working"
+                        ? captainTaskRunStartedMs({ thread, subagent })
+                        : captainTaskActivityMs({ status, thread, subagent })
+                    }
                     finishedAtMs={captainTaskFinishedMs({ thread, subagent })}
                   />
                 }

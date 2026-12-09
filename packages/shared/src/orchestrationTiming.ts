@@ -9,6 +9,8 @@ export function deriveSubagentElapsedMs(
   nowMs: number,
 ): number | null {
   if (agent.startedAt === null) return null;
+  // A queued follow-up is stamped startedAt at enqueue, before it runs.
+  if (agent.status === "pending") return null;
   const end = isOrchestrationV2WorkActive(agent.status)
     ? nowMs
     : agent.completedAt === null
