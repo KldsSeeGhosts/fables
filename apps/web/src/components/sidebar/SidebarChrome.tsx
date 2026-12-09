@@ -41,6 +41,7 @@ import { useWorkflowEnvironmentIds } from "../workflows/useWorkflowEnvironmentId
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
 import { SidebarHeaderIconButton } from "./SidebarThreadHeader";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
+import { SidebarCustomFrontendNotice } from "./SidebarCustomFrontendNotice";
 import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
 import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
@@ -439,6 +440,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
   const content = isDuet ? <DuetSidebarUtilityMenu /> : <SidebarUtilityMenu />;
   return isDuet ? (
     <div data-sidebar="footer" className="flex flex-col">
+      <SidebarCustomFrontendNotice />
       <SidebarProviderUpdatePill />
       <SidebarUpdateArchitectureWarning />
       {content}
@@ -447,6 +449,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
     <SidebarFooter>
       {/* Half the footer's gap: the icon buttons below already have space above their icons. */}
       <div className="-mb-1 flex flex-col gap-2 empty:hidden">
+        <SidebarCustomFrontendNotice />
         <SidebarHostPressureWarning />
         <SidebarProviderUpdatePill />
         <SidebarUpdateArchitectureWarning />

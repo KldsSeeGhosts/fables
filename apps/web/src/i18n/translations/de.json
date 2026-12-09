@@ -12258,11 +12258,13 @@
   "261dc1d79b08bab9": ["Port ", ["port"], " konnte nicht weitergeleitet werden"],
   "b59db11faa0ed7ac": "Vorschau kann nicht geöffnet werden",
   "db2ab9179ba7afa9": "Server konnte nicht gestoppt werden",
+  "fbaca3dc14bffdb2": "Frontend-Auswahl konnte nicht geöffnet werden",
   "09592a930d28bb13": "Server",
   "3a350f23b8a86181": [["count"], " laufen"],
   "df16ec348abc57fe": ["Weitergeleitet an :", ["port"]],
   "7e061a21f32d4640": "Agent",
   "96dbbbeda9fe9308": "Terminal",
+  "5e20ab83592a32d3": ["localhost:", ["port"], " in Fables verwenden"],
   "934e34d29c3f289b": ["Weiterleitung von localhost:", ["port"], " beenden"],
   "91c91cc1064bd723": ["localhost:", ["port"], " an diesen Rechner weiterleiten"],
   "09756246b4f00416": ["localhost:", ["port"], " stoppen"],
@@ -12274,6 +12276,7 @@
     },
     " für deinen Browser."
   ],
+  "5385ac7ba407ff55": "In Fables verwenden. Du bestätigst, bevor dieses Fenster wechselt.",
   "b24eb03e35d6ddef": [
     "An localhost:",
     {
@@ -23618,6 +23621,9 @@
   "9648647691fbd9e4": "Tastenkürzel ändern",
   "5d79960ab601b701": "Tastenkürzel wählen",
   "5593aad380b671e7": "Fables home",
+  "2d9f4efb3824bff0": ["Vorschau: ", ["branch"]],
+  "d3f83bd2f59402e2": "Vorschau eines eigenen Frontends",
+  "d4dcf014d8079683": "Dieses Fenster nutzt ein Frontend von einem Entwicklungsserver oder Build-Ordner.",
   "aba2fe3ecdb4e1ed": [
     [
       "count",

@@ -11976,11 +11976,13 @@
   "261dc1d79b08bab9": ["Could not forward port ", ["port"]],
   "b59db11faa0ed7ac": "Unable to open preview",
   "db2ab9179ba7afa9": "Could not stop server",
+  "fbaca3dc14bffdb2": "Could not open the frontend picker",
   "09592a930d28bb13": "Servers",
   "3a350f23b8a86181": [["count"], " running"],
   "df16ec348abc57fe": ["Forwarded to :", ["port"]],
   "7e061a21f32d4640": "Agent",
   "96dbbbeda9fe9308": "Terminal",
+  "5e20ab83592a32d3": ["Use localhost:", ["port"], " in Fables"],
   "934e34d29c3f289b": ["Stop forwarding localhost:", ["port"]],
   "91c91cc1064bd723": ["Forward localhost:", ["port"], " to this machine"],
   "09756246b4f00416": ["Stop localhost:", ["port"]],
@@ -11992,6 +11994,7 @@
     },
     " for your browser."
   ],
+  "5385ac7ba407ff55": "Use in Fables. You confirm before this window switches.",
   "b24eb03e35d6ddef": [
     "Forwarded to localhost:",
     {
@@ -23279,6 +23282,9 @@
   "9648647691fbd9e4": "Change shortcut",
   "5d79960ab601b701": "Choose shortcut",
   "5593aad380b671e7": "Fables home",
+  "2d9f4efb3824bff0": ["Previewing ", ["branch"]],
+  "d3f83bd2f59402e2": "Previewing a custom frontend",
+  "d4dcf014d8079683": "This window runs a frontend from a development server or build folder.",
   "aba2fe3ecdb4e1ed": [
     [
       "count",

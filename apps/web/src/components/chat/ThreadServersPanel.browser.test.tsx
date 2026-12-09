@@ -9,7 +9,7 @@ vi.mock(import("../../state/portForwards"), async (importOriginal) => ({
   ...(await importOriginal()),
   canForwardPorts: () => true,
   useForwardLocality: () => "remote" as const,
-  usePortForwards: () => [],
+  usePortForwards: () => [{ environmentId: "env", remotePort: 3001, localPort: 45001 }] as never,
   forwardPort: (async (environmentId: string, remotePort: number) => ({
     environmentId,
     remotePort,
@@ -66,4 +66,23 @@ it("opens a remote server in the system browser through the forward a modified c
   await vi.waitFor(() =>
     expect(shell.openExternal).toHaveBeenCalledWith("http://localhost:45000/"),
   );
+});
+
+it("offers a server as the Fables frontend only where this machine reaches it", async () => {
+  const chooseCustomFrontend = vi.fn(async (_server: string) => undefined);
+  window.desktopBridge = {
+    probeCustomFrontend: async (server: string) => server === "http://localhost:45001",
+    chooseCustomFrontend,
+  } as never;
+  try {
+    await using _screen = await render(panel("b"));
+    await page.getByRole("button", { name: "Use localhost:3001 in Fables" }).click();
+    expect(chooseCustomFrontend).toHaveBeenCalledWith("http://localhost:45001");
+    // Another machine's localhost without a forward would load this machine's server instead.
+    await expect
+      .element(page.getByRole("button", { name: "Use localhost:3000 in Fables" }))
+      .not.toBeInTheDocument();
+  } finally {
+    delete window.desktopBridge;
+  }
 });
