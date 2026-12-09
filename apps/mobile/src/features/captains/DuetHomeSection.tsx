@@ -13,12 +13,10 @@ import type {
 } from "@t3tools/contracts";
 import { truncate } from "@t3tools/shared/String";
 import { RegistryContext } from "@effect/atom-react";
-import { MaskedView } from "@expo/ui/community/masked-view";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useGT, useMessages, plural, part } from "gt-react-native";
 import { useContext, use, useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
 import { Atom } from "effect/reactivity";
 import { environmentThreadDetails } from "../../state/threads";
@@ -51,7 +49,7 @@ import type { DuetNeedsYouEntry } from "./duetNavigation";
 import { useOpenDuetNeedsYouEntry } from "./DuetNeedsYouSection";
 import { duetHomeListHorizontalPadding } from "./duetShell";
 import type { DuetTokens } from "./duetTokens";
-import { useDuetTokens } from "./useDuetTokens";
+import { useDuetSkyTokens } from "./useDuetTokens";
 
 export interface DuetHomeRow {
   readonly environment: { readonly environmentId: EnvironmentId; readonly label: string };
@@ -105,7 +103,7 @@ export function DuetHomeSection(props: {
   readonly selectedThreadKey: string | null;
   readonly onOpenFleet: () => void;
 }) {
-  const tokens = useDuetTokens();
+  const tokens = useDuetSkyTokens();
   const selectDetail = useSelectWorkspaceDetail();
   const registry = useContext(RegistryContext);
   const [sectionTop, setSectionTop] = useState(0);
@@ -252,28 +250,6 @@ const CHORUS_BADGE: Record<Exclude<DuetRowTrail["kind"], "quiet">, AppSymbolName
   failed: "exclamationmark.circle",
 };
 
-const BAND_FILL = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 } as const;
-
-/**
- * The band fades in under the header and into the list over its last third, so neither edge
- * is a hard line against the sky.
- */
-function ChorusBandFade() {
-  return (
-    <Svg width="100%" height="100%">
-      <Defs>
-        <LinearGradient id="chorusBandFade" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="white" stopOpacity={0} />
-          <Stop offset="0.15" stopColor="white" stopOpacity={1} />
-          <Stop offset="0.7" stopColor="white" stopOpacity={1} />
-          <Stop offset="1" stopColor="white" stopOpacity={0} />
-        </LinearGradient>
-      </Defs>
-      <Rect width="100%" height="100%" fill="url(#chorusBandFade)" />
-    </Svg>
-  );
-}
-
 /** Chorus leads Home as one centered disc with its name; its state is a corner badge. */
 function ChorusMedallion(props: {
   readonly row: DuetHomeRow;
@@ -315,9 +291,8 @@ function ChorusMedallion(props: {
         : kind === "failed"
           ? tokens.failed
           : tokens.placeholder;
-  // The band bleeds past the list's own padding so its stars reach the surface's edges. It
-  // paints no wash: the surface's sky stays put while the list scrolls, so a second wash
-  // here would read as a separate panel.
+  // The band bleeds past the list's own padding so the shooting star can cross the surface.
+  // It paints no sky: the surface's sky stays put while the list scrolls.
   const sidebar = usePaneRole() === "sidebar";
   const primaryColumn = use(NativePrimaryColumnContext);
   const { width: viewportWidth } = useWindowDimensions();
@@ -332,22 +307,18 @@ function ChorusMedallion(props: {
       style={{ marginHorizontal: -gutter }}
       onLayout={visibility.onLayout}
     >
-      <MaskedView pointerEvents="none" style={BAND_FILL} maskElement={<ChorusBandFade />}>
-        <View style={BAND_FILL}>
-          <ChorusSkyMotion
-            ready={ready}
-            visible={visibility.visible}
-            foreground={tokens.foreground}
-            activity={
-              latestRun?.status === "running" || latestRun?.status === "completed"
-                ? `${latestRun.runId}:${latestRun.status}`
-                : creatureState === "working"
-                  ? "routing"
-                  : null
-            }
-          />
-        </View>
-      </MaskedView>
+      <ChorusSkyMotion
+        ready={ready}
+        visible={visibility.visible}
+        foreground={tokens.foreground}
+        activity={
+          latestRun?.status === "running" || latestRun?.status === "completed"
+            ? `${latestRun.runId}:${latestRun.status}`
+            : creatureState === "working"
+              ? "routing"
+              : null
+        }
+      />
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ selected: props.selected, disabled: !ready }}

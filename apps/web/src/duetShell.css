@@ -33,6 +33,12 @@ html:root[data-app-shell="duet"] {
   --duet-quiet-pill-hover-foreground: var(--accent-foreground);
   --duet-working-text: var(--info-foreground);
   --duet-needs-input-text: color-mix(in srgb, var(--warning-foreground) 65%, var(--foreground));
+  --duet-badge-ink: var(--sidebar);
+  /* Theme values the Duet sidebar's sky darkens from (duet shell, below). */
+  --duet-sky-muted-base: var(--sidebar-muted-foreground);
+  --duet-sky-working-base: var(--duet-working-text);
+  --duet-sky-needs-text-base: var(--duet-needs-input-text);
+  --duet-sky-needs-base: var(--duet-needs-input);
   --duet-panel-fill: var(--duet-card-hover);
   --duet-panel-border: var(--border);
   --duet-panel-shadow:
@@ -226,46 +232,133 @@ html:root[data-app-shell="duet"] {
     }
   }
 
-  /* The Duet sidebar's night sky: one wash from the window controls to the footer. It
-     deepens behind the wordmark and Chorus, settles through the rows so they stay calm, and
-     lifts again faintly at the footer. Chorus paints no band of its own: the sky is pinned
-     while the list scrolls, so a second wash on Chorus would read as a separate panel. */
-  [data-duet-sidebar-sky],
-  [data-chorus-sky] {
+  /* The Duet sidebar's twilight: an indigo zenith behind the wordmark and Chorus settles
+     to a warm dusk glow behind the footer. The sky is pinned while the list scrolls, and
+     Chorus paints no sky of its own. The sky hues are Fables' own, so they stay fixed
+     across themes. */
+  [data-slot="sidebar-inner"],
+  [data-duet-sidebar-sky] {
     --chorus-sky: #4f48b5;
+    --duet-sky-dusk: #d98a5f;
     --duet-sky-star: color-mix(in srgb, var(--chorus-sky) 70%, var(--foreground));
 
     @variant dark {
       --chorus-sky: #aaa4f6;
+      --duet-sky-dusk: #e0895f;
       --duet-sky-star: var(--foreground);
+    }
+  }
+
+  [data-slot="sidebar-inner"]:has([data-duet-sidebar-sky]) {
+    border-inline-end-color: color-mix(in oklab, var(--chorus-sky) 20%, var(--duet-sidebar-border));
+
+    @variant dark {
+      border-inline-end-color: color-mix(
+        in oklab,
+        var(--chorus-sky) 14%,
+        var(--duet-sidebar-border)
+      );
+    }
+  }
+
+  /* Rows are translucent so the sky shows through them, and light-mode ink and the
+     attention badge darken against the deeper sky. The ink mixes the theme's own colors
+     toward its foreground; the base values come from :root to avoid a variable cycle. */
+  div:has(> [data-duet-sidebar-sky]) {
+    --duet-row-active: color-mix(in oklab, var(--chorus-sky) 13%, transparent);
+    --sidebar-row-hover: color-mix(in oklab, var(--chorus-sky) 8%, transparent);
+
+    @variant dark {
+      --duet-row-active: rgb(255 255 255 / 11%);
+      --sidebar-row-hover: rgb(255 255 255 / 5%);
+    }
+
+    @variant light {
+      --duet-badge-ink: #ffffff;
+      --sidebar-muted-foreground: color-mix(
+        in oklab,
+        var(--duet-sky-muted-base) 70%,
+        var(--sidebar-foreground)
+      );
+      --muted-foreground: var(--sidebar-muted-foreground);
+      --contrast-muted-foreground: var(--sidebar-muted-foreground);
+      --contrast-sidebar-muted-foreground: var(--sidebar-muted-foreground);
+      --duet-chrome-icon: var(--sidebar-muted-foreground);
+      --duet-working-text: color-mix(
+        in oklab,
+        var(--duet-sky-working-base) 68%,
+        var(--sidebar-foreground)
+      );
+      --duet-needs-input-text: color-mix(
+        in oklab,
+        var(--duet-sky-needs-text-base) 70%,
+        var(--sidebar-foreground)
+      );
+      --duet-needs-input: color-mix(
+        in oklab,
+        var(--duet-sky-needs-base) 80%,
+        var(--sidebar-foreground)
+      );
     }
   }
 
   [data-duet-sidebar-sky] {
     background:
       radial-gradient(
-        90% 9rem at 50% 6rem,
-        color-mix(in oklab, var(--chorus-sky) 9%, transparent),
-        transparent
-      ),
-      radial-gradient(
         140% 20rem at 50% 0,
-        color-mix(in oklab, var(--chorus-sky) 10%, transparent),
+        color-mix(in oklab, var(--chorus-sky) 14%, transparent),
         transparent 75%
       ),
       radial-gradient(
-        130% 8rem at 50% 100%,
-        color-mix(in oklab, var(--chorus-sky) 5%, transparent),
+        150% 11rem at 50% 104%,
+        color-mix(in oklab, var(--duet-sky-dusk) 22%, transparent),
         transparent
       ),
       linear-gradient(
         to bottom,
-        color-mix(in oklab, var(--chorus-sky) 9%, transparent),
-        color-mix(in oklab, var(--chorus-sky) 6%, transparent) 22%,
-        color-mix(in oklab, var(--chorus-sky) 3.5%, transparent) 50%,
-        color-mix(in oklab, var(--chorus-sky) 2%, transparent) 80%,
-        color-mix(in oklab, var(--chorus-sky) 2.5%, transparent)
+        color-mix(in oklab, var(--chorus-sky) 26%, transparent),
+        color-mix(in oklab, var(--chorus-sky) 19%, transparent) 25%,
+        color-mix(in oklab, var(--chorus-sky) 13%, transparent) 55%,
+        color-mix(
+            in oklab,
+            color-mix(in oklab, var(--chorus-sky) 60%, var(--duet-sky-dusk)) 12%,
+            transparent
+          )
+          82%,
+        color-mix(in oklab, var(--duet-sky-dusk) 14%, transparent)
       );
+
+    @variant dark {
+      background:
+        radial-gradient(
+          140% 20rem at 50% 0,
+          color-mix(in oklab, var(--chorus-sky) 10%, transparent),
+          transparent 75%
+        ),
+        radial-gradient(
+          150% 11rem at 50% 104%,
+          color-mix(in oklab, var(--duet-sky-dusk) 13%, transparent),
+          transparent
+        ),
+        linear-gradient(
+          to bottom,
+          color-mix(in oklab, var(--chorus-sky) 17%, transparent),
+          color-mix(in oklab, var(--chorus-sky) 12%, transparent) 25%,
+          color-mix(in oklab, var(--chorus-sky) 8.5%, transparent) 55%,
+          color-mix(
+              in oklab,
+              color-mix(in oklab, var(--chorus-sky) 55%, var(--duet-sky-dusk)) 8%,
+              transparent
+            )
+            82%,
+          color-mix(in oklab, var(--duet-sky-dusk) 9%, transparent)
+        );
+    }
+  }
+
+  /* Four-point glints near the wordmark; static, so they never repaint. */
+  [data-duet-sky-glint] {
+    clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
   }
 
   [data-duet-overview-card] {

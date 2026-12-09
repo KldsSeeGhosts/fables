@@ -242,7 +242,7 @@ vi.mock("./duetShell", async (importOriginal) => ({
     return true;
   },
 }));
-vi.mock("./useDuetTokens", () => ({ useDuetTokens: () => ({}) }));
+vi.mock("./useDuetTokens", () => ({ useDuetTokens: () => ({}), useDuetSkyTokens: () => ({}) }));
 vi.mock("./useCaptainsDirectory", () => ({
   useCaptainsDirectory: () => ({ environments: [{ environmentId, captains }], shells: [] }),
   useCaptainAssignments: () => null,

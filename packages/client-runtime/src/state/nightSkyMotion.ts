@@ -460,38 +460,38 @@ export function nightSkyTrackEnd(track: NightSkyTrack) {
   return track.delay + track.duration;
 }
 
-export const CHORUS_PATCH_STARS = [
-  [22, 18, 1],
-  [54, 44, 0.7],
-  [38, 82, 0.8],
-  [232, 24, 1],
-  [210, 62, 0.7],
-  [248, 88, 0.9],
-  [88, 12, 0.6],
-  [182, 14, 0.6],
+// [left %, top %, diameter px, opacity]: dense under the wordmark, thinning toward the footer
+// so rows further down stay easy to read, and faint below 70% so the dusk horizon stays clear.
+// The last four only add to the zenith.
+export const DUET_SIDEBAR_STARS = [
+  [12, 2.5, 2.5, 0.715],
+  [31, 4, 2, 0.52],
+  [70, 3, 2.5, 0.78],
+  [88, 6, 2, 0.585],
+  [22, 9, 2, 0.455],
+  [93, 12, 2.5, 0.52],
+  [6, 15, 2, 0.39],
+  [78, 18, 2, 0.39],
+  [46, 23, 2, 0.325],
+  [16, 30, 2, 0.286],
+  [91, 34, 2, 0.26],
+  [62, 41, 2, 0.234],
+  [8, 49, 2, 0.22],
+  [84, 57, 2, 0.22],
+  [36, 66, 2, 0.22],
+  [72, 76, 2, 0.132],
+  [18, 86, 2, 0.132],
+  [58, 94, 2, 0.132],
+  [40, 1.5, 2, 0.6],
+  [56, 7, 1.5, 0.45],
+  [3, 6, 2, 0.5],
+  [64, 13, 1.5, 0.35],
 ] as const;
 
-// [left %, top %, diameter px, opacity]: dense under the wordmark, thinning toward the footer
-// so rows further down stay easy to read.
-export const DUET_SIDEBAR_STARS = [
-  [12, 2.5, 2, 0.55],
-  [31, 4, 1.5, 0.4],
-  [70, 3, 2, 0.6],
-  [88, 6, 1.5, 0.45],
-  [22, 9, 1.5, 0.35],
-  [93, 12, 2, 0.4],
-  [6, 15, 1.5, 0.3],
-  [78, 18, 1.5, 0.3],
-  [46, 23, 1.5, 0.25],
-  [16, 30, 1.5, 0.22],
-  [91, 34, 1.5, 0.2],
-  [62, 41, 1.5, 0.18],
-  [8, 49, 1.5, 0.16],
-  [84, 57, 1.5, 0.14],
-  [36, 66, 1.5, 0.12],
-  [72, 76, 1.5, 0.11],
-  [18, 86, 1.5, 0.1],
-  [58, 94, 1.5, 0.1],
+/** Static four-point glints near the wordmark: [left %, top %]. Each is 9px across at 0.75. */
+export const DUET_SIDEBAR_GLINTS = [
+  [82, 4.5],
+  [18, 13],
 ] as const;
 
 /** Slow, staggered winks on a few stars; opacity only, so they stay on the compositor. */

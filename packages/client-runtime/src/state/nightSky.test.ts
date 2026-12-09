@@ -4,6 +4,7 @@ import { DUET_EMBLEM_ORDER } from "./captainPalette.ts";
 import {
   DUET_EMBLEM_ACCENT,
   DUET_EMBLEM_SVG,
+  DUET_SIDEBAR_GLINTS,
   DUET_SIDEBAR_STARS,
   DUET_SIDEBAR_WINK_PERIODS,
   EMBLEM_MOTION,
@@ -45,14 +46,15 @@ it("maps task and turn statuses to moon phases", () => {
   expect(turnItemMoonState("interrupted")).toEqual({ phase: "queued", dimmed: true });
 });
 
-it("shares the Duet sidebar's stars, bright and dense up top and thinning down", () => {
-  expect(DUET_SIDEBAR_STARS).toHaveLength(18);
+it("shares the Duet sidebar's stars, bright and dense up top and faint over the horizon", () => {
+  expect(DUET_SIDEBAR_STARS).toHaveLength(22);
   expect(
     DUET_SIDEBAR_STARS.filter(([, , , opacity]) => opacity >= 0.4).every(([, top]) => top <= 12),
   ).toBe(true);
   expect(
-    DUET_SIDEBAR_STARS.filter(([, , , opacity]) => opacity <= 0.12).every(([, top]) => top >= 66),
+    DUET_SIDEBAR_STARS.filter(([, top]) => top > 70).every(([, , , opacity]) => opacity < 0.15),
   ).toBe(true);
+  expect(DUET_SIDEBAR_GLINTS.every(([, top]) => top <= 15)).toBe(true);
   expect(Object.keys(DUET_SIDEBAR_WINK_PERIODS).map(Number)).toEqual([2, 5, 9, 13]);
 });
 
