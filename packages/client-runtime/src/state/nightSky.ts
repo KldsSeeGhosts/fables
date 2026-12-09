@@ -13,8 +13,8 @@ export {
   type NightSkyLayer,
 } from "./nightSkyArt.ts";
 export {
-  CHORUS_PATCH_STARS,
   CHORUS_SHOOTING_STAR,
+  DUET_SIDEBAR_GLINTS,
   DUET_SIDEBAR_STARS,
   DUET_SIDEBAR_WINK_PERIODS,
   EMBLEM_MOTION,

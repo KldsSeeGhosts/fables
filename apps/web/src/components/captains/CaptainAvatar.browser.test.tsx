@@ -131,7 +131,7 @@ it("takes the Duet loops off the compositor when hidden, reduced or forced color
   expect(loops(hero!)).toHaveLength(0);
 });
 
-it("winks the Chorus stars and transitions Solo moons without giving stopped or tiny working moons a loop", async () => {
+it("keeps Chorus starless at rest, shoots a star on activity, and transitions Solo moons without giving stopped or tiny working moons a loop", async () => {
   using _focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
   const scene = (
     online: boolean,
@@ -151,7 +151,9 @@ it("winks the Chorus stars and transitions Solo moons without giving stopped or 
     .parentElement!;
   const [disc, mini] = screen.container.querySelectorAll("[data-solo-moon]");
   await vi.waitFor(() => expect(loops(disc!)).toHaveLength(2));
-  expect(loops(patch)).toHaveLength(3);
+  // Chorus scrolls with the list, so it draws no resting stars and runs no loops.
+  expect(patch.querySelectorAll("circle")).toHaveLength(0);
+  expect(loops(patch)).toHaveLength(0);
   expect(loops(mini!)).toHaveLength(0);
   const terminator = disc!.querySelector('[data-moon-layer="terminator"]')!;
   expect(

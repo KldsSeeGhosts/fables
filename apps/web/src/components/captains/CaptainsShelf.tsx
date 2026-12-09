@@ -289,7 +289,7 @@ function DuetRequestCount({ count }: { count: number }) {
       key={count}
       ref={observeSkyBadge}
       data-duet-request-count={count}
-      className="absolute -start-1 -bottom-1 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-(--duet-needs-input) px-1 text-micro leading-none text-sidebar tabular-nums ring-2 ring-sidebar"
+      className="absolute -start-1 -bottom-1 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-(--duet-needs-input) px-1 text-micro leading-none text-(--duet-badge-ink) tabular-nums ring-2 ring-sidebar"
     >
       {count}
     </span>
@@ -1061,36 +1061,30 @@ function ChorusMedallion({
         data-chorus-badge={kind}
         className={cn(
           chorusBadge,
-          "bg-(--duet-needs-input) text-micro leading-none text-sidebar tabular-nums",
+          "bg-(--duet-needs-input) text-micro leading-none text-(--duet-badge-ink) tabular-nums",
         )}
       >
         {Math.max(requestCount, 1)}
       </span>
     ) : null;
   return (
-    // The sky bleeds past the group's inset to the sidebar edges and fades into the list.
+    // The shooting star's band bleeds past the group's inset to the sidebar edges.
     <div
       data-sidebar-row="shelf:chorus"
       className="relative -mx-(--sidebar-content-inset) -mt-(--sidebar-content-inset) px-(--sidebar-content-inset) pt-(--sidebar-content-inset)"
     >
-      <span
-        aria-hidden
-        data-chorus-sky={ready ? "ready" : "dim"}
-        className="pointer-events-none absolute inset-0 overflow-hidden [mask-image:linear-gradient(to_bottom,black_70%,transparent)]"
-      >
-        <ChorusSkyMotion
-          online={ready}
-          activity={
-            activityUnknown || !ready
-              ? null
-              : activity.working
-                ? `working:${activity.childCount}`
-                : activity.status === "done"
-                  ? "answered"
-                  : null
-          }
-        />
-      </span>
+      <ChorusSkyMotion
+        online={ready}
+        activity={
+          activityUnknown || !ready
+            ? null
+            : activity.working
+              ? `working:${activity.childCount}`
+              : activity.status === "done"
+                ? "answered"
+                : null
+        }
+      />
       <div className="relative mx-2.5 mt-1 mb-2 h-24 overflow-hidden rounded-xl">
         <Tooltip>
           <TooltipTrigger

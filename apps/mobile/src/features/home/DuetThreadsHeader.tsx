@@ -5,7 +5,7 @@ import { Pressable, View } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
-import { useDuetTokens } from "../captains/useDuetTokens";
+import { useDuetSkyTokens } from "../captains/useDuetTokens";
 import type {
   HomeListFilterMenuEnvironment,
   HomeListFilterMenuProject,
@@ -28,7 +28,7 @@ export function DuetThreadsHeader(props: {
   } | null;
 }) {
   const gt = useGT();
-  const tokens = useDuetTokens();
+  const tokens = useDuetSkyTokens();
   const { filter } = props;
   const filtered =
     filter !== null &&

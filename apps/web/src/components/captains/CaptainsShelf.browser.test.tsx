@@ -638,7 +638,7 @@ async function renderSidebarShelf(rows: Parameters<typeof CaptainShelfList>[0]["
   };
 }
 
-it("spreads the Chorus sky to the sidebar edges", async () => {
+it("spreads the Chorus shooting-star band to the sidebar edges", async () => {
   vi.mocked(useCaptainActivity).mockReturnValue(liveChorus());
   await using shelf = await renderSidebarShelf([
     {
@@ -655,7 +655,9 @@ it("spreads the Chorus sky to the sidebar edges", async () => {
   await expect.element(medallion).toBeVisible();
 
   const group = shelf.group.getBoundingClientRect();
-  const sky = shelf.group.querySelector("[data-chorus-sky]")!.getBoundingClientRect();
+  const sky = shelf.group
+    .querySelector("[data-chorus-shooting-star]")!
+    .parentElement!.parentElement!.getBoundingClientRect();
   expect(sky.left).toBe(group.left);
   expect(sky.right).toBe(group.right);
   expect(sky.top).toBe(group.top);

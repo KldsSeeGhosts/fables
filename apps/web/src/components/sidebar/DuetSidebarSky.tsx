@@ -1,4 +1,5 @@
 import {
+  DUET_SIDEBAR_GLINTS,
   DUET_SIDEBAR_STARS,
   DUET_SIDEBAR_WINK_PERIODS,
   skyWink,
@@ -8,8 +9,8 @@ import { playNightSkyTrack } from "../../lib/nightSkyAnimation";
 import { observeVisibleAnimation } from "../../lib/visibleAnimation";
 
 /**
- * The Duet sidebar's night sky, from the window controls to the footer. Its winks pause off
- * screen, in a background window and under reduced motion.
+ * The Duet sidebar's twilight sky, from the window controls to the footer. Its winks pause off
+ * screen, in a background window and under reduced motion; the glints never move.
  */
 export function DuetSidebarSky() {
   const root = useRef<HTMLSpanElement>(null);
@@ -57,6 +58,14 @@ export function DuetSidebarSky() {
           data-duet-sky-star=""
           className="absolute rounded-full bg-(--duet-sky-star)"
           style={{ left: `${left}%`, top: `${top}%`, width: size, height: size, opacity }}
+        />
+      ))}
+      {DUET_SIDEBAR_GLINTS.map(([left, top]) => (
+        <span
+          key={`${left}:${top}`}
+          data-duet-sky-glint=""
+          className="absolute size-[9px] bg-(--duet-sky-star) opacity-75"
+          style={{ left: `${left}%`, top: `${top}%` }}
         />
       ))}
     </span>
