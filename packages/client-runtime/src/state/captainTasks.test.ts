@@ -568,25 +568,33 @@ describe("selectDuetSolos", () => {
 });
 
 describe("selectDuetSolosFinishedToday", () => {
-  const now = new Date(2026, 11, 10, 15, 0).getTime();
-  const row = (key: string, status: CaptainTaskRow["status"], at: Date) => ({
+  const zone = DateTime.zoneMakeLocal();
+  const at = (day: number, hour: number) =>
+    DateTime.toEpochMillis(
+      DateTime.makeZonedUnsafe(
+        { year: 2026, month: 12, day, hour },
+        { timeZone: zone, adjustForTimeZone: true },
+      ),
+    );
+  const now = at(10, 15);
+  const row = (key: string, status: CaptainTaskRow["status"], atMs: number) => ({
     key,
     title: key,
     thread: null,
     target: null,
     status,
     detail: null,
-    updatedAtMs: at.getTime(),
+    updatedAtMs: atMs,
   });
 
   it("lists today's finished Solos newest first and leaves live and earlier ones out", () => {
     const rows = [
-      row("morning", "done", new Date(2026, 11, 10, 9, 0)),
-      row("working", "working", new Date(2026, 11, 10, 14, 0)),
-      row("needs-you", "needs-input", new Date(2026, 11, 10, 14, 30)),
-      row("failed", "failed", new Date(2026, 11, 10, 13, 0)),
-      row("yesterday", "done", new Date(2026, 11, 9, 23, 59)),
-      row("loading", "unknown", new Date(2026, 11, 10, 12, 0)),
+      row("morning", "done", at(10, 9)),
+      row("working", "working", at(10, 14)),
+      row("needs-you", "needs-input", at(10, 14) + 30 * 60_000),
+      row("failed", "failed", at(10, 13)),
+      row("yesterday", "done", at(9, 23) + 59 * 60_000),
+      row("loading", "unknown", at(10, 12)),
     ];
     expect(selectDuetSolosFinishedToday(rows, now).map(({ key }) => key)).toEqual([
       "failed",
@@ -596,7 +604,7 @@ describe("selectDuetSolosFinishedToday", () => {
 
   it("keeps the ten newest", () => {
     const rows = Array.from({ length: 12 }, (_, index) =>
-      row(`done-${index}`, "done", new Date(2026, 11, 10, 1 + index, 0)),
+      row(`done-${index}`, "done", at(10, 1 + index)),
     );
     const today = selectDuetSolosFinishedToday(rows, now);
     expect(today).toHaveLength(10);

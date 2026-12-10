@@ -621,13 +621,16 @@ export function selectDuetSolosFinishedToday(
   rows: ReadonlyArray<CaptainTaskRow>,
   nowMs: number,
 ): ReadonlyArray<CaptainTaskRow & { readonly finishedAtMs: number }> {
-  const today = new Date(nowMs).toDateString();
+  const zone = DateTime.zoneMakeLocal();
+  const localDay = (ms: number) =>
+    DateTime.formatIsoDate(DateTime.makeZonedUnsafe(ms, { timeZone: zone }));
+  const today = localDay(nowMs);
   const finished = rows.flatMap((row) => {
     if (row.status === "unknown" || isActiveDuetSoloStatus(row.status)) return [];
     const finishedAtMs =
       captainTaskFinishedMs({ thread: row.thread, subagent: row.subagent }) ??
       (row.updatedAtMs || null);
-    return finishedAtMs !== null && new Date(finishedAtMs).toDateString() === today
+    return finishedAtMs !== null && localDay(finishedAtMs) === today
       ? [{ ...row, finishedAtMs }]
       : [];
   });
