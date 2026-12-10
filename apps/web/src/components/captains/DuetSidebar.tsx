@@ -4,7 +4,6 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import {
   captainForEarlierConversation,
   captainForThread,
-  captainInboxItems,
   captainThreadActivity,
   fleetChorusStateLabel,
   withoutStoredChoruses,
@@ -14,10 +13,7 @@ import {
   deriveLogicalProjectKeyFromSettings,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
-import type {
-  EnvironmentProject,
-  EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/models";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import {
   applyProviderInstanceSettings,
   deriveProviderInstanceEntries,
@@ -86,8 +82,6 @@ import { DuetWorkspaceFallback } from "./DuetWorkspaceFallback";
 import { DuetContextRow } from "./DuetContextRow";
 import { DuetProfileAgentWork } from "./DuetProfileAgentWork";
 import { DuetSoloHistory } from "./DuetSoloHistory";
-import { CaptainInboxCard } from "./CaptainsInbox";
-import { useOpenCaptainThread } from "./captainNavigation";
 import { DuetLibraryTab } from "./DuetLibraryTab";
 import {
   DuetNowPanelContext,
@@ -427,13 +421,6 @@ function DuetProfile({
             >
               {view === "now" ? (
                 <DuetNowPanelContext value>
-                  {isCurrent && !unavailable ? (
-                    <ProfileNeedsYou
-                      captain={current}
-                      environmentId={environmentId}
-                      shells={shells}
-                    />
-                  ) : null}
                   {isChorus ? <ProfileFleet unavailable={unavailable} /> : null}
                   {/* The Duet's own work leads, so a Duet that never starts Solos still shows it. */}
                   {canRead && !unavailable ? <DuetProfileAgentWork threadRef={threadRef} /> : null}
@@ -451,7 +438,6 @@ function DuetProfile({
                     threadId={current.primaryThreadId}
                     unavailable={unavailable || !canRead}
                     presentation="profile"
-                    profileName={current.name}
                     profileReadOnly={!profile.canUpdate}
                     archived={archived}
                     profileLead={
@@ -482,6 +468,11 @@ function DuetProfile({
               {view === "workspace" ? (
                 <DuetNowPanelContext value>
                   <ProfileWorkspace threadRef={threadRef} />
+                  <ProfileProjects
+                    captain={current}
+                    environmentId={environmentId}
+                    unavailable={unavailable}
+                  />
                 </DuetNowPanelContext>
               ) : null}
             </Tabs.Panel>
@@ -497,11 +488,6 @@ function DuetProfile({
                     profile={profile}
                     threadRef={threadRef}
                     unavailable={unavailable || !canRead}
-                  />
-                  <ProfileProjects
-                    captain={current}
-                    environmentId={environmentId}
-                    unavailable={unavailable}
                   />
                   <ProfileNotifications unavailable={unavailable} />
                 </>
@@ -551,38 +537,6 @@ function ProfileRecap({ captain, primaryRef }: { captain: Captain; primaryRef: S
       thread={thread ?? undefined}
       task={captainMorningBriefTask(tasks.data?.tasks ?? [], captain)}
     />
-  );
-}
-
-function ProfileNeedsYou({
-  captain,
-  environmentId,
-  shells,
-}: {
-  captain: Captain;
-  environmentId: ScopedThreadRef["environmentId"];
-  shells: ReadonlyArray<EnvironmentThreadShell>;
-}) {
-  const gt = useGT();
-  const openThread = useOpenCaptainThread();
-  // The Duet's own requests wait in its chat beside this sidebar; its Solos' requests do not.
-  const items = captainInboxItems([{ environmentId, captains: [captain] }], shells).filter(
-    (item) => item.isChild,
-  );
-  if (items.length === 0) return null;
-  return (
-    <DuetProfileSection title={gt`Needs you`}>
-      <div className="flex flex-col gap-2">
-        {items.map((item) => (
-          <CaptainInboxCard
-            key={`${item.kind}:${item.threadRef.environmentId}:${item.threadRef.threadId}`}
-            item={item}
-            captain={captain}
-            onReview={openThread}
-          />
-        ))}
-      </div>
-    </DuetProfileSection>
   );
 }
 
@@ -732,17 +686,15 @@ function ProfileNotifications({ unavailable }: { unavailable: boolean }) {
     off: gt({ context: "notification mode" })`Off`,
   }[mode];
   return (
-    <DuetProfileSection title={gt`Notifications`}>
-      <DuetProfileCard>
-        <DuetProfileRow
-          icon={<BellIcon aria-hidden className="size-4" />}
-          title={label}
-          subtitle={gt`For every Duet when it finishes or needs you`}
-          disabled={unavailable}
-          onClick={() => void navigate({ to: "/settings/general", hash: "notifications" })}
-        />
-      </DuetProfileCard>
-    </DuetProfileSection>
+    <DuetProfileCard>
+      <DuetProfileRow
+        icon={<BellIcon aria-hidden className="size-4" />}
+        title={gt`Notifications`}
+        detail={label}
+        disabled={unavailable}
+        onClick={() => void navigate({ to: "/settings/general", hash: "notifications" })}
+      />
+    </DuetProfileCard>
   );
 }
 

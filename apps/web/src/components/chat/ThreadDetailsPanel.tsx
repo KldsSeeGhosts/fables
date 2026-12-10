@@ -443,7 +443,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                     {/* In a Duet's sidebar the agent's steps lead, above the workspace. */}
                     {hosted ? blocks.tasks : null}
                     {Object.values(show).some(Boolean) ? (
-                      <DuetDetailsSection title={gt`Workspace`} hosted={hosted}>
+                      <DuetDetailsSection title={gt`Workspace`} hosted={hosted} untitled>
                         <div>
                           {show.environment ? (
                             <div className="flex min-w-0 items-center">
@@ -653,12 +653,22 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
 function DuetDetailsSection({
   title,
   hosted,
+  untitled = false,
   children,
 }: {
   title: string;
   hosted: boolean;
+  /** Hosted under a tab that already names it, so only assistive tech reads the title. */
+  untitled?: boolean;
   children: ReactNode;
 }) {
+  if (hosted && untitled) {
+    return (
+      <section aria-label={title} data-thread-details-hosted="">
+        <div className="-mx-1.5 flex flex-col">{children}</div>
+      </section>
+    );
+  }
   if (hosted) {
     return (
       <ThreadDetailsSection title={title} variant="static" hosted>

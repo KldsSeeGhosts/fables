@@ -165,6 +165,7 @@ import {
 
 const DUET_RECENTLY_FINISHED_LIMIT = 3;
 const DUET_RECENTLY_FINISHED_WINDOW_MS = 24 * 60 * 60_000;
+const DUET_FINISHED_PREVIEW = 3;
 const DUET_FINISHED_EXPANDED_KEY = "t3code:duet-lineage-finished-expanded";
 
 // Page inline relationships and previous agents so long histories stay bounded inside the card.
@@ -2036,7 +2037,6 @@ export function DuetProfileLineage(props: {
     props.isCurrent ? null : props.captain.primaryThreadId,
   );
   const { solos } = lineage;
-  const running = solos?.working ?? 0;
   // The Solos list is the Duet's task list: live work, then the last day's finished work folded.
   // Older work, archived Solos included, stays in the history view.
   // A shell's updatedAt moves on later bookkeeping, so finished work is dated by when it ended.
@@ -2051,14 +2051,10 @@ export function DuetProfileLineage(props: {
         endedAtMs(row) >= lineage.nowMs - DUET_RECENTLY_FINISHED_WINDOW_MS,
     )
     .sort((left, right) => endedAtMs(right) - endedAtMs(left));
-  const renderSolo = ({
-    key,
-    target,
-    thread,
-    subagent,
-    title,
-    status,
-  }: NonNullable<typeof solos>["rows"][number]) => {
+  const renderSolo = (
+    { key, target, thread, subagent, title, status }: NonNullable<typeof solos>["rows"][number],
+    live: boolean,
+  ) => {
     const selection = thread?.modelSelection ?? subagent?.modelSelection;
     const providers =
       target === null || target.environmentId === lineage.ref.environmentId
@@ -2106,11 +2102,13 @@ export function DuetProfileLineage(props: {
           />
         }
         unavailable={props.unavailable}
+        live={live}
       />
     );
   };
-  const linkClass =
-    "rounded-item px-1 text-meta text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-45";
+  // The latest finished work stays in view; older finished rows fold behind one toggle.
+  const finishedShown = showFinished ? finished : finished.slice(0, DUET_FINISHED_PREVIEW);
+  const finishedFolded = finished.length - finishedShown.length;
   return (
     <>
       {props.isCurrent ? null : (
@@ -2125,48 +2123,38 @@ export function DuetProfileLineage(props: {
           />
         </DuetProfileCard>
       )}
-      <DuetProfileSection
-        title={gt`Solos`}
-        detail={
-          <span className="flex items-center gap-1.5">
-            {running > 0 ? (
-              <span className="text-(--duet-working-text,var(--primary))">
-                {gt({ context: "running Solos" })`${{ count: running }} running`}
-              </span>
-            ) : null}
-            <button
-              type="button"
-              // oxlint-disable-next-line t3code/no-styled-raw-controls -- A section header link sized to the header's meta text.
-              className={linkClass}
-              disabled={props.unavailable}
-              onClick={props.onOpenHistory}
-            >
-              {gt({ context: "Duet profile link to every Solo it delegated" })`History`}
-            </button>
-          </span>
-        }
-      >
+      <DuetProfileSection title={gt`Solos`}>
+        {solos?.visible.length ? (
+          <div className="mb-1.5 flex flex-col gap-1.5" data-duet-live-solos>
+            {solos.visible.map((row) => renderSolo(row, true))}
+          </div>
+        ) : null}
         <DuetProfileCard>
           {solos?.visible.length || finished.length ? null : (
             <DuetProfileNote>
               {solos?.total ? gt`Nothing in the last day` : gt`No Solos yet`}
             </DuetProfileNote>
           )}
-          {(solos?.visible ?? []).map(renderSolo)}
-          {finished.length > 0 ? (
+          {finishedShown.map((row) => renderSolo(row, false))}
+          {finished.length > DUET_FINISHED_PREVIEW ? (
             <DuetProfileRow
               separator={false}
+              className="min-h-9"
               icon={
-                <ChevronRightIcon
-                  aria-hidden
-                  className={cn("size-3.5 transition-transform", showFinished && "rotate-90")}
-                />
+                <span className="grid size-[22px] place-items-center">
+                  <ChevronRightIcon
+                    aria-hidden
+                    className={cn("size-3.5 transition-transform", showFinished && "rotate-90")}
+                  />
+                </span>
               }
               title={
                 <span className="text-muted-foreground">
-                  {gt({
-                    context: "finished Solo tasks",
-                  })`${{ count: finished.length }} finished today`}
+                  {showFinished
+                    ? gt`Show less`
+                    : gt({
+                        context: "finished Solo tasks hidden behind a toggle",
+                      })`${{ count: finishedFolded }} more finished today`}
                 </span>
               }
               chevron={false}
@@ -2174,7 +2162,23 @@ export function DuetProfileLineage(props: {
               onClick={() => setShowFinished((value) => !value)}
             />
           ) : null}
-          {showFinished ? finished.map(renderSolo) : null}
+          <DuetProfileRow
+            separator={false}
+            className="min-h-9"
+            icon={
+              <span className="grid size-[22px] place-items-center">
+                <HistoryIcon aria-hidden className="size-3.5" />
+              </span>
+            }
+            title={
+              <span className="text-muted-foreground">
+                {gt({ context: "Duet profile link to every Solo it delegated" })`History`}
+              </span>
+            }
+            detail={solos?.total ? solos.total : undefined}
+            disabled={props.unavailable}
+            onClick={props.onOpenHistory}
+          />
         </DuetProfileCard>
       </DuetProfileSection>
     </>
@@ -2191,6 +2195,7 @@ function DuetProfileSolo({
   meta,
   time,
   unavailable,
+  live,
 }: {
   panelRef: ScopedThreadRef;
   target: Pick<ScopedThreadRef, "environmentId" | "threadId"> | null;
@@ -2201,6 +2206,8 @@ function DuetProfileSolo({
   meta: ReactNode;
   time: ReactNode;
   unavailable: boolean;
+  /** Live work draws as a card with its model; finished work is one quiet line. */
+  live: boolean;
 }) {
   const gt = useGT();
   const remote = target !== null && target.environmentId !== panelRef.environmentId ? target : null;
@@ -2232,11 +2239,31 @@ function DuetProfileSolo({
   return (
     <DuetProfileRow
       separator={false}
+      data-duet-solo={live ? "live" : "finished"}
+      className={
+        live
+          ? cn(
+              "bg-(--duet-card)",
+              variant === "input" &&
+                "ring-1 ring-(--duet-needs-input-ring,var(--warning)) ring-inset",
+            )
+          : "min-h-10 py-1.5"
+      }
       ariaLabel={gt`${{ title }}, ${{ status: label }}. Open Solo`}
       title={title}
-      subtitle={<span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">{meta}</span>}
-      titleDetail={<DuetProfileStatusLine status={variant}>{label}</DuetProfileStatusLine>}
-      subtitleDetail={time}
+      subtitle={
+        live ? (
+          <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">{meta}</span>
+        ) : undefined
+      }
+      titleDetail={
+        live || variant !== "done" ? (
+          <DuetProfileStatusLine status={variant}>{label}</DuetProfileStatusLine>
+        ) : (
+          time
+        )
+      }
+      subtitleDetail={live ? time : undefined}
       icon={
         <DuetProfileTile size="small">
           {driver ? (

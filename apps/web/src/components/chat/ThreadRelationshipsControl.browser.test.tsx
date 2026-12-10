@@ -1042,16 +1042,19 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
       .toBeVisible();
     await expect.element(profile.getByText("Stale failure")).not.toBeInTheDocument();
     await expect.element(profile.getByText("Stale success")).not.toBeInTheDocument();
-    await expect.element(profile.getByText("Newest success")).not.toBeInTheDocument();
-    // The last day's finished work folds under the live rows; older work stays in History.
-    const finished = profile.getByRole("button", { name: "1 finished today" });
-    await expect.element(finished).toHaveAttribute("aria-expanded", "false");
-    await finished.click();
+    // Live Solos are cards; the last day's finished work follows as one line each, and older
+    // work stays in History.
+    const live = [...document.querySelectorAll("[data-duet-solo]")].map((row) =>
+      row.getAttribute("data-duet-solo"),
+    );
+    expect(live).toEqual(["live", "live", "finished"]);
     await expect
       .element(profile.getByRole("button", { name: /Newest success, Done/ }))
       .toBeVisible();
-    await expect.element(profile.getByText("Stale success")).not.toBeInTheDocument();
-    await profile.getByRole("button", { name: "History" }).click();
+    await expect
+      .element(profile.getByRole("button", { name: /finished today/ }))
+      .not.toBeInTheDocument();
+    await profile.getByRole("button", { name: /^History/ }).click();
     expect(openHistory).toHaveBeenCalledOnce();
   }
   state.projection = captainProjection;

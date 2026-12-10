@@ -23,13 +23,7 @@ import { extractDuetDocumentCards } from "../chat/duetStream.logic";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
 import type { CaptainProfile, CaptainProfileFocus } from "./CaptainBriefPanel";
 import { CaptainEarlierConversations } from "./CaptainEarlierConversations";
-import {
-  DuetProfileCard,
-  DuetProfileNote,
-  DuetProfileRow,
-  DuetProfileSection,
-  DuetProfileTile,
-} from "./DuetProfileCards";
+import { DuetProfileCard, DuetProfileRow, DuetProfileSection } from "./DuetProfileCards";
 import { useCaptainEarlierConversations } from "./useCaptainEarlierConversations";
 
 export function DuetLibraryTab({
@@ -59,7 +53,6 @@ export function DuetLibraryTab({
   const documents = [
     {
       title: gt({ context: "Duet document" })`Instructions`,
-      subtitle: gt`How ${{ name: current.name }} works. Sent with every turn.`,
       // oxlint-disable-next-line t3code/no-untranslated-copy -- This is a filename.
       detail: "AGENTS.md",
       focus: "AGENTS.md",
@@ -67,7 +60,6 @@ export function DuetLibraryTab({
     },
     {
       title: gt({ context: "Duet document" })`Notes`,
-      subtitle: gt`Open loops ${{ name: current.name }} carries between conversations.`,
       // oxlint-disable-next-line t3code/no-untranslated-copy -- This is a filename.
       detail: "NOTES.md",
       focus: "NOTES.md",
@@ -75,7 +67,6 @@ export function DuetLibraryTab({
     },
     {
       title: gt({ context: "Duet document" })`Memories`,
-      subtitle: gt`Facts ${{ name: current.name }} recalls when they matter.`,
       detail:
         count === undefined
           ? undefined
@@ -85,7 +76,6 @@ export function DuetLibraryTab({
     },
     {
       title: gt({ context: "Duet document" })`Digest`,
-      subtitle: gt`Recaps of finished work.`,
       // oxlint-disable-next-line t3code/no-untranslated-copy -- This is a filename.
       detail: "DIGEST.md",
       focus: "DIGEST.md",
@@ -93,7 +83,6 @@ export function DuetLibraryTab({
     },
   ] satisfies ReadonlyArray<{
     title: string;
-    subtitle: string;
     detail: string | undefined;
     focus: CaptainProfileFocus;
     icon: typeof BrainIcon;
@@ -103,16 +92,11 @@ export function DuetLibraryTab({
     <>
       <DuetProfileSection title={gt`Documents`}>
         <DuetProfileCard>
-          {documents.map(({ title, subtitle, detail, focus, icon: Icon }) => (
+          {documents.map(({ title, detail, focus, icon: Icon }) => (
             <DuetProfileRow
               key={focus}
-              icon={
-                <DuetProfileTile>
-                  <Icon className="size-4" />
-                </DuetProfileTile>
-              }
+              icon={<Icon aria-hidden className="size-4" />}
               title={title}
-              subtitle={<span className="block truncate">{subtitle}</span>}
               detail={detail}
               disabled={unavailable}
               onClick={() => profile.edit("memory", focus)}
@@ -121,36 +105,38 @@ export function DuetLibraryTab({
         </DuetProfileCard>
       </DuetProfileSection>
       <LibraryFiles profile={profile} threadRef={threadRef} unavailable={unavailable} />
-      <DuetProfileSection title={gt`Conversations`}>
-        <DuetProfileCard>
-          <Popover>
-            <PopoverTrigger
-              render={
-                <DuetProfileRow
-                  icon={<HistoryIcon aria-hidden className="size-4" />}
-                  title={gt`Earlier conversations`}
-                  detail={history.unexpandedCount}
-                  disabled={unavailable || history.unexpandedCount === 0}
-                  onClick={() => {}}
-                />
-              }
-            />
-            <PopoverPopup align="end" side="left" padding="compact">
-              <PopoverTitle>{gt`Earlier conversations`}</PopoverTitle>
-              <CaptainEarlierConversations
-                captain={current}
-                environmentId={threadRef.environmentId}
-                onOpen={(threadId) =>
-                  void navigate({
-                    to: "/$environmentId/$threadId",
-                    params: buildThreadRouteParams({ ...threadRef, threadId }),
-                  })
+      {history.unexpandedCount === 0 ? null : (
+        <DuetProfileSection title={gt`Conversations`}>
+          <DuetProfileCard>
+            <Popover>
+              <PopoverTrigger
+                render={
+                  <DuetProfileRow
+                    icon={<HistoryIcon aria-hidden className="size-4" />}
+                    title={gt`Earlier conversations`}
+                    detail={history.unexpandedCount}
+                    disabled={unavailable}
+                    onClick={() => {}}
+                  />
                 }
               />
-            </PopoverPopup>
-          </Popover>
-        </DuetProfileCard>
-      </DuetProfileSection>
+              <PopoverPopup align="end" side="left" padding="compact">
+                <PopoverTitle>{gt`Earlier conversations`}</PopoverTitle>
+                <CaptainEarlierConversations
+                  captain={current}
+                  environmentId={threadRef.environmentId}
+                  onOpen={(threadId) =>
+                    void navigate({
+                      to: "/$environmentId/$threadId",
+                      params: buildThreadRouteParams({ ...threadRef, threadId }),
+                    })
+                  }
+                />
+              </PopoverPopup>
+            </Popover>
+          </DuetProfileCard>
+        </DuetProfileSection>
+      )}
     </>
   );
 }
@@ -203,38 +189,29 @@ function LibraryFiles({
       );
   }
 
+  if (files.length === 0) return null;
   return (
     <DuetProfileSection title={gt`Files`} detail={gt`From this conversation`}>
       <DuetProfileCard>
-        {files.length === 0 ? (
-          <DuetProfileNote>
-            {gt`Files ${{ name: profile.current.name }} shares appear here.`}
-          </DuetProfileNote>
-        ) : (
-          files.map((file) => {
-            const Icon = /^(avif|gif|jpe?g|png|svg|webp)$/.test(file.extension)
-              ? ImageIcon
-              : FileTextIcon;
-            return (
-              <DuetProfileRow
-                key={file.key}
-                icon={
-                  <DuetProfileTile>
-                    <Icon className="size-4" />
-                  </DuetProfileTile>
-                }
-                title={file.title}
-                subtitle={gt`Document · ${{ extension: file.extension.toUpperCase() }}`}
-                ariaLabel={gt`Open ${{ title: file.title }}`}
-                disabled={unavailable}
-                onClick={() => {
-                  if (file.captainDocumentName) profile.edit("memory", file.captainDocumentName);
-                  else if (file.href !== null) openFile(file.href);
-                }}
-              />
-            );
-          })
-        )}
+        {files.map((file) => {
+          const Icon = /^(avif|gif|jpe?g|png|svg|webp)$/.test(file.extension)
+            ? ImageIcon
+            : FileTextIcon;
+          return (
+            <DuetProfileRow
+              key={file.key}
+              icon={<Icon aria-hidden className="size-4" />}
+              title={file.title}
+              subtitle={gt`Document · ${{ extension: file.extension.toUpperCase() }}`}
+              ariaLabel={gt`Open ${{ title: file.title }}`}
+              disabled={unavailable}
+              onClick={() => {
+                if (file.captainDocumentName) profile.edit("memory", file.captainDocumentName);
+                else if (file.href !== null) openFile(file.href);
+              }}
+            />
+          );
+        })}
       </DuetProfileCard>
     </DuetProfileSection>
   );

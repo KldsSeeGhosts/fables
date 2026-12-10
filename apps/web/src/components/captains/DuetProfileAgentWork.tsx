@@ -41,17 +41,17 @@ function AgentWork({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
             return (
               <DuetProfileRow
                 key={item.taskId}
+                className="min-h-10 py-1.5"
                 icon={<Icon aria-hidden className="size-3.5" />}
                 title={
                   <SharedTooltipTrigger
-                    label={item.label}
+                    label={`${item.label} (${item.taskId})`}
                     render={<span className="block truncate" />}
                   >
                     {item.label}
                   </SharedTooltipTrigger>
                 }
                 titleDetail={gt({ context: "status of background work" })`Running`}
-                subtitle={<code className="block break-all">{item.taskId}</code>}
               />
             );
           })}

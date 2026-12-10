@@ -92,7 +92,6 @@ export function ThreadAutomationsPanel(props: {
   readonly presentation?: "card" | "profile";
   readonly unavailable?: boolean;
   readonly archived?: boolean;
-  readonly profileName?: string;
   readonly profileReadOnly?: boolean;
   /** Leads the profile's section, such as a Duet's recap, whose task the list then leaves out. */
   readonly profileLead?: { readonly node: ReactNode; readonly taskId: string } | undefined;
@@ -204,11 +203,10 @@ export function ThreadAutomationsPanel(props: {
           ) : tasksQuery.data === null ? (
             <DuetProfileNote role="status">{gt`Loading scheduled tasks…`}</DuetProfileNote>
           ) : boundTasks.length === 0 ? (
-            <DuetProfileNote>
-              {props.profileName
-                ? gt`Nothing scheduled. Ask ${{ name: props.profileName }} to do something on a schedule, like "every weekday at 8".`
-                : gt`Nothing scheduled for this conversation.`}
-            </DuetProfileNote>
+            // The recap already fills an empty section, and New beside the title adds a task.
+            props.profileLead ? null : (
+              <DuetProfileNote>{gt`Nothing scheduled.`}</DuetProfileNote>
+            )
           ) : (
             boundTasks.map((task) => {
               const schedule = scheduleLabel(

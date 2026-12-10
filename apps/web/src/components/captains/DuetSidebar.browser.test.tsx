@@ -276,9 +276,10 @@ it("shows a pending shell job in Activity until its roster entry clears", async 
   await using screen = await render(sidebar());
   const work = screen.getByRole("region", { name: "Background work" });
   await expect.element(work.getByText("pwsh ./evaluate.ps1")).toBeVisible();
-  await expect.element(work.getByText("bg-evaluation-178")).toBeVisible();
+  // The raw task id is for the agent, so the row does not print it.
+  await expect.element(work.getByText("bg-evaluation-178")).not.toBeInTheDocument();
   await expect.element(work.getByText("Running")).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: "History" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: /^History/ })).toBeVisible();
 
   await act(() => appAtomRegistry.set(duetBackground, []));
   await expect.element(work).not.toBeInTheDocument();
@@ -295,10 +296,10 @@ it("changes tabs with the keyboard, mounts only the active cards, and opens a do
   await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
   await expect.element(profile.getByText("Coordinator")).toBeVisible();
   await expect.element(profile.getByRole("region", { name: "Solos" })).toBeVisible();
+  // The recap fills an empty Scheduled section; it needs no instructions beside it.
   await expect
-    .element(profile.getByText("Nothing scheduled. Ask Maria", { exact: false }))
-    .toBeVisible();
-  // The recap moved here from the old Tasks drawer.
+    .element(profile.getByText("Nothing scheduled", { exact: false }))
+    .not.toBeInTheDocument();
   const scheduled = profile.getByRole("region", { name: "Scheduled" });
   await expect.element(scheduled.getByRole("switch", { name: "Enable recap" })).toBeVisible();
   await expect.element(profile.getByRole("region", { name: "Documents" })).not.toBeInTheDocument();
@@ -308,14 +309,16 @@ it("changes tabs with the keyboard, mounts only the active cards, and opens a do
   await now.click();
   await userEvent.keyboard("{ArrowRight}");
   await expect.element(profile.getByRole("region", { name: "Machine" })).toBeVisible();
+  await expect.element(profile.getByRole("region", { name: "Projects" })).toBeVisible();
   await userEvent.keyboard("{ArrowRight}");
   const library = profile.getByRole("tab", { name: "Library" });
   await expect.element(library).toHaveAttribute("aria-selected", "true");
   await expect.element(library).toHaveFocus();
   await expect.element(profile.getByText("2 memories")).toBeVisible();
-  await expect.element(profile.getByText("Files Maria shares appear here.")).toBeVisible();
-  await expect.element(profile.getByRole("region", { name: "Projects" })).toBeVisible();
-  await expect.element(profile.getByRole("region", { name: "Notifications" })).toBeVisible();
+  // An empty Files section folds away instead of explaining itself.
+  await expect.element(profile.getByRole("region", { name: "Files" })).not.toBeInTheDocument();
+  await expect.element(profile.getByRole("region", { name: "Projects" })).not.toBeInTheDocument();
+  await expect.element(profile.getByRole("button", { name: /^Notifications/ })).toBeVisible();
   await expect.element(profile.getByRole("region", { name: "Solos" })).not.toBeInTheDocument();
 
   await userEvent.keyboard("{Home}");
@@ -608,7 +611,7 @@ it("shows the current Duet link in an earlier conversation", async () => {
 
   // Library keeps its cards.
   await profile.getByRole("tab", { name: "Library" }).click();
-  await expect.element(profile.getByRole("region", { name: "Projects" })).toBeVisible();
+  await expect.element(profile.getByRole("region", { name: "Documents" })).toBeVisible();
   const libraryCards = document.querySelectorAll("[data-duet-profile-card]");
   expect(libraryCards.length).toBeGreaterThan(0);
   for (const card of libraryCards) {

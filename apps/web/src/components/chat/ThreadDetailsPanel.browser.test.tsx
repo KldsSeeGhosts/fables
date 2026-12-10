@@ -719,7 +719,7 @@ it("leads a Duet's hosted Now card with Tasks, and splits its flat sections with
       "1px",
       "1px",
     ]);
-    // Flat: no card, tray or drag handle in any section, and each has a visible title.
+    // Flat: no card, tray or drag handle in any section. Workspace's tab already names it.
     for (const section of shown) {
       expect(getComputedStyle(section).backgroundImage).toBe("none");
       expect(section.querySelector(".surface-tray, .surface-composer, [draggable]")).toBeNull();
@@ -729,12 +729,12 @@ it("leads a Duet's hosted Now card with Tasks, and splits its flat sections with
         .getByRole("heading", { level: 3 })
         .elements()
         .map((h) => h.textContent),
-    ).toEqual(["Tasks", "Workspace", "Usage"]);
+    ).toEqual(["Tasks", "Usage"]);
     // Section titles share the Now panel's inset with the Solos title beside them.
     const titleLeft = (heading: Element) =>
       heading.getBoundingClientRect().left - stack.getBoundingClientRect().left;
-    const [tasksTitle, workspaceTitle] = slot.getByRole("heading", { level: 3 }).elements();
-    expect(titleLeft(tasksTitle!)).toBeCloseTo(titleLeft(workspaceTitle!), 0);
+    const [tasksTitle, usageTitle] = slot.getByRole("heading", { level: 3 }).elements();
+    expect(titleLeft(tasksTitle!)).toBeCloseTo(titleLeft(usageTitle!), 0);
 
     // Tasks still collapses.
     const toggle = slot.getByRole("button", { name: "Tasks", exact: true });

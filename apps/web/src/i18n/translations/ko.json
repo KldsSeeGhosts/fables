@@ -9610,11 +9610,8 @@
   "aba29e77e52bca46": "삭제",
   "b3adfd30f3d67559": "Duets",
   "b9b1370cd56c56cd": "지침",
-  "b77e603013176907": ["How ", ["name"], " works. Sent with every turn."],
   "6482e2a9cf0a762a": "노트",
-  "b5194e1044083622": ["Open loops ", ["name"], " carries between conversations."],
   "c534ae305878091b": "Memories",
-  "66ac9e17738cfae8": ["Facts ", ["name"], " recalls when they matter."],
   "b89c81e6756456f6": [
     [
       "count",
@@ -9626,12 +9623,10 @@
     ]
   ],
   "942cf64e5d4d4ab4": "다이제스트",
-  "c618110dc6f21363": "Recaps of finished work.",
   "2f0785ddbef95e07": "문서",
   "6d2537bcb225589c": "Conversations",
   "4db6dc0a5932e290": "Earlier conversations",
   "6e7e7ffb5b4a8f55": "From this conversation",
-  "c9a2260200de2d14": ["Files ", ["name"], " shares appear here."],
   "d53aba287f4be88c": ["Document · ", ["extension"]],
   "8ecb601325fea12b": [["title"], " 열기"],
   "a3a757da09429992": "백그라운드 작업",
@@ -9668,7 +9663,6 @@
   "707d4a602cdc18fb": "Banner only",
   "30458b32e103050a": "Off",
   "09c824c2dfe2fb8c": "알림",
-  "9578dbe001883bba": "For every Duet when it finishes or needs you",
   "aac13e88a6b87131": "Fleet",
   "33e3838e357369b7": [["online"], " of ", ["total"], " machines online"],
   "544dc5fd273a4282": "Duet 불러오는 중…",
@@ -11045,12 +11039,7 @@
   "0a40f3006601d5d6": "Scheduled tasks are unavailable.",
   "4c76853aa607686a": ["Could not load automations: ", ["error"]],
   "cb7082b43eca91e3": "예약된 작업 불러오는 중…",
-  "d860411a8613b707": [
-    "Nothing scheduled. Ask ",
-    ["name"],
-    " to do something on a schedule, like \"every weekday at 8\"."
-  ],
-  "e749c382027d9188": "Nothing scheduled for this conversation.",
+  "1a9b8dd62a44b43f": "Nothing scheduled.",
   "fa68c8daf15dc314": [["schedule"], " · Paused"],
   "cb4881c0cd08c042": [["schedule"], " · Running"],
   "a8a97be054ba78ef": [["schedule"], " · Failed"],
@@ -11466,11 +11455,10 @@
   "1340ce9b41754fe7": [["count"], "개 실행 중"],
   "b6a184ba49429c1a": "현재 대화로 돌아가기",
   "fb4a4bb8d1a87a03": "Solos",
-  "59520c915c8e1a2f": [["count"], "개 실행 중"],
-  "11e42df97fdeca5c": "History",
   "daf35e0ccdfd54d5": "Nothing in the last day",
   "94329e46e636f7c0": "No Solos yet",
-  "c513a1f51cb58e52": [["count"], " finished today"],
+  "0058714866c10882": [["count"], " more finished today"],
+  "11e42df97fdeca5c": "History",
   "89dbdb4e59a009c0": [
     {
       "i": 1,
