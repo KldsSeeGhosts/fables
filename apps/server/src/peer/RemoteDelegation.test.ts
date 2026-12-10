@@ -1956,6 +1956,7 @@ it.live("confirms a lost scoped Solo launch reply with a read-only receipt", () 
           (tool) => tool === durableDuetSoloTool || tool === duetSoloReceiptTool,
         ),
       ).toEqual([durableDuetSoloTool, duetSoloReceiptTool]);
+      yield* awaitSoloWorktree(destination, solo.remoteChild!.threadId);
       expect(yield* Ref.get(destination.launchCount)).toBe(1);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),

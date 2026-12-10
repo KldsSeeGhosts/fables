@@ -254,7 +254,7 @@ it("blocks sidebar hover cards until scrolling settles", async () => {
     </TooltipScrollDismissArea>,
   );
   using _timers = fakeTimers();
-  vi.setSystemTime(0);
+  using clock = vi.spyOn(Date, "now").mockReturnValue(0);
   await act(() => screen.getByTestId("viewport").element().dispatchEvent(new Event("scroll")));
   await screen.getByRole("button", { name: "Second row" }).hover();
   await act(() => vi.advanceTimersByTime(50));
@@ -264,7 +264,7 @@ it("blocks sidebar hover cards until scrolling settles", async () => {
     expect.objectContaining({ reason: "trigger-hover", isCanceled: true }),
   );
 
-  await act(() => vi.advanceTimersByTime(200));
+  clock.mockReturnValue(250);
   await screen.getByRole("button", { name: "First row" }).hover();
   await screen.getByRole("button", { name: "Second row" }).hover();
   await act(() => vi.advanceTimersByTime(600));
