@@ -63,6 +63,16 @@ vi.mock(import("../captains/useCaptain"), async (original) => ({
   ...(await original()),
   useCaptain: (() => state.captain) as never,
 }));
+// The Duet's Today group reads Solo history, whose own tests cover how it loads.
+vi.mock(import("../captains/useDuetSoloHistoryRows"), () => ({
+  useDuetSoloHistoryRows: (() => ({
+    captains: { data: null, error: null },
+    captain: undefined,
+    rows: [],
+    history: { isPending: false, hasMore: false, loadMore: () => {} },
+    historyIncomplete: false,
+  })) as never,
+}));
 vi.mock(import("./threadDetailsTab"), async (original) => ({
   ...(await original()),
   openSoloHistory: ((...args: unknown[]) => state.openSoloHistory(...args)) as never,
