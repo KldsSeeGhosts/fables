@@ -664,6 +664,26 @@ it("shows durable assignment states, including remote work the shells cannot see
     statusAvailable: false,
   } satisfies CaptainAssignmentSummary;
   const old = "2000-01-15T12:00:00.000Z";
+  const finishedRemote = {
+    ...remote,
+    id: "route:finished-remote",
+    receiptKey: "route:finished-remote",
+    threadId: ThreadId.make("finished-remote"),
+    title: "Finished remote Solo",
+    execution: "completed",
+    settlement: "result_produced",
+    statusAvailable: true,
+  } satisfies CaptainAssignmentSummary;
+  state.children.push(
+    makeThreadFixture({
+      id: finishedRemote.threadId,
+      environmentId: finishedRemote.environmentId,
+      title: finishedRemote.title,
+      connectionPhase: "connected",
+      updatedAt: finishedRemote.updatedAt,
+      latestRun: { status: "completed", completedAt: old } as EnvironmentThreadShell["latestRun"],
+    }),
+  );
   const unlinkedFailure = {
     ...remote,
     id: "route:rejected",
@@ -686,12 +706,15 @@ it("shows durable assignment states, including remote work the shells cannot see
   state.assignments = indexCaptainAssignments([
     {
       environmentId,
-      page: { assignments: [summary, remote, unlinkedFailure], nextCursor: null },
+      page: { assignments: [summary, remote, unlinkedFailure, finishedRemote], nextCursor: null },
       connected: true,
     },
   ]);
   await using screen = await render(<DuetSoloHistory threadRef={threadRef} onClose={() => {}} />);
-  await expect.element(screen.getByText("Result ready for review")).toBeVisible();
+  await expect.element(screen.getByText("Finished remote Solo")).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("button", { name: /Fix checkout.*Result ready for review/ }))
+    .toBeVisible();
   await expect.element(screen.getByText("Deploy docs")).toBeVisible();
   // Its machine reports no live status here, so it reads as unknown, not done or idle.
   await expect.element(screen.getByText("Offline, status unknown")).toBeVisible();
@@ -707,6 +730,10 @@ it("shows durable assignment states, including remote work the shells cannot see
   await expect
     .element(screen.getByRole("button", { name: /Old local Solo.*Failed/ }))
     .toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: /Finished remote Solo.*Result ready for review/ }))
+    .toBeVisible();
+  await screen.getByRole("button", { name: new RegExp(String(new Date(0).getFullYear())) }).click();
   await expect
     .element(screen.getByRole("button", { name: /Rejected remote Solo.*Failed/ }))
     .toBeVisible();
