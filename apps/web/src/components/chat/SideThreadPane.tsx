@@ -69,7 +69,7 @@ import { useCaptain } from "../captains/useCaptain";
 import { SoloPaneHeader } from "./SoloPaneHeader";
 
 export function SubagentPaneHeader(props: {
-  readonly title: string;
+  readonly title?: string | undefined;
   readonly leading?: ReactNode;
   readonly trailing?: ReactNode;
   readonly onBackToSubagents?: (() => void) | undefined;
@@ -96,7 +96,11 @@ export function SubagentPaneHeader(props: {
         />
       ) : null}
       {props.leading}
-      <h2 className="min-w-0 flex-1 truncate text-label text-foreground">{props.title}</h2>
+      {props.title ? (
+        <h2 className="min-w-0 flex-1 truncate text-label text-foreground">{props.title}</h2>
+      ) : (
+        <span className="flex-1" />
+      )}
       {props.trailing}
       {props.onOpenInMainView ? (
         <SharedTooltipTrigger
@@ -401,7 +405,6 @@ export default function SideThreadPane(props: {
         <SoloPaneHeader shell={shell} title={title} />
       ) : (
         <SubagentPaneHeader
-          title={title}
           onBackToSubagents={props.onBackToSubagents}
           onOpenInMainView={thread !== null ? props.onOpenInMainView : undefined}
           onClose={props.onClose}
