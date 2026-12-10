@@ -2111,11 +2111,12 @@ export default function ChatView(props: ChatViewProps) {
     backgroundSubmissionPending,
     hasWorktreeSetupCard: worktreeSetup !== null,
   });
-  // Keep the timeline and docked composer visible when a fresh Duet has history.
+  // Composer entries omit assistant replies. The visible window can still have history.
   const isEmptyThreadHero =
     isServerThread &&
     !embedded &&
     timelineEntries.length === 0 &&
+    serverVisibleTurnItems.length === 0 &&
     captainEarlier.expandedCount === 0 &&
     captainEarlier.unexpandedCount === 0 &&
     !isWorking &&
