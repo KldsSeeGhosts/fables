@@ -254,6 +254,7 @@ it("blocks sidebar hover cards until scrolling settles", async () => {
     </TooltipScrollDismissArea>,
   );
   using _timers = fakeTimers();
+  vi.setSystemTime(0);
   await act(() => screen.getByTestId("viewport").element().dispatchEvent(new Event("scroll")));
   await screen.getByRole("button", { name: "Second row" }).hover();
   await act(() => vi.advanceTimersByTime(50));

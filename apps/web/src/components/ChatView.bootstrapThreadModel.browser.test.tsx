@@ -1,3 +1,4 @@
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
@@ -8,11 +9,13 @@ import { AppRoot } from "~/AppRoot";
 import "~/components/ChatView";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
+import { readProject } from "~/state/entities";
 import {
   CLAUDE_PROVIDER,
   CODEX_PROVIDER,
   dispatchedCommands,
   ENVIRONMENT_ID,
+  PROJECT_ID,
   installFakeEnvironment,
   threadWithHistory,
   type FakeDriver,
@@ -77,7 +80,9 @@ it("the empty thread the server made on Codex uses the agent that is set up", as
   // The first message goes to the agent the composer shows.
   const editor = page.getByTestId("composer-editor");
   // The send needs the project, which arrives with the shell snapshot.
-  await expect.element(page.getByText("render", { exact: true }).first()).toBeVisible();
+  await vi.waitFor(() =>
+    expect(readProject(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID))).toBeTruthy(),
+  );
   await userEvent.click(editor);
   await userEvent.keyboard("hello{Enter}");
   await vi.waitFor(() =>
