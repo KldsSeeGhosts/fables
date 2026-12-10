@@ -19,13 +19,12 @@ describe("chorusSky", () => {
     expect(duetSkyStarColor("dark", "#f4f4f5")).toBe("#f4f4f5");
   });
 
-  it("settles the wash from indigo to the dusk horizon", () => {
+  it("keeps the wash deep enough that the rows never sit on near-white", () => {
     for (const mode of ["light", "dark"] as const) {
       const wash = DUET_SKY_WASH[mode];
-      expect(wash[0]![1]).toBe(chorusSkyColors(mode).color);
-      expect(wash.at(-1)![1]).not.toBe(chorusSkyColors(mode).color);
-      expect(wash.map(([offset]) => offset)).toEqual([0, 0.25, 0.55, 0.82, 1]);
+      expect(wash.map(([offset]) => offset)).toEqual([0, 0.22, 0.5, 0.8, 1]);
     }
+    expect(Math.min(...DUET_SKY_WASH.light.map(([, opacity]) => opacity))).toBe(0.13);
   });
 
   it("holds sky ink at 4.5:1, darkening it in light and keeping dark ink where it passes", () => {

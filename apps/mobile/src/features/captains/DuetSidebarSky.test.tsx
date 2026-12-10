@@ -56,8 +56,6 @@ vi.mock("react-native-svg", () => ({
   LinearGradient: () => createElement("linear-gradient"),
   RadialGradient: () => createElement("radial-gradient"),
   Rect: () => createElement("rect"),
-  Path: (props: { x: number; y: number }) =>
-    createElement("path", { "data-at": `${props.x},${props.y}` }),
   Stop: () => createElement("stop"),
 }));
 vi.mock("../../lib/status-motion", () => ({

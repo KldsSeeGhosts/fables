@@ -6,7 +6,7 @@ import {
 import type { DuetTokens } from "./duetTokens";
 
 /**
- * duetShell.css gives the Duet sidebar one twilight sky, and the brief's Chorus emblem an inset
+ * duetShell.css gives the Duet sidebar one night sky, and the brief's Chorus emblem an inset
  * ring. The shared theme palettes are out of this fork's scope, so the sky colors stay
  * hardcoded here.
  */
@@ -18,39 +18,36 @@ const CHORUS_SKY: Record<MobileThemeAppearance, string> = {
 /** The brief emblem's ring sits here. */
 export const CHORUS_RING = 0.22;
 
-/** The warm horizon the sky settles to at the footer, matching `--duet-sky-dusk`. */
-export const DUET_SKY_DUSK: Record<MobileThemeAppearance, string> = {
-  light: "#d98a5f",
-  dark: "#e0895f",
-};
-
 /**
- * The sidebar's whole-surface twilight, matching duetShell.css: a broad indigo glow from the
- * top, a warm horizon glow at the footer, and a wash from indigo to dusk. Each wash stop is
- * [offset, color, opacity]; the 82% stop is the oklab mix of sky and dusk that CSS computes.
+ * The sidebar's whole-surface sky, matching duetShell.css: a broad glow from the top, a
+ * smaller one behind Chorus, a lift at the footer, over a wash that never fades near white.
  */
-export const DUET_SKY_GLOW: Record<MobileThemeAppearance, number> = { light: 0.14, dark: 0.1 };
-export const DUET_SKY_HORIZON_GLOW: Record<MobileThemeAppearance, number> = {
-  light: 0.22,
-  dark: 0.13,
+export const DUET_SKY_GLOW: Record<MobileThemeAppearance, number> = { light: 0.16, dark: 0.11 };
+export const DUET_SKY_CHORUS_GLOW: Record<MobileThemeAppearance, number> = {
+  light: 0.14,
+  dark: 0.1,
+};
+export const DUET_SKY_FOOTER_GLOW: Record<MobileThemeAppearance, number> = {
+  light: 0.07,
+  dark: 0.05,
 };
 export const DUET_SKY_WASH: Record<
   MobileThemeAppearance,
-  ReadonlyArray<readonly [offset: number, color: string, opacity: number]>
+  ReadonlyArray<readonly [offset: number, opacity: number]>
 > = {
   light: [
-    [0, CHORUS_SKY.light, 0.26],
-    [0.25, CHORUS_SKY.light, 0.19],
-    [0.55, CHORUS_SKY.light, 0.13],
-    [0.82, "#83699b", 0.12],
-    [1, DUET_SKY_DUSK.light, 0.14],
+    [0, 0.22],
+    [0.22, 0.17],
+    [0.5, 0.14],
+    [0.8, 0.13],
+    [1, 0.14],
   ],
   dark: [
-    [0, CHORUS_SKY.dark, 0.17],
-    [0.25, CHORUS_SKY.dark, 0.12],
-    [0.55, CHORUS_SKY.dark, 0.085],
-    [0.82, "#c49bb7", 0.08],
-    [1, DUET_SKY_DUSK.dark, 0.09],
+    [0, 0.15],
+    [0.22, 0.12],
+    [0.5, 0.095],
+    [0.8, 0.085],
+    [1, 0.095],
   ],
 };
 /** How much of the sky `--duet-sky-star` mixes into the foreground. */
