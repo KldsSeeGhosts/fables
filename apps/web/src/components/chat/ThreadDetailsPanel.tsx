@@ -405,8 +405,9 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                   flat={duet}
                 />
               ) : null,
+            // A Duet's Solos are its task list, so its own checklist would be a second one.
             tasks:
-              visible.tasks && props.taskList ? (
+              visible.tasks && props.taskList && !captain ? (
                 <ThreadDetailsTasks
                   plan={props.taskList}
                   compact={density !== "full"}

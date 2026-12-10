@@ -516,7 +516,7 @@ it("right-clicking a Duet row offers reorder actions and Restore for an archived
   await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(1));
   const items = show.mock.lastCall?.[0] ?? [];
   expect(items.map((item) => item.id)).toEqual([
-    "open-tasks",
+    "open-profile",
     "memory",
     "customize",
     "move-up",

@@ -6,7 +6,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { m as resolveMessage } from "~/i18n/messages";
 import { CalendarClockIcon, PlayIcon, PlusIcon, Settings2Icon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
@@ -94,6 +94,8 @@ export function ThreadAutomationsPanel(props: {
   readonly archived?: boolean;
   readonly profileName?: string;
   readonly profileReadOnly?: boolean;
+  /** Leads the profile's section, such as a Duet's recap, whose task the list then leaves out. */
+  readonly profileLead?: { readonly node: ReactNode; readonly taskId: string } | undefined;
 }) {
   const profile = props.presentation === "profile";
   const hasOperatePermission = useAtomValue(
@@ -119,7 +121,7 @@ export function ThreadAutomationsPanel(props: {
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
 
   const boundTasks = (tasksQuery.data?.tasks ?? []).filter(
-    (task) => task.threadId === props.threadId,
+    (task) => task.threadId === props.threadId && task.id !== props.profileLead?.taskId,
   );
 
   if (!profile && boundTasks.length === 0 && tasksQuery.error === null) return null;
@@ -173,7 +175,7 @@ export function ThreadAutomationsPanel(props: {
   if (profile) {
     return (
       <DuetProfileSection
-        title={gt`Scheduled tasks`}
+        title={gt({ context: "Duet profile section of scheduled tasks" })`Scheduled`}
         detail={
           <Button
             variant="ghost"
@@ -188,6 +190,10 @@ export function ThreadAutomationsPanel(props: {
           </Button>
         }
       >
+        {props.archived ? (
+          <DuetProfileNote role="status">{gt`Routines don't run while this Duet is archived.`}</DuetProfileNote>
+        ) : null}
+        {props.profileLead ? <div className="mb-2">{props.profileLead.node}</div> : null}
         <DuetProfileCard data-thread-automations-panel>
           {props.unavailable ? (
             <DuetProfileNote role="status">{gt`Scheduled tasks are unavailable.`}</DuetProfileNote>

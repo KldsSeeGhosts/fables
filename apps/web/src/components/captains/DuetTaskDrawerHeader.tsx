@@ -82,7 +82,7 @@ export function DuetTaskDrawerHeader({
           variant="ghost"
           size="icon-xs"
           className="[-webkit-app-region:no-drag]"
-          aria-label={gt`Back to tasks`}
+          aria-label={gt`Back to the Duet`}
           onClick={() => {
             useRightPanelStore.getState().open(parentThreadRef, "captain-brief");
             onBack();

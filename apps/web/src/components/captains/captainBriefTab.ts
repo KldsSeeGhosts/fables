@@ -5,21 +5,9 @@ import { Atom } from "effect/reactivity";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useRightPanelStore } from "../../rightPanelStore";
 
-export type CaptainDrawerTab = "today" | "all" | "scheduled";
-
-const drawerTab = Atom.family((key: string) =>
-  Atom.make<CaptainDrawerTab>("today").pipe(
-    Atom.keepAlive,
-    Atom.withLabel(`captain-drawer-tab:${key}`),
-  ),
-);
-
-export const captainDrawerTabAtom = (threadRef: ScopedThreadRef) =>
-  drawerTab(scopedThreadKey(threadRef));
-
-/** The Duet sidebar opens on its tasks ("now"); the drawer ("tasks") lists every task. */
+/** The Duet sidebar opens on its activity ("now"); "history" lists every Solo it has delegated. */
 export type DuetProfileTab = "now" | "workspace" | "library";
-export type DuetSidebarView = DuetProfileTab | "tasks";
+export type DuetSidebarView = DuetProfileTab | "history";
 
 const sidebarView = Atom.family((key: string) =>
   Atom.make<DuetSidebarView>("now").pipe(
@@ -31,10 +19,11 @@ const sidebarView = Atom.family((key: string) =>
 export const duetSidebarViewAtom = (threadRef: ScopedThreadRef) =>
   sidebarView(scopedThreadKey(threadRef));
 
-/** Opens the Duet sidebar on its profile. */
-export function openDuetProfile(threadRef: ScopedThreadRef): void {
+/** Opens the Duet sidebar on its profile, on `tab` when given. */
+export function openDuetProfile(threadRef: ScopedThreadRef, tab?: DuetProfileTab): void {
   const view = duetSidebarViewAtom(threadRef);
-  if (appAtomRegistry.get(view) === "tasks") appAtomRegistry.set(view, "now");
+  if (tab !== undefined) appAtomRegistry.set(view, tab);
+  else if (appAtomRegistry.get(view) === "history") appAtomRegistry.set(view, "now");
   useRightPanelStore.getState().open(threadRef, "captain-brief");
 }
 
@@ -53,9 +42,8 @@ export function openDuetWorkspace(threadRef: ScopedThreadRef): void {
   useRightPanelStore.getState().open(threadRef, "captain-brief");
 }
 
-/** Opens the Captain's task drawer, optionally on one of its tabs. */
-export function openCaptainTasks(threadRef: ScopedThreadRef, tab?: CaptainDrawerTab): void {
-  if (tab !== undefined) appAtomRegistry.set(captainDrawerTabAtom(threadRef), tab);
-  appAtomRegistry.set(duetSidebarViewAtom(threadRef), "tasks");
+/** Opens the Duet sidebar on the history of every Solo it delegated. */
+export function openSoloHistory(threadRef: ScopedThreadRef): void {
+  appAtomRegistry.set(duetSidebarViewAtom(threadRef), "history");
   useRightPanelStore.getState().open(threadRef, "captain-brief");
 }
