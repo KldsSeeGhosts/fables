@@ -8,19 +8,22 @@ import {
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
 import { render } from "../../../test/render";
-import { ThreadDetailsStopButton } from "./ThreadDetailsStopButton";
+import { SharedTooltipProvider } from "../ui/shared-tooltip";
+import { DuetBackgroundWork } from "./ThreadDetailsDuet";
 import { DuetDetailsSolo } from "./ThreadRelationshipsControl";
 import { resolvePanelSubagentStopTarget } from "./threadSubagentsPanel.logic";
-import { useBackgroundWorkStop } from "./useBackgroundWorkStop";
 import { useSubagentStop } from "./useSubagentStop";
 
 const commands = vi.hoisted(() => ({
   calls: [] as Array<{ readonly label: string; readonly value: unknown }>,
+}));
+const backgroundWork = vi.hoisted(() => ({
+  subagents: [] as OrchestrationV2Subagent[],
 }));
 
 vi.mock(import("~/state/use-atom-command"), async (importOriginal) => {
@@ -42,6 +45,13 @@ vi.mock(import("~/state/session"), async (importOriginal) => ({
   readEnvironmentScope: (() => true) as never,
   useEnvironmentScope: (() => true) as never,
 }));
+vi.mock(import("~/state/entities"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useQuietThreadProjection: (() => ({
+    projection: { subagents: backgroundWork.subagents },
+  })) as never,
+  useQuietThreadShell: (() => ({ pendingBackgroundTasks: [command], runtime: null })) as never,
+}));
 
 const environmentId = EnvironmentId.make("environment");
 const duetThreadId = ThreadId.make("duet");
@@ -52,36 +62,7 @@ const command = {
   taskId: "bash-1",
   kind: "command",
   description: "vp run dev",
-} as OrchestrationV2PendingBackgroundTask;
-
-function BackgroundWorkStop() {
-  const stop = useBackgroundWorkStop({
-    environmentId,
-    threadId: duetThreadId,
-    tasks: [command],
-    onError: () => {},
-  });
-  return (
-    <ThreadDetailsStopButton
-      label="Stop background work"
-      tooltip="Stop background work"
-      disabled={stop.stopping}
-      onStop={() => void stop.stop()}
-    />
-  );
-}
-
-it("stops background work through the thread interrupt the wait row uses", async () => {
-  commands.calls.length = 0;
-  await using screen = await render(<BackgroundWorkStop />);
-  const button = screen.getByRole("button", { name: "Stop background work" });
-  await button.click();
-  await expect
-    .poll(() => commands.calls)
-    .toEqual([{ label: INTERRUPT, value: { environmentId, input: { threadId: duetThreadId } } }]);
-  // Acceptance does not end the work, so Stop stays pending while it is listed.
-  await expect.element(button).toBeDisabled();
-});
+} satisfies OrchestrationV2PendingBackgroundTask;
 
 const solo = {
   id: NodeId.make("solo-node"),
@@ -92,6 +73,31 @@ const solo = {
   driver: "claudeAgent",
   runId: null,
 } as unknown as OrchestrationV2Subagent;
+
+it.each([
+  { subagents: [], tooltip: "Stops all background work" },
+  { subagents: [solo], tooltip: "Stops all background work and running Solos" },
+])("interrupts the thread from the Background work header: $tooltip", async (fixture) => {
+  commands.calls.length = 0;
+  backgroundWork.subagents = fixture.subagents;
+  await using screen = await render(
+    <SharedTooltipProvider>
+      <DuetBackgroundWork threadRef={scopeThreadRef(environmentId, duetThreadId)} />
+    </SharedTooltipProvider>,
+  );
+  const section = screen.getByRole("region", { name: "Background work" });
+  await expect.element(section.getByText(command.description)).toBeVisible();
+  expect(screen.container.querySelectorAll("[data-background-work-row] button")).toHaveLength(0);
+
+  const stop = section.getByRole("button", { name: "Stop all" });
+  await userEvent.hover(stop);
+  await expect.element(page.getByText(fixture.tooltip, { exact: true })).toBeVisible();
+  await stop.click();
+  await expect
+    .poll(() => commands.calls)
+    .toEqual([{ label: INTERRUPT, value: { environmentId, input: { threadId: duetThreadId } } }]);
+  await expect.element(stop).toBeDisabled();
+});
 
 function SoloStop() {
   const stop = useSubagentStop(environmentId, true);

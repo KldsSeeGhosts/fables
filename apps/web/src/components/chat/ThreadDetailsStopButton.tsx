@@ -1,10 +1,11 @@
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
-/** The composer's red stop square, sized for a details row. */
+/** The composer's red stop square, sized for the details panel. */
 export function ThreadDetailsStopButton(props: {
   readonly label: string;
   readonly tooltip: string;
+  readonly showLabel?: boolean;
   readonly disabled: boolean;
   readonly onStop: () => void;
 }) {
@@ -14,7 +15,7 @@ export function ThreadDetailsStopButton(props: {
       render={
         <Button
           variant="pill"
-          size="icon-sm-pill"
+          size={props.showLabel ? "xs-pill" : "icon-sm-pill"}
           aria-label={props.label}
           disabled={props.disabled}
           onClick={(event) => {
@@ -25,6 +26,7 @@ export function ThreadDetailsStopButton(props: {
       }
     >
       <span aria-hidden className="size-2.5 rounded-xs bg-error-foreground" />
+      {props.showLabel ? props.label : null}
     </SharedTooltipTrigger>
   );
 }

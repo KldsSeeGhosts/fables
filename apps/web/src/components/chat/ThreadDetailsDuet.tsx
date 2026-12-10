@@ -93,7 +93,7 @@ export function ThreadDetailsDuet({
 }
 
 /** Commands and monitors the Duet left running between turns. */
-function DuetBackgroundWork({ threadRef }: { threadRef: ScopedThreadRef }) {
+export function DuetBackgroundWork({ threadRef }: { threadRef: ScopedThreadRef }) {
   const gt = useGT();
   const m = useMessages();
   const visible = useClientSettings((settings) => resolveThreadDetailsVisibility(settings).tasks);
@@ -114,7 +114,9 @@ function DuetBackgroundWork({ threadRef }: { threadRef: ScopedThreadRef }) {
     projection?.subagents.some(
       (subagent) => subagent.origin === "app_owned" && isOrchestrationV2WorkActive(subagent.status),
     ) ?? false;
-  const stopLabel = stopsSolos ? gt`Stop all background work and Solos` : gt`Stop background work`;
+  const stopTooltip = stopsSolos
+    ? gt`Stops all background work and running Solos`
+    : gt`Stops all background work`;
   // An interrupt during a live run stops that run first, so the composer owns Stop then.
   const stopDisabled =
     stop.stopping ||
@@ -122,7 +124,19 @@ function DuetBackgroundWork({ threadRef }: { threadRef: ScopedThreadRef }) {
     shell?.runtime?.activeRunId != null ||
     shell?.runtime?.status === "queued";
   return (
-    <ThreadDetailsSection title={gt`Background work`} flat>
+    <ThreadDetailsSection
+      title={gt`Background work`}
+      flat
+      action={
+        <ThreadDetailsStopButton
+          label={gt`Stop all`}
+          tooltip={stopTooltip}
+          showLabel
+          disabled={stopDisabled}
+          onStop={() => void stop.stop()}
+        />
+      }
+    >
       <div className="flex max-h-48 flex-col overflow-y-auto">
         {work.items.map((item) => {
           const Icon =
@@ -149,12 +163,6 @@ function DuetBackgroundWork({ threadRef }: { threadRef: ScopedThreadRef }) {
                   ? gt({ context: "status of background work" })`Stopping`
                   : gt({ context: "status of background work" })`Running`}
               </span>
-              <ThreadDetailsStopButton
-                label={stopLabel}
-                tooltip={stopLabel}
-                disabled={stopDisabled}
-                onStop={() => void stop.stop()}
-              />
             </div>
           );
         })}

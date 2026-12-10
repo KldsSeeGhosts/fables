@@ -11820,8 +11820,9 @@
     },
     " weitere anzeigen"
   ],
-  "13fb7a9672a6f649": "Stop all background work and Solos",
-  "8464aaadfb90bbfd": "Stop background work",
+  "93ed1e4e7f9d80ae": "Stops all background work and running Solos",
+  "e6ec0fc98af5f4a4": "Stops all background work",
+  "90a9287acbfc9f3c": "Stop all",
   "a3a757da09429992": "Background work",
   "3ffc0d72e7bca74d": "Stopping",
   "b9b1370cd56c56cd": "Anweisungen",
