@@ -9,6 +9,10 @@ test(
   async ({ t3, app, browser, screen }) => {
     const project = await t3.project("demo");
     await t3.open();
+    await screen
+      .getByRole("list", "New tab", { exact: true })
+      .getByRole("button", /^demo /)
+      .click();
     await browser.locator("[data-chat-provider-model-picker-label]").first().tap();
     await screen.getByRole("option", /Multi turn/).waitFor();
     await browser.keyboard.press("Escape");
@@ -24,6 +28,7 @@ test(
     await browser.mouse.move(start.x, start.y);
     await browser.mouse.down();
     try {
+      await browser.mouse.move(start.x + 12, start.y);
       await browser.mouse.move(start.x + 450, start.y);
       const ghost = browser.locator('body > div[aria-hidden="true"]:has-text("Release checklist")');
       await ghost.waitFor();
