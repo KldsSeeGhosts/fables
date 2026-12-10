@@ -408,11 +408,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
             // A Duet's Solos are its task list, so its own checklist would be a second one.
             tasks:
               visible.tasks && props.taskList && !captain ? (
-                <ThreadDetailsTasks
-                  plan={props.taskList}
-                  compact={density !== "full"}
-                  hosted={hosted}
-                />
+                <ThreadDetailsTasks plan={props.taskList} compact={density !== "full"} />
               ) : null,
             usage: visible.usage ? (
               <ThreadDetailsUsage {...props.usage} environmentId={props.environmentId} />
@@ -440,8 +436,6 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
               <div className="group/details-items thread-details-stack flex flex-col gap-1">
                 {duet ? (
                   <>
-                    {/* In a Duet's sidebar the agent's steps lead, above the workspace. */}
-                    {hosted ? blocks.tasks : null}
                     {Object.values(show).some(Boolean) ? (
                       <DuetDetailsSection title={gt`Workspace`} hosted={hosted} untitled>
                         <div>
@@ -602,7 +596,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
 
                     {blocks.machineLoad}
                     {blocks.relationships}
-                    {hosted ? null : blocks.tasks}
+                    {blocks.tasks}
                   </>
                 ) : (
                   <ThreadDetailsBlocks order={order} blocks={blocks} density={density} />

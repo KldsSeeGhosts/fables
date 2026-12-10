@@ -59,3 +59,20 @@ it("names the count instead of a bare All done in a short card", async () => {
   await expect.element(screen.getByText("2/2 done")).toBeVisible();
   await expect.element(screen.getByText("All done")).not.toBeInTheDocument();
 });
+
+it("folds a finished list again after a manual expand and another run", async () => {
+  await using screen = await render(
+    <ThreadDetailsTasks plan={plan(["completed", "completed"])} compact={false} />,
+  );
+  await screen.getByRole("button", { name: "Expand tasks, 2 of 2 completed" }).click();
+  await screen.rerender(
+    <ThreadDetailsTasks plan={plan(["completed", "completed", "running"])} compact={false} />,
+  );
+  await screen.rerender(
+    <ThreadDetailsTasks plan={plan(["completed", "completed", "completed"])} compact={false} />,
+  );
+  await expect
+    .element(screen.getByRole("button", { name: "Expand tasks, 3 of 3 completed" }))
+    .toBeVisible();
+  await expect.element(screen.getByRole("listitem").first()).not.toBeInTheDocument();
+});

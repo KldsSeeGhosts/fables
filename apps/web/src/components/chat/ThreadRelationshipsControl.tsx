@@ -165,7 +165,6 @@ import {
 
 const DUET_RECENTLY_FINISHED_LIMIT = 3;
 const DUET_RECENTLY_FINISHED_WINDOW_MS = 24 * 60 * 60_000;
-const DUET_FINISHED_PREVIEW = 3;
 const DUET_FINISHED_EXPANDED_KEY = "t3code:duet-lineage-finished-expanded";
 
 // Page inline relationships and previous agents so long histories stay bounded inside the card.
@@ -2107,7 +2106,7 @@ export function DuetProfileLineage(props: {
     );
   };
   // The latest finished work stays in view; older finished rows fold behind one toggle.
-  const finishedShown = showFinished ? finished : finished.slice(0, DUET_FINISHED_PREVIEW);
+  const finishedShown = showFinished ? finished : finished.slice(0, DUET_RECENTLY_FINISHED_LIMIT);
   const finishedFolded = finished.length - finishedShown.length;
   return (
     <>
@@ -2125,7 +2124,8 @@ export function DuetProfileLineage(props: {
       )}
       <DuetProfileSection title={gt`Solos`}>
         {solos?.visible.length ? (
-          <div className="mb-1.5 flex flex-col gap-1.5" data-duet-live-solos>
+          // Cards bleed a little so their icons and chevrons share the finished rows' rails.
+          <div className="-mx-1 mb-1.5 flex flex-col gap-1.5" data-duet-live-solos>
             {solos.visible.map((row) => renderSolo(row, true))}
           </div>
         ) : null}
@@ -2136,7 +2136,7 @@ export function DuetProfileLineage(props: {
             </DuetProfileNote>
           )}
           {finishedShown.map((row) => renderSolo(row, false))}
-          {finished.length > DUET_FINISHED_PREVIEW ? (
+          {finished.length > DUET_RECENTLY_FINISHED_LIMIT ? (
             <DuetProfileRow
               separator={false}
               className="min-h-9"
@@ -2243,7 +2243,7 @@ function DuetProfileSolo({
       className={
         live
           ? cn(
-              "bg-(--duet-card)",
+              "bg-(--duet-card) px-2",
               variant === "input" &&
                 "ring-1 ring-(--duet-needs-input-ring,var(--warning)) ring-inset",
             )

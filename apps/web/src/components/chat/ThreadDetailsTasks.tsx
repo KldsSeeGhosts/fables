@@ -1,6 +1,5 @@
 import {
   currentTaskListStep,
-  providerTaskStepId,
   TASK_STEP_STATUS_LABELS,
   type TaskListPlan,
 } from "@t3tools/client-runtime/state/thread-execution";
@@ -20,18 +19,19 @@ import { ThreadDetailsSection } from "./ThreadDetailsSection";
 export function ThreadDetailsTasks({
   plan,
   compact,
-  hosted = false,
 }: {
   readonly plan: TaskListPlan;
   readonly compact: boolean;
-  readonly hosted?: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
   const done = plan.steps.filter((step) => step.status === "completed").length;
   const current = currentTaskListStep(plan.steps);
-  const [toggled, setToggled] = useState<boolean | null>(null);
-  const expanded = toggled ?? current !== undefined;
+  // A manual fold lasts until the list changes plan or finishes, so auto-fold works every turn.
+  const foldKey = `${plan.id}:${current === undefined}`;
+  const [toggled, setToggled] = useState({ key: foldKey, expanded: null as boolean | null });
+  if (toggled.key !== foldKey) setToggled({ key: foldKey, expanded: null });
+  const expanded = (toggled.key === foldKey ? toggled.expanded : null) ?? current !== undefined;
   const shown = expanded ? plan.steps : current ? [current] : [];
   const doneLabel = gt`${{ done }}/${{ total: plan.steps.length }} done`;
   const count = (
@@ -62,7 +62,6 @@ export function ThreadDetailsTasks({
   return (
     <ThreadDetailsSection
       title={gt`Tasks`}
-      hosted={hosted}
       action={
         <Button
           variant="ghost-muted"
@@ -73,7 +72,7 @@ export function ThreadDetailsTasks({
               ? gt`Collapse tasks, ${{ done }} of ${{ total: plan.steps.length }} completed`
               : gt`Expand tasks, ${{ done }} of ${{ total: plan.steps.length }} completed`
           }
-          onClick={() => setToggled(!expanded)}
+          onClick={() => setToggled({ key: foldKey, expanded: !expanded })}
         >
           {current ? (
             count
@@ -126,11 +125,6 @@ export function ThreadDetailsTasks({
               >
                 <span className="sr-only">{m(TASK_STEP_STATUS_LABELS[step.status])}: </span>
                 <span>{step.text}</span>
-                {hosted && providerTaskStepId(step) ? (
-                  <code className="block break-all text-caption text-muted-foreground">
-                    {providerTaskStepId(step)}
-                  </code>
-                ) : null}
               </span>
               {step.durationMs !== undefined ? (
                 <span className="shrink-0 text-micro text-muted-foreground/50 tabular-nums">

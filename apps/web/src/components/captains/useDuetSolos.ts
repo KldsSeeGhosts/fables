@@ -1,4 +1,7 @@
-import { selectDuetSolos } from "@t3tools/client-runtime/state/captain-tasks";
+import {
+  selectDuetSolos,
+  selectEarlierWaitingSolos,
+} from "@t3tools/client-runtime/state/captain-tasks";
 import { isOrchestrationV2WorkActive } from "@t3tools/contracts";
 import { presentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { Captain, ScopedThreadRef } from "@t3tools/contracts";
@@ -45,10 +48,20 @@ export function useDuetSolos(
     ...(archivedShells ?? []).map((shell) => presentThreadShell(environmentId, shell)),
     ...connectedShells,
   ];
-  return selectDuetSolos({
+  const selection = selectDuetSolos({
     captain,
     shells,
     assignments,
     lineage: { environmentId, threadId, subagents },
   });
+  if (activeOnly || threadId !== captain.primaryThreadId) return selection;
+  const earlierWaiting = selectEarlierWaitingSolos({
+    captain,
+    environmentId,
+    shells,
+    exclude: selection.rows,
+  });
+  return earlierWaiting.length === 0
+    ? selection
+    : { ...selection, visible: [...earlierWaiting, ...selection.visible] };
 }

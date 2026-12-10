@@ -918,7 +918,12 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
       label: "Remote VM",
     },
   });
-  state.captain = { id: "duet", primaryThreadId: captainThreadId, archivedAt: null };
+  state.captain = {
+    id: "duet",
+    primaryThreadId: captainThreadId,
+    earlierThreadIds: [],
+    archivedAt: null,
+  };
   const captainProjection = {
     ...projection,
     thread: {
@@ -1057,6 +1062,51 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
     await profile.getByRole("button", { name: /^History/ }).click();
     expect(openHistory).toHaveBeenCalledOnce();
   }
+  // A busy day keeps the three newest finished Solos in view and folds the rest.
+  state.projection = {
+    ...captainProjection,
+    subagents: captainProjection.subagents.filter(({ id }) => id.startsWith("finished-")),
+  };
+  {
+    await using profile = await render(
+      <DuetProfileLineage
+        environmentId={environmentId}
+        threadId={captainThreadId}
+        captain={{
+          id: CaptainId.make("duet"),
+          name: "Duet",
+          primaryThreadId: captainThreadId,
+          earlierThreadIds: [],
+          role: "",
+          instructions: "",
+          avatar: { preset: "circle", color: "blue" },
+          scopedProjectIds: [],
+          reportPolicy: "react",
+          coordinatorOnly: false,
+          kind: "duet",
+          createdAt: "2026-11-19T08:00:00.000Z",
+          updatedAt: "2026-11-24T08:00:00.000Z",
+          archivedAt: null,
+        }}
+        isCurrent
+        statusLabel="Quiet"
+        unavailable={false}
+        onOpenHistory={openHistory}
+      />,
+      { router: "/environment/captain:duet:0" },
+    );
+    const finishedRows = () => document.querySelectorAll("[data-duet-solo='finished']").length;
+    const more = profile.getByRole("button", { name: "2 more finished today" });
+    await expect.element(more).toHaveAttribute("aria-expanded", "false");
+    expect(finishedRows()).toBe(3);
+    await more.click();
+    const less = profile.getByRole("button", { name: "Show less" });
+    await expect.element(less).toHaveAttribute("aria-expanded", "true");
+    expect(finishedRows()).toBe(5);
+    await less.click();
+    await expect.element(more).toBeVisible();
+    expect(finishedRows()).toBe(3);
+  }
   state.projection = captainProjection;
   const renderPanel = (targetEnvironment = environmentId) => (
     <ThreadRelationshipsPanel
@@ -1155,7 +1205,12 @@ it("uses an already connected remote child shell for live approval state", async
   const captainThreadId = ThreadId.make("captain:duet:0");
   const childThreadId = ThreadId.make("remote-child");
   const at = (iso: string) => DateTime.makeUnsafe(iso);
-  state.captain = { id: "duet", primaryThreadId: captainThreadId, archivedAt: null };
+  state.captain = {
+    id: "duet",
+    primaryThreadId: captainThreadId,
+    earlierThreadIds: [],
+    archivedAt: null,
+  };
   state.projection = {
     ...projection,
     thread: {
@@ -1242,7 +1297,12 @@ it.each([false, true])(
     const remoteEnvironmentId = EnvironmentId.make("remote");
     state.environments = { [remoteEnvironmentId]: { label: "Remote", relayManaged } };
     state.canOperate = false;
-    state.captain = { id: "duet", primaryThreadId: captainThreadId, archivedAt: null };
+    state.captain = {
+      id: "duet",
+      primaryThreadId: captainThreadId,
+      earlierThreadIds: [],
+      archivedAt: null,
+    };
     state.projection = {
       ...projection,
       thread: {
@@ -1322,7 +1382,12 @@ function setupDuetConversation() {
   setup();
   const projection = makeThreadProjectionFixture();
   const captainThreadId = ThreadId.make("captain:duet:0");
-  state.captain = { id: "duet", primaryThreadId: captainThreadId, archivedAt: null };
+  state.captain = {
+    id: "duet",
+    primaryThreadId: captainThreadId,
+    earlierThreadIds: [],
+    archivedAt: null,
+  };
   state.projection = {
     ...projection,
     thread: {

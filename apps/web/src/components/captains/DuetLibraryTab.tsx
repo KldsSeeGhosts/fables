@@ -1,4 +1,3 @@
-/* oxlint-disable t3code/no-dot-separated-text -- The approved Library file subtitle names the file type. */
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
@@ -202,7 +201,7 @@ function LibraryFiles({
               key={file.key}
               icon={<Icon aria-hidden className="size-4" />}
               title={file.title}
-              subtitle={gt`Document · ${{ extension: file.extension.toUpperCase() }}`}
+              detail={file.extension.toUpperCase()}
               ariaLabel={gt`Open ${{ title: file.title }}`}
               disabled={unavailable}
               onClick={() => {

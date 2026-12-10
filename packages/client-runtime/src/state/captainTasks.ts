@@ -569,6 +569,28 @@ export function selectDuetSolos(input: {
   };
 }
 
+/**
+ * Solos from a Duet's earlier conversations that still wait on the user. The Duet's status counts
+ * them, so its current conversation lists them beside its own Solos.
+ */
+export function selectEarlierWaitingSolos(input: {
+  readonly captain: Captain;
+  readonly environmentId: EnvironmentId;
+  readonly shells: ReadonlyArray<EnvironmentThreadShell>;
+  readonly exclude: ReadonlyArray<CaptainTaskRow>;
+}): CaptainTaskRow[] {
+  if (input.captain.earlierThreadIds.length === 0) return [];
+  const shown = new Set(input.exclude.map(({ key }) => key));
+  return captainTaskGroups({
+    environments: [{ environmentId: input.environmentId, captains: [input.captain] }],
+    shells: input.shells,
+    range: "all",
+    nowMs: 0,
+  })
+    .flatMap(({ rows }) => rows)
+    .filter((row) => row.status === "needs-input" && !shown.has(row.key));
+}
+
 /** A Solo the Duet is still waiting on. Everything else is history that folds into Lineage. */
 export const isActiveDuetSoloStatus = (status: CaptainTaskStatus) =>
   status === "working" || status === "needs-input" || status === "scheduled";
