@@ -45,6 +45,10 @@ import { getTriggerDisplayModelName } from "./providerIconUtils";
 import { SoloMoon } from "./SoloMoon";
 import type { HandoffTimelineRun } from "./V2LifecycleRow";
 
+/** The bubble spans the chat column so code, tables and HTML renders keep upstream's full width. */
+const DUET_ASSISTANT_BUBBLE =
+  "duet-assistant-bubble in-data-chat-bubbles:w-full in-data-chat-bubbles:rounded-3xl in-data-chat-bubbles:rounded-es-lg in-data-chat-bubbles:bg-(--duet-assistant-bubble,var(--muted)) in-data-chat-bubbles:px-3.75 in-data-chat-bubbles:py-2.5";
+
 /** The provider moon is an identity mark here, not a status, so it always draws full. */
 const BYLINE_MOON = { phase: "done", dimmed: false } as const;
 
@@ -73,7 +77,7 @@ function AssistantByline({ run }: { run: HandoffTimelineRun }) {
   return (
     <div
       data-assistant-byline={driver}
-      className="mb-1.5 flex min-w-0 items-center gap-1.5 text-meta"
+      className="mb-1.5 flex min-w-0 items-center gap-1.5 px-1 text-meta in-data-chat-bubbles:px-0.5"
     >
       <SoloMoon driver={driver} state={BYLINE_MOON} className="size-4" />
       <span className="shrink-0 font-semibold text-foreground">{name}</span>
@@ -86,9 +90,11 @@ function AssistantByline({ run }: { run: HandoffTimelineRun }) {
 
 export function AssistantTimelineRow({
   row,
+  joinsPrevious,
   byline,
 }: {
   row: Extract<TimelineRow, { kind: "message" }>;
+  joinsPrevious: boolean;
   /** The first answer of its run outside a Duet channel, which names who produced it. */
   byline: boolean;
 }) {
@@ -147,10 +153,21 @@ export function AssistantTimelineRow({
       {taskHeaderId !== undefined && duetStream.captainRef !== null ? (
         <DuetTaskContextHeader captainRef={duetStream.captainRef} childThreadId={taskHeaderId} />
       ) : null}
-      <div className="relative min-w-0 px-1 py-0.5" onClickCapture={openInlineThread}>
+      <div
+        className="relative min-w-0 px-1 py-0.5 in-data-chat-bubbles:p-0"
+        onClickCapture={openInlineThread}
+      >
         <MessageAuthorHeading>Fables</MessageAuthorHeading>
         {bylineRun ? <AssistantByline run={bylineRun} /> : null}
-        <div ref={textRef} data-thread-find-text="true">
+        <div
+          ref={textRef}
+          data-thread-find-text="true"
+          className={
+            messageText
+              ? cn(DUET_ASSISTANT_BUBBLE, joinsPrevious && "in-data-chat-bubbles:rounded-ss-lg")
+              : undefined
+          }
+        >
           <AssistantCitationSource
             messageId={row.message.id}
             {...(ctx.threadRef ? { threadRef: ctx.threadRef } : {})}

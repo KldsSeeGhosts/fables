@@ -73,6 +73,7 @@ function defaultDuetTokens(appearance: MobileThemeAppearance, theme: MobileTheme
     cardActive: theme["--color-thread-selected"],
     cardMuted: theme["--color-foreground-secondary"],
     icon: theme["--color-icon-muted"],
+    bubble: theme["--color-user-bubble"],
     userBubble: theme["--color-primary"],
     needsInput: theme["--color-warning-foreground"],
     needsInputRing: theme["--color-warning-foreground"],

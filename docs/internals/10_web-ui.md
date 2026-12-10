@@ -87,7 +87,7 @@ a theme stylesheet. Published and local themes can use their Custom CSS.
 | `--duet-card`, `--duet-card-hover`, `--duet-track`                                                                                               | Foreground mixed into the canvas                |
 | `--duet-hairline`, `--duet-panel-border`, `--duet-sidebar-border`                                                                                | Borders from the palette                        |
 | `--duet-row-active`, `--duet-chrome-icon`                                                                                                        | Selected and muted sidebar colors               |
-| `--duet-user-bubble`                                                                                                                             | Primary action                                  |
+| `--duet-user-bubble`, `--duet-assistant-bubble`                                                                                                  | Primary action and message surface              |
 | `--duet-ready`, `--duet-needs-input`, `--duet-needs-input-ring`, `--duet-needs-input-text`, `--duet-working`, `--duet-working-text`              | Success, warning, focus, and info colors        |
 | `--duet-meta`, `--duet-link`, `--duet-profile-muted`, `--duet-details-popover-muted`                                                             | Chat link and muted text colors                 |
 | `--duet-quiet-pill-foreground`, `--duet-quiet-pill-hover-fill`, `--duet-quiet-pill-hover-foreground`                                             | Muted text and accent surface                   |
@@ -96,10 +96,15 @@ a theme stylesheet. Published and local themes can use their Custom CSS.
 
 The user bubble defaults to the palette's `messageAction` role. When overriding
 `--duet-user-bubble`, pair it with `--duet-user-bubble-foreground` and
-`--duet-user-bubble-chip-tint` so text stays readable on the bubble and its chips.
+`--duet-user-bubble-chip-tint` so text stays readable on the bubble and its chips. In light
+appearances `--duet-assistant-bubble` tints the message surface toward the foreground, because the
+light message surface is nearly the page color.
 
-Only the user's messages sit in a bubble. Agent output keeps upstream's full-width markdown,
-because code blocks, tables, HTML renders and tool rows are laid out for the page, not a bubble.
+The agent's bubble spans the whole chat column and holds only the message's markdown. Code blocks,
+tables and images are laid out for the page width, so a bubble that hugs its text squeezes them.
+Tool and work rows, HTML renders, approvals and question cards are their own timeline rows outside
+the bubble.
+
 The bubble styles apply to every chat column through `data-chat-bubbles`, ordinary threads included.
 `data-duet-conversation` only drives the Duet layout and composer, so do not hang bubble colors off
 it. Chips, links and inline code inside a bubble take the bubble's ink, not their kind or status
