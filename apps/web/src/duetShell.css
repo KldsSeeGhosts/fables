@@ -259,37 +259,54 @@ html:root[data-app-shell="duet"] {
     }
   }
 
-  /* Rows are translucent so the sky shows through them, and light-mode ink and the
-     attention badge darken against the deeper sky. The ink mixes the theme's own colors
-     toward its foreground; the base values come from :root to avoid a variable cycle. */
+  /* Rows are translucent so the sky shows through them. Sidebar ink mixes the theme's own
+     colors toward its foreground (darker in light mode, lighter in dark) so it holds 4.5:1
+     on a selected row scrolled up under the zenith, the deepest point text reaches. The
+     base values come from :root to avoid a variable cycle. */
   div:has(> [data-duet-sidebar-sky]) {
     --duet-row-active: color-mix(in oklab, var(--chorus-sky) 13%, transparent);
     --sidebar-row-hover: color-mix(in oklab, var(--chorus-sky) 8%, transparent);
+    --muted-foreground: var(--sidebar-muted-foreground);
+    --contrast-placeholder: var(--sidebar-muted-foreground);
+    --contrast-muted-foreground: var(--sidebar-muted-foreground);
+    --contrast-sidebar-muted-foreground: var(--sidebar-muted-foreground);
+    --duet-chrome-icon: var(--sidebar-muted-foreground);
 
     @variant dark {
       --duet-row-active: rgb(255 255 255 / 11%);
       --sidebar-row-hover: rgb(255 255 255 / 5%);
+      --sidebar-muted-foreground: color-mix(
+        in oklab,
+        var(--duet-sky-muted-base) 45%,
+        var(--sidebar-foreground)
+      );
+      --duet-working-text: color-mix(
+        in oklab,
+        var(--duet-sky-working-base) 70%,
+        var(--sidebar-foreground)
+      );
+      --duet-needs-input-text: color-mix(
+        in oklab,
+        var(--duet-sky-needs-text-base) 70%,
+        var(--sidebar-foreground)
+      );
     }
 
     @variant light {
       --duet-badge-ink: #ffffff;
       --sidebar-muted-foreground: color-mix(
         in oklab,
-        var(--duet-sky-muted-base) 70%,
+        var(--duet-sky-muted-base) 52%,
         var(--sidebar-foreground)
       );
-      --muted-foreground: var(--sidebar-muted-foreground);
-      --contrast-muted-foreground: var(--sidebar-muted-foreground);
-      --contrast-sidebar-muted-foreground: var(--sidebar-muted-foreground);
-      --duet-chrome-icon: var(--sidebar-muted-foreground);
       --duet-working-text: color-mix(
         in oklab,
-        var(--duet-sky-working-base) 68%,
+        var(--duet-sky-working-base) 52%,
         var(--sidebar-foreground)
       );
       --duet-needs-input-text: color-mix(
         in oklab,
-        var(--duet-sky-needs-text-base) 70%,
+        var(--duet-sky-needs-text-base) 52%,
         var(--sidebar-foreground)
       );
       --duet-needs-input: color-mix(
