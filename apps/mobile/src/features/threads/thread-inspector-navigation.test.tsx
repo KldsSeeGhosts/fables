@@ -30,6 +30,7 @@ vi.mock("@react-navigation/native", async () => {
 
 import { useOpenThreadInspector, useReturnToThread } from "./thread-inspector-navigation";
 import { useOpenLinkedThread, useOpenLinkedThreadRead } from "./useOpenLinkedThread";
+import { openDuetHistoryFromAgents } from "./duet-history-navigation";
 
 const requireNavigation = NodeModule.createRequire(
   NodeModule.createRequire(import.meta.url).resolve("@react-navigation/native/package.json"),
@@ -48,6 +49,7 @@ function setup(fromAgents: boolean, fullscreen = false, inspectorSupported = tru
       "Home",
       "Thread",
       "ThreadAgents",
+      "CaptainBrief",
       "ThreadInspectorFullscreen",
       "LinkedThread",
       "ThreadReview",
@@ -141,6 +143,50 @@ it("opens a subagent from the Agents sheet without replacing the parent thread",
     key: screen.parentKey,
     params: { ...screen.source, inspector },
   });
+});
+
+it("waits for the Agents inspector to dismiss and keeps the Duet conversation under History", () => {
+  using screen = setup(false);
+  let afterDismiss: (() => void) | undefined;
+  const profile = {
+    environmentId: screen.source.environmentId,
+    captainId: "duet",
+    conversationThreadId: screen.source.threadId,
+  };
+  openDuetHistoryFromAgents(screen.dispatch, profile, (then) => {
+    afterDismiss = then;
+  });
+  expect(screen.state.routes.map((route) => route.name)).toEqual(["Home", "Thread"]);
+
+  afterDismiss!();
+  expect(screen.state.routes.map((route) => route.name)).toEqual([
+    "Home",
+    "Thread",
+    "CaptainBrief",
+  ]);
+  expect(screen.state.routes[1]?.key).toBe(screen.parentKey);
+  expect(screen.state.routes.at(-1)?.params).toEqual({
+    ...profile,
+    lineage: true,
+    returnToAgents: true,
+  });
+});
+
+it("returns from History to the same routed Agents sheet", () => {
+  using screen = setup(true);
+  const agentsKey = screen.state.routes.at(-1)?.key;
+  openDuetHistoryFromAgents(
+    screen.dispatch,
+    {
+      environmentId: screen.source.environmentId,
+      captainId: "duet",
+      conversationThreadId: screen.source.threadId,
+    },
+    null,
+  );
+  expect(screen.state.routes.at(-1)?.name).toBe("CaptainBrief");
+  screen.dispatch(StackActions.pop());
+  expect(screen.state.routes.at(-1)?.key).toBe(agentsKey);
 });
 
 it.each([

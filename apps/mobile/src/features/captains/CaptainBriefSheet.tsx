@@ -49,6 +49,8 @@ export type CaptainBriefParams = {
   readonly document?: DuetLibraryFocus;
   /** Opens on Lineage, where finished Solos are listed. */
   readonly lineage?: boolean;
+  /** The compact Agents inspector had to close before presenting this sheet. */
+  readonly returnToAgents?: boolean;
 };
 
 export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParams>) {
@@ -163,7 +165,7 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
                   }
                   onOpenLibrary={(focus) => push("library", focus)}
                   onEdit={() => push("edit")}
-                  onOpenLineage={() => profileNavigation.navigate("Lineage")}
+                  onOpenLineage={() => profileNavigation.dispatch(StackActions.push("Lineage"))}
                   closeSheet={closeSheet}
                 />
               </NightSkyScrollView>
@@ -187,14 +189,14 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
                   onPress={() => {
                     // canGoBack() also counts the parent stack, which would close the sheet.
                     if (profileNavigation.getState().index > 0) profileNavigation.goBack();
-                    else if (route.params.lineage && route.params.conversationThreadId) {
+                    else if (route.params.returnToAgents && route.params.conversationThreadId) {
                       navigation.dispatch(
                         StackActions.replace("ThreadAgents", {
                           environmentId,
                           threadId: ThreadId.make(route.params.conversationThreadId),
                         }),
                       );
-                    } else profileNavigation.dispatch(StackActions.replace("Profile"));
+                    } else navigation.goBack();
                   }}
                 />
                 <Text

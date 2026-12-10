@@ -50,6 +50,7 @@ import { useDuetSolos } from "../captains/useDuetSolos";
 import { useDuetTokens } from "../captains/useDuetTokens";
 
 import { useOpenThreadInspector } from "./thread-inspector-navigation";
+import { openDuetHistoryFromAgents } from "./duet-history-navigation";
 import { useOpenLinkedThreadRead } from "./useOpenLinkedThread";
 import { useOpenDuetSolo } from "./useOpenDuetSolo";
 
@@ -166,14 +167,13 @@ export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
 
   const openProfile = (lineage: boolean) => {
     if (duet === null) return;
-    navigation.dispatch(
-      StackActions.replace("CaptainBrief", {
-        environmentId: target.environmentId,
-        captainId: duet.id,
-        conversationThreadId: target.threadId,
-        ...(lineage ? { lineage } : {}),
-      }),
-    );
+    const profile = {
+      environmentId: target.environmentId,
+      captainId: duet.id,
+      conversationThreadId: target.threadId,
+    };
+    if (lineage) openDuetHistoryFromAgents(navigation.dispatch, profile, closeInspectorSheet);
+    else navigation.dispatch(StackActions.replace("CaptainBrief", profile));
   };
 
   const openChildThread = (child: SubagentThreadTarget, title: string | null = null) => {
