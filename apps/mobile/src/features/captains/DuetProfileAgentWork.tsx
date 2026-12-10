@@ -7,9 +7,20 @@ import {
   TASK_STEP_STATUS_LABELS,
   type TaskListPlan,
 } from "@t3tools/client-runtime/state/thread-execution";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  type ScopedThreadRef,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
+import { Pressable, View } from "react-native";
+
+import { SymbolView } from "../../components/ui/AppSymbol";
+import * as Dialog from "../../components/ui/Dialog";
+import { useEnvironmentScope } from "../../state/session";
+import { threadEnvironment } from "../../state/threads";
+import { useAtomCommand } from "../../state/use-atom-command";
 
 import { useQuietThreadShell } from "../../state/entities";
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
@@ -45,6 +56,13 @@ export function DuetProfileAgentWork({ threadRef }: { readonly threadRef: Scoped
                 label={item.label}
                 subtitle={item.taskId}
                 detail={gt({ context: "status of background work" })`Running`}
+                trailing={
+                  <BackgroundWorkStop
+                    threadRef={threadRef}
+                    threadId={item.childThreadId ?? threadRef.threadId}
+                    label={item.label}
+                  />
+                }
                 separated={index > 0}
               />
             ))}
@@ -88,5 +106,47 @@ function AgentTaskList({ plan }: { readonly plan: TaskListPlan }) {
           : null}
       </ProfileCard>
     </Section>
+  );
+}
+
+/**
+ * Stops one item of background work the way the thread's own Stop does: a subagent's thread is
+ * interrupted, and other work stops with the Duet's turn.
+ */
+function BackgroundWorkStop(props: {
+  readonly threadRef: ScopedThreadRef;
+  readonly threadId: ThreadId;
+  readonly label: string;
+}) {
+  const gt = useGT();
+  const canOperate = useEnvironmentScope(
+    props.threadRef.environmentId,
+    AuthOrchestrationOperateScope,
+  );
+  const interruptTurn = useAtomCommand(threadEnvironment.interruptTurn, { reportFailure: false });
+  const [stopping, setStopping] = useState(false);
+  if (!canOperate) return null;
+  const stop = async () => {
+    setStopping(true);
+    const result = await interruptTurn({
+      environmentId: props.threadRef.environmentId,
+      input: { threadId: props.threadId },
+    }).finally(() => setStopping(false));
+    if (result._tag === "Failure") Dialog.alert(gt`Could not stop background work`);
+  };
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={gt`Stop ${{ label: props.label }}`}
+      accessibilityState={{ disabled: stopping, busy: stopping }}
+      disabled={stopping}
+      onPress={() => void stop()}
+      className="-my-2 -mr-1.5 size-[44px] items-center justify-center"
+      style={({ pressed }) => ({ opacity: stopping ? 0.45 : pressed ? 0.7 : 1 })}
+    >
+      <View className="size-[28px] items-center justify-center rounded-full bg-danger">
+        <SymbolView name="stop.fill" size={11} tintColorClassName="accent-danger-foreground" />
+      </View>
+    </Pressable>
   );
 }

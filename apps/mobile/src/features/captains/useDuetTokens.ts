@@ -1,5 +1,5 @@
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
-import { duetSkyTokens } from "./chorusSky";
+import { duetDetailsSky, duetSkyTokens } from "./chorusSky";
 import { resolveDuetTokens, type DuetTokens } from "./duetTokens";
 
 export function useDuetTokens(): DuetTokens {
@@ -11,6 +11,15 @@ export function useDuetTokens(): DuetTokens {
 export function useDuetSkyTokens(): DuetTokens {
   const { themeId, themeAppearance, themeVariables } = useAppearancePreferences();
   return duetSkyTokens(
+    resolveDuetTokens(themeId, themeAppearance, themeVariables),
+    themeAppearance,
+  );
+}
+
+/** The Duet details' deep dusk band, meters card and chip. */
+export function useDuetDetailsSky() {
+  const { themeId, themeAppearance, themeVariables } = useAppearancePreferences();
+  return duetDetailsSky(
     resolveDuetTokens(themeId, themeAppearance, themeVariables),
     themeAppearance,
   );

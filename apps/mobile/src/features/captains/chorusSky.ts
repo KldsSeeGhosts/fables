@@ -151,3 +151,25 @@ export function duetSkyTokens(tokens: DuetTokens, appearance: MobileThemeAppeara
   duetSkyTokensCache.set(tokens, resolved);
   return resolved;
 }
+
+/** The details band's sky strength, matching duetShell.css's `--details-sky-band`. */
+const DETAILS_SKY_BAND: Record<MobileThemeAppearance, number> = { light: 0.15, dark: 0.12 };
+const DETAILS_SKY_CHIP: Record<MobileThemeAppearance, number> = { light: 0.09, dark: 0.1 };
+
+/**
+ * The Duet details' deep dusk, as duetShell.css draws it on desktop: a band behind the head that
+ * fades to the page, a tinted meters card with a sky rim, and a sky-tinted model chip.
+ */
+export function duetDetailsSky(tokens: DuetTokens, appearance: MobileThemeAppearance) {
+  const sky = CHORUS_SKY[appearance];
+  const page = flattenThemeColor(tokens.background, "#000000");
+  const card = flattenThemeColor(tokens.card, page);
+  return {
+    band: flattenThemeColor(withAlpha(sky, DETAILS_SKY_BAND[appearance]), page),
+    bandMid: flattenThemeColor(withAlpha(sky, 0.08), page),
+    page,
+    meters: flattenThemeColor(withAlpha(sky, 0.06), page),
+    metersRim: withAlpha(sky, 0.16),
+    chip: flattenThemeColor(withAlpha(sky, DETAILS_SKY_CHIP[appearance]), card),
+  };
+}
