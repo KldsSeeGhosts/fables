@@ -413,16 +413,17 @@ describe("selectTodaySolos", () => {
   });
 
   it("uses the actual finish time when activity was recorded later", () => {
-    const startedAt = new Date(at(9, 20)).toISOString();
+    const iso = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms));
+    const startedAt = iso(at(9, 20));
     const finishedAtMs = at(10, 8);
     const rows = [
       {
         ...row("settled-today", "done", at(10, 16)),
-        subagent: delegation("completed", startedAt, new Date(at(9, 23)).toISOString()),
+        subagent: delegation("completed", startedAt, iso(at(9, 23))),
       },
       {
         ...row("finished-this-morning", "done", at(10, 16)),
-        subagent: delegation("completed", startedAt, new Date(finishedAtMs).toISOString()),
+        subagent: delegation("completed", startedAt, iso(finishedAtMs)),
       },
       row("finished-this-afternoon", "done", at(10, 14)),
     ];
