@@ -86,8 +86,11 @@ export function duetSkyStarColor(appearance: MobileThemeAppearance, foreground: 
     .join("")}`;
 }
 
-/** The deepest sky behind the Duet rows, and a selected row on it, for the contrast floor. */
-const DUET_SKY_ROW_DEPTH: Record<MobileThemeAppearance, number> = { light: 0.22, dark: 0.17 };
+/**
+ * The deepest sky a Duet row reaches (scrolled up under the top and Chorus glows), and a
+ * selected row on it, for the contrast floor.
+ */
+const DUET_SKY_ROW_DEPTH: Record<MobileThemeAppearance, number> = { light: 0.39, dark: 0.26 };
 const DUET_SKY_ROW_SELECTED = 0.13;
 
 function mixHex(color: string, toward: string, amount: number): string {
