@@ -1,4 +1,9 @@
-import { AuthOrchestrationReadScope, type Captain, type ScopedThreadRef } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  AuthOrchestrationReadScope,
+  type Captain,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 import {
@@ -35,6 +40,9 @@ import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { ThreadDetailsDuetSolos } from "./ThreadRelationshipsControl";
 import { resolveThreadDetailsVisibility } from "./threadDetailsItems";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { toastManager } from "../ui/toast";
+import { ThreadDetailsStopButton } from "./ThreadDetailsStopButton";
+import { useBackgroundWorkStop } from "./useBackgroundWorkStop";
 
 /** What a Duet adds to the details every thread shares: its Solos, schedule and documents. */
 export function ThreadDetailsDuet({
@@ -90,10 +98,22 @@ function DuetBackgroundWork({ threadRef }: { threadRef: ScopedThreadRef }) {
   const visible = useClientSettings((settings) => resolveThreadDetailsVisibility(settings).tasks);
   const projection = useQuietThreadProjection(threadRef)?.projection ?? null;
   const shell = useQuietThreadShell(threadRef);
-  const work = visible
-    ? presentPendingBackgroundWork(deriveDuetPendingBackgroundTasks(projection, shell), m, "solo")
-    : null;
+  const canOperate = useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope);
+  const tasks = deriveDuetPendingBackgroundTasks(projection, shell);
+  const stop = useBackgroundWorkStop({
+    environmentId: threadRef.environmentId,
+    threadId: threadRef.threadId,
+    tasks,
+    onError: (_threadId, message) => toastManager.add({ type: "error", title: message }),
+  });
+  const work = visible ? presentPendingBackgroundWork(tasks, m, "solo") : null;
   if (!work) return null;
+  // An interrupt during a live run stops that run first, so the composer owns Stop then.
+  const stopDisabled =
+    stop.stopping ||
+    !canOperate ||
+    shell?.runtime?.activeRunId != null ||
+    shell?.runtime?.status === "queued";
   return (
     <ThreadDetailsSection title={gt`Background work`} flat>
       <div className="flex max-h-48 flex-col overflow-y-auto">
@@ -107,7 +127,8 @@ function DuetBackgroundWork({ threadRef }: { threadRef: ScopedThreadRef }) {
           return (
             <div
               key={item.taskId}
-              className="flex min-h-9 items-center gap-2.5 ps-2.5 pe-2 text-meta"
+              className="flex min-h-9 items-center gap-2.5 ps-2.5 pe-1 text-meta"
+              data-background-work-row
             >
               <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
               <SharedTooltipTrigger
@@ -117,8 +138,16 @@ function DuetBackgroundWork({ threadRef }: { threadRef: ScopedThreadRef }) {
                 {item.label}
               </SharedTooltipTrigger>
               <span className="shrink-0 rounded-full bg-(--duet-working-text,var(--info-foreground))/10 px-2 py-0.5 text-caption [--text-caption--font-weight:500] text-(--duet-working-text,var(--info-foreground))">
-                {gt({ context: "status of background work" })`Running`}
+                {stop.stopping
+                  ? gt({ context: "status of background work" })`Stopping`
+                  : gt({ context: "status of background work" })`Running`}
               </span>
+              <ThreadDetailsStopButton
+                label={gt`Stop background work`}
+                tooltip={gt`Stop background work`}
+                disabled={stopDisabled}
+                onStop={() => void stop.stop()}
+              />
             </div>
           );
         })}

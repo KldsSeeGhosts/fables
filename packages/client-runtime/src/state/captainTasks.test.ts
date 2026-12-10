@@ -27,6 +27,7 @@ import {
   pageCaptainWorkingTasks,
   selectDuetSolos,
   selectEarlierWaitingSolos,
+  selectTodaySolos,
   toggleExpandedDuetKey,
 } from "./captainTasks.ts";
 
@@ -368,6 +369,40 @@ describe("foldCaptainFinishedTasks", () => {
 
   it("shows every row when expanded", () => {
     expect(foldCaptainFinishedTasks(rows, true)).toEqual({ visible: rows, folded: 0 });
+  });
+});
+
+describe("selectTodaySolos", () => {
+  const at = (hours: number, minutes = 0) => new Date(2026, 11, 10, hours, minutes).getTime();
+  const nowMs = at(18);
+
+  it("lists only today's finished Solos, newest first, and leaves out yesterday's", () => {
+    const rows = [
+      { key: "morning", status: "done", updatedAtMs: at(9) },
+      { key: "yesterday", status: "done", updatedAtMs: at(0) - 60_000 },
+      { key: "afternoon", status: "failed", updatedAtMs: at(15) },
+      { key: "working", status: "working", updatedAtMs: at(16) },
+      { key: "waiting", status: "needs-input", updatedAtMs: at(17) },
+      { key: "ready", status: "ready", updatedAtMs: at(12) },
+      { key: "unchecked-remote", status: "done", updatedAtMs: 0 },
+    ] as const;
+    expect(selectTodaySolos(rows, nowMs).map(({ key }) => key)).toEqual([
+      "afternoon",
+      "ready",
+      "morning",
+    ]);
+  });
+
+  it("keeps the ten newest", () => {
+    const rows = Array.from({ length: 14 }, (_, index) => ({
+      key: `solo-${index}`,
+      status: "done" as const,
+      updatedAtMs: at(1, index),
+    }));
+    const today = selectTodaySolos(rows, nowMs);
+    expect(today).toHaveLength(10);
+    expect(today[0]?.key).toBe("solo-13");
+    expect(today.at(-1)?.key).toBe("solo-4");
   });
 });
 

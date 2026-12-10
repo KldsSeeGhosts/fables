@@ -52,6 +52,9 @@ export function soloStatusLabel(status: SoloStatus, m: ReturnType<typeof useMess
   return m(STATUS[status].label);
 }
 
+/** The status word's color, the same one the sidebar's Duet rows use. */
+export const soloStatusTextClass = (status: SoloStatus) => STATUS[status].text;
+
 /** A Solo's status word; finished work reads as a green "Done" chip. With `pill`, every status
  * sits in a tinted chip, as in the details pane's list. */
 export function SoloStatusChip({

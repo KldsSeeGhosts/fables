@@ -25,7 +25,6 @@ import {
 } from "@t3tools/client-runtime/state/thread-subagents";
 import { subagentRequest, threadFamilyRead } from "@t3tools/client-runtime/state/threads";
 import {
-  AuthOrchestrationOperateScope,
   isCaptainThreadId,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadShell,
@@ -68,9 +67,7 @@ import { useEnvironment, useEnvironmentProviders } from "~/state/environments";
 import { useLinkedThreadOpener } from "~/state/linkedThreadView";
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { useEnvironmentQuery } from "~/state/query";
-import { useEnvironmentScope } from "~/state/session";
-import { threadEnvironment, threadFamilies } from "~/state/threads";
-import { useAtomCommand } from "~/state/use-atom-command";
+import { threadFamilies } from "~/state/threads";
 import { buildThreadRouteParams } from "~/threadRoutes";
 
 import { ThreadHoverCardPopup } from "../ThreadHoverCard";
@@ -80,13 +77,13 @@ import { MiddleTruncate } from "../ui/middle-truncate";
 import { ScrollArea } from "../ui/scroll-area";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
-import { toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
 import { AgentElapsed } from "./AgentElapsed";
 import { SubagentTooltipContent } from "./SubagentTooltipContent";
 import { phaseElapsed } from "./ThreadLineageWorkflowRow";
 import { ThreadRelationshipIcon, threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
 import { EnvironmentSubagentAvatar } from "./V2LifecycleRow";
+import { useSubagentStop } from "./useSubagentStop";
 import {
   resolvePanelSubagentStopTarget,
   toSubagentElapsedInput,
@@ -838,13 +835,10 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
   const openSurfaces = useRightPanelStore(
     (state) => selectThreadRightPanelState(state.byThreadKey, threadRef).surfaces,
   );
-  const interruptTurn = useAtomCommand(threadEnvironment.interruptTurn);
-  const stopWorkflowCommand = useAtomCommand(orchestrationEnvironment.stopWorkflow);
-  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
-  const canOperateWorkflow = useAtomValue(
-    orchestrationEnvironment.stopWorkflow.permissionAtom(environmentId),
+  const { stoppingId, canOperate, canOperateWorkflow, stop } = useSubagentStop(
+    environmentId,
+    isDuet,
   );
-  const [stoppingId, setStoppingId] = useState<string | null>(null);
 
   const currentThread = projection?.thread ?? currentShell?.source ?? null;
   const overview = deriveThreadSubagentsOverview({
@@ -864,27 +858,6 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
       params: buildThreadRouteParams(scopeThreadRef(environmentId, targetThreadId)),
     });
   };
-  const stopTarget = async (stopKey: string, target: PanelSubagentStopTarget) => {
-    if (stoppingId !== null) return;
-    setStoppingId(stopKey);
-    const result =
-      target.kind === "workflow"
-        ? await stopWorkflowCommand({ environmentId, input: target.input })
-        : await interruptTurn({ environmentId, input: target.input });
-    setStoppingId(null);
-    if (result._tag === "Failure") {
-      toastManager.add({
-        type: "error",
-        title:
-          target.kind === "workflow"
-            ? gt`Could not stop workflow`
-            : isDuet
-              ? gt`Could not stop Solo`
-              : gt`Could not stop subagent`,
-      });
-    }
-  };
-
   if (overview.rows.length === 0) {
     const loadingEmpty =
       familyReadState === "pending" ||
@@ -956,7 +929,7 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
             if (target === "panel") focusOpenedPanelThread(threadRef, targetThreadId);
           },
           openInMain,
-          stopTarget: (stopKey, target) => void stopTarget(stopKey, target),
+          stopTarget: (stopKey, target) => void stop(stopKey, target),
         }}
       >
         <div data-testid="thread-subagents-panel" className="flex h-full min-h-0 flex-col">

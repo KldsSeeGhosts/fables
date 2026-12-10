@@ -22,7 +22,9 @@ import {
   duetFinishedExpansionKey,
   foldCaptainFinishedTasks,
   normalizeExpandedDuetKeys,
+  selectTodaySolos,
   toggleExpandedDuetKey,
+  type CaptainTaskRow,
   type CaptainTaskStatus,
 } from "@t3tools/client-runtime/state/captain-tasks";
 import * as Schema from "effect/Schema";
@@ -86,7 +88,14 @@ import {
   UnplugIcon,
 } from "lucide-react";
 import { msg, T, useGT, useMessages, Var, plural, part as gtPart } from "gt-react";
-import { useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import {
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import type { MessageResolver } from "~/i18n/messages";
 import { flushSync } from "react-dom";
 
@@ -127,7 +136,10 @@ import { AgentElapsed } from "./AgentElapsed";
 import { SoloMetaParts, SoloStatusTime } from "./SoloRowMeta";
 import { ThreadRelationshipIcon, threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
 import { ThreadLineageWorkflowRow } from "./ThreadLineageWorkflowRow";
-import { reconcileProjectedSubagent } from "./threadSubagentsPanel.logic";
+import {
+  reconcileProjectedSubagent,
+  resolvePanelSubagentStopTarget,
+} from "./threadSubagentsPanel.logic";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { openSoloHistory } from "./threadDetailsTab";
@@ -135,6 +147,15 @@ import { useCaptain } from "../captains/useCaptain";
 import { useCaptainScratchLineage } from "../captains/useCaptainScratchLineage";
 import { useDuetThreadTrigger } from "../captains/useDuetThreadTrigger";
 import { useDuetSolos } from "../captains/useDuetSolos";
+import { useDuetSoloHistoryRows } from "../captains/useDuetSoloHistoryRows";
+import { minuteTick } from "@t3tools/client-runtime/clock";
+import { useClientSettings } from "../../hooks/useSettings";
+import { useFormattingLocale } from "../../i18n/I18nProvider";
+import { formatContextWindowTokens } from "../../lib/contextWindow";
+import { cn } from "../../lib/utils";
+import { duetDetailsSoloStatusText, duetSoloTokens } from "./duetDetailsSolo.logic";
+import { ThreadDetailsStopButton } from "./ThreadDetailsStopButton";
+import { useSubagentStop } from "./useSubagentStop";
 import { formatRelativeElapsed } from "../../timestampFormat";
 import { openSideThread, resolveThreadOpenRoute } from "../../lib/sideChatPane";
 
@@ -146,7 +167,7 @@ import { Spinner } from "../ui/spinner";
 import { getTriggerDisplayModelName } from "./providerIconUtils";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { SoloMoon } from "./SoloMoon";
-import { SoloStatusChip, soloStatusLabel } from "./DuetSoloRow";
+import { soloStatusLabel, soloStatusTextClass } from "./DuetSoloRow";
 import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import {
   THREAD_DETAILS_PANEL_ACTION_GROUP_CLASS,
@@ -1977,9 +1998,17 @@ export function ThreadRelationshipsPanel(props: {
   );
 }
 
+/** Rows that finished today show below the live Solos in a list about five rows tall. */
+const DUET_TODAY_LIST_CLASS = "flex max-h-[18.5rem] flex-col gap-1 overflow-y-auto";
+
+type DuetSoloListRow = Pick<
+  CaptainTaskRow,
+  "key" | "target" | "thread" | "subagent" | "title" | "status" | "updatedAtMs"
+>;
+
 /**
- * A Duet's live Solos: the ones working and the ones that need the user. A Solo leaves as soon as
- * it finishes; History keeps it, with everything else the Duet delegated.
+ * A Duet's live Solos: the ones working and the ones that need the user. A finished Solo moves to
+ * Today until midnight; History keeps everything the Duet delegated.
  */
 export function ThreadDetailsDuetSolos(props: {
   environmentId: EnvironmentId;
@@ -1996,14 +2025,16 @@ export function ThreadDetailsDuetSolos(props: {
   });
   const { solos } = lineage;
   const rows = solos?.visible ?? [];
-  const renderSolo = ({
-    key,
-    target,
-    thread,
-    subagent,
-    title,
-    status,
-  }: NonNullable<typeof solos>["rows"][number]) => {
+  const history = useDuetSoloHistoryRows(lineage.ref);
+  const nowMinute = useNowMinute();
+  const liveKeys = new Set(rows.map((row) => (row.target ? threadKey(row.target) : row.key)));
+  const today = selectTodaySolos(
+    history.rows.filter((row) => !liveKeys.has(row.target ? threadKey(row.target) : row.key)),
+    Date.parse(`${nowMinute}Z`),
+  );
+  const solosStop = useSubagentStop(props.environmentId, true);
+  const renderSolo = (row: DuetSoloListRow, finished: boolean) => {
+    const { key, target, thread, subagent, title, status } = row;
     const selection = thread?.modelSelection ?? subagent?.modelSelection;
     const providers =
       target === null || target.environmentId === lineage.ref.environmentId
@@ -2019,6 +2050,17 @@ export function ThreadDetailsDuetSolos(props: {
       provider && savedModel
         ? (resolveSelectableModel(provider.driver, savedModel, provider.models) ?? savedModel)
         : savedModel;
+    const local = target !== null && target.environmentId === lineage.ref.environmentId;
+    const stopTarget = finished
+      ? null
+      : resolvePanelSubagentStopTarget({
+          subagent: subagent ?? null,
+          childThreadId: local ? target.threadId : null,
+          childThread: local ? (thread?.source ?? null) : null,
+          active: isActiveDuetSoloStatus(status),
+          canOperate: solosStop.canOperate,
+          canOperateWorkflow: solosStop.canOperateWorkflow,
+        });
     return (
       <DuetDetailsSolo
         key={key}
@@ -2032,13 +2074,25 @@ export function ThreadDetailsDuetSolos(props: {
         driver={provider?.driver ?? subagent?.driver}
         status={status}
         model={modelSlug ? soloModelLabel(modelSlug, provider) : null}
+        tokens={duetSoloTokens({ thread, subagent })}
         time={
           status === "unknown"
             ? undefined
             : {
                 status,
                 activityAtMs: captainTaskActivityMs({ status, thread, subagent }),
-                finishedAtMs: captainTaskFinishedMs({ thread, subagent }),
+                finishedAtMs: finished
+                  ? row.updatedAtMs
+                  : captainTaskFinishedMs({ thread, subagent }),
+              }
+        }
+        stop={
+          stopTarget === null
+            ? null
+            : {
+                stopping: solosStop.stoppingId === key,
+                disabled: solosStop.stoppingId !== null,
+                onStop: () => void solosStop.stop(key, stopTarget),
               }
         }
         unavailable={props.unavailable}
@@ -2073,8 +2127,19 @@ export function ThreadDetailsDuetSolos(props: {
           </span>
         </div>
       ) : (
-        <div className="flex flex-col gap-1">{rows.map(renderSolo)}</div>
+        <div className="flex flex-col gap-1">{rows.map((row) => renderSolo(row, false))}</div>
       )}
+      {today.length > 0 ? (
+        <div data-duet-solos-today>
+          <div className="flex items-center px-2.5 pt-2.5 pb-1 text-caption text-muted-foreground">
+            <span className="min-w-0 flex-1">
+              {gt({ context: "Solos that finished today" })`Today`}
+            </span>
+            <span className="tabular-nums">{today.length}</span>
+          </div>
+          <div className={DUET_TODAY_LIST_CLASS}>{today.map((row) => renderSolo(row, true))}</div>
+        </div>
+      ) : null}
       <span aria-hidden className="mx-2.5 my-1 h-px bg-(--details-group-line,var(--border))" />
       <ThreadDetailsControl
         part="choice"
@@ -2094,14 +2159,35 @@ export function ThreadDetailsDuetSolos(props: {
   );
 }
 
-function DuetDetailsSolo({
+/** "Working 4m" or "Done 2:14 PM", redrawn on the shared minute tick. */
+function DuetSoloStatusText({ time }: { time: SoloTimeInput & { status: SoloRowStatus } }) {
+  const m = useMessages();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const minute = useSyncExternalStore(minuteTick.subscribe, minuteTick.getSnapshot);
+  return (
+    <span
+      className={cn(
+        "truncate text-caption leading-5 [--text-caption--font-weight:500] tabular-nums",
+        soloStatusTextClass(time.status),
+      )}
+    >
+      {duetDetailsSoloStatusText(time, Date.parse(`${minute}Z`), timestampFormat, m)}
+    </span>
+  );
+}
+
+type SoloRowStatus = Exclude<CaptainTaskStatus, "unknown">;
+
+export function DuetDetailsSolo({
   panelRef,
   target,
   title,
   driver,
   status,
   model,
+  tokens,
   time,
+  stop,
   unavailable,
 }: {
   panelRef: ScopedThreadRef;
@@ -2110,11 +2196,14 @@ function DuetDetailsSolo({
   driver: OrchestrationV2Subagent["driver"] | undefined;
   status: CaptainTaskStatus;
   model: string | null;
+  tokens: number | null;
   time: SoloTimeInput | undefined;
+  stop: { stopping: boolean; disabled: boolean; onStop: () => void } | null;
   unavailable: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
+  const locale = useFormattingLocale();
   const remote = target !== null && target.environmentId !== panelRef.environmentId ? target : null;
   const machine = useEnvironment(remote?.environmentId ?? null);
   const linked = useLinkedThreadOpener(
@@ -2129,32 +2218,65 @@ function DuetDetailsSolo({
     remote === null ? undefined : linked,
   );
   const label = status === "unknown" ? gt`Loading Solo` : soloStatusLabel(status, m);
+  // Hover or keyboard focus swaps the status for the stop square.
+  const swap = stop !== null && !stop.stopping;
   return (
-    <ThreadDetailsControl
-      multiline
-      data-duet-solo={isActiveDuetSoloStatus(status) ? "live" : "finished"}
-      aria-label={gt`${{ title }}, ${{ status: label }}. Open Solo`}
-      disabled={unavailable || target === null || (remote !== null && linked === null)}
-      data-duet-solo-status={status}
-      className="min-h-14 sm:min-h-14"
-      {...open}
-    >
-      <SoloMoon
-        driver={driver ?? null}
-        state={soloMoonState(status)}
-        disc
-        size={34}
-        className="me-0.5 size-[34px]"
-      />
-      <span className="grid min-w-0 flex-1 gap-0.5">
-        <span className="truncate text-meta leading-5 [--text-meta--font-weight:500] text-strong-foreground">
-          {title}
+    <div className="group/solo relative" data-duet-solo-row>
+      <ThreadDetailsControl
+        multiline
+        data-duet-solo={isActiveDuetSoloStatus(status) ? "live" : "finished"}
+        aria-label={gt`${{ title }}, ${{ status: label }}. Open Solo`}
+        disabled={unavailable || target === null || (remote !== null && linked === null)}
+        data-duet-solo-status={status}
+        className="min-h-14 sm:min-h-14"
+        {...open}
+      >
+        <SoloMoon
+          driver={driver ?? null}
+          state={soloMoonState(status)}
+          disc
+          size={34}
+          className="me-0.5 size-[34px]"
+        />
+        <span className="grid min-w-0 flex-1 gap-0.5">
+          <span className="truncate text-meta leading-5 [--text-meta--font-weight:500] text-strong-foreground">
+            {title}
+          </span>
+          <span className="flex min-w-0 text-caption leading-4 text-muted-foreground">
+            <SoloMetaParts model={model} effort={null} speed={null} />
+          </span>
         </span>
-        <span className="flex min-w-0 text-caption leading-4 text-muted-foreground">
-          <SoloMetaParts model={model} effort={null} speed={null} time={time} />
+        {status === "unknown" || time === undefined ? null : (
+          <span
+            className={cn(
+              "grid max-w-[45%] shrink-0 justify-items-end gap-0.5 text-end",
+              swap && "group-hover/solo:invisible group-has-focus-visible/solo:invisible",
+            )}
+            data-duet-solo-status-text
+          >
+            {stop?.stopping ? (
+              <span className="text-caption leading-5 text-muted-foreground">{gt`Stopping…`}</span>
+            ) : (
+              <DuetSoloStatusText time={{ ...time, status }} />
+            )}
+            {tokens === null ? null : (
+              <span className="text-caption leading-4 text-muted-foreground tabular-nums">
+                {gt`${{ tokens: formatContextWindowTokens(tokens, locale) }} tokens`}
+              </span>
+            )}
+          </span>
+        )}
+      </ThreadDetailsControl>
+      {swap ? (
+        <span className="invisible absolute inset-y-0 end-2.5 flex items-center group-hover/solo:visible group-has-focus-visible/solo:visible">
+          <ThreadDetailsStopButton
+            label={gt`Stop Solo ${{ threadTitle: title }}`}
+            tooltip={gt`Stop Solo`}
+            disabled={stop.disabled}
+            onStop={stop.onStop}
+          />
         </span>
-      </span>
-      {status === "unknown" ? null : <SoloStatusChip status={status} pill />}
-    </ThreadDetailsControl>
+      ) : null}
+    </div>
   );
 }

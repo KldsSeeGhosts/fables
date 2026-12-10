@@ -15,7 +15,7 @@ import {
   makeThreadErrorSetter,
 } from "../ChatView.logic";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { useDeadlinePassed, useNowAfter } from "../../hooks/useDeadline";
+import { useNowAfter } from "../../hooks/useDeadline";
 import { useLayoutPaneFocusedRef } from "../../layout/layoutPaneContext";
 import type { usePendingThreadRequests } from "./usePendingThreadRequests";
 import {
@@ -34,11 +34,6 @@ import {
   snoozeWakeLabel,
   threadWokeAt,
 } from "@t3tools/client-runtime/state/thread-settled";
-import {
-  BACKGROUND_WORK_STOP_RETRY_AFTER_MS,
-  type BackgroundWorkStopRequest,
-  isBackgroundWorkStopPending,
-} from "@t3tools/client-runtime/state/thread-execution";
 import { useAcknowledgeThreadWoke, useThreadActions } from "../../hooks/useThreadActions";
 import { settleAndAdvance } from "../../settleAndAdvance";
 import type { ChatShortcutCommands } from "./useChatShortcuts";
@@ -82,6 +77,7 @@ import {
   runStopNowItem,
 } from "./ThreadActivityBanners";
 import { useForceStopThread } from "./useForceStopThread";
+import { useBackgroundWorkStop } from "./useBackgroundWorkStop";
 import { useAtomValue } from "@effect/atom-react";
 import type { RunStopPresentation } from "@t3tools/client-runtime/state/thread-execution";
 import { Atom } from "effect/reactivity";
@@ -169,7 +165,6 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     canOperateThread,
     clientSettingsHydrated,
     activeThread,
-    activeThreadId,
     activeThreadRef,
     threadDetailRef,
     activeThreadKey,
@@ -215,9 +210,6 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     reportFailure: false,
   });
   const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
-    reportFailure: false,
-  });
-  const interruptThreadTurn = useOrchestrationCommand(threadEnvironment.interruptTurn, {
     reportFailure: false,
   });
 
@@ -436,54 +428,14 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     void handleSwitchCheckoutToThread();
   });
   const activeBackgroundTasks = activeThread ? pendingBackgroundTasks : [];
-  const [backgroundWorkStops, setBackgroundWorkStops] = useState<
-    Record<string, BackgroundWorkStopRequest | undefined>
-  >({});
-  const backgroundWorkStop = backgroundWorkStops[`${environmentId}:${activeThreadId}`] ?? null;
-  const isStoppingBackgroundWork = isBackgroundWorkStopPending(
-    backgroundWorkStop,
-    `${environmentId}:${activeThreadId}`,
-    pendingBackgroundTasks,
-    useDeadlinePassed(backgroundWorkStop?.retryAt ?? null),
-  );
-  const handleStopBackgroundWork = async () => {
-    if (
-      isStoppingBackgroundWork ||
-      !activeThread ||
-      !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
-    )
-      return;
-    const request: BackgroundWorkStopRequest = {
-      threadKey: `${environmentId}:${activeThread.id}`,
-      taskIds: pendingBackgroundTasks.map((task) => task.taskId),
-      retryAt: null,
-    };
-    setBackgroundWorkStops((current) => ({ ...current, [request.threadKey]: request }));
-    const result = await interruptThreadTurn({
-      environmentId,
-      input: { threadId: activeThread.id },
-    });
-    setBackgroundWorkStops((current) =>
-      current[request.threadKey] !== request
-        ? current
-        : {
-            ...current,
-            [request.threadKey]:
-              result._tag === "Failure"
-                ? undefined
-                : { ...request, retryAt: Date.now() + BACKGROUND_WORK_STOP_RETRY_AFTER_MS },
-          },
-    );
-    if (result._tag === "Failure") {
-      if (!isAtomCommandInterrupted(result)) {
-        const error = squashAtomCommandFailure(result);
-        setThreadError(
-          activeThread.id,
-          thrownErrorMessage(error, m) ?? m(msg("Failed to stop background work.")),
-        );
-      }
-    }
-  };
+  const backgroundWorkStop = useBackgroundWorkStop({
+    environmentId,
+    threadId: activeThread?.id ?? null,
+    tasks: pendingBackgroundTasks,
+    onError: setThreadError,
+  });
+  const isStoppingBackgroundWork = backgroundWorkStop.stopping;
+  const handleStopBackgroundWork = backgroundWorkStop.stop;
   const handleStopBackgroundWorkStable = useStableCallback(handleStopBackgroundWork);
   const openRelatedThreadGenerationRef = useRef(0);
   // A task delegated to a linked environment opens there; the default is this thread's own.

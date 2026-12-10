@@ -610,6 +610,34 @@ export function summarizeDuetSolos(statuses: ReadonlyArray<CaptainTaskStatus>) {
   };
 }
 
+const DUET_TODAY_LIMIT = 10;
+
+/**
+ * Solos that finished since local midnight, newest first. History rows date a finished Solo by
+ * when it finished, so `updatedAtMs` is that time; a remote check-only row has 0 and stays out.
+ */
+export function selectTodaySolos<Row extends Pick<CaptainTaskRow, "status" | "updatedAtMs">>(
+  rows: ReadonlyArray<Row>,
+  nowMs: number,
+  limit = DUET_TODAY_LIMIT,
+): Row[] {
+  const midnight = new Date(nowMs);
+  midnight.setHours(0, 0, 0, 0);
+  const startMs = midnight.getTime();
+  return (
+    rows
+      .filter(
+        (row) =>
+          row.status !== "unknown" &&
+          !isActiveDuetSoloStatus(row.status) &&
+          row.updatedAtMs >= startMs,
+      )
+      // `filter` returned a new array; Hermes has no `toSorted`.
+      .sort(compareCaptainTasks)
+      .slice(0, limit)
+  );
+}
+
 /**
  * Overlay assignment states onto the shell rows they match, and add assignments no shell covers.
  */
