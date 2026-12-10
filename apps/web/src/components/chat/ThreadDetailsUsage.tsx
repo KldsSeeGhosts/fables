@@ -51,7 +51,7 @@ import {
 } from "./ThreadDetailsUsage.logic";
 
 const USAGE_ROW_CLASS =
-  "col-span-full grid min-w-0 grid-cols-subgrid items-center gap-x-1.5 text-meta";
+  "col-span-full grid min-w-0 grid-cols-subgrid items-center gap-x-2.5 text-meta";
 
 const PACE_LABEL: Record<LimitPace, string> = {
   ahead: msg("Ahead of pace"),

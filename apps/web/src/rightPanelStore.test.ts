@@ -1,4 +1,3 @@
-import { selectThreadPanelVisibility } from "./rightPanelStore";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
@@ -13,7 +12,6 @@ import {
   withPullRequestUrlHost,
   selectActiveRightPanel,
   selectActiveRightPanelSurface,
-  selectThreadPanelOpen,
   selectThreadRightPanelState,
   useRightPanelStore,
 } from "./rightPanelStore";
@@ -25,7 +23,6 @@ beforeEach(() => {
   useClosedViewStore.setState({ entries: [] });
   useRightPanelStore.setState({
     byThreadKey: {},
-    threadPanelVisibilityByThreadKey: {},
     terminalObservationsByThreadKey: {},
     userActionRevisionByThreadKey: {},
     closeRevisionByThreadKey: {},
@@ -328,24 +325,6 @@ describe("rightPanelStore", () => {
     expect(activePanel()).toBeNull();
   });
 
-  it("closes an open thread details popover when opening a thread tab while the panel is open", () => {
-    const store = useRightPanelStore.getState();
-    const popoverOpen = () =>
-      selectThreadPanelOpen(
-        useRightPanelStore.getState().threadPanelVisibilityByThreadKey,
-        refA,
-        "popover",
-      );
-    store.open(refA, "subagents");
-    store.setThreadPanelOpen(refA, "popover", true);
-    expect(popoverOpen()).toBe(true);
-    store.openThread(refA, ThreadId.make("child-1"));
-    expect(popoverOpen()).toBe(false);
-    expect(selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refA)?.id).toBe(
-      "thread:child-1",
-    );
-  });
-
   it("keeps saved linked threads it can show and drops surfaces it cannot", () => {
     const linked = {
       id: "linked-thread:stale-id",
@@ -497,7 +476,6 @@ describe("rightPanelStore", () => {
           surfaces: [{ id: "browser:tab-a", kind: "preview", resourceId: "tab-a" }],
         },
       },
-      threadPanelVisibilityByThreadKey: {},
     });
   });
 
@@ -528,7 +506,6 @@ describe("rightPanelStore", () => {
           ],
         },
       },
-      threadPanelVisibilityByThreadKey: {},
     });
   });
 
@@ -572,7 +549,6 @@ describe("rightPanelStore", () => {
           ],
         },
       },
-      threadPanelVisibilityByThreadKey: {},
     });
   });
 
@@ -604,7 +580,6 @@ describe("rightPanelStore", () => {
       }),
     ).toEqual({
       byThreadKey: { "env-1:thread-A": panelState },
-      threadPanelVisibilityByThreadKey: {},
     });
   });
 
@@ -644,91 +619,7 @@ describe("rightPanelStore", () => {
           surfaces: [{ id: "diff", kind: "diff" }],
         },
       },
-      threadPanelVisibilityByThreadKey: {},
     });
-  });
-
-  it("persists inline preference without restoring an open popover", () => {
-    expect(
-      migratePersistedRightPanelState({
-        threadPanelVisibilityByThreadKey: {
-          "env-1:thread-A": { inlineOpen: false, popoverOpen: true },
-          "env-1:thread-B": { inlineOpen: true, popoverOpen: true },
-        },
-      }),
-    ).toEqual({
-      byThreadKey: {},
-      threadPanelVisibilityByThreadKey: {
-        "env-1:thread-A": { inlineOpen: false, popoverOpen: false },
-        "env-1:thread-B": { inlineOpen: true, popoverOpen: false },
-      },
-    });
-  });
-
-  it("closes the popover atomically when the real right panel opens", () => {
-    useRightPanelStore.getState().setThreadPanelOpen(refA, "popover", true);
-    useRightPanelStore.getState().open(refA, "diff");
-
-    expect(
-      selectThreadPanelVisibility(
-        useRightPanelStore.getState().threadPanelVisibilityByThreadKey,
-        refA,
-      ),
-    ).toEqual({ inlineOpen: true, popoverOpen: false });
-  });
-
-  it("opens fresh inline details while leaving the popover closed", () => {
-    expect(selectThreadPanelVisibility({}, refA)).toEqual({
-      inlineOpen: true,
-      popoverOpen: false,
-    });
-  });
-
-  it("never floats a Duet's details over the chat", () => {
-    const duet = scopeThreadRef("env-1" as EnvironmentId, ThreadId.make("captain:ye"));
-    const closed = { inlineOpen: false, popoverOpen: false };
-    expect(selectThreadPanelVisibility({}, duet)).toEqual(closed);
-    useRightPanelStore.getState().setThreadPanelOpen(duet, "popover", true);
-    useRightPanelStore.getState().open(duet, "captain-brief");
-    useRightPanelStore.getState().close(duet);
-    expect(
-      selectThreadPanelVisibility(
-        useRightPanelStore.getState().threadPanelVisibilityByThreadKey,
-        duet,
-      ),
-    ).toEqual(closed);
-  });
-
-  it("keeps both explicit inline choices across reloads", async () => {
-    const store = useRightPanelStore.getState();
-    store.toggleThreadPanel(refA, "inline");
-    store.setThreadPanelOpen(refB, "inline", false);
-    store.toggleThreadPanel(refB, "inline");
-    await reloadRightPanelStore();
-    const visibility = useRightPanelStore.getState().threadPanelVisibilityByThreadKey;
-    expect(selectThreadPanelVisibility(visibility, refA)).toEqual({
-      inlineOpen: false,
-      popoverOpen: false,
-    });
-    expect(selectThreadPanelVisibility(visibility, refB)).toEqual({
-      inlineOpen: true,
-      popoverOpen: false,
-    });
-  });
-
-  it("keeps an open popover visible by promoting it to inline when the real panel closes", () => {
-    const store = useRightPanelStore.getState();
-    store.open(refA, "diff");
-    store.setThreadPanelOpen(refA, "inline", false);
-    store.setThreadPanelOpen(refA, "popover", true);
-    store.close(refA);
-
-    expect(
-      selectThreadPanelVisibility(
-        useRightPanelStore.getState().threadPanelVisibilityByThreadKey,
-        refA,
-      ),
-    ).toEqual({ inlineOpen: true, popoverOpen: true });
   });
 
   it("opens workspace-root links as the singleton files explorer", () => {

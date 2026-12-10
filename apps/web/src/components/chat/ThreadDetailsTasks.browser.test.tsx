@@ -23,7 +23,7 @@ const plan = (statuses: ReadonlyArray<TaskListPlan["steps"][number]["status"]>):
 
 it("shows every step while one remains, then folds to its count when all are done", async () => {
   await using screen = await render(
-    <ThreadDetailsTasks plan={plan(["completed", "running", "pending"])} compact={false} />,
+    <ThreadDetailsTasks plan={plan(["completed", "running", "pending"])} />,
   );
   const steps = screen.getByRole("listitem");
   await expect.element(steps.nth(0)).toHaveTextContent("Completed: Step 1");
@@ -31,7 +31,7 @@ it("shows every step while one remains, then folds to its count when all are don
   await expect.element(steps.nth(2)).toHaveTextContent("Pending: Step 3");
 
   await screen.rerender(
-    <ThreadDetailsTasks plan={plan(["completed", "completed", "completed"])} compact={false} />,
+    <ThreadDetailsTasks plan={plan(["completed", "completed", "completed"])} />,
   );
   const toggle = screen.getByRole("button", { name: "Expand tasks, 3 of 3 completed" });
   await expect.element(toggle).toHaveTextContent("3/3 done");
@@ -45,31 +45,17 @@ it("shows every step while one remains, then folds to its count when all are don
 });
 
 it("keeps the current step when folded mid-run", async () => {
-  await using screen = await render(
-    <ThreadDetailsTasks plan={plan(["completed", "running"])} compact={false} />,
-  );
+  await using screen = await render(<ThreadDetailsTasks plan={plan(["completed", "running"])} />);
   await screen.getByRole("button", { name: "Collapse tasks, 1 of 2 completed" }).click();
   await expect.element(screen.getByRole("listitem")).toHaveTextContent("Running: Step 2");
 });
 
-it("names the count instead of a bare All done in a short card", async () => {
-  await using screen = await render(
-    <ThreadDetailsTasks plan={plan(["completed", "completed"])} compact />,
-  );
-  await expect.element(screen.getByText("2/2 done")).toBeVisible();
-  await expect.element(screen.getByText("All done")).not.toBeInTheDocument();
-});
-
 it("folds a finished list again after a manual expand and another run", async () => {
-  await using screen = await render(
-    <ThreadDetailsTasks plan={plan(["completed", "completed"])} compact={false} />,
-  );
+  await using screen = await render(<ThreadDetailsTasks plan={plan(["completed", "completed"])} />);
   await screen.getByRole("button", { name: "Expand tasks, 2 of 2 completed" }).click();
+  await screen.rerender(<ThreadDetailsTasks plan={plan(["completed", "completed", "running"])} />);
   await screen.rerender(
-    <ThreadDetailsTasks plan={plan(["completed", "completed", "running"])} compact={false} />,
-  );
-  await screen.rerender(
-    <ThreadDetailsTasks plan={plan(["completed", "completed", "completed"])} compact={false} />,
+    <ThreadDetailsTasks plan={plan(["completed", "completed", "completed"])} />,
   );
   await expect
     .element(screen.getByRole("button", { name: "Expand tasks, 3 of 3 completed" }))

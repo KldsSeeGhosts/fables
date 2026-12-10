@@ -1,5 +1,6 @@
 import type { SideChatParentPanel } from "~/lib/sideChatPane";
 import { useSideChat } from "./chat/useSideChat";
+import { ThreadDetailsPane } from "./chat/ThreadDetailsPane";
 import { threadEnvironment } from "../state/threads";
 import { DEFAULT_RUNTIME_MODE } from "../types";
 /** Resolve surface context independently of ChatView so tabs remain usable after the chat closes,
@@ -140,9 +141,6 @@ import SideThreadPane from "./chat/SideThreadPane";
 import { m } from "../i18n/messages";
 import { confirmTerminalClose } from "../lib/terminalCloseConfirm";
 
-const DuetSidebar = lazy(async () => ({
-  default: (await import("./captains/DuetSidebar")).DuetSidebar,
-}));
 const PreviewPanel = lazy(() =>
   import("./preview/PreviewPanel").then((module) => ({ default: module.PreviewPanel })),
 );
@@ -781,12 +779,10 @@ function ThreadSurfaceContent({
   switch (surface.kind) {
     case "captain-brief":
       return (
-        <Suspense fallback={null}>
-          <DuetSidebar
-            threadRef={threadRef}
-            onClose={() => void closeThreadSurface(threadRef, surface.id)}
-          />
-        </Suspense>
+        <ThreadDetailsPane
+          threadRef={threadRef}
+          onClose={() => void closeThreadSurface(threadRef, surface.id)}
+        />
       );
     case "thread": {
       const hasTaskHeader = isDuetShell && isCaptainThreadId(threadRef.threadId);

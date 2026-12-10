@@ -113,7 +113,7 @@ export function ThreadDetailsMachineLoad({
   ];
   return (
     <ThreadDetailsSection title={gt`Machine load`} variant="static" flat={flat}>
-      <div className="grid grid-cols-[1rem_minmax(0,1fr)_max-content] gap-x-1.5 px-2">
+      <div className="grid grid-cols-[1rem_minmax(0,1fr)_max-content] gap-x-2.5 ps-2.5 pe-2">
         {gauges.map((gauge) => (
           <UsageRow
             key={gauge.key}

@@ -1,5 +1,5 @@
 import { setDuetShellForTest } from "../../../test/duetShell";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import "~/index.css";
 
 import {
@@ -205,15 +205,9 @@ vi.mock(import("~/state/vcs"), async (importOriginal) => {
 });
 
 import { render } from "../../../test/render";
-import { setAppearanceMode, setTheme } from "../../hooks/useTheme";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
-import { useRightPanelStore } from "../../rightPanelStore";
-import { PopoverCreateHandle } from "../ui/popover";
-import { CaptainHeaderTitleMenu, DuetHeaderStatusProvider } from "./CaptainHeaderHero";
-import { ChatCanvasContext } from "./ChatCanvasContext";
-import { resolveChatCanvasLayout } from "./chatCanvasLayout";
+import { threadDetailsSlotRef } from "../../layout/threadDetailsSlot";
 import { ThreadDetailsPanel } from "./ThreadDetailsPanel";
-import { THREAD_DETAILS_CARD_GAP } from "./threadDetailsCardLayout";
 import type { TaskListPlan } from "@t3tools/client-runtime/state/thread-execution";
 
 const threadRef: ScopedThreadRef = {
@@ -236,14 +230,6 @@ const captain = {
   updatedAt: "2026-11-24T00:00:00.000Z",
   archivedAt: null,
 } satisfies Captain;
-const container = { width: 1200, height: 800 };
-const placement = {
-  x: 928 - THREAD_DETAILS_CARD_GAP,
-  y: 0,
-  right: THREAD_DETAILS_CARD_GAP,
-  width: 272,
-  height: 400,
-} as const;
 const linkedPullRequest: ThreadPullRequestLink = {
   host: "github.com",
   repository: "pingdotgg/t3code",
@@ -303,15 +289,9 @@ function setup(input: {
         }),
       )
     : null;
-  useRightPanelStore.setState({ threadPanelVisibilityByThreadKey: {} });
-  const anchor = document.createElement("div");
-  document.body.append(anchor);
   return {
-    anchor: { current: anchor },
-    handle: PopoverCreateHandle(),
     [Symbol.dispose]: () => {
       if (input.draftId) useComposerDraftStore.getState().clearDraftThread(input.draftId);
-      anchor.remove();
     },
   };
 }
@@ -334,7 +314,6 @@ const machines = (["This Mac", longHostName] as const).map((label, index) => ({
 }));
 
 function Panel({
-  fixture,
   draftId,
   draftEnvMode,
   worktreePath,
@@ -342,13 +321,11 @@ function Panel({
   offersWorkspaceModes = false,
   forceNewWorktree = false,
   onMachines = false,
-  inline = true,
   withScripts = false,
   taskList = null,
   onCompactContext,
   compactUnavailableReason = null,
 }: {
-  fixture: ReturnType<typeof setup>;
   taskList?: TaskListPlan | null;
   onCompactContext?: () => void;
   compactUnavailableReason?: string | null;
@@ -360,27 +337,18 @@ function Panel({
   offersWorkspaceModes?: boolean;
   forceNewWorktree?: boolean;
   onMachines?: boolean;
-  inline?: boolean;
   withScripts?: boolean;
 }) {
   const noop = () => {};
   const scriptResult = async () => ({ ok: true }) as never;
   return (
-    <ChatCanvasContext
-      value={{
-        container,
-        lane: { padding: 48, minChatWidth: 640 },
-        layout: resolveChatCanvasLayout({ container, preview: null }),
-        previewKey: null,
-        measureDetailsCard: noop,
-        detailsCardTopInset: 0,
-        preferredDetailsCard: placement,
-        detailsCardPlacement: inline ? placement : null,
-      }}
-    >
+    <>
+      <div
+        data-thread-details-pane="details"
+        style={{ width: 340 }}
+        ref={threadDetailsSlotRef(scopedThreadKey(threadRef))}
+      />
       <ThreadDetailsPanel
-        anchor={fixture.anchor}
-        handle={fixture.handle}
         environmentId={threadRef.environmentId}
         threadId={threadRef.threadId}
         projectId={ProjectId.make("project")}
@@ -430,76 +398,17 @@ function Panel({
         }}
         taskList={taskList}
       />
-    </ChatCanvasContext>
+    </>
   );
 }
 
-it.each([
-  ["light", "inline"],
-  ["light", "popover"],
-  ["dark", "inline"],
-  ["dark", "popover"],
-] as const)(
-  "matches the Duet menu and paints a workspace card in %s %s",
-  async (mode, placement) => {
-    setDuetShellForTest(true);
-    setTheme("ksg-salon");
-    setAppearanceMode(mode);
-    try {
-      using fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
-      useRightPanelStore.getState().setThreadPanelOpen(threadRef, placement, true);
-      const captainThreadRef = { ...threadRef, threadId: captain.primaryThreadId };
-      await using screen = await render(
-        <>
-          <DuetHeaderStatusProvider enabled threadRef={captainThreadRef}>
-            <CaptainHeaderTitleMenu
-              captain={captain}
-              threadRef={captainThreadRef}
-              layoutTabId={null}
-              onOpenThread={() => {}}
-              onContextMenu={() => {}}
-            />
-          </DuetHeaderStatusProvider>
-          <Panel fixture={fixture} inline={placement === "inline"} />
-        </>,
-      );
-      const panel = page.getByRole(placement === "inline" ? "region" : "dialog", {
-        name: "Thread details",
-      });
-      await expect.element(panel).toBeVisible();
-      const surface =
-        placement === "inline"
-          ? panel.element()
-          : panel.element().querySelector('[data-thread-details-panel="popover"]')!;
-      const { background, border, boxShadow } = getComputedStyle(surface);
-      const workspace = panel.getByRole("region", { name: "Workspace" });
-      const workspaceFill = getComputedStyle(workspace.element()).backgroundImage;
-
-      await screen.getByRole("button", { name: "Duet menu for Maria" }).click();
-      const menu = page.getByRole("menu");
-      await expect.element(menu).toBeVisible();
-      const menuStyle = getComputedStyle(menu.element());
-      expect(background).toBe(menuStyle.background);
-      expect(border).toBe(menuStyle.border);
-      expect(boxShadow).toBe(menuStyle.boxShadow);
-      // The workspace is one card on the panel, with no tray around it.
-      expect(workspaceFill).toContain("linear-gradient");
-      expect(workspace.element().closest(".surface-tray")).toBeNull();
-      expect(workspace.element().querySelector(".surface-composer")).toBeNull();
-    } finally {
-      setTheme("system");
-      setAppearanceMode("system");
-    }
-  },
-);
-
 it("offers no git controls in a No project thread, but shows its linked pull request", async () => {
-  using fixture = setup({
+  using _fixture = setup({
     workspaceRoot: SCRATCH_ROOT,
     folder: `${SCRATCH_ROOT}/thread`,
     pullRequests: [linkedPullRequest],
   });
-  await using _screen = await render(<Panel fixture={fixture} />);
+  await using _screen = await render(<Panel />);
   await expect.element(page.getByText("#27513")).toBeVisible();
   await expect
     .element(page.getByRole("button", { name: "Initialize Git" }))
@@ -507,17 +416,15 @@ it("offers no git controls in a No project thread, but shows its linked pull req
 });
 
 it("shows Current checkout where no worktree can come from, even when New worktree is the default", async () => {
-  using fixture = setup({ workspaceRoot: SCRATCH_ROOT, folder: SCRATCH_ROOT });
-  await using _screen = await render(<Panel fixture={fixture} draftEnvMode="worktree" />);
+  using _fixture = setup({ workspaceRoot: SCRATCH_ROOT, folder: SCRATCH_ROOT });
+  await using _screen = await render(<Panel draftEnvMode="worktree" />);
   await expect.element(page.getByRole("region", { name: "Workspace" })).toBeVisible();
   await expect.element(page.getByRole("button", { name: /New worktree/ })).not.toBeInTheDocument();
 });
 
 it("offers only machines where no worktree can come from and several machines exist", async () => {
-  using fixture = setup({ workspaceRoot: SCRATCH_ROOT, folder: SCRATCH_ROOT });
-  await using _screen = await render(
-    <Panel fixture={fixture} draftEnvMode="worktree" onMachines />,
-  );
+  using _fixture = setup({ workspaceRoot: SCRATCH_ROOT, folder: SCRATCH_ROOT });
+  await using _screen = await render(<Panel draftEnvMode="worktree" onMachines />);
   const trigger = page.getByRole("button", { name: /^Run on:/ });
   (trigger.element() as HTMLElement).focus();
   await userEvent.keyboard("{ArrowDown}");
@@ -534,24 +441,24 @@ it("offers only machines where no worktree can come from and several machines ex
 });
 
 it("shows a linked pull request in a folder that is not a git repository", async () => {
-  using fixture = setup({
+  using _fixture = setup({
     workspaceRoot: "/work/plain",
     folder: "/work/plain",
     pullRequests: [linkedPullRequest],
   });
-  await using _screen = await render(<Panel fixture={fixture} />);
+  await using _screen = await render(<Panel />);
   await expect.element(page.getByRole("region", { name: "Workspace" })).toBeVisible();
   await expect.element(page.getByText("#27513")).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Initialize Git" })).toBeVisible();
 });
 
 it("offers no Initialize Git before the server config says where No project lives", async () => {
-  using fixture = setup({
+  using _fixture = setup({
     workspaceRoot: SCRATCH_ROOT,
     folder: `${SCRATCH_ROOT}/thread`,
     configLoaded: false,
   });
-  await using _screen = await render(<Panel fixture={fixture} />);
+  await using _screen = await render(<Panel />);
   await expect.element(page.getByRole("region", { name: "Workspace" })).toBeVisible();
   await expect
     .element(page.getByRole("button", { name: "Initialize Git" }))
@@ -559,12 +466,12 @@ it("offers no Initialize Git before the server config says where No project live
 });
 
 it("lists the t3.json actions on disk when the actions menu opens again after the file changed", async () => {
-  using fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
+  using _fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
   const t3Json = (name: string) =>
     JSON.stringify({ scripts: [{ name, command: `npm run dev -- --port ${name.slice(-4)}` }] });
   t3File.disk = t3Json("Dev 4100");
   t3File.cached = t3File.disk;
-  await using _screen = await render(<Panel fixture={fixture} withScripts />);
+  await using _screen = await render(<Panel withScripts />);
 
   const chooser = page.getByRole("button", { name: "Project actions" });
   await chooser.click();
@@ -582,7 +489,7 @@ it("lists the t3.json actions on disk when the actions menu opens again after th
 it("updates the draft base branch instead of checking out a previous worktree when forceNewWorktree is set", async () => {
   const worktreePath = "/work/repo/.t3/worktrees/prev";
   const draftId = DraftId.make("multi-model-draft");
-  using fixture = setup({
+  using _fixture = setup({
     workspaceRoot: "/work/repo",
     folder: worktreePath,
     hasServerThread: false,
@@ -609,7 +516,6 @@ it("updates the draft base branch instead of checking out a previous worktree wh
 
   await using _screen = await render(
     <Panel
-      fixture={fixture}
       draftId={draftId}
       draftEnvMode="worktree"
       worktreePath={worktreePath}
@@ -632,20 +538,20 @@ it("updates the draft base branch instead of checking out a previous worktree wh
   });
 });
 
-it("gives a Duet the shared details card with its Solos, schedule and documents", async () => {
+it("gives a Duet its Solos, schedule and documents in the details", async () => {
   setDuetShellForTest(true);
-  using fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
+  using _fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
   state.captain = captain;
   try {
-    await using _screen = await render(<Panel fixture={fixture} />);
+    await using _screen = await render(<Panel />);
     const details = page.getByRole("region", { name: "Thread details" });
     await expect.element(details).toBeVisible();
     await expect.element(details.getByRole("region", { name: "Workspace" })).toBeVisible();
     await expect.element(details.getByRole("region", { name: "Solos" })).toBeVisible();
-    await expect.element(details.getByText("No active Solos")).toBeVisible();
+    await expect.element(details.getByText("No Solos running")).toBeVisible();
     await expect.element(details.getByRole("button", { name: /^History/ })).toBeVisible();
     await expect.element(details.getByRole("region", { name: "Library" })).toBeVisible();
-    // The Solos section is a Duet's lineage, so the card draws no second one.
+    // The Solos section is a Duet's lineage, so the details draw no second one.
     await expect.element(details.getByRole("region", { name: "Lineage" })).not.toBeInTheDocument();
   } finally {
     state.captain = undefined;
@@ -653,25 +559,21 @@ it("gives a Duet the shared details card with its Solos, schedule and documents"
   }
 });
 
-it("shows no Duet profile in a regular thread", async () => {
-  using fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
-  await using _screen = await render(<Panel fixture={fixture} />);
+it("shows no Duet sections in a regular thread", async () => {
+  using _fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
+  await using _screen = await render(<Panel />);
   await expect.element(page.getByRole("region", { name: "Thread details" })).toBeVisible();
-  await expect.element(page.getByRole("region", { name: "Duet profile" })).not.toBeInTheDocument();
+  await expect.element(page.getByRole("region", { name: "Solos" })).not.toBeInTheDocument();
 });
 
 it("keeps a fresh Duet's context row with N/A and a disabled Compact before usage arrives", async () => {
   setDuetShellForTest(true);
-  using fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
+  using _fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
   state.captain = captain;
   const onCompact = vi.fn();
   try {
     await using _screen = await render(
-      <Panel
-        fixture={fixture}
-        onCompactContext={onCompact}
-        compactUnavailableReason="Nothing to compact yet"
-      />,
+      <Panel onCompactContext={onCompact} compactUnavailableReason="Nothing to compact yet" />,
     );
     const details = page.getByRole("region", { name: "Thread details" });
     await expect.element(details.getByLabelText("Context: N/A")).toHaveTextContent("ContextN/A");
@@ -688,9 +590,9 @@ it("keeps a fresh Duet's context row with N/A and a disabled Compact before usag
 });
 
 it("keeps a regular thread's details free of an unreported context row", async () => {
-  using fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
+  using _fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
   await using _screen = await render(
-    <Panel fixture={fixture} onCompactContext={() => {}} compactUnavailableReason={null} />,
+    <Panel onCompactContext={() => {}} compactUnavailableReason={null} />,
   );
   await expect.element(page.getByRole("region", { name: "Thread details" })).toBeVisible();
   await expect.element(page.getByText("N/A")).not.toBeInTheDocument();
@@ -700,7 +602,7 @@ it("keeps a regular thread's details free of an unreported context row", async (
 });
 
 it("names the Changes row's line counts in words for screen readers", async () => {
-  using fixture = setup({
+  using _fixture = setup({
     workspaceRoot: "/work/repo",
     folder: "/work/repo",
     repo: {
@@ -710,7 +612,7 @@ it("names the Changes row's line counts in words for screen readers", async () =
     workingTree: { insertions: 84, deletions: 2 },
   });
 
-  await using _screen = await render(<Panel fixture={fixture} isGitRepo />);
+  await using _screen = await render(<Panel isGitRepo />);
 
   const changes = page.getByRole("button", { name: /^Changes/ });
   await expect.element(changes).toHaveAccessibleName(/84 additions, 2 deletions/);

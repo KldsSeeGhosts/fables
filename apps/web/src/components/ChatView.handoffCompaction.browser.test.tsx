@@ -215,7 +215,7 @@ it("shows the delegated Solo's context in its docked tab and after a split", asy
   using _style = { [Symbol.dispose]: () => style.remove() };
   const resetStores = () => {
     useLayoutStore.getState().reset();
-    useRightPanelStore.setState({ byThreadKey: {}, threadPanelVisibilityByThreadKey: {} });
+    useRightPanelStore.setState({ byThreadKey: {} });
   };
   resetStores();
   using _stores = { [Symbol.dispose]: resetStores };
@@ -252,7 +252,7 @@ it("shows the delegated Solo's context in its docked tab and after a split", asy
     container,
     router: false,
   });
-  const parentDetails = screen.getByRole("button", { name: "Toggle thread details panel" });
+  const parentDetails = screen.getByRole("button", { name: "Toggle details" });
   await expect.element(parentDetails).toBeVisible();
   const chat = findLayoutChatForThread(useLayoutStore.getState().layout, parentRef)!;
   await act(() => {

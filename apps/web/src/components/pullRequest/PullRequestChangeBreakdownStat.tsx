@@ -61,8 +61,8 @@ export function PullRequestChangeBreakdownStat({
 }
 
 /**
- * The split shown inline, for surfaces that already sit behind a hover, such as the thread
- * details card. It reads on mount, so it costs the host a request only once the card opens.
+ * The split shown inline, for surfaces that open on request, such as thread details. It reads
+ * on mount, so it costs the host a request only once they open.
  */
 export function PullRequestChangeBreakdownRows({
   environmentId,

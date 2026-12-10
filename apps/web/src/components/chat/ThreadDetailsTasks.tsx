@@ -14,14 +14,14 @@ import { ThreadDetailsSection } from "./ThreadDetailsSection";
 
 /**
  * The agent's latest task list. It stays open while steps remain so they tick off live, and folds
- * to its count once every step is done; folded mid-run, or in a short card, it keeps the current step.
+ * to its count once every step is done; folded mid-run, it keeps the current step.
  */
 export function ThreadDetailsTasks({
   plan,
-  compact,
+  flat,
 }: {
   readonly plan: TaskListPlan;
-  readonly compact: boolean;
+  readonly flat?: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -45,23 +45,10 @@ export function ThreadDetailsTasks({
     </span>
   );
 
-  if (compact) {
-    return (
-      <ThreadDetailsSection title={gt`Tasks`} variant="usage">
-        <div className="flex h-6 min-w-0 items-center gap-2 px-2.5 text-meta">
-          <span className="shrink-0 text-muted-foreground">{gt`Tasks`}</span>
-          <span className="min-w-0 flex-1 truncate text-foreground/80">
-            {current?.text ?? doneLabel}
-          </span>
-          {current ? count : null}
-        </div>
-      </ThreadDetailsSection>
-    );
-  }
-
   return (
     <ThreadDetailsSection
       title={gt`Tasks`}
+      flat={flat ?? false}
       action={
         <Button
           variant="ghost-muted"

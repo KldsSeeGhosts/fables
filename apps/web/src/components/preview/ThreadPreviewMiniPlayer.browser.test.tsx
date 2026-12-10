@@ -57,7 +57,6 @@ function Harness({ threadRef = defaultThreadRef }: { readonly threadRef?: Scoped
     <ChatCanvas
       store={store}
       rightPanelOpen={false}
-      threadRef={threadRef}
       preview={preview}
       composerOverlayElement={null}
     >

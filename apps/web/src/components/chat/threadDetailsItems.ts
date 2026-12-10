@@ -33,7 +33,7 @@ export const THREAD_DETAILS_ITEMS = [
   {
     id: "machineLoad",
     label: msg({ context: "thread details item: CPU, memory and disk use" })`Machine load`,
-    defaultVisible: false,
+    defaultVisible: true,
   },
 ] as const;
 

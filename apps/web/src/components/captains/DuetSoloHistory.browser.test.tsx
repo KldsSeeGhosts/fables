@@ -205,7 +205,6 @@ vi.mock(import("../../assets/assetUrls"), async (importOriginal) => ({
   }) as never,
 }));
 
-import { PanelTabSlotsContext } from "../PanelTabBreadcrumb";
 import { DuetSoloHistory } from "./DuetSoloHistory";
 
 const environmentId = EnvironmentId.make("environment");
@@ -329,9 +328,8 @@ function resetState() {
 
 it("shows Captain tasks with their status and workspace detail", async () => {
   resetState();
-  await using screen = await render(<DuetSoloHistory threadRef={threadRef} onClose={() => {}} />);
+  await using screen = await render(<DuetSoloHistory threadRef={threadRef} />);
 
-  await expect.element(screen.getByText("Solo history in #Maria")).toBeVisible();
   await expect.element(screen.getByRole("tab")).not.toBeInTheDocument();
   await expect.element(screen.getByRole("textbox")).not.toBeInTheDocument();
   await expect.element(screen.getByText("Fix checkout")).toBeVisible();
@@ -359,7 +357,7 @@ it("wraps a working task's status text in the shine element under the Duet theme
     }),
   ];
   {
-    await using screen = await render(<DuetSoloHistory threadRef={threadRef} onClose={() => {}} />);
+    await using screen = await render(<DuetSoloHistory threadRef={threadRef} />);
     await expect.element(screen.getByText("Working")).toBeVisible();
     expect(screen.container.querySelector(".working-status-shine")?.textContent).toBe("Working");
   }
@@ -369,7 +367,7 @@ it("wraps a working task's status text in the shine element under the Duet theme
   state.historyPages = {};
   state.historyCursors = [];
   {
-    await using screen = await render(<DuetSoloHistory threadRef={threadRef} onClose={() => {}} />);
+    await using screen = await render(<DuetSoloHistory threadRef={threadRef} />);
     await expect.element(screen.getByText("Working")).toBeVisible();
     expect(screen.container.querySelector(".working-status-shine")).toBeNull();
   }
@@ -381,7 +379,7 @@ it("shows a finished local task's result image and never shows one while it is w
   const result = "Done.\n\n![result](screenshots/result.png)";
   state.subagents = [delegatedTask("completed", result)];
   {
-    await using screen = await render(<DuetSoloHistory threadRef={threadRef} onClose={() => {}} />);
+    await using screen = await render(<DuetSoloHistory threadRef={threadRef} />);
     await expect.element(screen.getByText("Fix checkout")).toBeVisible();
     await expect.element(screen.getByText("Ready for you")).toBeVisible();
 
@@ -400,51 +398,13 @@ it("shows a finished local task's result image and never shows one while it is w
   state.subagents = [delegatedTask("running", result)];
   state.assetResources = [];
   {
-    await using screen = await render(<DuetSoloHistory threadRef={threadRef} onClose={() => {}} />);
+    await using screen = await render(<DuetSoloHistory threadRef={threadRef} />);
     await expect.element(screen.getByText("Fix checkout")).toBeVisible();
     await expect.element(screen.getByText("Working")).toBeVisible();
 
     const row = screen.getByRole("button", { name: /Fix checkout/ }).query();
     expect(row?.querySelectorAll("img:not([data-moon-rest])")).toHaveLength(0);
     expect(state.assetResources).toEqual([]);
-  }
-});
-
-it("renders the right-panel add-surface button in its header when panel tabs are hidden, and hides the duplicate header when tabs show", async () => {
-  resetState();
-  {
-    await using screen = await render(
-      <PanelTabSlotsContext
-        value={{
-          breadcrumb: null,
-          actions: null,
-          registerActions: () => () => {},
-          showPanelTabs: false,
-          addSurfaceButton: <button type="button">Add panel</button>,
-        }}
-      >
-        <DuetSoloHistory threadRef={threadRef} onClose={() => {}} />
-      </PanelTabSlotsContext>,
-    );
-    await expect.element(screen.getByText("Solo history in #Maria")).toBeVisible();
-    await expect.element(screen.getByRole("button", { name: "Add panel" })).toBeVisible();
-  }
-  {
-    await using screen = await render(
-      <PanelTabSlotsContext
-        value={{
-          breadcrumb: null,
-          actions: null,
-          registerActions: () => () => {},
-          showPanelTabs: true,
-          addSurfaceButton: null,
-        }}
-      >
-        <DuetSoloHistory threadRef={threadRef} onClose={() => {}} />
-      </PanelTabSlotsContext>,
-    );
-    await expect.element(screen.getByText("Solo history in #Maria")).not.toBeInTheDocument();
-    await expect.element(screen.getByRole("button", { name: /^Today/ })).toBeVisible();
   }
 });
 
@@ -455,9 +415,7 @@ it("refreshes a fresh cached history page after reset with the stable Duet id", 
     first: { subagents: [], nextCursor: null, hasMore: false },
   };
   {
-    await using firstScreen = await render(
-      <DuetSoloHistory threadRef={threadRef} onClose={() => {}} />,
-    );
+    await using firstScreen = await render(<DuetSoloHistory threadRef={threadRef} />);
     await expect
       .element(firstScreen.getByText("No delegated tasks yet.", { exact: true }))
       .toBeVisible();
@@ -490,7 +448,7 @@ it("refreshes a fresh cached history page after reset with the stable Duet id", 
   };
 
   await using screen = await render(
-    <DuetSoloHistory threadRef={{ environmentId, threadId: currentThreadId }} onClose={() => {}} />,
+    <DuetSoloHistory threadRef={{ environmentId, threadId: currentThreadId }} />,
   );
 
   await expect.element(screen.getByText("Paged remote Solo", { exact: true })).toBeVisible();
@@ -527,7 +485,7 @@ it("pages earlier-conversation remote delegation history into All", async () => 
   };
 
   await using screen = await render(
-    <DuetSoloHistory threadRef={{ environmentId, threadId: currentThreadId }} onClose={() => {}} />,
+    <DuetSoloHistory threadRef={{ environmentId, threadId: currentThreadId }} />,
   );
   await expect.element(screen.getByRole("button", { name: "Load more" })).toBeVisible();
   await expect
@@ -549,7 +507,7 @@ it("opens a directly paired historical linked Solo on its environment without a 
   state.historyPages = {
     first: { subagents: [remoteHistoryTask()], nextCursor: null, hasMore: false },
   };
-  await using screen = await render(<DuetSoloHistory threadRef={threadRef} onClose={() => {}} />, {
+  await using screen = await render(<DuetSoloHistory threadRef={threadRef} />, {
     router: "/environment/captain%3Amaria%3A0",
   });
 
@@ -575,7 +533,7 @@ it("reads a historical linked Solo through the delegating environment when there
   state.historyPages = {
     first: { subagents: [remoteHistoryTask()], nextCursor: null, hasMore: false },
   };
-  await using screen = await render(<DuetSoloHistory threadRef={threadRef} onClose={() => {}} />);
+  await using screen = await render(<DuetSoloHistory threadRef={threadRef} />);
 
   await screen.getByRole("button", { name: /Paged remote Solo/ }).click();
 
@@ -592,7 +550,7 @@ it("shows a first-page loading state in All instead of calling history empty", a
   resetState();
   state.children = [];
   state.historyPending = true;
-  await using screen = await render(<DuetSoloHistory threadRef={threadRef} onClose={() => {}} />);
+  await using screen = await render(<DuetSoloHistory threadRef={threadRef} />);
 
   await expect.element(screen.getByText("Loading delegated tasks…")).toBeVisible();
   await expect
@@ -607,7 +565,7 @@ it("keeps failed partial delegated history distinct from genuine empty history",
   state.historyPages = {
     first: { subagents: [remoteHistoryTask()], nextCursor: null, hasMore: false },
   };
-  await using screen = await render(<DuetSoloHistory threadRef={threadRef} onClose={() => {}} />);
+  await using screen = await render(<DuetSoloHistory threadRef={threadRef} />);
 
   await expect.element(screen.getByText("Paged remote Solo", { exact: true })).toBeVisible();
   await expect
@@ -622,7 +580,7 @@ it("marks delegated history incomplete when the server cannot page it", async ()
   resetState();
   state.children = [];
   state.historySupported = false;
-  await using screen = await render(<DuetSoloHistory threadRef={threadRef} onClose={() => {}} />);
+  await using screen = await render(<DuetSoloHistory threadRef={threadRef} />);
   await expect
     .element(screen.getByText("Some older delegated tasks are not available from this server."))
     .toBeVisible();
@@ -710,7 +668,7 @@ it("shows durable assignment states, including remote work the shells cannot see
       connected: true,
     },
   ]);
-  await using screen = await render(<DuetSoloHistory threadRef={threadRef} onClose={() => {}} />);
+  await using screen = await render(<DuetSoloHistory threadRef={threadRef} />);
   await expect.element(screen.getByText("Finished remote Solo")).not.toBeInTheDocument();
   await expect
     .element(screen.getByRole("button", { name: /Fix checkout.*Result ready for review/ }))
@@ -725,7 +683,7 @@ it("shows durable assignment states, including remote work the shells cannot see
 
   const historyGroup = screen.getByRole("button", { name: /2000/, expanded: false });
   await expect.element(historyGroup).toBeVisible();
-  expect(historyGroup.element().textContent).toContain("·2");
+  expect(historyGroup.element().lastElementChild?.textContent).toBe("2");
   await historyGroup.click();
   await expect
     .element(screen.getByRole("button", { name: /Old local Solo.*Failed/ }))

@@ -163,10 +163,7 @@ function NewThreadPane({
           </div>
           <ChatPaneHeaderControls>
             <PanelLayoutControls
-              threadPanelOpen={false}
-              threadPanelPresentation="inline"
-              threadPanelShortcutLabel={null}
-              onToggleThreadPanel={() => {}}
+              details={{ open: false, shortcutLabel: null, onToggle: () => {} }}
               disabledReason={gt`No thread yet`}
             />
           </ChatPaneHeaderControls>

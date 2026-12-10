@@ -63,7 +63,7 @@ vi.mock(import("../captains/useCaptain"), async (original) => ({
   ...(await original()),
   useCaptain: (() => state.captain) as never,
 }));
-vi.mock(import("../captains/captainBriefTab"), async (original) => ({
+vi.mock(import("./threadDetailsTab"), async (original) => ({
   ...(await original()),
   openSoloHistory: ((...args: unknown[]) => state.openSoloHistory(...args)) as never,
 }));
@@ -879,7 +879,7 @@ it("hides the Lineage card when an active session has no relatives", async () =>
   );
   await expect.element(page.getByRole("region", { name: "Lineage" })).not.toBeInTheDocument();
 });
-it("groups a Duet's Solos by attention, work, and recent outcomes, then opens All history", async () => {
+it("lists only a Duet's live Solos and leaves finished ones to History", async () => {
   setup();
   using _timers = fakeTimers();
   vi.setSystemTime(new Date("2026-11-24T12:00:00.000Z"));
@@ -1045,22 +1045,19 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
       .toBeVisible();
     await expect.element(profile.getByText("Stale failure")).not.toBeInTheDocument();
     await expect.element(profile.getByText("Stale success")).not.toBeInTheDocument();
-    // Live Solos lead; work that finished in the last hour follows, and older work stays in
-    // History.
+    // A Solo leaves the section as soon as it finishes; History keeps it.
     const live = [...document.querySelectorAll("[data-duet-solo]")].map((row) =>
       row.getAttribute("data-duet-solo"),
     );
-    expect(live).toEqual(["live", "live", "finished"]);
-    await expect
-      .element(profile.getByRole("button", { name: /Newest success, Done/ }))
-      .toBeVisible();
+    expect(live).toEqual(["live", "live"]);
+    await expect.element(profile.getByText("Newest success")).not.toBeInTheDocument();
     await expect
       .element(profile.getByRole("button", { name: /finished today/ }))
       .not.toBeInTheDocument();
     await profile.getByRole("button", { name: /^History/ }).click();
     expect(openHistory).toHaveBeenCalledOnce();
   }
-  // Only Solos that finished in the last hour stay in view, however many there are.
+  // With nothing live, the section says so and still offers History.
   state.projection = {
     ...captainProjection,
     subagents: captainProjection.subagents.filter(({ id }) => id.startsWith("finished-")),
@@ -1092,14 +1089,8 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
       { router: "/environment/captain:duet:0" },
     );
     await expect.element(profile.getByRole("button", { name: /^History/ })).toBeVisible();
-    expect(document.querySelectorAll("[data-duet-solo='finished']")).toHaveLength(1);
-    await expect
-      .element(profile.getByRole("button", { name: /Newest success, Done/ }))
-      .toBeVisible();
-    await expect.element(profile.getByText("Middle failure")).not.toBeInTheDocument();
-    await expect
-      .element(profile.getByRole("button", { name: /finished today/ }))
-      .not.toBeInTheDocument();
+    await expect.element(profile.getByText("No Solos running")).toBeVisible();
+    expect(document.querySelectorAll("[data-duet-solo]")).toHaveLength(0);
   }
   state.projection = captainProjection;
   const renderPanel = (targetEnvironment = environmentId) => (

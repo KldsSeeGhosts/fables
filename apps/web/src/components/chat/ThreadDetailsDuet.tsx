@@ -15,13 +15,13 @@ import {
 } from "../captains/CaptainBriefPanel";
 import { CaptainMorningBriefControl, captainMorningBriefTask } from "../captains/CaptainDigest";
 import { captainMorningBriefTaskId } from "../captains/captainMorningBrief";
-import { openSoloHistory } from "../captains/captainBriefTab";
+import { openSoloHistory } from "./threadDetailsTab";
 import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { ThreadDetailsDuetSolos } from "./ThreadRelationshipsControl";
 
-/** What a Duet adds to the details card every thread shares: its Solos, schedule and documents. */
+/** What a Duet adds to the details every thread shares: its Solos, schedule and documents. */
 export function ThreadDetailsDuet({
   captain,
   threadRef,
@@ -137,12 +137,10 @@ function DuetLibrary({
             disabled={unavailable}
             onClick={() => onOpen(focus)}
           >
-            <Icon aria-hidden />
+            <Icon aria-hidden className="size-4" />
             <span className="min-w-0 flex-1 truncate">{title}</span>
             {detail ? (
-              <span className="shrink-0 font-mono text-caption text-muted-foreground">
-                {detail}
-              </span>
+              <span className="shrink-0 text-caption text-muted-foreground">{detail}</span>
             ) : null}
           </ThreadDetailsControl>
         ))}

@@ -27,9 +27,7 @@ import {
   pageCaptainWorkingTasks,
   selectDuetSolos,
   selectEarlierWaitingSolos,
-  selectRecentlyFinishedDuetSolos,
   toggleExpandedDuetKey,
-  type CaptainTaskRow,
 } from "./captainTasks.ts";
 
 const idle = {
@@ -370,52 +368,6 @@ describe("foldCaptainFinishedTasks", () => {
 
   it("shows every row when expanded", () => {
     expect(foldCaptainFinishedTasks(rows, true)).toEqual({ visible: rows, folded: 0 });
-  });
-});
-
-describe("selectRecentlyFinishedDuetSolos", () => {
-  const nowMs = Date.parse("2026-12-10T15:00:00.000Z");
-  const solo = (key: string, status: CaptainTaskRow["status"], completedAt: string | null) =>
-    ({
-      key,
-      title: key,
-      thread: null,
-      target: null,
-      subagent: delegation(
-        status === "working" ? "running" : "completed",
-        "2026-12-10T05:00:00.000Z",
-        completedAt,
-      ),
-      status,
-      detail: null,
-      updatedAtMs: nowMs,
-    }) satisfies CaptainTaskRow;
-
-  it("keeps finished Solos from the last hour, newest first, and leaves older ones to History", () => {
-    const rows = [
-      solo("nine-hours", "done", "2026-12-10T06:00:00.000Z"),
-      solo("forty-minutes", "failed", "2026-12-10T14:20:00.000Z"),
-      solo("just-over-an-hour", "done", "2026-12-10T13:59:00.000Z"),
-      solo("ten-minutes", "done", "2026-12-10T14:50:00.000Z"),
-      solo("exactly-an-hour", "stopped", "2026-12-10T14:00:00.000Z"),
-    ];
-    expect(selectRecentlyFinishedDuetSolos(rows, nowMs).map(({ key }) => key)).toEqual([
-      "ten-minutes",
-      "forty-minutes",
-      "exactly-an-hour",
-    ]);
-  });
-
-  it("shows every Solo that finished within the hour, with no count limit", () => {
-    const rows = Array.from({ length: 5 }, (_, index) =>
-      solo(`recent-${index}`, "done", `2026-12-10T14:5${index}:00.000Z`),
-    );
-    expect(selectRecentlyFinishedDuetSolos(rows, nowMs)).toHaveLength(5);
-  });
-
-  it("leaves live Solos out, since the list already leads with them", () => {
-    const rows = [solo("working", "working", null), solo("waiting", "needs-input", null)];
-    expect(selectRecentlyFinishedDuetSolos(rows, nowMs)).toEqual([]);
   });
 });
 

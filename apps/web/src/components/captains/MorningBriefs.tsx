@@ -19,7 +19,7 @@ import { Button, ContentButton } from "../ui/button";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CaptainAvatar } from "./CaptainAvatar";
-import { openThreadDetails } from "./captainBriefTab";
+import { openThreadDetails } from "../chat/threadDetailsTab";
 import { useCaptains } from "./useCaptain";
 
 export interface MorningBriefDuet {

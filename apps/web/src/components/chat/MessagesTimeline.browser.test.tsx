@@ -1831,7 +1831,7 @@ describe("MessagesTimeline messages", () => {
       message(`Question ${index}`, {}, `user-${index}`),
       message(`Answer ${index}`, { role: "assistant" }, `assistant-${index}`),
     ]).flat();
-    // ChatCanvas at 1024px with the details card open: a 48px left gutter, not a centered one.
+    // ChatCanvas at 1024px with a mini player beside the lane: a 48px left gutter, not a centered one.
     await using screen = await renderElement(
       <div
         data-chat-canvas
@@ -1885,7 +1885,7 @@ describe("MessagesTimeline messages", () => {
     );
     const laneWidth = lane.getBoundingClientRect().width;
 
-    // Opening the details card on a wide canvas moves the lane left at full width.
+    // A mini player docked on a wide canvas moves the lane left at full width.
     canvas.style.setProperty("--chat-lane-inset-end", "680px");
     const jump = screen.buttons(/^Jump to message/)[0]!;
     await vi.waitFor(() => {

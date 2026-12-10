@@ -75,22 +75,13 @@ function paneState(input: Partial<LayoutPaneState> = {}): LayoutPaneState {
   };
 }
 
-function controls(props: {
-  threadPanelOpen?: boolean;
-  rightPanelOpen?: boolean;
-  onToggleThreadPanel?: () => void;
-  onToggleRightPanel?: () => void;
-}) {
+function controls(props: { detailsOpen?: boolean; onToggleDetails?: () => void }) {
   return (
     <PanelLayoutControls
-      threadPanelOpen={props.threadPanelOpen ?? false}
-      threadPanelPresentation="inline"
-      threadPanelShortcutLabel={null}
-      onToggleThreadPanel={props.onToggleThreadPanel ?? (() => {})}
-      rightPanel={{
-        open: props.rightPanelOpen ?? false,
+      details={{
+        open: props.detailsOpen ?? false,
         shortcutLabel: null,
-        onToggle: props.onToggleRightPanel ?? (() => {}),
+        onToggle: props.onToggleDetails ?? (() => {}),
       }}
     />
   );
@@ -144,24 +135,21 @@ async function narrowViewport(width: number): Promise<AsyncDisposable> {
 it("keeps long environment and project names out of the compact controls inside a narrow viewport", async () => {
   using _theme = duetTheme();
   await using _viewport = await narrowViewport(390);
-  const onToggleRightPanel = vi.fn();
-  await using screen = await render(headerControls({ onToggleRightPanel }));
+  const onToggleDetails = vi.fn();
+  await using screen = await render(headerControls({ onToggleDetails }));
 
   const cluster = screen.container.querySelector<HTMLElement>("[data-panel-layout-controls]")!;
   expect(cluster.textContent).toBe("");
   const buttons = Array.from(cluster.querySelectorAll("button"));
-  expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
-    "Toggle thread details panel",
-    "Toggle right panel",
-  ]);
+  expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual(["Toggle details"]);
   for (const button of buttons) {
     const rect = button.getBoundingClientRect();
     expect(rect.left).toBeGreaterThanOrEqual(0);
     expect(rect.right).toBeLessThanOrEqual(window.innerWidth);
   }
 
-  await userEvent.click(screen.getByRole("button", { name: "Toggle right panel" }));
-  expect(onToggleRightPanel).toHaveBeenCalledOnce();
+  await userEvent.click(screen.getByRole("button", { name: "Toggle details" }));
+  expect(onToggleDetails).toHaveBeenCalledOnce();
 });
 
 it("closes a split Duet pane from the last header icon", async () => {
@@ -186,7 +174,7 @@ it("closes a split Duet pane from the last header icon", async () => {
     Array.from(cluster.querySelectorAll("button")).map((button) =>
       button.getAttribute("aria-label"),
     ),
-  ).toEqual(["New tab", "Toggle thread details panel", "Toggle right panel", "Close"]);
+  ).toEqual(["New tab", "Toggle details", "Close"]);
 
   await userEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(closeLayoutTabByUser).toHaveBeenCalledWith("duet-tab");
@@ -251,12 +239,7 @@ function Workspace() {
         <input aria-label="Message main thread" />
       </div>
       <PanelLayoutControls
-        showThreadPanelControl={false}
-        rightPanel={{ open, shortcutLabel: null, onToggle: () => setOpen(!open) }}
-        threadPanelOpen={false}
-        threadPanelPresentation="inline"
-        threadPanelShortcutLabel={null}
-        onToggleThreadPanel={() => {}}
+        details={{ open, shortcutLabel: null, onToggle: () => setOpen(!open) }}
       />
       {open ? (
         <div data-workspace-area="panel">
@@ -267,7 +250,7 @@ function Workspace() {
   );
 }
 
-describe("PanelLayoutControls right panel toggle", () => {
+describe("PanelLayoutControls details toggle", () => {
   it("focuses the chat composer when a click closes the panel from inside it", async () => {
     using _focus = {
       [Symbol.dispose]: startWorkspaceFocus({ subscribe: () => () => {} } as never),
@@ -275,7 +258,7 @@ describe("PanelLayoutControls right panel toggle", () => {
     await using screen = await render(<Workspace />);
     await userEvent.click(screen.getByRole("textbox", { name: "Message side chat" }));
 
-    await userEvent.click(screen.getByRole("button", { name: "Toggle right panel" }));
+    await userEvent.click(screen.getByRole("button", { name: "Toggle details" }));
 
     await expect
       .element(screen.getByRole("textbox", { name: "Message main thread" }))
@@ -287,7 +270,7 @@ describe("PanelLayoutControls right panel toggle", () => {
       [Symbol.dispose]: startWorkspaceFocus({ subscribe: () => () => {} } as never),
     };
     await using screen = await render(<Workspace />);
-    const toggle = screen.getByRole("button", { name: "Toggle right panel" });
+    const toggle = screen.getByRole("button", { name: "Toggle details" });
     await userEvent.click(screen.getByRole("textbox", { name: "Message side chat" }));
     await act(() =>
       toggle.element().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })),

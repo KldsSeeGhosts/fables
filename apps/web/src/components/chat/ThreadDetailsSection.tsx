@@ -1,13 +1,16 @@
-import { type ComponentProps, type ReactNode, type Ref, useId } from "react";
+import { ChevronDownIcon } from "lucide-react";
+import { type ComponentProps, type DragEvent, type ReactNode, type Ref, useId } from "react";
 import * as Schema from "effect/Schema";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { cn } from "../../lib/utils";
+import { Text } from "../ui/text";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 
 const cardOrderSchema = Schema.Array(Schema.String);
 const DEFAULT_ORDER = ["Servers", "Automations", "Lineage", "Side chats"];
+const DRAG_TYPE = "application/x-t3-details-card";
 
-/** The workspace stays first; other cards remember their collapse state and drag order. */
+/** The workspace stays first; other sections remember their collapse state and drag order. */
 export function ThreadDetailsSection({
   title,
   children,
@@ -23,7 +26,7 @@ export function ThreadDetailsSection({
   summary?: ReactNode;
   action?: ReactNode;
   variant?: "card" | "workspace" | "usage" | "profile" | "static";
-  /** Draws a framed section as one card, heading inside, with no tray around it. */
+  /** The details pane's grouped look: a title above one rounded group of rows. */
   flat?: boolean;
 }) {
   const contentId = useId();
@@ -37,53 +40,105 @@ export function ThreadDetailsSection({
     DEFAULT_ORDER,
     cardOrderSchema,
   );
+  const sortable = variant === "card";
+  const sortHandlers = sortable
+    ? {
+        style: { order: Math.max(0, order.indexOf(title)) + 1 },
+        onDragOver: (event: DragEvent<HTMLElement>) => {
+          if (event.dataTransfer.types.includes(DRAG_TYPE)) event.preventDefault();
+        },
+        onDrop: (event: DragEvent<HTMLElement>) => {
+          const source = event.dataTransfer.getData(DRAG_TYPE);
+          if (!DEFAULT_ORDER.includes(source) || source === title) return;
+          event.preventDefault();
+          const next = [...new Set([...order, ...DEFAULT_ORDER])].filter((item) => item !== source);
+          next.splice(Math.max(0, next.indexOf(title)), 0, source);
+          setOrder(next);
+        },
+      }
+    : {};
+  const dragHandle = sortable
+    ? {
+        draggable: true,
+        onDragStart: (event: DragEvent<HTMLElement>) => {
+          event.dataTransfer.setData(DRAG_TYPE, title);
+          event.dataTransfer.effectAllowed = "move";
+        },
+      }
+    : {};
+  if (flat && variant !== "usage") {
+    const collapsed = sortable && isCollapsed;
+    const heading = (
+      <Text variant="meta" emphasis tone="inherit" render={<h3 />}>
+        {title}
+      </Text>
+    );
+    const summaryText = summary ? (
+      <span className="ms-auto truncate text-caption tabular-nums">{summary}</span>
+    ) : null;
+    return (
+      <section {...props} {...sortHandlers} aria-label={title} data-details-group="">
+        <div
+          className="flex min-h-7 items-center gap-1 ps-3.5 text-muted-foreground"
+          {...dragHandle}
+        >
+          {sortable ? (
+            <ThreadDetailsControl
+              part="heading"
+              className="group/heading min-h-7"
+              aria-expanded={!collapsed}
+              aria-controls={contentId}
+              onClick={() => setCollapsed(!isCollapsed)}
+            >
+              {heading}
+              <ChevronDownIcon
+                aria-hidden
+                className={cn(
+                  "-ms-1 size-3.5 shrink-0 opacity-0 transition-[opacity,rotate] group-hover/heading:opacity-100 group-focus-visible/heading:opacity-100 motion-reduce:transition-none",
+                  collapsed && "-rotate-90 opacity-100",
+                )}
+              />
+              {summaryText}
+            </ThreadDetailsControl>
+          ) : (
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              {heading}
+              {summaryText}
+            </div>
+          )}
+          {action ? <span className="flex shrink-0 pe-1">{action}</span> : null}
+        </div>
+        {children == null ? null : (
+          <div
+            id={contentId}
+            ref={contentRef}
+            hidden={collapsed}
+            className="flex flex-col rounded-xl bg-(--details-group-fill,var(--card)) p-1 inset-ring inset-ring-(--details-group-rim,var(--border)) empty:hidden"
+          >
+            {children}
+          </div>
+        )}
+      </section>
+    );
+  }
   const card = variant === "card";
   const profile = variant === "profile";
-  const framed = card || variant === "static";
-  const tray = framed;
-  const sortable = card;
+  const tray = card || variant === "static";
   return (
     <section
       {...props}
+      {...sortHandlers}
       aria-label={title}
-      data-thread-details-card={tray ? (flat ? "flat" : "") : undefined}
       className={cn(
-        tray && (flat ? "surface-composer rounded-pane p-0.5" : "surface-tray rounded-pane p-1"),
+        tray && "surface-tray rounded-pane p-1",
         profile && "border-t border-border/60 pt-2",
         variant === "usage" && "contents",
       )}
-      style={sortable ? { order: Math.max(0, order.indexOf(title)) + 1 } : undefined}
-      onDragOver={
-        sortable
-          ? (event) => {
-              if (event.dataTransfer.types.includes("application/x-t3-details-card"))
-                event.preventDefault();
-            }
-          : undefined
-      }
-      onDrop={
-        sortable
-          ? (event) => {
-              const source = event.dataTransfer.getData("application/x-t3-details-card");
-              if (!DEFAULT_ORDER.includes(source) || source === title) return;
-              event.preventDefault();
-              const next = [...new Set([...order, ...DEFAULT_ORDER])].filter(
-                (item) => item !== source,
-              );
-              next.splice(Math.max(0, next.indexOf(title)), 0, source);
-              setOrder(next);
-            }
-          : undefined
-      }
     >
       {card ? (
         <div
           className={cn("flex h-7 items-center gap-1 ps-3", action ? "pe-0" : "pe-1")}
-          draggable
-          onDragStart={(event) => {
-            event.dataTransfer.setData("application/x-t3-details-card", title);
-            event.dataTransfer.effectAllowed = "move";
-          }}
+          {...dragHandle}
         >
           <ThreadDetailsControl
             part="heading"
@@ -115,7 +170,7 @@ export function ThreadDetailsSection({
           hidden={card && isCollapsed}
           className={cn(
             variant === "usage" ? "contents" : "flex flex-col",
-            tray && !flat && "surface-composer rounded-lg p-0.5",
+            tray && "surface-composer rounded-lg p-0.5",
             card && "empty:hidden",
             card && isCollapsed && "hidden",
           )}

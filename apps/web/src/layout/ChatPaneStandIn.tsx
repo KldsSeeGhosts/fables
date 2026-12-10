@@ -9,7 +9,7 @@ import {
 } from "../components/chat/ChatPaneHeader";
 import { PanelLayoutControls } from "../components/chat/PanelLayoutControls";
 import { useComposerDraftStore } from "../composerDraftStore";
-import { selectThreadPanelOpen, useRightPanelStore } from "../rightPanelStore";
+import { useThreadDetailsShown } from "./threadDetailsSlot";
 import { useProject, useThreadShell } from "../state/entities";
 import type { ThreadRouteTarget } from "../threadRoutes";
 
@@ -35,9 +35,7 @@ export function ChatPaneStandIn({ target }: { target: ThreadRouteTarget }) {
     return null;
   })();
   const project = useProject(projectRef);
-  const threadPanelOpen = useRightPanelStore((state) =>
-    selectThreadPanelOpen(state.threadPanelVisibilityByThreadKey, threadRef, "inline"),
-  );
+  const detailsShown = useThreadDetailsShown(threadRef);
   const [controlsInset, measureControls] = useHeaderControlsInset();
   return (
     <div
@@ -48,10 +46,7 @@ export function ChatPaneStandIn({ target }: { target: ThreadRouteTarget }) {
         <ChatPaneHeader reserveNativeControlsInset>
           <ChatPaneHeaderControls measureRef={measureControls}>
             <PanelLayoutControls
-              threadPanelOpen={threadPanelOpen}
-              threadPanelPresentation="inline"
-              threadPanelShortcutLabel={null}
-              onToggleThreadPanel={ignore}
+              details={{ open: detailsShown, shortcutLabel: null, onToggle: ignore }}
             />
           </ChatPaneHeaderControls>
           {threadRef ? (

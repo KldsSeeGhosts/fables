@@ -25,7 +25,7 @@ import {
   MessagesSquare,
   Smartphone,
   TerminalSquare,
-  UserRoundIcon,
+  PanelRightIcon,
   WorkflowIcon,
   UsersRound,
 } from "lucide-react";
@@ -178,7 +178,7 @@ export function SurfaceIcon({
     case "workflow-run":
       return <WorkflowIcon className="size-3.5 shrink-0" />;
     case "captain-brief":
-      return <UserRoundIcon className="size-3.5 shrink-0" />;
+      return <PanelRightIcon className="size-3.5 shrink-0" />;
     case "linked-thread":
       return <MessagesSquare className="size-3.5 shrink-0" />;
     case "device":

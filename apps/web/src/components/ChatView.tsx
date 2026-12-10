@@ -41,7 +41,6 @@ import { useComposerSend } from "./chat/useComposerSend";
 import { useComposerResume } from "./chat/useComposerResume";
 import { ThreadFind, ThreadFindCanvas } from "./chat/ThreadFindProvider";
 import { closeThreadFind, openThreadFind, useThreadFindOpen } from "./chat/threadFindStore";
-import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./chat/ThreadFindBar";
 import { useUsageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
 import { SoloRequestStrip } from "./captains/SoloRequestStrip";
 import { useCaptainHandoffRecoveryBannerItem } from "./captains/CaptainHandoffRecoveryBanner";
@@ -221,11 +220,9 @@ import { subscribeSnapShotComposerFocus } from "../lib/desktopSnapShot";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { FileMetadataThreadProvider } from "../hooks/FileMetadataThreadProvider";
 import { useRightPanelSheetLayout } from "../hooks/useRightPanelSheetLayout";
-import { PopoverCreateHandle } from "./ui/popover";
 import {
   selectActiveRightPanel,
   selectActiveRightPanelSurface,
-  selectThreadPanelOpen,
   selectThreadRightPanelState,
   useRightPanelStore,
 } from "../rightPanelStore";
@@ -237,7 +234,6 @@ import {
   resolveChatCanvasModel,
   selectCanvasMeasurements,
 } from "./chat/canvasStore";
-import { DUET_THREAD_DETAILS_CARD_MARGINS } from "./chat/threadDetailsCardLayout";
 import { usePreviewSession } from "./preview/usePreviewSession";
 
 import {
@@ -471,6 +467,7 @@ import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useComposerHandleContext } from "../composerHandleContext";
 import { useLayoutPane, useLayoutPaneFocusedRef } from "../layout/layoutPaneContext";
 import { publishThreadChatBridge } from "../layout/threadSurfaceBridge";
+import { useThreadDetailsShown } from "../layout/threadDetailsSlot";
 import { runInNewLayoutTab } from "../layout/layoutStore";
 import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -897,7 +894,6 @@ export default function ChatView(props: ChatViewProps) {
   const citationHistory = useCitedHistory(citationRequest);
   const { resolvedTheme } = useTheme();
   const duetShell = isDuetShellEnabled();
-  const detailsCardMargins = duetShell ? DUET_THREAD_DETAILS_CARD_MARGINS : undefined;
   const composerRuntimeMode = useComposerDraftStore(
     (store) => store.getComposerDraft(composerDraftTarget)?.runtimeMode ?? null,
   );
@@ -1036,7 +1032,6 @@ export default function ChatView(props: ChatViewProps) {
   // Focusing the composer without a tap raises the on-screen keyboard on touch devices.
   const isCoarsePointer = useMediaQuery({ pointer: "coarse" });
   const [workspaceLayoutElement, setWorkspaceLayoutElement] = useState<HTMLDivElement | null>(null);
-  const threadPanelPopoverAnchorRef = useRef<HTMLElement | null>(null);
   const [terminalUiLaunchContext, setTerminalUiLaunchContext] =
     useState<TerminalLaunchContext | null>(null);
   // Overrides chosen before a server thread's first turn; they belong to that thread only.
@@ -1505,7 +1500,6 @@ export default function ChatView(props: ChatViewProps) {
       );
   const inlineRightPanelOwnsTitleBar =
     !duetShell && rightPanelOpen && !shouldUsePlanSidebarSheet && !companionPanes;
-  const [threadPanelPopoverHandle] = useState(PopoverCreateHandle);
   const [chatCanvasStore] = useState(createChatCanvasStore);
 
   const latestRunSettled = isLatestRunSettled(activeLatestRun, activeRuntime);
@@ -2488,28 +2482,15 @@ export default function ChatView(props: ChatViewProps) {
       ? activePreviewMiniPlayer
       : null;
   const canvasPreview = useThreadPreviewCanvasSource(activeThreadRef, shownPreviewMiniPlayer);
-  const detailsCardThread = embedded ? null : activeThreadRef;
-  const threadPanelInlineOpen = useRightPanelStore((state) =>
-    selectThreadPanelOpen(state.threadPanelVisibilityByThreadKey, detailsCardThread, "inline"),
-  );
-  // Selects one stable string, so canvas resizes rerender the chat view only when the
-  // card presentation or the hero's lane center changes.
-  const canvasHeaderLayout = useStore(chatCanvasStore, (state) => {
-    const model = resolveChatCanvasModel({
+  // Selects one number, so canvas resizes rerender the chat view only when the hero's lane
+  // center moves.
+  const chatLaneCenterOffset = useStore(chatCanvasStore, (state) => {
+    const lane = resolveChatCanvasModel({
       measurements: selectCanvasMeasurements(state, rightPanelOpen),
-      detailsCardMeasurement: state.detailsCardMeasurement,
-      threadRef: activeThreadRef,
       preview: canvasPreview,
-      detailsCardInlineOpen: threadPanelInlineOpen,
-      detailsCardMargins,
-    });
-    const lane = model.layout.chat;
-    return `${model.detailsCardMode}:${(lane.insetStart - lane.insetEnd) / 2}`;
+    }).layout.chat;
+    return (lane.insetStart - lane.insetEnd) / 2;
   });
-  const canvasHeaderSeparator = canvasHeaderLayout.indexOf(":");
-  const threadPanelPresentation =
-    canvasHeaderLayout.slice(0, canvasHeaderSeparator) === "inline" ? "inline" : "popover";
-  const chatLaneCenterOffset = Number(canvasHeaderLayout.slice(canvasHeaderSeparator + 1));
   const workspaceInDetails =
     !duetComposer &&
     !shouldShowComposerWorkspace({
@@ -2517,27 +2498,18 @@ export default function ChatView(props: ChatViewProps) {
       embedded,
       visibility: detailsVisibility,
     });
-  const openProfileWorkspaceBranch = useStableCallback(() => {
-    threadDetailsPanelRef.current?.openBranch("popover");
-  });
   const openProfileMachinePicker = useStableCallback(() => {
     composerRef.current?.openControl("composer.host");
   });
   const openWorkspaceDetailsStable = useStableCallback(() => {
-    threadDetailsPanelRef.current?.openBranch(threadPanelPresentation);
+    threadDetailsPanelRef.current?.openBranch();
   });
   const openStartedWorkspaceStable = useStableCallback(() => {
     if (workspaceInDetails || isServerThread) openWorkspaceDetailsStable();
     else branchToolbarRef.current?.openBranchPicker();
   });
   const isDuetThread = activeThreadRef !== null && isCaptainThreadId(activeThreadRef.threadId);
-  const threadPanelOpen = useRightPanelStore((state) =>
-    selectThreadPanelOpen(
-      state.threadPanelVisibilityByThreadKey,
-      activeThreadRef,
-      threadPanelPresentation,
-    ),
-  );
+  const threadDetailsShown = useThreadDetailsShown(activeThreadRef);
   const supportsThreadPullRequests = serverConfig !== null;
   const visiblePullRequests = visibleThreadPullRequests(
     (activeThreadShell ?? activeThread)?.pullRequests ?? [],
@@ -3021,7 +2993,6 @@ export default function ChatView(props: ChatViewProps) {
   const {
     onOpenToolDiffStable,
     openChangesFromThreadPanelStable,
-    toggleSidePaneStable,
     toggleThreadPanelStable,
     shortcuts: rightPanelShortcuts,
   } = useRightPanelActions({
@@ -3032,7 +3003,6 @@ export default function ChatView(props: ChatViewProps) {
     activePreviewState,
     serverSettings: serverConfig?.settings ?? null,
     pullRequestPanelTarget,
-    threadPanelPresentation,
     isServerThread,
     embedded,
     diffAvailable,
@@ -4023,7 +3993,7 @@ export default function ChatView(props: ChatViewProps) {
   useEffect(() => {
     if (!activeThreadRef) return;
     return publishThreadChatBridge(activeThreadRef, {
-      openWorkspaceBranch: openProfileWorkspaceBranch,
+      openWorkspaceBranch: openWorkspaceDetailsStable,
       openMachinePicker: openProfileMachinePicker,
       workspaceMutationId: workspaceRevision.revision,
       sendReady: chatSendReady,
@@ -4038,7 +4008,7 @@ export default function ChatView(props: ChatViewProps) {
     activeThreadRef,
     addTerminalContextToDraftStable,
     chatSendReady,
-    openProfileWorkspaceBranch,
+    openWorkspaceDetailsStable,
     openProfileMachinePicker,
     workspaceRevision.revision,
     sendPreviewAnnotationStable,
@@ -4221,15 +4191,10 @@ export default function ChatView(props: ChatViewProps) {
     );
 
   const panelToggleControlProps = {
-    threadPanelOpen,
-    threadPanelPresentation,
-    threadPanelPopoverHandle,
-    threadPanelShortcutLabel: shortcutLabelForCommand(keybindings, "threadPanel.toggle"),
-    onToggleThreadPanel: toggleThreadPanelStable,
-    rightPanel: {
-      open: rightPanelOpen,
-      shortcutLabel: shortcutLabelForCommand(keybindings, "rightPanel.toggle"),
-      onToggle: toggleSidePaneStable,
+    details: {
+      open: threadDetailsShown,
+      shortcutLabel: shortcutLabelForCommand(keybindings, "threadPanel.toggle"),
+      onToggle: toggleThreadPanelStable,
     },
   } satisfies PanelLayoutControlsProps;
   const panelToggleControls = (
@@ -4312,7 +4277,6 @@ export default function ChatView(props: ChatViewProps) {
       >
         {embedded ? null : (
           <ChatPaneHeader
-            ref={threadPanelPopoverAnchorRef}
             reserveNativeControlsInset={
               reserveTitleBarControlInset && !inlineRightPanelOwnsTitleBar
             }
@@ -4369,9 +4333,8 @@ export default function ChatView(props: ChatViewProps) {
             }}
             store={chatCanvasStore}
             rightPanelOpen={rightPanelOpen}
-            threadRef={detailsCardThread}
             preview={canvasPreview}
-            detailsCardTopInset={isThreadFindActive ? THREAD_FIND_BAR_RESERVED_HEIGHT : 0}
+            findBarShown={isThreadFindActive}
             composerOverlayElement={heroLayout ? null : composerOverlayElement}
             data-chat-workspace-drop-target="true"
             onDragEnter={workspaceFileDropHandlers.onDragEnter}
@@ -4951,8 +4914,6 @@ export default function ChatView(props: ChatViewProps) {
 
                 <ThreadDetailsPanel
                   ref={threadDetailsPanelRef}
-                  anchor={threadPanelPopoverAnchorRef}
-                  handle={threadPanelPopoverHandle}
                   forceNewWorktree={multipleModelSelections !== null}
                   environmentId={detailsEnvironmentId}
                   threadId={detailsThreadId}

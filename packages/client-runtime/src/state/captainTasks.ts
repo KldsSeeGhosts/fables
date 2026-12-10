@@ -595,29 +595,6 @@ export function selectEarlierWaitingSolos(input: {
 export const isActiveDuetSoloStatus = (status: CaptainTaskStatus) =>
   status === "working" || status === "needs-input" || status === "scheduled";
 
-/** How long a finished Solo stays in a Duet's Solos list before only History lists it. */
-export const DUET_RECENT_SOLO_WINDOW_MS = 60 * 60_000;
-
-/**
- * A Duet's finished Solos from the last hour, newest first. A shell's updatedAt moves on later
- * bookkeeping, so finished work is dated by when it ended.
- */
-export function selectRecentlyFinishedDuetSolos(
-  rows: ReadonlyArray<CaptainTaskRow>,
-  nowMs: number,
-): CaptainTaskRow[] {
-  const endedAtMs = (row: CaptainTaskRow) =>
-    row.thread == null && row.subagent == null
-      ? row.updatedAtMs
-      : (captainTaskFinishedMs(row) ?? captainTaskActivityMs(row));
-  return rows
-    .filter(
-      (row) =>
-        !isActiveDuetSoloStatus(row.status) && endedAtMs(row) >= nowMs - DUET_RECENT_SOLO_WINDOW_MS,
-    )
-    .sort((left, right) => endedAtMs(right) - endedAtMs(left));
-}
-
 export function summarizeDuetSolos(statuses: ReadonlyArray<CaptainTaskStatus>) {
   let working = 0;
   let needsInput = 0;

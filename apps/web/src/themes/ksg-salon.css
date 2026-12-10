@@ -32,12 +32,9 @@ html:root[data-theme-id="ksg-salon"] {
   --duet-details-popover-muted: #6b6a64;
   --duet-composer-fill: #fcfcfa;
   --duet-overview-fill: #fcfcfa;
-  --duet-profile-muted: #6b6a64;
   --duet-details-tray-fill: #efeee9;
   --duet-details-tray-stroke: #0000000d;
-  --duet-details-tray-shadow: 0 1px 2px #0000000a;
   --duet-details-card-fill: #fcfcfa;
-  --duet-details-card-shadow: 0 1px 2px #0000000d;
 
   @variant dark {
     --duet-card: #262626;
@@ -67,11 +64,8 @@ html:root[data-theme-id="ksg-salon"] {
     --duet-details-popover-muted: #a8a69e;
     --duet-composer-fill: #282828;
     --duet-overview-fill: #171717;
-    --duet-profile-muted: var(--duet-details-popover-muted);
     --duet-details-tray-fill: #1d1d1d;
     --duet-details-tray-stroke: #ffffff0d;
-    --duet-details-tray-shadow: 0 1px 2px #00000030;
     --duet-details-card-fill: #2c2c2c;
-    --duet-details-card-shadow: 0 1px 2px #00000030;
   }
 }

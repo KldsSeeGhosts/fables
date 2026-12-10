@@ -496,11 +496,7 @@ it("truncates a split Duet title before the compact controls", async () => {
           <ChatPaneHeader reserveNativeControlsInset={false}>
             <ChatPaneHeaderControls measureRef={measureControls}>
               <PanelLayoutControls
-                threadPanelOpen={false}
-                threadPanelPresentation="inline"
-                threadPanelShortcutLabel={null}
-                onToggleThreadPanel={() => {}}
-                rightPanel={{ open: false, shortcutLabel: null, onToggle: () => {} }}
+                details={{ open: false, shortcutLabel: null, onToggle: () => {} }}
               />
             </ChatPaneHeaderControls>
             <ChatHeader

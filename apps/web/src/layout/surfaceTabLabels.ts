@@ -45,7 +45,7 @@ export function surfaceTabTitle(
     case "workflow-run":
       return surface.title;
     case "captain-brief":
-      return resolve(msg({ context: "Duet or Chorus side panel" })`Profile`);
+      return resolve(msg({ context: "Thread side panel" })`Details`);
     case "subagents":
       return resolve(
         ownerThreadId && isCaptainThreadId(ownerThreadId) ? msg("Solos") : msg("Subagents"),

@@ -18,7 +18,6 @@ import {
   captainTaskActivityMs,
   captainTaskFinishedMs,
   isActiveDuetSoloStatus,
-  selectRecentlyFinishedDuetSolos,
   captainWorkingVisibleCount,
   duetFinishedExpansionKey,
   foldCaptainFinishedTasks,
@@ -131,7 +130,7 @@ import { ThreadLineageWorkflowRow } from "./ThreadLineageWorkflowRow";
 import { reconcileProjectedSubagent } from "./threadSubagentsPanel.logic";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { useNowMinute } from "../../hooks/useNowMinute";
-import { openSoloHistory } from "../captains/captainBriefTab";
+import { openSoloHistory } from "./threadDetailsTab";
 import { useCaptain } from "../captains/useCaptain";
 import { useCaptainScratchLineage } from "../captains/useCaptainScratchLineage";
 import { useDuetThreadTrigger } from "../captains/useDuetThreadTrigger";
@@ -1957,6 +1956,7 @@ export function ThreadRelationshipsPanel(props: {
         <ThreadDetailsSection
           title={gt`Side chats`}
           variant={profile ? "profile" : "card"}
+          flat={props.flat ?? false}
           summary={
             runningSideChats > 0
               ? gt({ context: "running side chats" })`${{ count: runningSideChats }} running`
@@ -1978,8 +1978,8 @@ export function ThreadRelationshipsPanel(props: {
 }
 
 /**
- * A Duet's Solos at a glance in its details card: live work, then work that finished in the last
- * hour. History keeps everything else, archived Solos included.
+ * A Duet's live Solos: the ones working and the ones that need the user. A Solo leaves as soon as
+ * it finishes; History keeps it, with everything else the Duet delegated.
  */
 export function ThreadDetailsDuetSolos(props: {
   environmentId: EnvironmentId;
@@ -1995,10 +1995,7 @@ export function ThreadDetailsDuetSolos(props: {
     profileCaptain: props.captain,
   });
   const { solos } = lineage;
-  const rows = [
-    ...(solos?.visible ?? []),
-    ...selectRecentlyFinishedDuetSolos(solos?.rows ?? [], lineage.nowMs),
-  ];
+  const rows = solos?.visible ?? [];
   const renderSolo = ({
     key,
     target,
@@ -2041,29 +2038,33 @@ export function ThreadDetailsDuetSolos(props: {
   };
   return (
     <ThreadDetailsSection title={gt`Solos`} flat data-duet-solos>
-      <div className="flex flex-col">
-        {rows.length === 0 ? (
-          <p className="px-3 py-1.5 text-caption text-muted-foreground" data-duet-solos-empty>
-            {gt`No active Solos`}
-          </p>
-        ) : (
-          rows.map(renderSolo)
-        )}
-        <ThreadDetailsControl
-          part="choice"
-          tone="muted"
-          disabled={props.unavailable}
-          onClick={props.onOpenHistory}
+      {rows.length === 0 ? (
+        <p
+          className="flex h-10 items-center ps-2.5 text-meta text-muted-foreground"
+          data-duet-solos-empty
         >
-          <HistoryIcon aria-hidden />
-          <span className="min-w-0 flex-1 truncate">
-            {gt({ context: "Duet profile link to every Solo it delegated" })`History`}
-          </span>
-          {solos?.total ? (
-            <span className="text-caption text-muted-foreground tabular-nums">{solos.total}</span>
-          ) : null}
-        </ThreadDetailsControl>
-      </div>
+          {gt`No Solos running`}
+        </p>
+      ) : (
+        <>
+          {rows.map(renderSolo)}
+          <span aria-hidden className="mx-2.5 my-1 h-px bg-(--details-group-rim,var(--border))" />
+        </>
+      )}
+      <ThreadDetailsControl
+        part="choice"
+        tone="muted"
+        disabled={props.unavailable}
+        onClick={props.onOpenHistory}
+      >
+        <HistoryIcon aria-hidden className="size-4" />
+        <span className="min-w-0 flex-1 truncate">
+          {gt({ context: "Duet profile link to every Solo it delegated" })`History`}
+        </span>
+        {solos?.total ? (
+          <span className="text-caption text-muted-foreground tabular-nums">{solos.total}</span>
+        ) : null}
+      </ThreadDetailsControl>
     </ThreadDetailsSection>
   );
 }
@@ -2107,22 +2108,23 @@ function DuetDetailsSolo({
       data-duet-solo={isActiveDuetSoloStatus(status) ? "live" : "finished"}
       aria-label={gt`${{ title }}, ${{ status: label }}. Open Solo`}
       disabled={unavailable || target === null || (remote !== null && linked === null)}
+      className="min-h-12 sm:min-h-12"
       {...open}
     >
       <SoloMoon
         driver={driver ?? null}
         state={soloMoonState(status)}
         disc
-        size={20}
-        className="size-5"
+        size={28}
+        className="me-1 size-7"
       />
-      <span className="grid min-w-0 flex-1">
-        <span className="truncate text-label leading-5">{title}</span>
+      <span className="grid min-w-0 flex-1 gap-px">
+        <span className="truncate text-meta leading-5 text-foreground">{title}</span>
         {model ? (
           <span className="truncate text-caption leading-4 text-muted-foreground">{model}</span>
         ) : null}
       </span>
-      {status === "unknown" ? null : <SoloStatusChip status={status} />}
+      {status === "unknown" ? null : <SoloStatusChip status={status} pill />}
     </ThreadDetailsControl>
   );
 }

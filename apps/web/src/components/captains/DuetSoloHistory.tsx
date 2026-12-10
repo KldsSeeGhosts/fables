@@ -21,13 +21,11 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
-import { ChevronDownIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { isElectron } from "../../env";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import type { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
-import { useLayoutPane } from "../../layout/layoutPaneContext";
 import { cn } from "../../lib/utils";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
@@ -42,13 +40,13 @@ import { useArchivedThreadSnapshots } from "../../lib/archivedThreadsState";
 import { serverEnvironment } from "../../state/server";
 import { threadFamilies } from "../../state/threads";
 import { formatRelativeElapsed } from "../../timestampFormat";
-import { usePanelTabSlots } from "../PanelTabBreadcrumb";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { WorkingStatusShine } from "../WorkingStatusShine";
-import { Button } from "../ui/button";
 import { CaptainTaskPreview, type CaptainTaskPreviewProps } from "./CaptainTaskPreview";
 import { useCaptainTaskStatusLabel } from "./CaptainTaskRing";
 import { SoloMoon, useProviderInstanceDriver } from "../chat/SoloMoon";
+import { ThreadDetailsControl } from "../chat/ThreadDetailsControl";
+import { Text } from "../ui/text";
 import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import {
   captainLocalTaskStatus,
@@ -221,21 +219,19 @@ function TaskCardLayout({
     <li className="relative">
       <button
         type="button"
-        className="flex w-full cursor-pointer flex-col rounded-lg px-1 py-1 text-left outline-none hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.045] duet:rounded-md"
+        className="flex w-full cursor-pointer flex-col rounded-lg px-2.5 py-2 text-left outline-none hover:surface-selected-soft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         {...openProps}
       >
-        <span className="flex min-w-0 items-center gap-2 duet:gap-2.5">
-          <SoloMoon
-            driver={driver}
-            state={soloMoonState(status)}
-            className="size-3.5 shrink-0 duet:size-4"
-          />
-          <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-[18px] text-foreground duet:text-[14px]">
+        <span className="flex min-w-0 items-center gap-2.5">
+          <SoloMoon driver={driver} state={soloMoonState(status)} className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-[18px] text-foreground">
             {title}
           </span>
-          <span className="shrink-0 text-[12px] leading-4 text-(--duet-meta)">{elapsed}</span>
+          <span className="shrink-0 text-[12px] leading-4 tabular-nums text-muted-foreground">
+            {elapsed}
+          </span>
         </span>
-        <span className="mt-0.5 block truncate pl-5.5 text-[12.5px] leading-4.5 duet:pl-[26px]">
+        <span className="mt-0.5 block truncate pl-[26px] text-[12px] leading-4.5">
           <span style={{ color: statusColor[status] }}>
             {status === "working" ? (
               <WorkingStatusShine>{statusLabel}</WorkingStatusShine>
@@ -247,18 +243,8 @@ function TaskCardLayout({
         </span>
         {preview ? <CaptainTaskPreview {...preview} /> : null}
         {meta ? (
-          <span className="relative mt-2 block pl-5.5 duet:pl-[26px]">
-            <span
-              aria-hidden
-              className="absolute top-[-9px] left-[7px] hidden h-4 w-3 rounded-bl-md border-b border-l border-(--duet-hairline) duet:block"
-            />
-            <span
-              aria-hidden
-              className="absolute top-[-8px] left-[7px] h-4 w-px bg-[#e5e5e5] dark:bg-[#333] duet:hidden"
-            />
-            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-(--duet-hairline) px-2.5 py-1.5 text-[12px] text-muted-foreground duet:py-2">
-              {meta}
-            </span>
+          <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pl-[26px] text-[12px] text-muted-foreground">
+            {meta}
           </span>
         ) : null}
       </button>
@@ -414,7 +400,7 @@ function AssignmentTaskCard({
 }
 
 function DrawerEmpty({ children }: { readonly children: ReactNode }) {
-  return <p className="py-2 text-left text-[13px] text-muted-foreground">{children}</p>;
+  return <p className="px-3.5 py-2 text-left text-[13px] text-muted-foreground">{children}</p>;
 }
 
 function TaskRowCard({
@@ -441,19 +427,11 @@ function TaskRowCard({
 
 /**
  * Every piece of work a Duet delegated, newest day first, archived Solos and handoffs included. The
- * profile's Solos list shows what is live; this is where finished work stays reachable.
+ * details' Solos list shows what is live; this is where finished work stays reachable. The details
+ * pane draws its header.
  */
-export function DuetSoloHistory({
-  threadRef,
-  onClose,
-}: {
-  readonly threadRef: ScopedThreadRef;
-  readonly onClose: () => void;
-}) {
+export function DuetSoloHistory({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
   const gt = useGT();
-  const panelTabSlots = usePanelTabSlots();
-  const hideDrawerHeader = panelTabSlots?.showPanelTabs === true;
-  const addSurfaceButton = hideDrawerHeader ? null : (panelTabSlots?.addSurfaceButton ?? null);
   const captains = useCaptains(threadRef.environmentId);
   const captain = captainForThread(captains.data, threadRef.threadId);
   const assignmentIndex = useCaptainAssignments();
@@ -508,14 +486,7 @@ export function DuetSoloHistory({
   );
   if (captain === undefined) {
     return (
-      <div className="flex h-full flex-col bg-background dark:bg-[#1f1f1f]">
-        {hideDrawerHeader ? null : (
-          <DrawerHeader
-            title={gt`Solo history`}
-            onClose={onClose}
-            addSurfaceButton={addSurfaceButton}
-          />
-        )}
+      <div className="min-h-0 flex-1 px-3">
         <DrawerEmpty>
           {captains.data == null && captains.error === null ? (
             <T>Loading Duet…</T>
@@ -591,25 +562,10 @@ export function DuetSoloHistory({
   }
 
   return (
-    <div
-      className="flex h-full min-h-0 flex-col bg-background dark:bg-[#1f1f1f]"
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.stopPropagation();
-          onClose();
-        }
-      }}
-    >
-      {hideDrawerHeader ? null : (
-        <DrawerHeader
-          title={gt`Solo history in #${{ channel: captain.name }}`}
-          onClose={onClose}
-          addSurfaceButton={addSurfaceButton}
-        />
-      )}
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-4">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-1 pb-5">
         {historyIncomplete ? (
-          <div className="mb-2 text-[12px] text-[#737373] dark:text-[#9a9a9a]">
+          <div className="mb-2 px-3.5 text-[12px] text-muted-foreground">
             <T>Some older delegated tasks are not available from this server.</T>
           </div>
         ) : null}
@@ -629,27 +585,33 @@ export function DuetSoloHistory({
               const expanded = groupExpansion[group.key] ?? group.today;
               return (
                 <section key={group.key}>
-                  <button
-                    type="button"
-                    aria-expanded={expanded}
-                    className="mb-2 flex h-6 cursor-pointer items-center gap-1 rounded-full bg-black/[0.045] px-2 text-[12px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:bg-white/[0.055]"
-                    onClick={() =>
-                      setGroupExpansion((current) => ({
-                        ...current,
-                        [group.key]: !expanded,
-                      }))
-                    }
-                  >
-                    <span>{group.label}</span>
-                    <span aria-hidden>·</span>
-                    <span>{group.rows.length}</span>
-                    <ChevronDownIcon
-                      aria-hidden
-                      className={cn("size-3 transition-transform", !expanded && "-rotate-90")}
-                    />
-                  </button>
+                  <div className="flex min-h-7 items-center ps-3.5 pe-2.5 text-muted-foreground">
+                    <ThreadDetailsControl
+                      part="heading"
+                      className="min-h-7"
+                      aria-expanded={expanded}
+                      onClick={() =>
+                        setGroupExpansion((current) => ({
+                          ...current,
+                          [group.key]: !expanded,
+                        }))
+                      }
+                    >
+                      <Text variant="meta" emphasis tone="inherit" render={<h3 />}>
+                        {group.label}
+                      </Text>
+                      <ChevronDownIcon
+                        aria-hidden
+                        className={cn(
+                          "-ms-1 size-3.5 shrink-0 transition-[rotate] motion-reduce:transition-none",
+                          !expanded && "-rotate-90",
+                        )}
+                      />
+                      <span className="ms-auto text-caption tabular-nums">{group.rows.length}</span>
+                    </ThreadDetailsControl>
+                  </div>
                   {expanded ? (
-                    <ul className="flex flex-col gap-[18px]">
+                    <ul className="flex flex-col rounded-xl bg-(--details-group-fill,var(--card)) p-1 inset-ring inset-ring-(--details-group-rim,var(--border))">
                       {group.rows.map((row) => (
                         <TaskRowCard
                           key={row.key}
@@ -670,7 +632,7 @@ export function DuetSoloHistory({
           <button
             type="button"
             disabled={history.isPending}
-            className="mt-3 h-7 cursor-pointer rounded-md border border-border px-2 text-[12px] text-muted-foreground hover:text-foreground disabled:cursor-default disabled:opacity-60"
+            className="mt-3 ms-1 h-7 cursor-pointer rounded-md border border-border px-2 text-[12px] text-muted-foreground hover:text-foreground disabled:cursor-default disabled:opacity-60"
             onClick={history.loadMore}
           >
             <T>Load more</T>
@@ -689,42 +651,4 @@ function startOfDay(timestampMs: number): number {
 
 function rowTime(date: Date): number {
   return date.getTime();
-}
-
-function DrawerHeader({
-  title,
-  onClose,
-  addSurfaceButton,
-}: {
-  readonly title: string;
-  readonly onClose: () => void;
-  readonly addSurfaceButton?: ReactNode;
-}) {
-  const gt = useGT();
-  const { trailingEdge } = useLayoutPane();
-  return (
-    <div
-      className={cn(
-        "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center justify-between gap-2 px-4",
-        isElectron && "drag-region",
-        isElectron && trailingEdge && "wco:pr-(--workspace-native-controls-inset)",
-      )}
-    >
-      <div className="flex min-w-0 items-center gap-1">
-        <h2 className="min-w-0 truncate text-[13px] font-medium text-foreground">{title}</h2>
-      </div>
-      <div className="flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]">
-        {addSurfaceButton}
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="size-7"
-          aria-label={gt`Close Solo history`}
-          onClick={onClose}
-        >
-          <XIcon />
-        </Button>
-      </div>
-    </div>
-  );
 }

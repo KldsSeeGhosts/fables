@@ -55,6 +55,7 @@ import { useClosedViewStore } from "~/closedViewStore";
 // The route loads ChatView lazily, and its first transform (React Compiler over ~4k lines)
 // takes 6-11s; importing it here keeps that out of the test's timeout.
 import "~/components/ChatView";
+import { openThreadDetails } from "~/components/chat/threadDetailsTab";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { resetConfirmDialogForTests } from "~/confirmDialog";
 import { selectThreadDiffPanelSelection, useDiffPanelStore } from "~/diffPanelStore";
@@ -386,8 +387,10 @@ it("opens a linked Linear issue from an inactive thread's sidebar badge", async 
   await expect.element(linkedPr).not.toBeInTheDocument();
   await userEvent.click(page.getByRole("button", { name: issue.key, exact: true }));
   await vi.waitFor(() => expect(issueScroller().scrollTop).toBe(issueScrollTop));
-  await act(() => useRightPanelStore.getState().close(scopeThreadRef(ENVIRONMENT_ID, linked.id)));
-  // A wide pane keeps the thread details docked beside the conversation.
+  await act(() => {
+    useRightPanelStore.getState().close(scopeThreadRef(ENVIRONMENT_ID, linked.id));
+    openThreadDetails(scopeThreadRef(ENVIRONMENT_ID, linked.id));
+  });
   await expect
     .element(
       page.getByRole("region", { name: "Thread details" }).getByRole("link", {
@@ -1477,20 +1480,21 @@ it("a shortcut conditioned on rightPanelOpen sees the thread's open right panel"
   });
   // Panes retired rightPanel.new; the side pane is the thread's right panel.
   const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
+  using _surfaces = {
+    [Symbol.dispose]: () => useRightPanelStore.getState().close(threadRef),
+  };
   const sidePaneOpen = () =>
     selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef).isOpen;
   const composer = page.getByTestId("composer-editor");
-  const details = page.getByRole("button", { name: "Toggle thread details panel", exact: true });
+  const details = page.getByRole("button", { name: "Toggle details", exact: true });
   await expect.element(details).toBeVisible();
   // As clicking the panel toggle and its Files tab did.
   await act(() => useRightPanelStore.getState().open(threadRef, "files"));
   await vi.waitFor(() => expect(sidePaneOpen()).toBe(true));
-  const detailsOpen = details.element().getAttribute("aria-expanded");
+  await expect.element(details).toHaveAttribute("aria-pressed", "false");
   await composer.click();
   await userEvent.keyboard("{Control>}t{/Control}");
-  await expect
-    .element(details)
-    .toHaveAttribute("aria-expanded", detailsOpen === "true" ? "false" : "true");
+  await expect.element(details).toHaveAttribute("aria-pressed", "true");
   expect(sidePaneOpen()).toBe(true);
 });
 
@@ -1593,7 +1597,7 @@ it("a subagent tab shows its read-only bar under no header of its own", async ()
   // Side chats an earlier test left in the pane layout and panel store stay open here.
   const resetStores = () => {
     useLayoutStore.getState().reset();
-    useRightPanelStore.setState({ byThreadKey: {}, threadPanelVisibilityByThreadKey: {} });
+    useRightPanelStore.setState({ byThreadKey: {} });
   };
   resetStores();
   using _stores = { [Symbol.dispose]: resetStores };
@@ -2092,8 +2096,8 @@ it("keeps the Duet composer footer in bounds and usable at narrow widths", async
   await expect.element(editor).toHaveFocus();
   await page.viewport(1050, 900);
   setAppearanceMode("dark");
-  await screen.getByRole("button", { name: "Toggle right panel" }).click();
-  await expect.element(screen.getByRole("region", { name: "Duet profile" })).toBeVisible();
+  await screen.getByRole("button", { name: "Toggle details" }).click();
+  await expect.element(screen.getByRole("region", { name: "Thread details" })).toBeVisible();
   await vi.waitFor(() => assertComposerFooterBounds(composer));
 });
 
@@ -2194,21 +2198,18 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
   });
   const rem = parseFloat(getComputedStyle(root).fontSize);
   const openConversation = async (threadId: ThreadId, duetLayout: boolean) => {
-    await act(() => {
-      useRightPanelStore
-        .getState()
-        .setThreadPanelOpen(scopeThreadRef(ENVIRONMENT_ID, threadId), "inline", false);
-      return router.navigate({
+    await act(() =>
+      router.navigate({
         to: "/$environmentId/$threadId",
         params: { environmentId: ENVIRONMENT_ID, threadId },
-      });
-    });
+      }),
+    );
     const turn = threadId === chorus.id ? chorus.runs.length - 1 : 0;
     const answer = screen.getByText(`Answer ${turn} for ${threadId}.`, { exact: true });
     await expect.element(answer).toBeVisible();
     const frame = screen.getByRole("region", { name: "Conversation" }).getByTitle("Wide report");
     await expect.element(frame).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Duet profile" }).query()).toBeNull();
+    expect(screen.getByRole("region", { name: "Thread details" }).query()).toBeNull();
     const lane = answer.element().closest<HTMLElement>(".chat-content-lane")!;
     const canvas = lane.closest<HTMLElement>("[data-chat-canvas]")!;
     await vi.waitFor(() =>
@@ -2292,8 +2293,8 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
 
   root.dataset.chatWidth = "comfortable";
   const profileLayout = await openConversation(chorus.id, true);
-  await screen.getByRole("button", { name: "Toggle right panel" }).click();
-  const profile = screen.getByRole("region", { name: "Chorus profile" });
+  await screen.getByRole("button", { name: "Toggle details" }).click();
+  const profile = screen.getByRole("region", { name: "Thread details" });
   await expect.element(profile).toBeVisible();
   const previewRow = profileLayout.frame.element().closest<HTMLElement>(".html-preview-lane")!;
   const profileScroller = previewRow.closest<HTMLElement>(".messages-timeline-scroll")!;
@@ -2333,7 +2334,7 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
   await expanded.getByRole("button", { name: "Close" }).click();
   await expect.element(expanded).not.toBeInTheDocument();
 
-  await screen.getByRole("button", { name: "Toggle right panel" }).click();
+  await screen.getByRole("button", { name: "Toggle details" }).click();
   await page.viewport(2000, 900);
   for (const [thread, duetLayout] of [
     [chorus, true],
@@ -2560,7 +2561,7 @@ it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full t
     router: false,
   });
   const openPane = screen.getByTestId("side-thread-pane");
-  const profile = screen.getByRole("region", { name: "Duet profile" });
+  const profile = screen.getByRole("region", { name: "Thread details" });
   const primaryChat = screen.getByRole("button", { name: "Duet menu for Ye" });
   const editor = screen.getByTestId("composer-editor");
   await expect.element(editor).toBeVisible();
@@ -2579,7 +2580,7 @@ it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full t
       expect.objectContaining({ type: "thread.stop", threadId: duet.id }),
     ),
   );
-  await screen.getByRole("button", { name: "Toggle right panel" }).click();
+  await screen.getByRole("button", { name: "Toggle details" }).click();
   const firstRow = profile.getByRole("button", { name: /Review the layout, Working/ });
   await firstRow.click();
   await expect.element(openPane).toHaveAttribute("data-side-chat-pane", first.id);
@@ -2924,34 +2925,23 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   await expect.element(screen.getByRole("img", { name: "layout.png" })).toBeVisible();
   assertAligned();
 
-  // Details can show the conversation's lineage before Profile is open.
-  const details = () => page.elementLocator(document.querySelector("[data-thread-details-panel]")!);
-  await vi.waitFor(() =>
-    expect(document.querySelector("[data-thread-details-panel='inline']")).not.toBeNull(),
-  );
-  const detailsLineage = () => details().getByRole("region", { name: "Lineage" });
-  await detailsLineage().getByRole("button", { name: "Lineage actions" }).click();
-  await expect.element(page.getByRole("menuitem", { name: "View Solo history" })).toBeVisible();
-  await userEvent.keyboard("{Escape}");
-  expect(details().getByRole("region", { name: "Side chats" }).elements()).toHaveLength(0);
-  expect(page.getByRole("region", { name: "Duet profile" }).elements()).toHaveLength(0);
+  // Details stay closed until asked for.
+  expect(document.querySelector("[data-thread-details-panel]")).toBeNull();
 
   await page.viewport(1280, 900);
-  await screen.getByRole("button", { name: "Toggle right panel" }).click();
-  const profile = page.getByRole("region", { name: "Duet profile" });
-  await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
-  await expect.element(profile.getByText(/^Nothing scheduled\. Ask Maria/)).toBeVisible();
+  await screen.getByRole("button", { name: "Toggle details" }).click();
+  const profile = page.getByRole("region", { name: "Thread details" });
+  const paneHeading = page.getByRole("heading", { name: "Details", exact: true });
+  await expect.element(paneHeading).toBeVisible();
   expect(activeSurface()).toBe("captain-brief");
   const lineageRow = profile.getByRole("button", { name: /Review the layout, Working/ });
   await expect.element(lineageRow).toBeVisible();
   await expect.element(profile.getByRole("region", { name: "Side chats" })).not.toBeInTheDocument();
-  // Profile's Now tab takes the details card off the canvas; its Solos stand in for Lineage.
-  await vi.waitFor(() => {
-    const cards = document.querySelectorAll("[data-thread-details-panel]");
-    expect(cards).toHaveLength(1);
-    expect(cards[0]!.closest("[data-duet-details-slot]")).not.toBeNull();
-  });
-  expect(details().getByRole("region", { name: "Lineage" }).elements()).toHaveLength(0);
+  // A Duet's Solos stand in for Lineage.
+  expect(profile.getByRole("region", { name: "Lineage" }).elements()).toHaveLength(0);
+  expect(
+    document.querySelector("[data-thread-details-panel]")?.closest("[data-thread-details-pane]"),
+  ).not.toBeNull();
   const chatPane = () => body()!.closest<HTMLElement>("[data-layout-pane-id]")!;
   const profilePane = () => profile.element().closest<HTMLElement>("[data-layout-pane-id]")!;
   await vi.waitFor(() => {
@@ -2969,9 +2959,6 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   await userEvent.keyboard("{ArrowLeft}");
   await expect.element(resize).toHaveAttribute("aria-valuenow", "356");
   expect(JSON.parse(localStorage.getItem(widthKey)!)).toBe(356);
-  const avatar = profile
-    .element()
-    .querySelector<HTMLElement>("[data-duet-profile-header] [data-captain-avatar]")!;
   const composerWidth = () => body()!.getBoundingClientRect().width;
   expect(profile.element().querySelector("[data-chat-composer-resting-controls]")).toBeNull();
 
@@ -2997,7 +2984,6 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   try {
     await mouse("mouseMoved", 116);
     await expect.element(resize).toHaveAttribute("aria-valuenow", "240");
-    expect(avatar.getBoundingClientRect().width).toBe(34);
     expect(profile.element().scrollWidth).toBeLessThanOrEqual(profile.element().clientWidth + 1);
     expect(composerWidth()).toBeGreaterThan(composerAt356);
     await expect.element(lineageRow).toBeVisible();
@@ -3005,7 +2991,6 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
 
     await mouse("mouseMoved", 0);
     await expect.element(resize).toHaveAttribute("aria-valuenow", "356");
-    expect(avatar.getBoundingClientRect().width).toBe(34);
     await vi.waitFor(() => expect(composerWidth()).toBeCloseTo(composerAt356, 0));
   } finally {
     await mouse("mouseReleased", 0);
@@ -3039,9 +3024,9 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   await expect.element(effort).toHaveAttribute("aria-label", "Reasoning: Low");
   await expect.element(machine).toBeVisible();
 
-  // Hiding Lineage from the hosted card's menu leaves Profile's Solos available.
-  expect(page.getByRole("region", { name: "Duet profile" }).elements()).toHaveLength(1);
-  await details().click({ button: "right" });
+  // Hiding Lineage from the details menu leaves a Duet's Solos available.
+  expect(page.getByRole("region", { name: "Thread details" }).elements()).toHaveLength(1);
+  await profile.click({ button: "right" });
   await page.getByRole("menuitemcheckbox", { name: "Lineage", exact: true }).click();
   await expect.element(lineageRow).toBeVisible();
   await userEvent.keyboard("{Escape}");
@@ -3081,7 +3066,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   );
   assertSeparatePanes();
 
-  await profile.getByRole("heading", { name: "Maria" }).click();
+  await paneHeading.click();
   expect(selectFocusedTab(layout())?.content).toMatchObject({ surfaceId: "captain-brief" });
   await userEvent.keyboard("{ControlOrMeta>}t{/ControlOrMeta}");
   await expect.element(launcher).toBeVisible();
@@ -3097,7 +3082,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     }),
   );
   assertSeparatePanes();
-  await profile.getByRole("heading", { name: "Maria" }).click();
+  await paneHeading.click();
   await userEvent.keyboard("{ControlOrMeta>}t{/ControlOrMeta}");
   await expect.element(launcher).toBeVisible();
   await userEvent.keyboard("{Escape}");
@@ -3105,7 +3090,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   expect(editor.element().textContent).toContain("Keep my draft");
   expect(editor.element().textContent).toContain("Second line");
 
-  await profile.getByRole("heading", { name: "Maria" }).click();
+  await paneHeading.click();
   await userEvent.keyboard("{ControlOrMeta>}t{/ControlOrMeta}");
   await launcher.getByRole("button", { name: /^Terminal/ }).click();
   await expect.element(launcher).not.toBeInTheDocument();
@@ -3138,28 +3123,30 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
       threadRef,
     );
   const sessionIds = drawerState().terminalIds;
-  await profile.getByRole("heading", { name: "Maria" }).click();
+  await paneHeading.click();
   await userEvent.keyboard("{ControlOrMeta>}j{/ControlOrMeta}");
   await vi.waitFor(() => expect(terminalPane()).toBeUndefined());
   expect(drawerState().terminalIds).toEqual(sessionIds);
-  await profile.getByRole("heading", { name: "Maria" }).click();
+  await paneHeading.click();
   await userEvent.keyboard("{ControlOrMeta>}j{/ControlOrMeta}");
   await assertTerminalBelow();
   expect(drawerState().terminalIds).toEqual(sessionIds);
   expect(openedTerminal).toHaveBeenCalledOnce();
 
-  // A workspace surface the user picks stays picked when the sidebar is toggled.
-  await profile.getByRole("button", { name: "Add panel surface" }).click();
+  // Details come forward over a surface the user picked, then close the pane; the pick stays.
+  await page
+    .elementLocator(document.querySelector("[data-thread-details-pane]")!)
+    .getByRole("button", { name: "Add panel surface" })
+    .click();
   await page.getByRole("menuitem", { name: /^Files/ }).click();
   await vi.waitFor(() => expect(activeSurface()).toBe("files"));
-  await screen.getByRole("button", { name: "Toggle right panel" }).click();
-  await screen.getByRole("button", { name: "Toggle right panel" }).click();
-  await vi.waitFor(() =>
-    expect(
-      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef).isOpen,
-    ).toBe(true),
-  );
-  expect(activeSurface()).toBe("files");
+  const panelState = () =>
+    selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef);
+  await screen.getByRole("button", { name: "Toggle details" }).click();
+  await vi.waitFor(() => expect(activeSurface()).toBe("captain-brief"));
+  await screen.getByRole("button", { name: "Toggle details" }).click();
+  await vi.waitFor(() => expect(panelState().isOpen).toBe(false));
+  expect(panelState().surfaces.map(({ id }) => id)).toContain("files");
 
   await act(() =>
     router.navigate({
@@ -3287,6 +3274,7 @@ it("a new thread on a branch with changes opens them from thread details", async
     // AppRoot brings its own router.
     router: false,
   });
+  await page.getByRole("button", { name: "Toggle details" }).click();
   const changesRow = page.getByRole("button", {
     name: /^Changes\s*vs main\s*150 additions, 97 deletions/,
   });

@@ -47,12 +47,13 @@ html:root[data-app-shell="duet"] {
   --duet-details-popover-muted: var(--muted-foreground);
   --duet-composer-fill: var(--card);
   --duet-overview-fill: var(--duet-card);
-  --duet-profile-muted: var(--contrast-muted-foreground);
   --duet-details-tray-fill: var(--muted);
   --duet-details-tray-stroke: var(--duet-hairline);
-  --duet-details-tray-shadow: 0 1px 2px rgb(0 0 0 / 8%);
   --duet-details-card-fill: var(--card);
-  --duet-details-card-shadow: var(--duet-details-tray-shadow);
+  /* The details pane is an inspector: groups of rows raised on a recessed plane. */
+  --details-pane-fill: var(--duet-details-tray-fill);
+  --details-group-fill: var(--duet-details-card-fill);
+  --details-group-rim: var(--duet-details-tray-stroke);
 
   /* The light message surface is nearly the page colour; tint it so the bubble separates. */
   @variant light {
@@ -61,19 +62,6 @@ html:root[data-app-shell="duet"] {
 }
 
 html:root[data-app-shell="duet"] {
-  [data-duet-profile] {
-    --muted-foreground: var(--duet-profile-muted);
-    --contrast-muted-foreground: color-mix(
-      in oklab,
-      color-mix(
-        in oklab,
-        var(--muted-foreground) var(--appearance-contrast-base),
-        var(--background)
-      ),
-      var(--appearance-contrast-target) var(--appearance-contrast-boost)
-    );
-  }
-
   [data-pane-cut],
   [data-pane-notch-corner],
   [data-pane-bar-corner] {
@@ -138,44 +126,17 @@ html:root[data-app-shell="duet"] {
     height: 12px;
   }
 
-  /* Docked or floating, the details panel is one card so it stands apart from the conversation. */
-  [data-thread-details-panel="inline"],
-  [data-thread-details-panel="popover"] {
-    @apply surface-popover;
+  /* The pane's rows read as one family with the groups they sit in. */
+  [data-thread-details-pane] {
     --muted-foreground: var(--duet-details-popover-muted);
     --dim-foreground: var(--duet-details-popover-muted);
-    --contrast-muted-foreground: color-mix(
-      in oklab,
-      color-mix(in oklab, var(--muted-foreground) var(--appearance-contrast-base), var(--popover)),
-      var(--appearance-contrast-target) var(--appearance-contrast-boost)
-    );
-    --contrast-dim-foreground: var(--contrast-muted-foreground);
-    overflow: clip;
-    border-radius: 1rem;
   }
 
-  .thread-details-stack {
-    --tray-fill: var(--duet-details-tray-fill);
-    --tray-stroke: var(--duet-details-tray-stroke);
-    --tray-shadow: var(--duet-details-tray-shadow);
-    --composer-fill: linear-gradient(var(--duet-details-card-fill), var(--duet-details-card-fill));
-    --composer-shadow: var(--duet-details-card-shadow);
-    gap: 0;
-  }
-
-  .thread-details-stack > [data-thread-details-card] ~ [data-thread-details-card] {
-    padding-block-start: 0.375rem;
-    margin-block-start: 0.375rem;
-  }
-
-  /* Flat cards keep their own padding; the gap between cards is margin alone. */
-  .thread-details-stack > [data-thread-details-card] ~ [data-thread-details-card="flat"] {
-    padding-block-start: 0.125rem;
-  }
-
-  /* A card whose rows all render nothing (no usage or context yet) draws no empty frame. */
-  .thread-details-stack > [data-thread-details-card="flat"]:has(> :only-child:empty) {
-    display: none;
+  /* A dark field well would read as a hole in a raised group. */
+  [data-details-group] {
+    @variant dark {
+      --well-fill: color-mix(in oklab, var(--foreground) 6%, var(--details-group-fill));
+    }
   }
 
   [data-preview-panel-mode] {
@@ -481,38 +442,5 @@ html:root[data-app-shell="duet"] {
   [data-chat-composer-overlay][data-chat-composer-layout="hero"]
     > .chat-composer-lane.max-h-\[45\%\] {
     margin-block-start: -6px;
-  }
-}
-
-/* A Duet's Tasks and Workspace tabs are each one panel. Its sections, the details card it hosts among them, sit on the
-   sidebar and are split by one hairline each; the components drop their own cards. A section
-   that renders nothing (a details block whose rows are all empty) is skipped, so lines never
-   double or dangle. */
-[data-duet-profile-now],
-[data-duet-profile-workspace-tab],
-[data-duet-now-group] {
-  --duet-now-line: color-mix(in srgb, var(--foreground) 9%, transparent);
-
-  > * + * {
-    margin-block-start: 0.875rem;
-    border-block-start: 1px solid var(--duet-now-line);
-    padding-block-start: 0.875rem;
-  }
-}
-
-:is([data-duet-profile-now], [data-duet-profile-workspace-tab])
-  [data-thread-details-panel="slot"]
-  .thread-details-stack {
-  gap: 0;
-
-  > [data-thread-details-hosted]:has(> :last-child > :only-child:empty) {
-    display: none;
-  }
-
-  > [data-thread-details-hosted]:not(:has(> :last-child > :only-child:empty))
-    ~ [data-thread-details-hosted]:not(:has(> :last-child > :only-child:empty)) {
-    margin-block-start: 0.875rem;
-    border-block-start: 1px solid var(--duet-now-line);
-    padding-block-start: 0.875rem;
   }
 }

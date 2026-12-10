@@ -178,7 +178,7 @@ vi.mock(import("../../state/query"), async (importOriginal) => ({
     }) as never,
 }));
 
-import { selectThreadPanelOpen, useRightPanelStore } from "../../rightPanelStore";
+import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
 import { CaptainsWorkspace } from "./CaptainsWorkspace";
 
 const threadRef = { environmentId, threadId: captain.primaryThreadId };
@@ -206,11 +206,8 @@ async function activate(locator: Locator) {
 }
 
 const detailsOpen = (ref: typeof threadRef) =>
-  selectThreadPanelOpen(
-    useRightPanelStore.getState().threadPanelVisibilityByThreadKey,
-    ref,
-    "popover",
-  );
+  selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref).activeSurfaceId ===
+  "captain-brief";
 
 it("lays out Duets, active work and a markdown brief, and opens cards in the conversation", async () => {
   using _fixture = useFixture([captain], new Map([[captain.id, snapshot]]));
@@ -284,7 +281,7 @@ it("shows long briefs three items at a time and collects Duets without a brief",
 
   await expect.element(screen.getByRole("article", { name: "Iris" })).not.toBeInTheDocument();
   await expect.element(screen.getByText("No recap yet")).toBeVisible();
-  // The recap lives in the Duet's details card, so setting it up opens the card.
+  // The recap lives in the Duet's details, so setting it up opens them.
   await activate(screen.getByRole("button", { name: "Set up the recap for Iris" }));
   expect(openThread).toHaveBeenLastCalledWith(irisRef);
   expect(detailsOpen(irisRef)).toBe(true);

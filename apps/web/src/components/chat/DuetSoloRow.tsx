@@ -12,10 +12,12 @@ import { SoloMoon } from "./SoloMoon";
 const WORKING = {
   label: msg({ context: "Solo row status" })`Working`,
   text: "text-(--duet-working-text,var(--info-foreground))",
+  pill: "bg-(--duet-working-text,var(--info-foreground))/10",
 };
 const DONE = {
   label: msg({ context: "Solo row status" })`Done`,
   text: "text-(--duet-ready-text,var(--success-foreground))",
+  pill: "bg-(--duet-ready,var(--success))/12",
 };
 const STATUS = {
   working: WORKING,
@@ -23,20 +25,24 @@ const STATUS = {
   "needs-input": {
     label: msg({ context: "Solo row status" })`Needs you`,
     text: "text-(--duet-needs-input-text,var(--warning-foreground))",
+    pill: "bg-(--duet-needs-input,var(--warning-foreground))/12",
   },
   ready: DONE,
   done: DONE,
   failed: {
     label: msg({ context: "Solo row status" })`Failed`,
     text: "text-error-foreground",
+    pill: "bg-error-foreground/10",
   },
   stopped: {
     label: msg({ context: "Solo row status" })`Stopped`,
     text: "text-muted-foreground",
+    pill: "bg-foreground/6",
   },
   offline: {
     label: msg({ context: "Solo row status" })`Offline`,
     text: "text-muted-foreground",
+    pill: "bg-foreground/6",
   },
 };
 
@@ -46,8 +52,15 @@ export function soloStatusLabel(status: SoloStatus, m: ReturnType<typeof useMess
   return m(STATUS[status].label);
 }
 
-/** A Solo's status word; finished work reads as a green "Done" chip. */
-export function SoloStatusChip({ status }: { readonly status: SoloStatus }) {
+/** A Solo's status word; finished work reads as a green "Done" chip. With `pill`, every status
+ * sits in a tinted chip, as in the details pane's list. */
+export function SoloStatusChip({
+  status,
+  pill = false,
+}: {
+  readonly status: SoloStatus;
+  readonly pill?: boolean;
+}) {
   const m = useMessages();
   const visual = STATUS[status];
   return (
@@ -56,6 +69,8 @@ export function SoloStatusChip({ status }: { readonly status: SoloStatus }) {
         "inline-flex shrink-0 items-center gap-1.5 text-meta",
         visual.text,
         visual === DONE && "rounded-full bg-(--duet-ready,var(--success))/12 px-2 py-0.5",
+        pill && "h-5.5 rounded-full px-2 text-caption font-medium",
+        pill && visual.pill,
       )}
     >
       {status === "offline" ? <WifiOffIcon aria-hidden className="size-3" /> : null}

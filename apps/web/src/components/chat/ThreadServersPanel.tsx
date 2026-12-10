@@ -62,6 +62,7 @@ const serverKey = (server: DiscoveredLocalServer) => `${server.pid}:${server.por
 interface ThreadServersPanelProps {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
+  readonly flat?: boolean;
 }
 
 /** Local servers the thread's terminals and agent started. Hidden while none run. */
@@ -212,6 +213,7 @@ function ThreadServersList(props: ThreadServersPanelProps) {
     <ThreadDetailsSection
       title={gt({ context: "thread details section: running dev servers" })`Servers`}
       summary={gt({ context: "running dev servers" })`${{ count: servers.length }} running`}
+      flat={props.flat ?? false}
     >
       <ul className="m-0 list-none p-0">
         {servers.slice(0, visibleCount).map((server, index) => {

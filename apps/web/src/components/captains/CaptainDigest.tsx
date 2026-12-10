@@ -83,7 +83,7 @@ export function CaptainMorningBriefControl({
   const dirty = time !== null || enabled !== null;
   const shownError = error ?? (task?.lastRunStatus === "failed" ? task.lastRunError : null);
   return (
-    // Lines up with the details card's rows: same inset, icon size and gap.
+    // Lines up with the details rows: same inset, icon size and gap.
     <div className="ps-2.5 pe-1 py-1.5">
       <div className="flex min-w-0 items-center gap-2.5">
         <SunriseIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />

@@ -37,12 +37,10 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { useDiffPanelStore } from "../../diffPanelStore";
-import { type ThreadPanelPresentation } from "../../rightPanelLayout";
-import {
-  selectThreadPanelOpen,
-  type RightPanelSurface,
-  useRightPanelStore,
-} from "../../rightPanelStore";
+import { type RightPanelSurface, useRightPanelStore } from "../../rightPanelStore";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { isThreadDetailsShown } from "../../layout/threadDetailsSlot";
+import { openThreadDetails, threadDetailsViewAtom } from "./threadDetailsTab";
 import { requestWorkspaceContentFocus, requestWorkspaceFocus } from "../../lib/workspaceFocus";
 import { setActivePreviewTab } from "../../previewStateStore";
 import { isBrowserSettingsReadError } from "../../browser/openFileInPreview";
@@ -70,7 +68,6 @@ interface RightPanelActionsInput {
   readonly activePreviewState: ThreadPreviewState;
   readonly serverSettings: ServerSettings | null;
   readonly pullRequestPanelTarget: ReturnType<typeof threadPullRequestPanelTarget> | null;
-  readonly threadPanelPresentation: ThreadPanelPresentation;
   readonly isServerThread: boolean;
   /** A side chat pane; the main view already answers preview bus actions. */
   readonly embedded: boolean;
@@ -108,7 +105,6 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     activePreviewState,
     serverSettings,
     pullRequestPanelTarget,
-    threadPanelPresentation,
     isServerThread,
     embedded,
     diffAvailable,
@@ -268,18 +264,14 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   const activateRightPanelSurfaceStable = useStableCallback(activateRightPanelSurface);
   const toggleThreadPanel = () => {
     if (!activeThreadRef) return;
-    const store = useRightPanelStore.getState();
-    if (threadPanelPresentation === "inline") {
-      const open = selectThreadPanelOpen(
-        store.threadPanelVisibilityByThreadKey,
-        activeThreadRef,
-        "inline",
-      );
-      if (!open) requestWorkspaceFocus({ area: "details" });
-      else if (document.activeElement?.closest('[data-workspace-area="details"]'))
-        requestWorkspaceContentFocus();
+    if (!isThreadDetailsShown(activeThreadRef)) {
+      appAtomRegistry.set(threadDetailsViewAtom(activeThreadRef), "details");
+    } else if (document.activeElement?.closest('[data-workspace-area="details"]')) {
+      requestWorkspaceContentFocus();
     }
-    store.toggleThreadPanel(activeThreadRef, threadPanelPresentation);
+    toggleThreadSurfaceTab(activeThreadRef, "captain-brief", () =>
+      useRightPanelStore.getState().toggle(activeThreadRef, "captain-brief"),
+    );
   };
   const toggleThreadPanelStable = useStableCallback(toggleThreadPanel);
   const addPullRequestSurface = () => {
@@ -325,6 +317,11 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   // opens Diff, or Files for a draft that cannot show a diff yet.
   const openSidePaneDefault = (): boolean => {
     if (!activeThreadRef) return false;
+    // A Duet's work is its Solos, which its details lead with.
+    if (isCaptainThreadId(activeThreadRef.threadId)) {
+      openThreadDetails(activeThreadRef);
+      return true;
+    }
     const opensOn = getLayoutBehavior().sidePaneOpensOn;
     if ((opensOn === "diff" || opensOn === "last-used") && isServerThread && diffAvailable)
       return (addDiffSurface(), true);

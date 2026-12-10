@@ -102,7 +102,7 @@ import { ChorusSkyMotion, observeSkyBadge } from "./ChorusSkyMotion";
 import { SoloMoon, useProviderInstanceDriver } from "../chat/SoloMoon";
 import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import { CaptainTaskRing } from "./CaptainTaskRing";
-import { openThreadDetails } from "./captainBriefTab";
+import { openThreadDetails } from "../chat/threadDetailsTab";
 import { CaptainProfileDialogs, useCaptainProfile } from "./CaptainBriefPanel";
 import { CaptainEditorDialog } from "./CaptainEditorDialog";
 import { useDuetPrewarm } from "./duetWarmCache";

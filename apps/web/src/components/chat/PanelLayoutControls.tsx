@@ -4,14 +4,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { isCaptainThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import {
-  ListFilterIcon,
-  Maximize2Icon,
-  Minimize2Icon,
-  PanelRightIcon,
-  PlusIcon,
-  XIcon,
-} from "lucide-react";
+import { Maximize2Icon, Minimize2Icon, PanelRightIcon, PlusIcon, XIcon } from "lucide-react";
 import { memo, useRef } from "react";
 import { requestWorkspaceContentFocus } from "~/lib/workspaceFocus";
 
@@ -21,15 +14,13 @@ import { closeLayoutTabByUser, openLayoutNewTab } from "../../layout/layoutActio
 import { findLayoutTab, type LayoutState, type LayoutTab } from "../../layout/layoutModel";
 import { useLayoutPane } from "../../layout/layoutPaneContext";
 import { useLayoutStore } from "../../layout/layoutStore";
-import type { ThreadPanelPresentation } from "../../rightPanelLayout";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { Button } from "../ui/button";
-import { PopoverCreateHandle, PopoverTrigger } from "../ui/popover";
 import { useMobileSidebarSheetMounted } from "../ui/sidebar";
 import { Toggle } from "../ui/toggle";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
-export interface RightPanelToggleControl {
+export interface DetailsToggleControl {
   readonly open: boolean;
   readonly shortcutLabel: string | null;
   readonly onToggle: () => void;
@@ -37,53 +28,73 @@ export interface RightPanelToggleControl {
 
 export interface PanelLayoutControlsProps {
   showThreadPanelControl?: boolean;
-  threadPanelOpen: boolean;
-  threadPanelPresentation: ThreadPanelPresentation;
-  threadPanelPopoverHandle?: ReturnType<typeof PopoverCreateHandle>;
-  threadPanelShortcutLabel: string | null;
-  onToggleThreadPanel: () => void;
+  /** The thread's details pane, the side pane every thread opens on. */
+  details: DetailsToggleControl;
   /** Shown instead of the toggle's label when there is no thread to detail. */
   disabledReason?: string | null;
-  /** Duet's right sidebar toggle, after the details toggle. */
-  rightPanel?: RightPanelToggleControl | null | undefined;
 }
 
-/** The right sidebar toggle in Duet's header chrome. */
-function DuetRightPanelToggle({ control }: { control: RightPanelToggleControl }) {
+/** Opens and closes the thread's details pane. */
+function DetailsToggle({
+  control,
+  disabledReason,
+}: {
+  control: DetailsToggleControl;
+  disabledReason: string | null;
+}) {
   const gt = useGT();
-  const label = gt`Toggle right panel`;
+  const duet = isDuetShellEnabled();
+  const label = gt`Toggle details`;
   const closeFromPanelByPointer = useRef(false);
+  const buttonProps = {
+    "aria-label": label,
+    "aria-pressed": control.open,
+    disabled: disabledReason !== null,
+    onPointerDown: () => {
+      closeFromPanelByPointer.current =
+        control.open &&
+        document.activeElement?.closest(
+          '[data-workspace-area="panel"], [data-workspace-area="details"]',
+        ) != null;
+    },
+    onClick: (event: { detail: number }) => {
+      const shouldFocusChat = event.detail > 0 && closeFromPanelByPointer.current;
+      closeFromPanelByPointer.current = false;
+      control.onToggle();
+      if (shouldFocusChat) requestWorkspaceContentFocus();
+    },
+  };
   return (
     <SharedTooltipTrigger
-      render={<span className="flex shrink-0" />}
+      render={<span className="flex shrink-0" data-thread-panel-toggle />}
       label={
-        control.shortcutLabel
-          ? gt`Toggle right panel (${{ shortcut: control.shortcutLabel }})`
-          : label
+        disabledReason ??
+        (control.shortcutLabel
+          ? gt`Toggle details (${{ shortcut: control.shortcutLabel }})`
+          : label)
       }
       side="bottom"
     >
-      <button
-        type="button"
-        aria-label={label}
-        aria-pressed={control.open}
-        onPointerDown={() => {
-          closeFromPanelByPointer.current =
-            control.open &&
-            document.activeElement?.closest('[data-workspace-area="panel"]') != null;
-        }}
-        onClick={(event) => {
-          const shouldFocusChat = event.detail > 0 && closeFromPanelByPointer.current;
-          closeFromPanelByPointer.current = false;
-          control.onToggle();
-          if (shouldFocusChat) requestWorkspaceContentFocus();
-        }}
-        data-duet-header-icon=""
-        data-right-panel-toggle=""
-        className="shrink-0 [-webkit-app-region:no-drag]"
-      >
-        <PanelRightIcon aria-hidden className="size-4" strokeWidth={2.25} />
-      </button>
+      {duet ? (
+        <button
+          type="button"
+          {...buttonProps}
+          data-duet-header-icon=""
+          data-right-panel-toggle=""
+          className="shrink-0 [-webkit-app-region:no-drag]"
+        >
+          <PanelRightIcon aria-hidden className="size-4" strokeWidth={2.25} />
+        </button>
+      ) : (
+        <Button
+          {...buttonProps}
+          className="relative shrink-0 [-webkit-app-region:no-drag]"
+          variant="ghost"
+          size="icon-sm"
+        >
+          <PanelRightIcon className="size-3.5" />
+        </Button>
+      )}
     </SharedTooltipTrigger>
   );
 }
@@ -168,15 +179,9 @@ export function duetTabHasNeighbor(layout: LayoutState, tabId: string): boolean 
 
 export const PanelLayoutControls = memo(function PanelLayoutControls({
   showThreadPanelControl = true,
-  threadPanelOpen,
-  threadPanelPresentation,
-  threadPanelPopoverHandle,
-  threadPanelShortcutLabel,
-  onToggleThreadPanel,
+  details,
   disabledReason = null,
-  rightPanel = null,
 }: PanelLayoutControlsProps) {
-  const gt = useGT();
   const duet = isDuetShellEnabled();
   const mobileSidebarSheetMounted = useMobileSidebarSheetMounted();
   const { split, tabId: layoutTabId } = useLayoutPane();
@@ -197,58 +202,15 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
 
   if (mobileSidebarSheetMounted) return null;
 
-  const threadPanelToggle = duet ? (
-    <button
-      type="button"
-      aria-expanded={threadPanelOpen}
-      onClick={threadPanelPresentation === "popover" ? undefined : onToggleThreadPanel}
-      disabled={disabledReason !== null}
-      aria-label={gt`Toggle thread details panel`}
-      data-duet-header-icon=""
-      className="shrink-0 [-webkit-app-region:no-drag]"
-    >
-      <ListFilterIcon aria-hidden className="size-4" strokeWidth={2.25} />
-    </button>
-  ) : (
-    <Button
-      className="relative shrink-0 [-webkit-app-region:no-drag]"
-      aria-expanded={threadPanelOpen}
-      onClick={threadPanelPresentation === "popover" ? undefined : onToggleThreadPanel}
-      disabled={disabledReason !== null}
-      aria-label={gt`Toggle thread details panel`}
-      variant="ghost"
-      size="icon-sm"
-    >
-      <ListFilterIcon className="size-3.5" />
-    </Button>
-  );
-  const threadPanelControl = (
-    <SharedTooltipTrigger
-      render={<span className="flex shrink-0" data-thread-panel-toggle />}
-      label={
-        disabledReason ??
-        (threadPanelShortcutLabel
-          ? gt`Toggle thread details (${{ shortcut: threadPanelShortcutLabel }})`
-          : gt`Toggle thread details`)
-      }
-      side="bottom"
-    >
-      {threadPanelPresentation === "popover" ? (
-        <PopoverTrigger handle={threadPanelPopoverHandle} render={threadPanelToggle} />
-      ) : (
-        threadPanelToggle
-      )}
-    </SharedTooltipTrigger>
-  );
-
   return (
     <div
       className="flex h-full shrink-0 items-center gap-1 [-webkit-app-region:no-drag]"
       data-panel-layout-controls
     >
       {duetConversationTabId !== null ? <DuetNewTabControl tabId={duetConversationTabId} /> : null}
-      {showThreadPanelControl ? threadPanelControl : null}
-      {duet && rightPanel ? <DuetRightPanelToggle control={rightPanel} /> : null}
+      {showThreadPanelControl ? (
+        <DetailsToggle control={details} disabledReason={disabledReason} />
+      ) : null}
       {closable && layoutTabId !== null ? <DuetClosePaneControl tabId={layoutTabId} /> : null}
     </div>
   );
