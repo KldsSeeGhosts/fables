@@ -2979,21 +2979,24 @@ const make = Effect.gen(function* () {
         creationSource: "mcp",
       })
       .pipe(
-        Effect.mapError((error) =>
-          isThreadManagementError(error)
-            ? threadManagementFailure(error)
-            : error._tag === "OrchestratorThreadAboveModeLimitError"
-              ? failure(
-                  error.mode === "runtime"
-                    ? "runtime_mode_escalation_denied"
-                    : "interaction_mode_escalation_denied",
-                  error.message,
-                )
-              : failure(
-                  "orchestration_error",
-                  `Unable to send to thread ${input.threadId}: ${userFacingDispatchErrorMessage(error) ?? errorMessage(error)}`,
-                ),
-        ),
+        Effect.mapError((error) => {
+          if (isThreadManagementError(error)) return threadManagementFailure(error);
+          if (error._tag === "OrchestratorSteerBlockedByQuestionError") {
+            return failure("thread_not_sendable", error.message);
+          }
+          if (error._tag === "OrchestratorThreadAboveModeLimitError") {
+            return failure(
+              error.mode === "runtime"
+                ? "runtime_mode_escalation_denied"
+                : "interaction_mode_escalation_denied",
+              error.message,
+            );
+          }
+          return failure(
+            "orchestration_error",
+            `Unable to send to thread ${input.threadId}: ${userFacingDispatchErrorMessage(error) ?? errorMessage(error)}`,
+          );
+        }),
       );
     const result = yield* route === undefined
       ? send
