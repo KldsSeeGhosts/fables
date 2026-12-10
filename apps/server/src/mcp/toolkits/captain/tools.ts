@@ -358,7 +358,7 @@ export const CaptainToolkit = Toolkit.make(
   Tool.make("duet_project_provision", {
     ...writeOptions,
     description:
-      "Ask the user in T3 Code to add one project to your Duet's workspace scope. Use use_registered for an existing project, register_checkout for an existing unregistered Git checkout, create_local for a new empty local Git repo, or create_github for a new empty github.com repo and local checkout. Creation needs a new absolute path with an existing parent. Use linkedWorkspace on use_registered to verify a linked checkout of the same repository with no competing Duet owner. Clone and fork are separate operations. Wait for app approval and use the returned projectId for work. Reuse the same clientRequestId and arguments for an interrupted request.",
+      "Ask the user in T3 Code to add one project to your Duet's workspace scope. Use use_registered for an existing project, register_checkout for an existing unregistered Git checkout, create_local for a new empty local Git repo, or create_github for a new empty github.com repo and local checkout. Creation needs a new absolute path with an existing parent. With use_registered, linkedWorkspace verifies a same-repo checkout with no competing owner. Clone and fork are separate operations. After app approval, use the returned projectId. Reuse the same clientRequestId and arguments for an interrupted request.",
     parameters: DuetProjectProvisionInput,
     success: DuetProjectProvisionResult,
   })
