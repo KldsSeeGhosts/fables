@@ -1152,7 +1152,7 @@ function ResourceTelemetryDiagnosticsBody({
             <IconStat
               icon={<CpuIcon className="size-3.5" />}
               label={gt`Current CPU`}
-              value={measured ? `${measured.currentCpuPercent.toFixed(1)}%` : pendingValue}
+              value={measured ? `${formatCpuPercent(measured.currentCpuPercent)}%` : pendingValue}
               detail={
                 measured
                   ? gt`${{ time: formatCpuTime(measured.cpuTimeMs / 1_000, messages) }} observed CPU time`

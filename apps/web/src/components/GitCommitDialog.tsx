@@ -58,6 +58,7 @@ function CommitFileRows({
     <>
       {files.map((file) => {
         const isExcluded = excludedFiles.has(file.path);
+        const lineCounts = gt`${{ additions: file.insertions }} additions, ${{ deletions: file.deletions }} deletions`;
         const { name, directory } = splitFilePath(file.path);
         return (
           <div
@@ -73,6 +74,7 @@ function CommitFileRows({
               type="button"
               className="flex min-w-0 flex-1 text-left enabled:cursor-pointer"
               aria-label={gt`Open ${{ path: file.path }}`}
+              aria-description={isExcluded ? undefined : lineCounts}
               disabled={!canOpenFiles}
               onClick={() => onOpenFile(file.path)}
             >
@@ -90,8 +92,7 @@ function CommitFileRows({
               </span>
             </button>
             <span
-              role="group"
-              aria-label={gt`${{ additions: file.insertions }} additions, ${{ deletions: file.deletions }} deletions`}
+              aria-hidden="true"
               className={cn(
                 "shrink-0 font-mono text-meta tabular-nums",
                 isExcluded ? "text-dim-foreground" : "text-muted-foreground",

@@ -60,18 +60,14 @@ import {
   SettingsSection,
 } from "./settingsLayout";
 import { Badge } from "../ui/badge";
+import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { TelemetryExportSettings } from "./TelemetryExportSettings";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
-const NUMBER_FORMAT = new Intl.NumberFormat();
 /** Shown in place of a total the process monitor could not measure. */
 const UNAVAILABLE_VALUE = "-";
-
-function formatCount(value: number): string {
-  return NUMBER_FORMAT.format(value);
-}
 
 function RelativeTimeNoWrap(props: { value: DateTime.Utc }) {
   const relative = useRelativeTimeState(DateTime.formatIso(props.value));
@@ -518,7 +514,7 @@ function ResourceHistoryProcessNameCell({
           label={
             <>
               <span className="grid gap-1">
-                <span>{gt`Now ${{ percent: process.currentCpuPercent.toFixed(1) }}%`}</span>
+                <span>{gt`Now ${{ percent: formatCpuPercent(process.currentCpuPercent) }}%`}</span>
                 <span>{process.command}</span>
               </span>
             </>
@@ -771,6 +767,7 @@ export function DiagnosticsSettingsPanel() {
 }
 
 function DiagnosticsSettingsBody() {
+  const formatCount = new Intl.NumberFormat(useFormattingLocale()).format;
   const gt = useGT();
   const m = useMessages();
   const { environment } = useSettingsScope();
@@ -1016,7 +1013,7 @@ function DiagnosticsSettingsBody() {
               processTotalsUnavailable
                 ? UNAVAILABLE_VALUE
                 : processData
-                  ? `${processData.totalCpuPercent.toFixed(1)}%`
+                  ? `${formatCpuPercent(processData.totalCpuPercent)}%`
                   : "..."
             }
             tooltip={gt`Total CPU across live child processes of the current server process. The desktop shell and other parent processes are not included.`}
