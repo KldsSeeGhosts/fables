@@ -621,9 +621,12 @@ export function selectTodaySolos<Row extends Pick<CaptainTaskRow, "status" | "up
   nowMs: number,
   limit = DUET_TODAY_LIMIT,
 ): Row[] {
-  const midnight = new Date(nowMs);
-  midnight.setHours(0, 0, 0, 0);
-  const startMs = midnight.getTime();
+  const startMs = DateTime.toEpochMillis(
+    DateTime.startOf(
+      DateTime.makeZonedUnsafe(nowMs, { timeZone: DateTime.zoneMakeLocal() }),
+      "day",
+    ),
+  );
   return (
     rows
       .filter(

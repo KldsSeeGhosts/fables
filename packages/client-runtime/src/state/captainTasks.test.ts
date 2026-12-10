@@ -373,7 +373,14 @@ describe("foldCaptainFinishedTasks", () => {
 });
 
 describe("selectTodaySolos", () => {
-  const at = (hours: number, minutes = 0) => new Date(2026, 11, 10, hours, minutes).getTime();
+  // Local wall-clock times, as the user's day starts at their own midnight.
+  const at = (hours: number, minutes = 0) =>
+    DateTime.toEpochMillis(
+      DateTime.makeZonedUnsafe(
+        { year: 2026, month: 12, day: 10, hour: hours, minute: minutes },
+        { timeZone: DateTime.zoneMakeLocal(), adjustForTimeZone: true },
+      ),
+    );
   const nowMs = at(18);
 
   it("lists only today's finished Solos, newest first, and leaves out yesterday's", () => {
