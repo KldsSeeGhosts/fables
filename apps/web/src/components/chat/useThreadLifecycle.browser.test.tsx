@@ -42,6 +42,7 @@ vi.mock(import("../../state/entities"), async (importOriginal) => ({
 
 import { render } from "../../../test/render";
 import { LayoutPaneContext } from "../../layout/layoutPaneContext";
+import { useRightPanelStore } from "../../rightPanelStore";
 import { useThreadLifecycle } from "./useThreadLifecycle";
 
 const environmentId = EnvironmentId.make("environment:test");
@@ -96,11 +97,22 @@ it.each([
     { router: "/environment:test/parent" },
   );
   await screen.getByRole("button", { name: link, exact: true }).click();
-  await vi.waitFor(() =>
-    expect(screen.router?.state.location.pathname).toBe(
-      `/${encodeURIComponent(childEnvironmentId)}/child`,
-    ),
-  );
+  if (remote) {
+    await vi.waitFor(() =>
+      expect(screen.router?.state.location.pathname).toBe(
+        `/${encodeURIComponent(childEnvironmentId)}/child`,
+      ),
+    );
+    return;
+  }
+  // Same environment: the child opens beside its parent as a pane tab; the main route stays.
+  await vi.waitFor(() => {
+    const surfaces =
+      useRightPanelStore.getState().byThreadKey[scopedThreadKey(parent.activeThreadRef)]
+        ?.surfaces ?? [];
+    expect(surfaces).toContainEqual(expect.objectContaining({ kind: "thread", threadId: "child" }));
+  });
+  expect(screen.router?.state.location.pathname).toBe("/environment:test/parent");
 });
 
 it("keeps approval-only child threads out of the composer notice", async () => {

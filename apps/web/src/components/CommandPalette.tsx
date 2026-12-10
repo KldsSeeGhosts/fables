@@ -66,6 +66,8 @@ import {
   ArrowLeftIcon,
   BotIcon,
   BugIcon,
+  SquareArrowDownLeftIcon,
+  SquareArrowOutUpRightIcon,
   ChartNoAxesColumnIcon,
   CheckIcon,
   ChevronRightIcon,
@@ -127,6 +129,12 @@ import {
   promptLinkRepositoryOf,
 } from "./promptLinks/copyPromptLink";
 import { useClientSettings, useScrollingWorkspacesEnabled } from "../hooks/useSettings";
+import {
+  closeThreadPopout,
+  isThreadPoppedOut,
+  openThreadPopout,
+  threadPopoutsSupported,
+} from "../threadPopoutStore";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
@@ -566,6 +574,9 @@ function OpenCommandPaletteDialog(props: {
     setHighlightedItemValue(null);
   }
   const clientSettings = useClientSettings(selectCommandPaletteClientSettings);
+  const threadPopoutWindowsEnabled = useClientSettings(
+    (settings) => settings.threadPopoutWindowsEnabled,
+  );
   const scrollingWorkspaces = useScrollingWorkspacesEnabled();
   const moveWorkspace = useAtomCommand(projectEnvironment.moveThreadWorkspace, {
     reportFailure: false,
@@ -1856,6 +1867,26 @@ function OpenCommandPaletteDialog(props: {
       icon: <BotIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         useRightPanelStore.getState().open(threadRef, "subagents");
+      },
+    });
+  }
+
+  if (activeThread !== null && threadPopoutsSupported && threadPopoutWindowsEnabled) {
+    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
+    const poppedOut = isThreadPoppedOut(threadRef);
+    actionItems.push({
+      kind: "action",
+      value: "action:pop-out-thread",
+      searchTerms: ["pop", "out", "window", "detach", "floating", "standalone"],
+      title: poppedOut ? gt`Return to main window` : gt`Pop out into window`,
+      icon: poppedOut ? (
+        <SquareArrowDownLeftIcon className={ITEM_ICON_CLASS} />
+      ) : (
+        <SquareArrowOutUpRightIcon className={ITEM_ICON_CLASS} />
+      ),
+      run: async () => {
+        if (poppedOut) closeThreadPopout(threadRef);
+        else void openThreadPopout(threadRef);
       },
     });
   }
