@@ -78,20 +78,7 @@ export function duetRowProjects<P extends Pick<EnvironmentProject, "environmentI
   };
 }
 
-export const DUET_HOME_STATUS_RANK = {
-  attention: 0,
-  working: 1,
-  failed: 2,
-  done: 3,
-  quiet: 4,
-  offline: 5,
-} as const;
-
-export function duetHomeStatus(
-  trail: DuetRowStatus,
-  offline: boolean,
-  waiting: number,
-): keyof typeof DUET_HOME_STATUS_RANK {
+export function duetHomeStatus(trail: DuetRowStatus, offline: boolean, waiting: number) {
   if (offline) return "offline";
   if (waiting > 0 || trail === "approval" || trail === "input") return "attention";
   return trail;

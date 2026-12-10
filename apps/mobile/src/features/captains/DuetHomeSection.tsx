@@ -41,8 +41,6 @@ import {
   duetRowProjects,
   duetRowTrail,
   duetHomeStatus,
-  DUET_HOME_STATUS_RANK,
-  type DuetRowProjects,
   type DuetRowTrail,
 } from "./duetHomeRow";
 import type { DuetNeedsYouEntry } from "./duetNavigation";
@@ -77,7 +75,6 @@ function useEmblemGlance() {
   return { glance, glanceOnce: () => setGlance((previous) => previous + 1) };
 }
 
-/** Duets above the threads, as desktop's sidebar draws them: creature, name, status or time. */
 /** What waits on one Duet: its oldest request, and every request and result to review. */
 export interface DuetRowWaiting {
   readonly oldest: Exclude<DuetNeedsYouEntry, { kind: "review" }> | undefined;
@@ -88,8 +85,7 @@ export interface DuetRowWaiting {
 export const duetWaitingKey = (environmentId: EnvironmentId, captainId: Captain["id"]) =>
   `${environmentId}:${captainId}`;
 
-const NO_WAITING: ReadonlyMap<string, DuetRowWaiting> = new Map();
-
+/** Duets above the threads, in roster order. */
 export function DuetHomeSection(props: {
   readonly rows: ReadonlyArray<DuetHomeRow>;
   readonly viewport: ScrollVisibility;
@@ -114,41 +110,23 @@ export function DuetHomeSection(props: {
     });
   };
   const renderRow = (row: DuetHomeRow) => {
-    const { environment, captain, activity, activityUnknown } = row;
-    const scope = duetRowProjects(environment.environmentId, captain, props.projects);
-    const waiting = (props.navigation?.byDuet ?? NO_WAITING).get(
-      duetWaitingKey(environment.environmentId, captain.id),
-    );
-    const request = waiting?.oldest;
-    const trail = request ? { kind: request.kind } : duetRowTrail({ captain, activity });
-    const status = duetHomeStatus(trail.kind, activityUnknown === true, waiting?.count ?? 0);
-    const thread = activity.primary;
-    const threadKey = scopedThreadKey(environment.environmentId, captain.primaryThreadId);
-    const selected = threadKey === props.selectedThreadKey;
-    const channel = (openRequest?: () => void) => (
+    const { environment, captain, activityUnknown } = row;
+    const key = duetWaitingKey(environment.environmentId, captain.id);
+    return (
       <DuetChannelRow
-        key={`${environment.environmentId}:${captain.id}`}
-        environmentId={environment.environmentId}
+        key={key}
+        row={row}
+        waiting={props.navigation?.byDuet.get(key)}
+        projects={props.projects}
         viewport={props.viewport}
         sectionTop={sectionTop}
         visible={props.visible}
-        captain={captain}
-        completedRunId={
-          activity.primary?.latestRun?.status === "completed"
-            ? activity.primary.latestRun.runId
-            : undefined
+        selected={
+          scopedThreadKey(environment.environmentId, captain.primaryThreadId) ===
+          props.selectedThreadKey
         }
-        latestRun={activity.primary?.latestRun}
-        selected={selected}
-        status={status}
-        trailKind={trail.kind}
-        requestCount={waiting?.count ?? 0}
-        hasHistory={thread !== undefined && thread.visibleItemCount > 0}
-        updatedAt={request?.updatedAt ?? thread?.updatedAt ?? captain.updatedAt}
         tokens={tokens}
-        scope={scope}
         machine={props.showsEnvironment || activityUnknown === true ? environment.label : undefined}
-        openRequest={openRequest}
         onPressIn={() => warmRow(row)}
         onPress={() => {
           selectDetail({
@@ -161,46 +139,9 @@ export function DuetHomeSection(props: {
         }}
       />
     );
-    if (request === undefined) return channel();
-    if (request.threadRef.environmentId !== request.environmentId) {
-      return (
-        <LinkedRequestRow key={threadKey} entry={request}>
-          {channel}
-        </LinkedRequestRow>
-      );
-    }
-    return channel(() =>
-      selectDetail({
-        name: "Thread",
-        params: {
-          environmentId: String(request.threadRef.environmentId),
-          threadId: String(request.threadRef.threadId),
-          ...(request.requestId === null ? {} : { request: request.requestId }),
-        },
-      }),
-    );
   };
   const chorus = props.rows.find((row) => row.fleetState !== undefined);
-  const rows = props.rows
-    .filter((row) => row !== chorus && row.captain.archivedAt === null)
-    .map((row) => {
-      const waiting = props.navigation?.byDuet.get(
-        duetWaitingKey(row.environment.environmentId, row.captain.id),
-      );
-      const trail = duetRowTrail(row);
-      return {
-        row,
-        rank: DUET_HOME_STATUS_RANK[
-          duetHomeStatus(
-            waiting?.oldest?.kind ?? trail.kind,
-            row.activityUnknown === true,
-            waiting?.count ?? 0,
-          )
-        ],
-        at: waiting?.oldest?.updatedAt ?? row.activity.primary?.updatedAt ?? row.captain.updatedAt,
-      };
-    })
-    .sort((left, right) => left.rank - right.rank || right.at.localeCompare(left.at));
+  const rows = props.rows.filter((row) => row !== chorus && row.captain.archivedAt === null);
   return (
     <View
       className="pb-2"
@@ -230,16 +171,9 @@ export function DuetHomeSection(props: {
           onPress={props.onOpenFleet}
         />
       )}
-      {rows.map(({ row }) => renderRow(row))}
+      {rows.map(renderRow)}
     </View>
   );
-}
-
-function LinkedRequestRow(props: {
-  readonly entry: DuetNeedsYouEntry;
-  readonly children: (openRequest?: () => void) => React.ReactNode;
-}) {
-  return props.children(useOpenDuetNeedsYouEntry(props.entry, props.entry.environmentId, false));
 }
 
 const CHORUS_BADGE: Record<Exclude<DuetRowTrail["kind"], "quiet">, AppSymbolName> = {
@@ -423,28 +357,29 @@ const duetPreviewAtom = Atom.family((key: string) =>
 );
 
 function DuetChannelRow(props: {
+  readonly row: DuetHomeRow;
+  readonly waiting: DuetRowWaiting | undefined;
+  readonly projects: ReadonlyArray<EnvironmentProject>;
   readonly viewport: ScrollVisibility;
   readonly sectionTop: number;
   readonly visible: boolean;
-  readonly environmentId: EnvironmentId;
-  readonly captain: Captain;
-  readonly completedRunId: string | undefined;
-  readonly latestRun: { readonly status: string } | null | undefined;
   readonly selected: boolean;
-  readonly status: ReturnType<typeof duetHomeStatus>;
-  readonly trailKind: DuetRowTrail["kind"];
-  readonly requestCount: number;
-  readonly hasHistory: boolean;
-  readonly updatedAt: string;
   readonly tokens: DuetTokens;
-  readonly scope: DuetRowProjects<EnvironmentProject>;
   /** The machine, named in the long-press details when it matters. */
   readonly machine: string | undefined;
-  readonly openRequest: (() => void) | undefined;
   readonly onPressIn?: () => void;
   readonly onPress: () => void;
 }) {
-  const { captain, scope, selected, tokens, status, openRequest } = props;
+  const { row, waiting, selected, tokens } = props;
+  const { captain, activityUnknown } = row;
+  const { environmentId } = row.environment;
+  const scope = duetRowProjects(environmentId, captain, props.projects);
+  const request = waiting?.oldest;
+  const openRequest = useOpenDuetNeedsYouEntry(request, environmentId, false);
+  const trailKind = request?.kind ?? duetRowTrail(row).kind;
+  const requestCount = waiting?.count ?? 0;
+  const status = duetHomeStatus(trailKind, activityUnknown === true, requestCount);
+  const thread = row.activity.primary;
   const gt = useGT();
   const visibility = useScrollRowVisibility(props.viewport, props.sectionTop, props.visible);
   const offline = status === "offline";
@@ -452,15 +387,13 @@ function DuetChannelRow(props: {
   const creatureState = duetCreatureState({
     offline,
     kind: status === "attention" ? "input" : status === "offline" ? "quiet" : status,
-    latestRun: props.latestRun,
+    latestRun: thread?.latestRun,
   });
   const { glance, glanceOnce } = useEmblemGlance();
   const hasServerPreview = captain.lastAssistantExcerpt !== undefined;
   const preview = useAtomValueWhileVisible(
-    !hasServerPreview && !offline && props.hasHistory
-      ? duetPreviewAtom(
-          threadKey({ environmentId: props.environmentId, threadId: captain.primaryThreadId }),
-        )
+    !hasServerPreview && !offline && thread !== undefined && thread.visibleItemCount > 0
+      ? duetPreviewAtom(threadKey({ environmentId, threadId: captain.primaryThreadId }))
       : NO_PREVIEW,
     visible,
     { hiddenInitialValue: "" },
@@ -547,10 +480,10 @@ function DuetChannelRow(props: {
               size={44}
               glance={glance}
             />
-            {props.requestCount > 1 ? (
+            {requestCount > 1 ? (
               <NightSkyCountBadge
                 active={visible}
-                count={props.requestCount}
+                count={requestCount}
                 className="absolute -bottom-1 -right-1 h-4 min-w-4 items-center justify-center rounded-full px-0.5"
                 style={{
                   backgroundColor: tokens.needsInput,
@@ -563,7 +496,7 @@ function DuetChannelRow(props: {
                   className="font-t3-bold"
                   style={{ fontSize: 9, color: tokens.badgeForeground }}
                 >
-                  {String(props.requestCount)}
+                  {String(requestCount)}
                 </Text>
               </NightSkyCountBadge>
             ) : null}
@@ -586,17 +519,19 @@ function DuetChannelRow(props: {
                   <CaptainTaskRing status="working" size={13} visible={visible} />
                 ) : offline ? (
                   <SymbolView name="wifi.slash" size={12} tintColor={tokens.placeholder} />
-                ) : props.trailKind !== "quiet" && props.trailKind !== "working" ? (
+                ) : trailKind !== "quiet" && trailKind !== "working" ? (
                   <SymbolView
-                    name={CHORUS_BADGE[props.trailKind]}
+                    name={CHORUS_BADGE[trailKind]}
                     size={10}
-                    tintColorClassName={badgeTint[props.trailKind]}
+                    tintColorClassName={badgeTint[trailKind]}
                     type="monochrome"
                   />
                 ) : null}
                 {status === "quiet" ? (
                   <Text className="text-xs" style={{ color: tokens.cardMuted }}>
-                    <RelativeTime timestamp={props.updatedAt} />
+                    <RelativeTime
+                      timestamp={request?.updatedAt ?? thread?.updatedAt ?? captain.updatedAt}
+                    />
                   </Text>
                 ) : (
                   <Text className="font-t3-semibold text-xs" style={{ color: statusColor }}>
