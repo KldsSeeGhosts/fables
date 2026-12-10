@@ -301,7 +301,7 @@ export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
       {duet !== null && finishedSolos > 0 ? (
         <Pressable
           accessibilityRole="link"
-          accessibilityHint={gt`Opens Lineage in the Duet profile`}
+          accessibilityHint={gt`Opens History in the Duet profile`}
           onPress={() => openProfile(true)}
           className="flex-row items-center justify-center gap-1 py-4 active:opacity-70"
         >

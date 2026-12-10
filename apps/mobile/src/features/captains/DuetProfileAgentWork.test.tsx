@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
   plans: [] as EnvironmentThreadStructure["projection"]["plans"],
   tasks: [] as ReadonlyArray<OrchestrationV2PendingBackgroundTask>,
   subagents: [] as ReadonlyArray<OrchestrationV2Subagent>,
+  interrupt: vi.fn(async (_input: unknown) => ({ _tag: "Success" as const })),
 }));
 vi.mock("../../state/use-thread-detail", () => ({
   useQuietThreadStructure: (ref: unknown) => ({
@@ -30,6 +31,12 @@ vi.mock("../../state/entities", () => ({
   useQuietThreadShell: () => ({ runtime: null, pendingBackgroundTasks: state.tasks }),
 }));
 vi.mock("./useDuetTokens", () => ({ useDuetTokens: () => ({}) }));
+vi.mock("../../state/session", () => ({ useEnvironmentScope: () => true }));
+vi.mock("../../state/threads", () => ({ threadEnvironment: { interruptTurn: {} } }));
+vi.mock("../../state/use-atom-command", () => ({
+  useAtomCommand: () => state.interrupt,
+}));
+vi.mock("../../components/ui/Dialog", () => ({ alert: () => undefined }));
 vi.mock("../../components/RelativeTime", () => ({ RelativeTime: () => null }));
 vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
 vi.mock("../../components/ui/AppText", () => ({
@@ -103,6 +110,19 @@ it("renders the scoped provider list and live background roster as separate sect
     expect(container.textContent).toContain("bg-evaluation-178");
     expect(container.textContent).toContain("native-agent");
     expect(container.textContent).not.toContain("solo-evaluation");
+    expect(
+      [...container.querySelectorAll("button")].filter((button) =>
+        button.ariaLabel?.startsWith("Stop"),
+      ),
+    ).toHaveLength(1);
+    const stop = [...container.querySelectorAll("button")].find(
+      (button) => button.ariaLabel === "Stop all background work and running Solos",
+    );
+    await act(() => stop!.click());
+    expect(state.interrupt).toHaveBeenCalledWith({
+      environmentId: threadRef.environmentId,
+      input: { threadId: threadRef.threadId },
+    });
 
     state.plans = [{ ...plan, steps: [{ ...step, status: "completed" }] }];
     state.tasks = [];

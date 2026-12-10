@@ -9,6 +9,8 @@ import { useDuetTokens } from "./useDuetTokens";
 export function Section(props: {
   readonly title: string;
   readonly detail?: string;
+  /** A control at the heading's end, such as a section-wide Stop. */
+  readonly action?: ReactNode;
   readonly children: ReactNode;
 }) {
   const tokens = useDuetTokens();
@@ -21,6 +23,7 @@ export function Section(props: {
         {props.detail ? (
           <Text style={{ color: tokens.cardMuted, fontSize: 12.5 }}>{props.detail}</Text>
         ) : null}
+        {props.action}
       </View>
       {props.children}
     </View>

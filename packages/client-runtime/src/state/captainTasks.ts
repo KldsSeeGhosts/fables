@@ -612,33 +612,27 @@ export function summarizeDuetSolos(statuses: ReadonlyArray<CaptainTaskStatus>) {
 
 const DUET_TODAY_LIMIT = 10;
 
-/**
- * Solos that finished since local midnight, newest first. History rows date a finished Solo by
- * when it finished, so `updatedAtMs` is that time; a remote check-only row has 0 and stays out.
- */
-export function selectTodaySolos<Row extends Pick<CaptainTaskRow, "status" | "updatedAtMs">>(
+/** Today's finished Solos by local calendar day, newest first. */
+export function selectTodaySolos<
+  Row extends Pick<CaptainTaskRow, "status" | "updatedAtMs" | "thread" | "subagent">,
+>(
   rows: ReadonlyArray<Row>,
   nowMs: number,
-  limit = DUET_TODAY_LIMIT,
-): Row[] {
-  const startMs = DateTime.toEpochMillis(
-    DateTime.startOf(
-      DateTime.makeZonedUnsafe(nowMs, { timeZone: DateTime.zoneMakeLocal() }),
-      "day",
-    ),
-  );
-  return (
-    rows
-      .filter(
-        (row) =>
-          row.status !== "unknown" &&
-          !isActiveDuetSoloStatus(row.status) &&
-          row.updatedAtMs >= startMs,
-      )
-      // `filter` returned a new array; Hermes has no `toSorted`.
-      .sort(compareCaptainTasks)
-      .slice(0, limit)
-  );
+): ReadonlyArray<Row & { readonly finishedAtMs: number }> {
+  const now = DateTime.makeZonedUnsafe(nowMs, { timeZone: DateTime.zoneMakeLocal() });
+  const startMs = DateTime.toEpochMillis(DateTime.startOf(now, "day"));
+  const endMs = DateTime.toEpochMillis(DateTime.startOf(DateTime.add(now, { days: 1 }), "day"));
+  const finished = rows.flatMap((row) => {
+    if (row.status === "unknown" || isActiveDuetSoloStatus(row.status)) return [];
+    const finishedAtMs = captainTaskFinishedMs(row) ?? row.updatedAtMs;
+    // A remote receipt without a finish time has updatedAtMs 0.
+    return finishedAtMs > 0 && finishedAtMs >= startMs && finishedAtMs < endMs
+      ? [{ ...row, finishedAtMs }]
+      : [];
+  });
+  return finished
+    .sort((left, right) => right.finishedAtMs - left.finishedAtMs)
+    .slice(0, DUET_TODAY_LIMIT);
 }
 
 /**

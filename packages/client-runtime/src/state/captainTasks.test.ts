@@ -7,6 +7,7 @@ import {
   type OrchestrationV2Subagent,
 } from "@t3tools/contracts";
 import { indexCaptainAssignments } from "./captains.ts";
+import type { CaptainTaskRow } from "./captainTasks.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
@@ -373,39 +374,69 @@ describe("foldCaptainFinishedTasks", () => {
 });
 
 describe("selectTodaySolos", () => {
-  // Local wall-clock times, as the user's day starts at their own midnight.
-  const at = (hours: number, minutes = 0) =>
+  const zone = DateTime.zoneMakeLocal();
+  const at = (day: number, hour: number, minute = 0) =>
     DateTime.toEpochMillis(
       DateTime.makeZonedUnsafe(
-        { year: 2026, month: 12, day: 10, hour: hours, minute: minutes },
-        { timeZone: DateTime.zoneMakeLocal(), adjustForTimeZone: true },
+        { year: 2026, month: 12, day, hour, minute },
+        { timeZone: zone, adjustForTimeZone: true },
       ),
     );
-  const nowMs = at(18);
+  const nowMs = at(10, 18);
+  const row = (key: string, status: CaptainTaskRow["status"], updatedAtMs: number) => ({
+    key,
+    status,
+    updatedAtMs,
+    thread: null,
+  });
 
-  it("lists only today's finished Solos, newest first, and leaves out yesterday's", () => {
+  it("lists only today's finished Solos, newest first", () => {
     const rows = [
-      { key: "morning", status: "done", updatedAtMs: at(9) },
-      { key: "yesterday", status: "done", updatedAtMs: at(0) - 60_000 },
-      { key: "afternoon", status: "failed", updatedAtMs: at(15) },
-      { key: "working", status: "working", updatedAtMs: at(16) },
-      { key: "waiting", status: "needs-input", updatedAtMs: at(17) },
-      { key: "ready", status: "ready", updatedAtMs: at(12) },
-      { key: "unchecked-remote", status: "done", updatedAtMs: 0 },
-    ] as const;
+      row("morning", "done", at(10, 9)),
+      row("yesterday", "done", at(9, 23, 59)),
+      row("afternoon", "failed", at(10, 15)),
+      row("working", "working", at(10, 16)),
+      row("waiting", "needs-input", at(10, 17)),
+      row("scheduled", "scheduled", at(10, 17)),
+      row("ready", "ready", at(10, 12)),
+      row("midnight", "stopped", at(10, 0)),
+      row("tomorrow", "done", at(11, 0)),
+      row("loading", "unknown", at(10, 12)),
+      row("unchecked-remote", "done", 0),
+    ];
     expect(selectTodaySolos(rows, nowMs).map(({ key }) => key)).toEqual([
       "afternoon",
       "ready",
       "morning",
+      "midnight",
     ]);
   });
 
+  it("uses the actual finish time when activity was recorded later", () => {
+    const startedAt = new Date(at(9, 20)).toISOString();
+    const finishedAtMs = at(10, 8);
+    const rows = [
+      {
+        ...row("settled-today", "done", at(10, 16)),
+        subagent: delegation("completed", startedAt, new Date(at(9, 23)).toISOString()),
+      },
+      {
+        ...row("finished-this-morning", "done", at(10, 16)),
+        subagent: delegation("completed", startedAt, new Date(finishedAtMs).toISOString()),
+      },
+      row("finished-this-afternoon", "done", at(10, 14)),
+    ];
+    expect(selectTodaySolos(rows, nowMs).map(({ key, finishedAtMs }) => ({ key, finishedAtMs })))
+      .toEqual([
+        { key: "finished-this-afternoon", finishedAtMs: at(10, 14) },
+        { key: "finished-this-morning", finishedAtMs },
+      ]);
+  });
+
   it("keeps the ten newest", () => {
-    const rows = Array.from({ length: 14 }, (_, index) => ({
-      key: `solo-${index}`,
-      status: "done" as const,
-      updatedAtMs: at(1, index),
-    }));
+    const rows = Array.from({ length: 14 }, (_, index) =>
+      row(`solo-${index}`, "done", at(10, 1, index)),
+    );
     const today = selectTodaySolos(rows, nowMs);
     expect(today).toHaveLength(10);
     expect(today[0]?.key).toBe("solo-13");

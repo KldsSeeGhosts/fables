@@ -2033,7 +2033,7 @@ export function ThreadDetailsDuetSolos(props: {
     Date.parse(`${nowMinute}Z`),
   );
   const solosStop = useSubagentStop(props.environmentId, true);
-  const renderSolo = (row: DuetSoloListRow, finished: boolean) => {
+  const renderSolo = (row: DuetSoloListRow & { readonly finishedAtMs?: number }) => {
     const { key, target, thread, subagent, title, status } = row;
     const selection = thread?.modelSelection ?? subagent?.modelSelection;
     const providers =
@@ -2051,7 +2051,7 @@ export function ThreadDetailsDuetSolos(props: {
         ? (resolveSelectableModel(provider.driver, savedModel, provider.models) ?? savedModel)
         : savedModel;
     const local = target !== null && target.environmentId === lineage.ref.environmentId;
-    const stopTarget = finished
+    const stopTarget = row.finishedAtMs !== undefined
       ? null
       : resolvePanelSubagentStopTarget({
           subagent: subagent ?? null,
@@ -2081,9 +2081,7 @@ export function ThreadDetailsDuetSolos(props: {
             : {
                 status,
                 activityAtMs: captainTaskActivityMs({ status, thread, subagent }),
-                finishedAtMs: finished
-                  ? row.updatedAtMs
-                  : captainTaskFinishedMs({ thread, subagent }),
+                finishedAtMs: row.finishedAtMs ?? captainTaskFinishedMs({ thread, subagent }),
               }
         }
         stop={
@@ -2127,7 +2125,7 @@ export function ThreadDetailsDuetSolos(props: {
           </span>
         </div>
       ) : (
-        <div className="flex flex-col gap-1">{rows.map((row) => renderSolo(row, false))}</div>
+        <div className="flex flex-col gap-1">{rows.map(renderSolo)}</div>
       )}
       {today.length > 0 ? (
         <div data-duet-solos-today>
@@ -2137,7 +2135,7 @@ export function ThreadDetailsDuetSolos(props: {
             </span>
             <span className="tabular-nums">{today.length}</span>
           </div>
-          <div className={DUET_TODAY_LIST_CLASS}>{today.map((row) => renderSolo(row, true))}</div>
+          <div className={DUET_TODAY_LIST_CLASS}>{today.map(renderSolo)}</div>
         </div>
       ) : null}
       <span aria-hidden className="mx-2.5 my-1 h-px bg-(--details-group-line,var(--border))" />

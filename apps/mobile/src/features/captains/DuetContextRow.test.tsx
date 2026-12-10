@@ -67,7 +67,7 @@ vi.mock("../../components/ui/Dialog", () => ({
 }));
 vi.mock("../../components/RelativeTime", () => ({ RelativeTime: () => null }));
 vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
-vi.mock("./useDuetTokens", () => ({ useDuetTokens: () => ({}) }));
+vi.mock("./useDuetTokens", () => ({ useDuetTokens: () => ({}), useDuetDetailsSky: () => ({}) }));
 vi.mock("../../components/ui/AppText", () => ({
   AppText: ({
     children,
