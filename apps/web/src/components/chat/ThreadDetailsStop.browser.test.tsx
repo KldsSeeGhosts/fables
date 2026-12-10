@@ -75,9 +75,13 @@ const solo = {
 } as unknown as OrchestrationV2Subagent;
 
 it.each([
-  { subagents: [], tooltip: "Stops all background work" },
-  { subagents: [solo], tooltip: "Stops all background work and running Solos" },
-])("interrupts the thread from the Background work header: $tooltip", async (fixture) => {
+  { name: "without Solos", subagents: [], tooltip: "Stops all background work" },
+  {
+    name: "with running Solos",
+    subagents: [solo],
+    tooltip: "Stops all background work and running Solos",
+  },
+])("interrupts background work from the header $name", async (fixture) => {
   commands.calls.length = 0;
   backgroundWork.subagents = fixture.subagents;
   await using screen = await render(
@@ -90,9 +94,11 @@ it.each([
   expect(screen.container.querySelectorAll("[data-background-work-row] button")).toHaveLength(0);
 
   const stop = section.getByRole("button", { name: "Stop all" });
-  await userEvent.hover(stop);
+  await userEvent.tab();
+  await userEvent.tab();
+  await expect.element(stop).toHaveFocus();
   await expect.element(page.getByText(fixture.tooltip, { exact: true })).toBeVisible();
-  await stop.click();
+  await userEvent.keyboard("{Enter}");
   await expect
     .poll(() => commands.calls)
     .toEqual([{ label: INTERRUPT, value: { environmentId, input: { threadId: duetThreadId } } }]);
