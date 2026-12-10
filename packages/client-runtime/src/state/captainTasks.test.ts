@@ -7,6 +7,7 @@ import {
   type OrchestrationV2Subagent,
 } from "@t3tools/contracts";
 import { indexCaptainAssignments } from "./captains.ts";
+import type { CaptainTaskRow } from "./captainTasks.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
@@ -26,6 +27,7 @@ import {
   normalizeExpandedDuetKeys,
   pageCaptainWorkingTasks,
   selectDuetSolos,
+  selectDuetSolosFinishedToday,
   selectEarlierWaitingSolos,
   toggleExpandedDuetKey,
 } from "./captainTasks.ts";
@@ -562,6 +564,44 @@ describe("selectDuetSolos", () => {
         ({ key }) => key,
       ),
     ).toEqual(["earlier-waiting"]);
+  });
+});
+
+describe("selectDuetSolosFinishedToday", () => {
+  const now = new Date(2026, 11, 10, 15, 0).getTime();
+  const row = (key: string, status: CaptainTaskRow["status"], at: Date) => ({
+    key,
+    title: key,
+    thread: null,
+    target: null,
+    status,
+    detail: null,
+    updatedAtMs: at.getTime(),
+  });
+
+  it("lists today's finished Solos newest first and leaves live and earlier ones out", () => {
+    const rows = [
+      row("morning", "done", new Date(2026, 11, 10, 9, 0)),
+      row("working", "working", new Date(2026, 11, 10, 14, 0)),
+      row("needs-you", "needs-input", new Date(2026, 11, 10, 14, 30)),
+      row("failed", "failed", new Date(2026, 11, 10, 13, 0)),
+      row("yesterday", "done", new Date(2026, 11, 9, 23, 59)),
+      row("loading", "unknown", new Date(2026, 11, 10, 12, 0)),
+    ];
+    expect(selectDuetSolosFinishedToday(rows, now).map(({ key }) => key)).toEqual([
+      "failed",
+      "morning",
+    ]);
+  });
+
+  it("keeps the ten newest", () => {
+    const rows = Array.from({ length: 12 }, (_, index) =>
+      row(`done-${index}`, "done", new Date(2026, 11, 10, 1 + index, 0)),
+    );
+    const today = selectDuetSolosFinishedToday(rows, now);
+    expect(today).toHaveLength(10);
+    expect(today[0]?.key).toBe("done-11");
+    expect(today.at(-1)?.key).toBe("done-2");
   });
 });
 

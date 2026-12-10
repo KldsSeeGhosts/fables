@@ -610,6 +610,32 @@ export function summarizeDuetSolos(statuses: ReadonlyArray<CaptainTaskStatus>) {
   };
 }
 
+/** How many of today's finished Solos a Duet's details list before History takes over. */
+export const DUET_TODAY_SOLO_LIMIT = 10;
+
+/**
+ * A Duet's Solos that finished on `nowMs`'s local calendar day, newest first and capped at
+ * {@link DUET_TODAY_SOLO_LIMIT}. Earlier days stay in History.
+ */
+export function selectDuetSolosFinishedToday(
+  rows: ReadonlyArray<CaptainTaskRow>,
+  nowMs: number,
+): ReadonlyArray<CaptainTaskRow & { readonly finishedAtMs: number }> {
+  const today = new Date(nowMs).toDateString();
+  const finished = rows.flatMap((row) => {
+    if (row.status === "unknown" || isActiveDuetSoloStatus(row.status)) return [];
+    const finishedAtMs =
+      captainTaskFinishedMs({ thread: row.thread, subagent: row.subagent }) ??
+      (row.updatedAtMs || null);
+    return finishedAtMs !== null && new Date(finishedAtMs).toDateString() === today
+      ? [{ ...row, finishedAtMs }]
+      : [];
+  });
+  return finished
+    .sort((left, right) => right.finishedAtMs - left.finishedAtMs)
+    .slice(0, DUET_TODAY_SOLO_LIMIT);
+}
+
 /**
  * Overlay assignment states onto the shell rows they match, and add assignments no shell covers.
  */
