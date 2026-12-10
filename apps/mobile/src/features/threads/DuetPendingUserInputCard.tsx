@@ -1,5 +1,8 @@
 import type { Captain } from "@t3tools/contracts";
-import { isPendingUserInputOptionSelected } from "@t3tools/client-runtime/state/pending-user-input";
+import {
+  isPendingUserInputOptionSelected,
+  selectedPendingUserInputOptionDescriptions,
+} from "@t3tools/client-runtime/state/pending-user-input";
 import { markdownProseDirection } from "@t3tools/shared/textDirection";
 import { useGT } from "gt-react-native";
 import { Pressable, View } from "react-native";
@@ -101,16 +104,7 @@ export function DuetPendingUserInputCard(
         >
           {questions.map((question) => {
             const draft = props.drafts[question.id];
-            const descriptions = question.options.flatMap((option) =>
-              option.description && option.description !== option.label ? [option.description] : [],
-            );
-            const anySelected = question.options.some((option) =>
-              isPendingUserInputOptionSelected(
-                question,
-                draft,
-                option.value ?? option.label.trim(),
-              ),
-            );
+            const descriptions = selectedPendingUserInputOptionDescriptions(question, draft);
             const setDirection = markdownProseDirection(question.question);
             return (
               <View key={question.id} className="gap-2">
@@ -131,15 +125,9 @@ export function DuetPendingUserInputCard(
                 {unavailable ? null : (
                   <>
                     <View className="flex-row flex-wrap gap-1.5">
-                      {question.options.map((option, index) => {
+                      {question.options.map((option) => {
                         const value = option.value ?? option.label.trim();
                         const checked = isPendingUserInputOptionSelected(question, draft, value);
-                        const emphasized =
-                          checked ||
-                          (!question.multiSelect &&
-                            !anySelected &&
-                            !draft?.customAnswer &&
-                            index === 0);
                         return (
                           <DuetRequestPill
                             key={value}
@@ -147,22 +135,18 @@ export function DuetPendingUserInputCard(
                             role={question.multiSelect ? "checkbox" : "radio"}
                             checked={checked}
                             hint={option.description}
-                            tone={emphasized ? "primary" : "soft"}
+                            tone={checked ? "primary" : "soft"}
                             disabled={disabled}
-                            onPress={() =>
-                              props.onSelectOption(requestId, question, value, {
-                                submitSingleChoice: true,
-                              })
-                            }
+                            onPress={() => props.onSelectOption(requestId, question, value)}
                           />
                         );
                       })}
                     </View>
-                    {descriptions.length > 0 ? (
-                      <Text style={{ color: tokens.cardMuted, fontSize: 13 }}>
-                        {descriptions.join(" · ")}
+                    {descriptions.map(({ value, description }) => (
+                      <Text key={value} style={{ color: tokens.cardMuted, fontSize: 13 }}>
+                        {description}
                       </Text>
-                    ) : null}
+                    ))}
                     {question.options.map((option) =>
                       option.preview ? (
                         <QuestionText

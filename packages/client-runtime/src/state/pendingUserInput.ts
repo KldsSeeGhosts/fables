@@ -1,7 +1,11 @@
 /** The question fields answer handling reads. Web and mobile question types both fit it. */
 export interface PendingUserInputQuestion {
   readonly id: string;
-  readonly options: ReadonlyArray<{ readonly label: string; readonly value?: string | undefined }>;
+  readonly options: ReadonlyArray<{
+    readonly label: string;
+    readonly value?: string | undefined;
+    readonly description?: string | undefined;
+  }>;
   readonly multiSelect?: boolean | undefined;
   readonly minSelections?: number | undefined;
   readonly allowCustomAnswer?: boolean | undefined;
@@ -140,6 +144,20 @@ export function isPendingUserInputOptionSelected(
       resolvedOptionValue,
     )
   );
+}
+
+export function selectedPendingUserInputOptionDescriptions(
+  question: PendingUserInputQuestion,
+  draft: PendingUserInputDraftAnswer | undefined,
+): ReadonlyArray<{ value: string; description: string }> {
+  return question.options.flatMap((option) => {
+    const value = option.value ?? option.label;
+    return option.description &&
+      option.description !== option.label &&
+      isPendingUserInputOptionSelected(question, draft, value)
+      ? [{ value, description: option.description }]
+      : [];
+  });
 }
 
 /** Toggles an offered option. An unknown option returns the same draft. */

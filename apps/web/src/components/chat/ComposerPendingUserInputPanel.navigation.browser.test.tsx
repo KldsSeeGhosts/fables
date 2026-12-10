@@ -7,8 +7,12 @@ import {
   TurnItemId,
   type OrchestrationV2ThreadProjection,
 } from "@t3tools/contracts";
+import {
+  togglePendingUserInputOptionSelection,
+  type PendingUserInputDraftAnswer,
+} from "@t3tools/client-runtime/state/pending-user-input";
 import { makeThreadRequestsResolvedAnnouncer } from "@t3tools/client-runtime/state/thread-requests";
-import { useLayoutEffect, useRef, type ComponentProps } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
@@ -57,7 +61,6 @@ it("suspends question Enter and number shortcuts under an app modal and resumes 
       answers={{}}
       questionIndex={0}
       onToggleOption={onToggleOption}
-      onAdvance={vi.fn()}
       onDismiss={vi.fn()}
       onSubmit={onSubmit}
       onWriteAnswer={onWriteAnswer}
@@ -95,50 +98,81 @@ it("suspends question Enter and number shortcuts under an app modal and resumes 
   expect(onToggleOption).not.toHaveBeenCalled();
 });
 
-it.each(["click", "shortcut"])(
-  "cancels option auto-advance when switching to a written answer by %s",
-  async (method) => {
-    const onAdvance = vi.fn();
-    const onWriteAnswer = vi.fn();
-    const onToggleOption = vi.fn();
-    await using screen = await render(
+it("replaces a Duet choice and its description without advancing until Next", async () => {
+  const onAdvance = vi.fn();
+  const firstQuestion = {
+    ...prompt.questions[0]!,
+    options: [
+      { label: "Incremental (Recommended)", description: "One module at a time" },
+      { label: "Rewrite", description: "Replace everything together" },
+    ],
+  };
+  const duetPrompt = { ...prompt, questions: [firstQuestion, ...prompt.questions.slice(1)] };
+
+  function DuetQuestion() {
+    const [answer, setAnswer] = useState<PendingUserInputDraftAnswer>();
+    const [index, setIndex] = useState(0);
+    const advance = () => {
+      onAdvance();
+      setIndex(1);
+    };
+    return (
       <ComposerPendingUserInputPanel
-        pendingUserInputs={[prompt]}
+        duet={{
+          captain: { name: "Ye", kind: "duet", avatar: { preset: "compass", color: "violet" } },
+          onChangeAnswer: vi.fn(),
+        }}
+        pendingUserInputs={[duetPrompt]}
         cwd={undefined}
         threadRef={threadRef}
         respondingRequestIds={[]}
-        answers={{}}
-        questionIndex={0}
-        onToggleOption={onToggleOption}
-        onAdvance={onAdvance}
+        answers={answer ? { [firstQuestion.id]: answer } : {}}
+        questionIndex={index}
+        onToggleOption={(_id, value) => {
+          setAnswer((current) =>
+            togglePendingUserInputOptionSelection(firstQuestion, current, value),
+          );
+          return true;
+        }}
         onDismiss={vi.fn()}
-        onWriteAnswer={onWriteAnswer}
-      />,
+        onSubmit={advance}
+        primaryAction={{
+          questionIndex: index,
+          isLastQuestion: false,
+          canAdvance: answer !== undefined,
+          isResponding: false,
+          isComplete: false,
+        }}
+      />
     );
-    using _timers = fakeTimers();
-    await act(() => {
-      screen
-        .getByRole("radio", { name: /Incremental/ })
-        .element()
-        .dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await act(() => {
-      if (method === "click") {
-        screen
-          .getByRole("radio", { name: /Let me write an answer/ })
-          .element()
-          .dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      } else {
-        document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }));
-      }
-    });
-    await act(() => vi.advanceTimersByTimeAsync(200));
+  }
 
-    expect(onToggleOption).toHaveBeenCalledExactlyOnceWith("question-0", "Incremental");
-    expect(onWriteAnswer).toHaveBeenCalledOnce();
-    expect(onAdvance).not.toHaveBeenCalled();
-  },
-);
+  await using screen = await render(<DuetQuestion />);
+  const first = screen.getByRole("radio", { name: "Incremental (Recommended)" });
+  const second = screen.getByRole("radio", { name: "Rewrite" });
+  const next = screen.getByRole("button", { name: "Next" });
+  await expect.element(next).toBeDisabled();
+
+  using _timers = fakeTimers();
+  await act(() => (first.element() as HTMLButtonElement).click());
+  await act(() => (second.element() as HTMLButtonElement).click());
+  expect.soft(first.element()).toHaveAttribute("aria-checked", "false");
+  expect.soft(first.element()).not.toHaveClass("bg-primary");
+  expect.soft(second.element()).toHaveClass("bg-primary");
+  expect.soft(second.element()).toHaveAttribute("aria-checked", "true");
+  expect
+    .soft(screen.getByRole("article", { name: "Question from Ye" }).element().textContent)
+    .toContain("Replace everything together");
+  expect
+    .soft(screen.getByRole("article", { name: "Question from Ye" }).element().textContent)
+    .not.toContain("One module at a time");
+
+  await act(() => vi.advanceTimersByTimeAsync(200));
+  expect.soft(onAdvance).not.toHaveBeenCalled();
+  await act(() => (next.element() as HTMLButtonElement).click());
+  expect(onAdvance).toHaveBeenCalledOnce();
+  await expect.element(screen.getByText("Choose for question 2")).toBeVisible();
+});
 
 function questionProjection(threadId: ThreadId, requestIds = ["first", "second"]) {
   const projection = makeThreadProjectionFixture();
