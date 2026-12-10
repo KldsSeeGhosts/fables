@@ -2051,16 +2051,17 @@ export function ThreadDetailsDuetSolos(props: {
         ? (resolveSelectableModel(provider.driver, savedModel, provider.models) ?? savedModel)
         : savedModel;
     const local = target !== null && target.environmentId === lineage.ref.environmentId;
-    const stopTarget = row.finishedAtMs !== undefined
-      ? null
-      : resolvePanelSubagentStopTarget({
-          subagent: subagent ?? null,
-          childThreadId: local ? target.threadId : null,
-          childThread: local ? (thread?.source ?? null) : null,
-          active: isActiveDuetSoloStatus(status),
-          canOperate: solosStop.canOperate,
-          canOperateWorkflow: solosStop.canOperateWorkflow,
-        });
+    const stopTarget =
+      row.finishedAtMs !== undefined
+        ? null
+        : resolvePanelSubagentStopTarget({
+            subagent: subagent ?? null,
+            childThreadId: local ? target.threadId : null,
+            childThread: local ? (thread?.source ?? null) : null,
+            active: isActiveDuetSoloStatus(status),
+            canOperate: solosStop.canOperate,
+            canOperateWorkflow: solosStop.canOperateWorkflow,
+          });
     return (
       <DuetDetailsSolo
         key={key}

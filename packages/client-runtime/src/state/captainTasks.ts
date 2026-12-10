@@ -615,10 +615,7 @@ const DUET_TODAY_LIMIT = 10;
 /** Today's finished Solos by local calendar day, newest first. */
 export function selectTodaySolos<
   Row extends Pick<CaptainTaskRow, "status" | "updatedAtMs" | "thread" | "subagent">,
->(
-  rows: ReadonlyArray<Row>,
-  nowMs: number,
-): ReadonlyArray<Row & { readonly finishedAtMs: number }> {
+>(rows: ReadonlyArray<Row>, nowMs: number): ReadonlyArray<Row & { readonly finishedAtMs: number }> {
   const now = DateTime.makeZonedUnsafe(nowMs, { timeZone: DateTime.zoneMakeLocal() });
   const startMs = DateTime.toEpochMillis(DateTime.startOf(now, "day"));
   const endMs = DateTime.toEpochMillis(DateTime.startOf(DateTime.add(now, { days: 1 }), "day"));

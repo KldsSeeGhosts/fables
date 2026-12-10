@@ -426,11 +426,12 @@ describe("selectTodaySolos", () => {
       },
       row("finished-this-afternoon", "done", at(10, 14)),
     ];
-    expect(selectTodaySolos(rows, nowMs).map(({ key, finishedAtMs }) => ({ key, finishedAtMs })))
-      .toEqual([
-        { key: "finished-this-afternoon", finishedAtMs: at(10, 14) },
-        { key: "finished-this-morning", finishedAtMs },
-      ]);
+    expect(
+      selectTodaySolos(rows, nowMs).map(({ key, finishedAtMs }) => ({ key, finishedAtMs })),
+    ).toEqual([
+      { key: "finished-this-afternoon", finishedAtMs: at(10, 14) },
+      { key: "finished-this-morning", finishedAtMs },
+    ]);
   });
 
   it("keeps the ten newest", () => {
