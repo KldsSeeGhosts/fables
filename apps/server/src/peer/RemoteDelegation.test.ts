@@ -1497,7 +1497,7 @@ const makeSoloLaptop = Effect.fnUntraced(function* (
   >([]);
   const source = yield* makeLaptop(database, offers, linked, Effect.void, auto);
   const profile = yield* seedScopedDuet(source);
-  if (auto !== undefined) yield* seedFleetCheckout(source.sql, duetProject, "/home/me/duet");
+  yield* seedFleetCheckout(source.sql, duetProject, "/home/me/duet");
   return { source, peer, profile, database, offers, linking: linked };
 });
 
@@ -1558,6 +1558,40 @@ const soloTask = (result: McpSchema.CallToolResult) => {
     remoteChild?: { environmentId: string; threadId: ThreadId } | null;
   };
 };
+
+it.live.each(["target project ID", "source project as Fleet selector"])(
+  "launches a same-repo linked worktree by %s",
+  (selector) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const destination = yield* serveSoloBox;
+        const { source, profile } = yield* makeSoloLaptop();
+        yield* linkTo(source.links, destination.peer, "auto");
+        const baseRevision = yield* destination.head(destination.workspace);
+        const target = {
+          environmentId: box.environmentId,
+          providerInstanceId: boxClaude.instanceId,
+          model: "claude-sonnet-4-6",
+          ...(selector === "target project ID" ? { projectId: boxProject } : {}),
+          requiredCapabilities: {
+            baseRevision,
+            ...(selector === "source project as Fleet selector"
+              ? { fleetProjectId: duetProject }
+              : {}),
+          },
+        };
+        const task = soloTask(yield* scopedSolo(source, { target }));
+        const child = yield* awaitSoloWorktree(destination, task.remoteChild!.threadId);
+        expect(child.thread.projectId).toBe(boxProject);
+        expect(yield* destination.head(child.thread.worktreePath!)).toBe(baseRevision);
+        const [ownership] = yield* source.captains.listFleetProjects(
+          laptop.environmentId,
+          duetProject,
+        );
+        expect(ownership?.owner?.captainId).toBe(profile.id);
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
 
 it.live("places a scoped Duet burst on both hosts and leaves explicit and shared work local", () =>
   Effect.scoped(
