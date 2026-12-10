@@ -112,6 +112,7 @@ const withFixtures = <A, E>(
         linkedAccess: "full-access" as "full-access" | "read-only",
         linkedEnabled: true,
         linkedRevision: 1,
+        linkedRegistered: true,
         linkedRepository: remoteRepositoryKey,
         linkedOwner: null as null | { environmentId: EnvironmentId; captainId: CaptainId },
         sourceProjectId: ProjectId.make("local-project"),
@@ -219,18 +220,19 @@ const withFixtures = <A, E>(
                   here.environmentId,
                   state.sourceProjectId,
                 );
-                expect(input).toMatchObject({ fleetProjectId, projectId: remoteProject });
+                expect(input).toMatchObject({ projectId: remoteProject });
                 const result = {
                   project: {
                     projectId: remoteProject,
-                    fleetProjectId,
+                    fleetProjectId: state.linkedRegistered
+                      ? fleetProjectId
+                      : fleetProjectIdForProject(there.environmentId, remoteProject),
                     revision: state.linkedRevision,
-                    replicaOf: {
-                      environmentId: here.environmentId,
-                      projectId: state.sourceProjectId,
-                    },
+                    replicaOf: state.linkedRegistered
+                      ? { environmentId: here.environmentId, projectId: state.sourceProjectId }
+                      : null,
                     owner: state.linkedOwner,
-                    ownerStatus: "replica",
+                    ownerStatus: state.linkedRegistered ? "replica" : "unassigned",
                     candidateCaptainIds: [],
                     transfer: null,
                     title: "Linked checkout",
@@ -268,6 +270,7 @@ const fixture = Effect.fn("ProjectProvisionTest.fixture")(function* (
     linkedAccess: "full-access" | "read-only";
     linkedEnabled: boolean;
     linkedRevision: number;
+    linkedRegistered: boolean;
     linkedRepository: string;
     linkedOwner: null | { environmentId: EnvironmentId; captainId: CaptainId };
     sourceProjectId: ProjectId;
@@ -541,13 +544,14 @@ it.effect("refuses a competing Duet scope and callers that cannot speak for the 
   ),
 );
 
-it.effect(
-  "rechecks linked access and requires the same repository on an existing Fleet replica",
-  () =>
+it.effect.each([true, false])(
+  "rechecks linked access and accepts the same repository (explicit replica: %s)",
+  (registered) =>
     withFixtures(({ existingProject, prepare, reply, call, state, assertScoped }) =>
       Effect.gen(function* () {
         const existing = yield* existingProject("local-project");
         state.sourceProjectId = existing.id;
+        state.linkedRegistered = registered;
         const input = {
           clientRequestId: "linked",
           operation: {
@@ -564,6 +568,12 @@ it.effect(
         state.linkedRepository = "github.com/acme/different";
         expect(yield* call(input)).toMatchObject({ isError: true });
         state.linkedRepository = remoteRepositoryKey;
+        state.linkedOwner = {
+          environmentId: there.environmentId,
+          captainId: CaptainId.make("other-duet"),
+        };
+        expect(yield* call(input)).toMatchObject({ isError: true });
+        state.linkedOwner = null;
         const allowed = yield* decodeResult((yield* call(input)).structuredContent);
         expect(allowed.linkedWorkspace).toEqual({
           environmentId: there.environmentId,

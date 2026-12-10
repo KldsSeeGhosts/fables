@@ -45,7 +45,7 @@ import {
 } from "@t3tools/shared/projectSettings";
 import { resolveProjectScripts } from "@t3tools/shared/projectScripts";
 import * as CaptainStore from "../../../captains/CaptainStore.ts";
-import { readFleetProjectProbe } from "../../../captains/fleetProjectProbe.ts";
+import { canUseFleetReplica, readFleetProjectProbe } from "../../../captains/fleetProjectProbe.ts";
 import { ScratchLineage } from "../../../captains/ScratchLineage.ts";
 import { isStandaloneScratch } from "../../../captains/scratchLineageProtocol.ts";
 import {
@@ -405,16 +405,40 @@ const prepareLaunch = Effect.fn("ProjectMcp.prepareLaunch")(function* (
   if (!replaying && scope.client?.linked === true && input.verifiedBaseRevision !== undefined) {
     if (project === undefined) return yield* unavailable();
     const git = yield* GitVcsDriver.GitVcsDriver;
-    const head = yield* git.resolveCommit({ cwd: project.workspaceRoot, revision: "HEAD" }).pipe(
-      Effect.map((result) => result.commitSha),
-      Effect.timeout("2 seconds"),
-      Effect.orElseSucceed(() => null),
-    );
-    if (head !== input.verifiedBaseRevision) {
-      return yield* new OrchestratorMcpFailure({
-        code: "invalid_request",
-        message: "The workspace no longer matches the required base commit. No work was sent.",
-      });
+    const revision = input.verifiedBaseRevision;
+    if (typeof solo === "object" && input.workspaceStrategy?.type === "worktree") {
+      const present =
+        EXACT_COMMIT_SHA.test(revision) &&
+        (yield* git
+          .execute({
+            operation: "ProjectMcp.verifyDuetSoloBase",
+            cwd: project.workspaceRoot,
+            args: ["cat-file", "-e", `${revision}^{commit}`],
+            env: { GIT_NO_LAZY_FETCH: "1" },
+            timeoutMs: 2_000,
+          })
+          .pipe(
+            Effect.as(true),
+            Effect.orElseSucceed(() => false),
+          ));
+      if (!present) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: `The linked checkout does not have required commit ${revision}. Fetch it on the linked machine first. No work was sent.`,
+        });
+      }
+    } else {
+      const head = yield* git.resolveCommit({ cwd: project.workspaceRoot, revision: "HEAD" }).pipe(
+        Effect.map((result) => result.commitSha),
+        Effect.timeout("2 seconds"),
+        Effect.orElseSucceed(() => null),
+      );
+      if (head !== input.verifiedBaseRevision) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "The workspace no longer matches the required base commit. No work was sent.",
+        });
+      }
     }
   }
   let resolvedWorkspaceStrategy = input.workspaceStrategy;
@@ -753,6 +777,7 @@ const resolveDuetSoloProject = Effect.fn("ProjectMcp.resolveDuetSoloProject")(fu
     DuetSoloParameters,
     | "repositoryKey"
     | "repositoryScope"
+    | "replicaSource"
     | "verifiedProjectId"
     | "verifiedBaseRevision"
     | "automaticPlacement"
@@ -760,7 +785,8 @@ const resolveDuetSoloProject = Effect.fn("ProjectMcp.resolveDuetSoloProject")(fu
     | "repositories"
   >,
 ) {
-  const { repositoryKey, repositoryScope, verifiedProjectId, automaticPlacement } = args;
+  const { repositoryKey, repositoryScope, verifiedProjectId, automaticPlacement, replicaSource } =
+    args;
   const isolation = args.isolation ?? "worktree";
   if (args.repositories !== undefined && isolation !== "worktree") {
     return yield* new OrchestratorMcpFailure({
@@ -813,9 +839,57 @@ const resolveDuetSoloProject = Effect.fn("ProjectMcp.resolveDuetSoloProject")(fu
           : `No registered Git project on the linked machine matches ${repositoryKey}. Register its checkout and verify both Git remotes.`,
     });
   }
+  const sender = soloSender(scope);
+  if (
+    (replicaSource !== undefined && replicaSource.environmentId !== sender?.environmentId) ||
+    (replicaSource !== undefined &&
+      automaticPlacement !== undefined &&
+      replicaSource.projectId !== automaticPlacement.sourceProjectId)
+  )
+    return yield* soloDenied;
+  const captains = yield* Effect.serviceOption(CaptainStore.CaptainStore);
+  const unavailableReplica = new OrchestratorMcpFailure({
+    code: "invalid_request",
+    message:
+      "The linked checkout must be unassigned or a Fleet replica of the Duet's source project.",
+  });
+  if (sender === undefined || Option.isNone(captains)) return yield* unavailableReplica;
+  const store = captains.value;
+  const [[fleet], covered] = yield* store.reconcileFleetProjects(scope.environmentId).pipe(
+    Effect.andThen(
+      Effect.all([
+        store.listFleetProjects(scope.environmentId, project.id),
+        store.hasCompetingProjectCoverage(project.id),
+      ]),
+    ),
+    Effect.mapError(() => unavailableReplica),
+  );
+  const sourceProjectId = replicaSource?.projectId ?? automaticPlacement?.sourceProjectId;
+  if (
+    covered ||
+    !canUseFleetReplica(
+      fleet,
+      sourceProjectId === undefined
+        ? undefined
+        : {
+            environmentId: sender.environmentId,
+            projectId: sourceProjectId,
+          },
+    )
+  )
+    return yield* unavailableReplica;
+  if (
+    replicaSource !== undefined &&
+    isolation === "worktree" &&
+    args.verifiedBaseRevision === undefined
+  ) {
+    return yield* new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message:
+        "A linked replica worktree requires a source commit. Upgrade the sending machine and retry.",
+    });
+  }
   if (automaticPlacement !== undefined) {
-    const sender = soloSender(scope);
-    if (sender === undefined) return yield* soloDenied;
     const unavailableWorkspace = new OrchestratorMcpFailure({
       code: "invalid_request",
       message: "Automatic placement requires a plain worktree in the matching Duet project.",
@@ -828,35 +902,19 @@ const resolveDuetSoloProject = Effect.fn("ProjectMcp.resolveDuetSoloProject")(fu
       !EXACT_COMMIT_SHA.test(args.verifiedBaseRevision)
     )
       return yield* unavailableWorkspace;
-    const captains = yield* Effect.serviceOption(CaptainStore.CaptainStore);
-    if (Option.isNone(captains)) return yield* unavailableWorkspace;
     const taskFolders = yield* TaskFolders.TaskFolders;
-    const [fleet, covering, plan, sdk] = yield* Effect.all(
+    const [plan, sdk] = yield* Effect.all(
       [
-        captains.value
-          .listFleetProjects(scope.environmentId, project.id)
-          .pipe(Effect.map(([project]) => project)),
-        captains.value.coveringDuetNames(project.id),
         taskFolders.plan({ projectId: project.id }),
         automaticPlacement.iosSimulatorSdk === true
-          ? readFleetProjectProbe(captains.value, scope.environmentId, {
+          ? readFleetProjectProbe(store, scope.environmentId, {
               verifyIosSimulatorSdk: true,
             }).pipe(Effect.map(({ iosSimulatorSdk }) => iosSimulatorSdk))
           : Effect.succeed(null),
       ],
       { concurrency: "unbounded" },
     ).pipe(Effect.mapError(() => unavailableWorkspace));
-    const replica = fleet?.replicaOf;
-    if (
-      plan !== null ||
-      (automaticPlacement.iosSimulatorSdk === true && sdk === null) ||
-      (automaticPlacement.fleetProjectId !== undefined &&
-        fleet?.fleetProjectId !== automaticPlacement.fleetProjectId) ||
-      (replica != null
-        ? replica.environmentId !== sender.environmentId ||
-          replica.projectId !== automaticPlacement.sourceProjectId
-        : (fleet !== undefined && fleet.ownerStatus !== "unassigned") || covering.length > 0)
-    )
+    if (plan !== null || (automaticPlacement.iosSimulatorSdk === true && sdk === null))
       return yield* unavailableWorkspace;
   }
   return project;
@@ -996,6 +1054,7 @@ const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
         const {
           repositoryKey: _key,
           repositoryScope: _scope,
+          replicaSource: _source,
           verifiedProjectId: _project,
           automaticPlacement: _placement,
           isolation: _isolation,

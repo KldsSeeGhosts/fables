@@ -4,7 +4,9 @@ import {
   FleetProjectRecord,
   OrchestratorMcpFailure,
   ProjectId,
+  fleetProjectIdForProject,
   type EnvironmentId,
+  type FleetProjectReplicaRef,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -37,6 +39,20 @@ const FleetProjectSummary = FleetProjectRecord.mapFields(
     ...fields
   }) => fields,
 );
+
+export function canUseFleetReplica(
+  project: typeof FleetProjectSummary.Type | null | undefined,
+  source?: FleetProjectReplicaRef,
+) {
+  if (project == null || project.owner !== null) return false;
+  if (project.replicaOf === null) return project.ownerStatus === "unassigned";
+  return (
+    source !== undefined &&
+    project.replicaOf.environmentId === source.environmentId &&
+    project.replicaOf.projectId === source.projectId &&
+    project.fleetProjectId === fleetProjectIdForProject(source.environmentId, source.projectId)
+  );
+}
 export const FleetProjectProbeResult = Schema.Struct({
   project: Schema.NullOr(FleetProjectSummary),
   ambiguous: Schema.Boolean,

@@ -42,9 +42,9 @@ A confirmed route can show an unknown status while its machine is offline. Route
 
 ## Run a Duet's Solo on a linked machine
 
-Ask the Duet that owns the project to delegate a Solo to the linked machine. Register one checkout of the same Git repository on that machine. The Duet selects the project from its own workspace scope, and Fables matches the registered Git checkouts by repository identity. Projects with the same title or forks with the same upstream can belong to different repositories.
+Ask the Duet that owns the project to delegate a Solo to the linked machine. Register a checkout of the same Git repository on that machine. Fables matches its repository identity automatically if no other Duet owns or covers the linked checkout. If several checkouts match, name the project on the linked machine. The original Duet keeps ownership.
 
-Ask for worktree isolation to give the Solo a separate checkout from the linked project's current commit. The link's access level still limits the Solo. Its task belongs to the Duet conversation that started it, including after the Duet starts a new conversation.
+Ask for worktree isolation to give the Solo a separate checkout at the Duet's source commit. You can also require an exact commit. If the linked machine doesn't have that commit, fetch it there before retrying. The link's access level still limits the Solo. Its task belongs to the Duet conversation that started it, including after the Duet starts a new conversation.
 
 If you don't name a machine, a scoped Duet can place a new worktree Solo on a linked host with more available capacity. Fables only moves the work if it can verify the same repository, base commit, provider instance, model, options and execution modes there. Work that names additional repositories or needs a custom worktree layout stays local unless you explicitly choose a host. Name a host to pin the placement and use structured requirements when the work needs a particular machine or SDK. If a launch is unconfirmed, retry with the original request ID and arguments so Fables checks the same host.
 

@@ -21,10 +21,11 @@ export const FleetProjectOwnerRef = Schema.Struct({
 });
 export type FleetProjectOwnerRef = typeof FleetProjectOwnerRef.Type;
 
-const FleetProjectReplicaRef = Schema.Struct({
+export const FleetProjectReplicaRef = Schema.Struct({
   environmentId: EnvironmentId,
   projectId: ProjectId,
 });
+export type FleetProjectReplicaRef = typeof FleetProjectReplicaRef.Type;
 
 export const FleetProjectOwnershipTransfer = Schema.Struct({
   from: Schema.NullOr(FleetProjectOwnerRef),
