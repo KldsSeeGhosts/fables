@@ -4,7 +4,6 @@ import {
   captainAssignmentsOf,
   captainAssignmentState,
   captainAssignmentStateLabel,
-  captainAssignmentTaskStatus,
   captainDelegatedLocalTasks,
   captainForThread,
   type CaptainAssignmentCard,
@@ -56,6 +55,8 @@ import {
   captainTaskActivityMs,
   captainTaskDetail,
   compareCaptainTasks,
+  withCaptainTaskAssignments,
+  type CaptainTaskRow,
   type CaptainTaskStatus,
 } from "@t3tools/client-runtime/state/captain-tasks";
 import { CaptainAssignmentDetails } from "./CaptainAssignmentDetails";
@@ -131,126 +132,42 @@ function useCaptainDelegatedTasksHistory(
   };
 }
 
-interface BaseTaskRow {
-  readonly key: string;
-  readonly status: CaptainTaskStatus;
-  /** The durable assignment for this row, from servers that track them. */
-  readonly assignment?: CaptainAssignmentCard | undefined;
-  readonly updatedAtMs: number;
-  readonly activityAtMs: number;
-  readonly title: string | null;
-  readonly detail: string | null;
-}
-
-interface LocalTaskRow extends BaseTaskRow {
-  readonly kind: "local";
-  readonly thread: EnvironmentThreadShell | null;
-  readonly subagent: OrchestrationV2Subagent | null;
-}
-
-interface RemoteTaskRow extends BaseTaskRow {
-  readonly kind: "remote";
-  readonly task: OrchestrationV2Subagent;
-}
-
-interface AssignmentTaskRow extends BaseTaskRow {
-  readonly kind: "assignment";
-  readonly assignment: CaptainAssignmentCard;
-}
-
-type TaskRow = LocalTaskRow | RemoteTaskRow | AssignmentTaskRow;
-
-/**
- * Overlay durable assignment states onto the shell rows they match, and add assignments no shell
- * covers, such as remote work and earlier conversations' children.
- */
-function withAssignments(
-  rows: ReadonlyArray<TaskRow>,
-  assignments: ReadonlyArray<CaptainAssignmentCard> | null,
+function localTaskRow(
+  entry: CaptainDelegatedLocalTask,
   environmentId: EnvironmentId,
-): TaskRow[] {
-  if (assignments === null) return [...rows];
-  const byThread = new Map<string, CaptainAssignmentCard>();
-  for (const assignment of assignments) {
-    if (assignment.threadId !== null) {
-      byThread.set(
-        threadKey({ environmentId: assignment.environmentId, threadId: assignment.threadId }),
-        assignment,
-      );
-    }
-  }
-  const matched = new Set<string>();
-  const enriched = rows.map((row): TaskRow => {
-    const target =
-      row.kind === "local"
-        ? { environmentId, threadId: row.thread?.id ?? row.subagent?.childThreadId }
-        : row.kind === "remote"
-          ? row.task.remoteChild
-          : row.assignment;
-    const assignment =
-      target?.threadId == null
-        ? undefined
-        : byThread.get(
-            threadKey({ environmentId: target.environmentId, threadId: target.threadId }),
-          );
-    if (assignment === undefined) return row;
-    matched.add(assignment.cardKey);
-    return {
-      ...row,
-      assignment,
-      status: captainAssignmentTaskStatus(captainAssignmentState(assignment)),
-    };
-  });
-  for (const assignment of assignments) {
-    if (matched.has(assignment.cardKey)) continue;
-    const activityAtMs = Date.parse(assignment.updatedAt) || 0;
-    enriched.push({
-      kind: "assignment",
-      key: assignment.cardKey,
-      assignment,
-      status: captainAssignmentTaskStatus(captainAssignmentState(assignment)),
-      updatedAtMs: activityAtMs,
-      activityAtMs,
-      title: assignment.title,
-      detail: null,
-    });
-  }
-  return enriched;
-}
-
-function localTaskRow(entry: CaptainDelegatedLocalTask): LocalTaskRow | null {
+  fallbackTitle: string,
+): CaptainTaskRow | null {
   const { thread, subagent } = entry;
-  if (thread === null && subagent === null) return null;
+  const threadId = thread?.id ?? subagent?.childThreadId;
+  if (threadId == null) return null;
   const status = captainLocalTaskStatus(thread, subagent);
-  const activityAtMs = captainTaskActivityMs({ status, thread, subagent });
   return {
-    kind: "local",
-    key: thread?.id ?? subagent?.childThreadId ?? subagent?.id ?? "unknown",
+    key: threadId,
     thread,
     subagent,
+    target: { environmentId, threadId },
     status,
-    updatedAtMs: activityAtMs,
-    activityAtMs,
-    title: subagent?.title ?? thread?.title ?? null,
+    updatedAtMs: captainTaskActivityMs({ status, thread, subagent }),
+    title: subagent?.title ?? thread?.title ?? fallbackTitle,
     detail: captainTaskDetail({ status, thread, subagent }),
   };
 }
 
 function remoteTaskRow(
   task: OrchestrationV2Subagent,
+  child: NonNullable<OrchestrationV2Subagent["remoteChild"]>,
   thread: EnvironmentThreadShell | null,
-): RemoteTaskRow {
+): CaptainTaskRow {
   const status = captainLocalTaskStatus(thread, task);
-  const activityAtMs = captainTaskActivityMs({ status, thread, subagent: task });
   return {
-    kind: "remote",
     key: task.id,
-    task,
+    thread,
+    subagent: task,
+    target: child,
     status,
-    updatedAtMs: activityAtMs,
-    activityAtMs,
-    title: task.title ?? task.remoteChild?.title ?? task.remoteChild?.label ?? null,
-    detail: captainTaskDetail({ status, subagent: task }) ?? task.remoteChild?.label ?? null,
+    updatedAtMs: captainTaskActivityMs({ status, thread, subagent: task }),
+    title: task.title ?? child.title ?? child.label,
+    detail: captainTaskDetail({ status, subagent: task }) ?? child.label,
   };
 }
 
@@ -357,11 +274,10 @@ function LocalTaskCard({
   nowMs,
 }: {
   readonly parent: ScopedThreadRef;
-  readonly row: LocalTaskRow;
+  readonly row: CaptainTaskRow;
   readonly project: Parameters<typeof ProjectMeta>[0]["project"] | undefined;
   readonly nowMs: number;
 }) {
-  const gt = useGT();
   const messages = useMessages();
   const { thread } = row;
   const childThreadId = thread?.id ?? row.subagent?.childThreadId ?? null;
@@ -390,8 +306,8 @@ function LocalTaskCard({
       status={row.status}
       driver={row.subagent?.driver ?? threadDriver}
       assignment={row.assignment}
-      title={row.title ?? gt`Subagent`}
-      elapsed={compactElapsed(row.activityAtMs, nowMs, messages)}
+      title={row.title}
+      elapsed={compactElapsed(row.updatedAtMs, nowMs, messages)}
       detail={row.detail}
       preview={
         resultPreview
@@ -430,26 +346,27 @@ function LocalTaskCard({
 function RemoteTaskCard({
   parent,
   row,
+  task,
   nowMs,
 }: {
   readonly parent: ScopedThreadRef;
-  readonly row: RemoteTaskRow;
+  readonly row: CaptainTaskRow;
+  readonly task: OrchestrationV2Subagent;
   readonly nowMs: number;
 }) {
-  const gt = useGT();
   const messages = useMessages();
-  const child = row.task.remoteChild;
-  const title = row.title ?? gt`Subagent`;
+  const child = task.remoteChild;
+  const { title } = row;
   const linked = useLinkedThreadOpener(parent, child, title, { offerLinkedPanel: true });
   const openProps = useDuetThreadTrigger(parent, null, linked);
   if (!child) return null;
   return (
     <TaskCardLayout
       status={row.status}
-      driver={row.task.driver}
+      driver={task.driver}
       assignment={row.assignment}
       title={title}
-      elapsed={compactElapsed(row.activityAtMs, nowMs, messages)}
+      elapsed={compactElapsed(row.updatedAtMs, nowMs, messages)}
       detail={row.detail}
       openProps={openProps}
     />
@@ -459,16 +376,16 @@ function RemoteTaskCard({
 function AssignmentTaskCard({
   parent,
   row,
+  assignment,
   nowMs,
 }: {
   readonly parent: ScopedThreadRef;
-  readonly row: AssignmentTaskRow;
+  readonly row: CaptainTaskRow;
+  readonly assignment: CaptainAssignmentCard;
   readonly nowMs: number;
 }) {
-  const gt = useGT();
   const messages = useMessages();
-  const { assignment } = row;
-  const title = row.title ?? gt`Subagent`;
+  const { title } = row;
   const local = assignment.environmentId === parent.environmentId;
   const linked = useLinkedThreadOpener(
     parent,
@@ -489,7 +406,7 @@ function AssignmentTaskCard({
       driver={null}
       assignment={assignment}
       title={title}
-      elapsed={compactElapsed(row.activityAtMs, nowMs, messages)}
+      elapsed={compactElapsed(row.updatedAtMs, nowMs, messages)}
       detail={null}
       openProps={openProps}
     />
@@ -507,17 +424,19 @@ function TaskRowCard({
   nowMs,
 }: {
   readonly parent: ScopedThreadRef;
-  readonly row: TaskRow;
+  readonly row: CaptainTaskRow;
   readonly project: Parameters<typeof ProjectMeta>[0]["project"] | undefined;
   readonly nowMs: number;
 }) {
-  return row.kind === "local" ? (
-    <LocalTaskCard parent={parent} row={row} project={project} nowMs={nowMs} />
-  ) : row.kind === "remote" ? (
-    <RemoteTaskCard parent={parent} row={row} nowMs={nowMs} />
-  ) : (
-    <AssignmentTaskCard parent={parent} row={row} nowMs={nowMs} />
-  );
+  if (row.subagent?.remoteChild !== undefined) {
+    return <RemoteTaskCard parent={parent} row={row} task={row.subagent} nowMs={nowMs} />;
+  }
+  if (row.subagent === undefined && row.assignment !== undefined) {
+    return (
+      <AssignmentTaskCard parent={parent} row={row} assignment={row.assignment} nowMs={nowMs} />
+    );
+  }
+  return <LocalTaskCard parent={parent} row={row} project={project} nowMs={nowMs} />;
 }
 
 /**
@@ -617,7 +536,13 @@ export function DuetSoloHistory({
   for (const task of currentDelegated) delegatedById.set(task.id, task);
   const delegated = [...delegatedById.values()];
   const historyIncomplete = !historySupported || history.incomplete;
-  const shellRows: TaskRow[] = [
+  const shellsByRef = new Map<string, EnvironmentThreadShell>();
+  for (const thread of shells) {
+    const key = threadKey({ environmentId: thread.environmentId, threadId: thread.id });
+    if (!shellsByRef.has(key)) shellsByRef.set(key, thread);
+  }
+  const fallbackTitle = gt`Subagent`;
+  const shellRows = [
     ...captainDelegatedLocalTasks({
       environmentId: threadRef.environmentId,
       captain,
@@ -625,38 +550,33 @@ export function DuetSoloHistory({
       subagents: delegated,
       includeArchived: true,
     }).flatMap((entry) => {
-      const row = localTaskRow(entry);
+      const row = localTaskRow(entry, threadRef.environmentId, fallbackTitle);
       return row === null ? [] : [row];
     }),
-    ...delegated
-      .filter((task) => task.remoteChild !== undefined)
-      .map((task) =>
-        remoteTaskRow(
-          task,
-          liveShells.find(
-            (thread) =>
-              thread.environmentId === task.remoteChild?.environmentId &&
-              thread.id === task.remoteChild.threadId,
-          ) ?? null,
-        ),
-      ),
+    ...delegated.flatMap((task) => {
+      const child = task.remoteChild;
+      if (child === undefined) return [];
+      return [remoteTaskRow(task, child, shellsByRef.get(threadKey(child)) ?? null)];
+    }),
   ];
-  const visibleRows = withAssignments(
+  const visibleRows = withCaptainTaskAssignments(
     shellRows,
     captainAssignmentsOf(assignmentIndex, threadRef.environmentId, captain.id),
-    threadRef.environmentId,
+    undefined,
+    shellsByRef,
+    true,
   ).sort(compareCaptainTasks);
 
-  const groups: Array<{ key: string; label: string; today: boolean; rows: TaskRow[] }> = [];
-  const byDay = new Map<string, TaskRow[]>();
+  const groups: Array<{ key: string; label: string; today: boolean; rows: CaptainTaskRow[] }> = [];
+  const byDay = new Map<string, CaptainTaskRow[]>();
   for (const row of visibleRows) {
-    const key = dayKey(row.activityAtMs);
+    const key = dayKey(row.updatedAtMs);
     const existing = byDay.get(key);
     if (existing) existing.push(row);
     else byDay.set(key, [row]);
   }
   for (const [key, groupRows] of byDay) {
-    const date = new Date(groupRows[0]?.activityAtMs ?? nowMs);
+    const date = new Date(groupRows[0]?.updatedAtMs ?? nowMs);
     const ageDays = Math.floor((startOfDay(nowMs) - startOfDay(rowTime(date))) / DAY_MS);
     // A day ahead of this clock is today on a server whose clock runs ahead.
     const today = ageDays <= 0;
@@ -747,11 +667,7 @@ export function DuetSoloHistory({
                           key={row.key}
                           parent={threadRef}
                           row={row}
-                          project={
-                            row.kind === "local" && row.thread
-                              ? projectsById.get(row.thread.projectId)
-                              : undefined
-                          }
+                          project={row.thread ? projectsById.get(row.thread.projectId) : undefined}
                           nowMs={nowMs}
                         />
                       ))}

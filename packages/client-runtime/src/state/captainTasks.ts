@@ -519,7 +519,7 @@ export function captainTaskGroups(input: {
           updatedAtMs: captainTaskActivityMs({ status, thread }),
         });
       }
-      const rows = withAssignments(
+      const rows = withCaptainTaskAssignments(
         [...projectedRows, ...linkedRows.values()],
         captainAssignmentsOf(input.assignments ?? null, environmentId, captain.id)?.filter(
           (assignment) =>
@@ -613,7 +613,7 @@ export function summarizeDuetSolos(statuses: ReadonlyArray<CaptainTaskStatus>) {
 /**
  * Overlay assignment states onto the shell rows they match, and add assignments no shell covers.
  */
-function withAssignments(
+export function withCaptainTaskAssignments(
   rows: ReadonlyArray<CaptainTaskRow>,
   assignments: ReadonlyArray<CaptainAssignmentCard> | null,
   lineageThreadId: ThreadId | undefined,
