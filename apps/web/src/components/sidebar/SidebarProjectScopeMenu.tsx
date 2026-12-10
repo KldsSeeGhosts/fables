@@ -279,7 +279,7 @@ export function SidebarProjectScopeMenu({
             />
           </span>
         ) : (
-          <FolderIcon className="size-4" />
+          <FolderIcon className="size-3.5" />
         )}
       </ComboboxTrigger>
       {/* Refocusing the trigger after a pointer close shows its focus ring and opens its tooltip. */}

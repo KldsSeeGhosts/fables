@@ -102,7 +102,7 @@ export function SettingsScopeNotice({
                 : []),
               group.workspaceRoot,
             ].filter(Boolean),
-            icon: <ProjectFavicon project={group} className="size-4 shrink-0" />,
+            icon: <ProjectFavicon project={group} className="size-4 shrink-0" defer />,
             search: selectProjectAxis(search, group.projectKey),
           }))
         : target === "environment"
@@ -129,7 +129,14 @@ export function SettingsScopeNotice({
               },
             ];
     return choices.map((choice) => (
-      <div key={JSON.stringify(choice.search)} className={ITEM_ROW_CLASSNAME}>
+      <div
+        key={JSON.stringify(choice.search)}
+        className={
+          target === "project"
+            ? `${ITEM_ROW_CLASSNAME} [content-visibility:auto] [contain-intrinsic-block-size:auto_60px]`
+            : ITEM_ROW_CLASSNAME
+        }
+      >
         <Button
           size="sm-multiline"
           variant="secondary"
