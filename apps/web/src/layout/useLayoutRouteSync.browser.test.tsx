@@ -488,3 +488,43 @@ it("lists the saved kept tabs again when the standard shell returns", async () =
     duetShell.enabled = true;
   }
 });
+
+it("hides the saved thread's side panes when a URL opens another thread on load", async () => {
+  using _store = setup();
+  const before = chat("saved-thread");
+  const opened = chat("opened-by-url");
+  const savedRef = before.target.threadRef;
+  const sideTabs = () => findLayoutSurfaceTabs(layout(), savedRef);
+  // As in WorkspacePlane, the surface host that runs the sync renders inside the routed plane.
+  function SurfaceSync() {
+    useLayoutSurfaceSync();
+    return null;
+  }
+  function App({ thread }: { thread: ThreadRouteTarget }) {
+    const focused = selectFocusedTab(useLayoutRouteSync(thread))?.content;
+    return (
+      <>
+        <output>{focused ? labelOf(focused) : null}</output>
+        <SurfaceSync />
+      </>
+    );
+  }
+  useLayoutStore.getState().openTab(before);
+  {
+    await using screen = await render(<App thread={before.target} />);
+    await act(() => useRightPanelStore.getState().open(savedRef, "captain-brief"));
+    await act(() => useRightPanelStore.getState().open(savedRef, "diff"));
+    expect(sideTabs()).toHaveLength(2);
+    void screen;
+  }
+  saveLayoutNow();
+  await useLayoutStore.persist.rehydrate();
+
+  await using screen = await render(<App thread={opened.target} />);
+  await expect.element(screen.getByText("opened-by-url")).toBeVisible();
+  expect(sideTabs()).toHaveLength(0);
+  expect(
+    selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, savedRef),
+  ).toMatchObject({ isOpen: false });
+  await act(() => useRightPanelStore.getState().closeAllSurfaces(savedRef));
+});

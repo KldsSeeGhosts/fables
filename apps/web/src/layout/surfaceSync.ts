@@ -2,7 +2,7 @@
  * closing a surface releases it through closeThreadSurface. */
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { isCaptainThreadId, type ScopedThreadRef } from "@t3tools/contracts";
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 
 import { useComposerDraftStore } from "../composerDraftStore";
 import {
@@ -810,8 +810,10 @@ function start(): () => void {
 
 /** Mounted by the layout host; the sync runs while any host is mounted. */
 export function useLayoutSurfaceSync(): void {
+  // A layout effect, so the sync is subscribed before the route's own layout effect commits a
+  // URL's thread on load; otherwise reconcileOnLoad reopens the side panes that commit hid.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Start cross-store surface subscriptions for the first mounted host and release them after the last host leaves.
-  useEffect(() => {
+  useLayoutEffect(() => {
     running += 1;
     if (running === 1) stop = start();
     return () => {
