@@ -14,7 +14,8 @@ export async function copySnapshot(
   text: string,
   fragment: string,
 ): Promise<void> {
-  if (!focusedClipboard()?.write || typeof ClipboardItem === "undefined") {
+  const clipboard = focusedClipboard();
+  if (!clipboard?.write || typeof ClipboardItem === "undefined") {
     throw new Error(m(msg("Snapshot copying requires a secure browser connection.")));
   }
   const formats = {
@@ -26,7 +27,7 @@ export async function copySnapshot(
   };
   // Start writing within the click gesture, before the image fetch or decode completes.
   try {
-    await focusedClipboard().write([
+    await clipboard.write([
       new ClipboardItem({
         ...formats,
         [COMPOSER_CONTEXT_CLIPBOARD_MIME]: new Blob([fragment], {
@@ -36,6 +37,6 @@ export async function copySnapshot(
     ]);
   } catch {
     // HTML carries the same snapshot metadata when custom clipboard formats are unsupported.
-    await focusedClipboard().write([new ClipboardItem(formats)]);
+    await clipboard.write([new ClipboardItem(formats)]);
   }
 }

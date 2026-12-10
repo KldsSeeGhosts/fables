@@ -36,19 +36,20 @@ function makeVisitTracker(view: Window) {
 
 const trackersByView = new WeakMap<
   Window,
-  Map<LayoutTab | null, ReturnType<typeof makeVisitTracker>>
+  WeakMap<LayoutTab | Window, ReturnType<typeof makeVisitTracker>>
 >();
 
 function trackerForTab(view: Window, tab: LayoutTab | null) {
   let trackers = trackersByView.get(view);
   if (!trackers) {
-    trackers = new Map();
+    trackers = new WeakMap();
     trackersByView.set(view, trackers);
   }
-  let tracker = trackers.get(tab);
+  const owner = tab ?? view;
+  let tracker = trackers.get(owner);
   if (!tracker) {
     tracker = makeVisitTracker(view);
-    trackers.set(tab, tracker);
+    trackers.set(owner, tracker);
   }
   return tracker;
 }
