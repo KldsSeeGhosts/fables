@@ -1,6 +1,7 @@
 import {
   EnvironmentId,
   NodeId,
+  ProviderDriverKind,
   ThreadId,
   type OrchestrationV2PendingBackgroundTask,
   type OrchestrationV2Subagent,
@@ -107,7 +108,7 @@ function SoloStop() {
       panelRef={scopeThreadRef(environmentId, duetThreadId)}
       target={{ environmentId, threadId: soloThreadId }}
       title="Fix the build"
-      driver="claudeAgent"
+      driver={ProviderDriverKind.make("claudeAgent")}
       status="working"
       model="Opus 5.5"
       tokens={182_000}
