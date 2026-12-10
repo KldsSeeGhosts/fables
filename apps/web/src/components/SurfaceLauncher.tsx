@@ -7,6 +7,7 @@ import {
   Smartphone,
   SquarePen,
   TerminalSquare,
+  UsersRound,
 } from "lucide-react";
 import { msg, useGT, useMessages } from "gt-react";
 import {
@@ -53,7 +54,8 @@ export type LauncherSurfaceKind =
   | "pull-request"
   | "pull-requests"
   | "device"
-  | "side-chat";
+  | "side-chat"
+  | "subagents";
 
 const LAUNCHER_SHORTCUT_BLOCKING_LAYERS = [
   '[data-slot="dialog-popup"]',
@@ -133,6 +135,13 @@ export const SURFACE_LAUNCHER_ENTRIES: ReadonlyArray<{
     icon: Smartphone,
     shortcut: "M",
     hint: msg("Available from a thread."),
+  },
+  {
+    kind: "subagents",
+    label: msg("Subagents"),
+    icon: UsersRound,
+    shortcut: "A",
+    hint: msg("No subagents in this thread yet."),
   },
 ];
 

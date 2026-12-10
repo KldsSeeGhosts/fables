@@ -80,7 +80,9 @@ import {
   useServerConfigs,
   useQuietThreadShell,
   useQuietThreadProjection,
+  useDescendantSubagentShells,
 } from "../state/entities";
+import { hasAnyThreadSubagents } from "@t3tools/client-runtime/state/thread-subagents";
 import { previewEnvironment } from "../state/preview";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "../state/server";
 import {
@@ -291,6 +293,16 @@ export function useThreadSurfaceOpeners(threadRef: ScopedThreadRef) {
       serverConfigLoaded,
     );
   const linkedCount = visibleThreadPullRequests(shell?.pullRequests ?? []).length;
+  const descendantSubagentShells = useDescendantSubagentShells(threadRef);
+  const subagentsAvailable =
+    context.isServerThread &&
+    ((shell?.pendingBackgroundTasks.some((task) => task.kind === "subagent") ?? false) ||
+      (shell?.runningSubagentCount ?? 0) > 0 ||
+      hasAnyThreadSubagents({
+        currentThreadId: threadRef.threadId,
+        projection,
+        shells: descendantSubagentShells,
+      }));
   // Why the browser cannot open here: each case its own reason.
   const browserUnavailableReason =
     sessionStatus === "Initial"
@@ -315,6 +327,7 @@ export function useThreadSurfaceOpeners(threadRef: ScopedThreadRef) {
       (linkedCount > 0 || (shell?.issues?.length ?? 0) > 0),
     device: true,
     "side-chat": sideChat.available,
+    subagents: subagentsAvailable,
   };
   const open = (kind: LauncherSurfaceKind, browserProfileId?: string) => {
     if (!available[kind]) return;
@@ -335,6 +348,9 @@ export function useThreadSurfaceOpeners(threadRef: ScopedThreadRef) {
         return;
       case "pull-requests":
         store.open(threadRef, "pull-requests");
+        return;
+      case "subagents":
+        store.open(threadRef, "subagents");
         return;
       case "device":
         store.open(threadRef, "device");
@@ -645,6 +661,8 @@ function ThreadSurfacePane({
       onAddPullRequests={() => add("pull-requests")}
       onAddDevice={() => add("device")}
       onAddSideChat={() => add("side-chat")}
+      onAddSubagents={() => add("subagents")}
+      subagentsAvailable={openers.available.subagents}
       sideChatAvailable={openers.available["side-chat"]}
       browserAvailable={openers.available.browser}
       browserUnavailableReason={openers.browserUnavailableReason}
@@ -721,6 +739,7 @@ function ThreadSurfaceContent({
   };
 }) {
   const gt = useGT();
+  const openSurfaceInMainView = useOpenSurfaceInMainView(threadRef);
   const bridge = useThreadChatBridge(threadRef);
   const { paneId } = useLayoutPane();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
@@ -779,6 +798,10 @@ function ThreadSurfaceContent({
           parentPanel={sideChatParentPanel}
           headerActionsHost={hasTaskHeader ? sideThreadActionsHost : undefined}
           onClose={() => void closeThreadSurface(threadRef, surface.id)}
+          {...(openers.available.subagents
+            ? { onBackToSubagents: () => openInPane("subagents") }
+            : {})}
+          onOpenInMainView={() => openSurfaceInMainView(surface)}
         />
       );
       if (!hasTaskHeader) return pane;
@@ -802,6 +825,11 @@ function ThreadSurfaceContent({
           panelRef={threadRef}
           surface={surface}
           visible={visible}
+          onClose={() => void closeThreadSurface(threadRef, surface.id)}
+          {...(openers.available.subagents
+            ? { onBackToSubagents: () => openInPane("subagents") }
+            : {})}
+          onOpenInMainView={() => openSurfaceInMainView(surface)}
         />
       );
     case "preview":

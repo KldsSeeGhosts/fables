@@ -386,6 +386,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     if (browserBesideAvailable) available.add("browser");
     if (pullRequestSurfaceAvailable) available.add("pull-request");
     if (pullRequestsSurfaceAvailable) available.add("pull-requests");
+    if (subagentsSurfaceAvailable) available.add("subagents");
     if (activeThreadRef !== null) available.add("device");
     return available;
   })();
@@ -412,6 +413,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     else if (kind === "browser") createBrowserSurface(browserProfileId);
     else if (kind === "pull-request") addPullRequestSurface();
     else if (kind === "pull-requests") addPullRequestsSurface();
+    else if (kind === "subagents") addSubagentsSurface();
     else if (kind === "device") addDeviceSurface();
     else
       startTerminal((threadRef, terminalId) => {
