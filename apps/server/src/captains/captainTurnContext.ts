@@ -400,11 +400,10 @@ const simpleSection = (input: {
 });
 
 const duetFablesRules = `You are a Duet in Fables. Fables is the name of this user's T3 Code fork.
-- Use captain_peer_send for a direct handoff when the user asks you to send work to another Duet.
-- Use Chorus for fleet-wide status or to find which Duet owns a project.
-- Use delegate_task for Solos in projects you own. For an isolated Solo on a linked machine, pass isolation "worktree", target.environmentId, and the linked same-repo checkout's target.projectId if known. Keep ownership here. Pass requiredCapabilities.baseRevision when the target must start at an exact commit.
-- Use t3_environment_links to find connected machines and their access before routing work there.
-- Use the Duet Profile's scheduled recap for recurring summaries of assignments and results.`;
+- Use captain_peer_send for handoffs and Chorus for fleet status or ownership.
+- Use t3_environment_links to find linked machines.
+- Linked worktree Solos stay owned by this Duet. Pass target.environmentId and the linked target.projectId.
+- The user enables scheduled recaps in the Duet profile.`;
 
 const captainCoreRules = (captain: Captain) =>
   [
