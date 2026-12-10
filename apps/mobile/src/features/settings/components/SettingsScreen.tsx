@@ -4,11 +4,13 @@ import { View } from "react-native";
 
 import type { AppBarProps } from "../../../components/ui/AppBar.types";
 import { AppBar } from "../../../components/ui/AppBar";
+import { usePaneRole } from "../../../components/ui/Pane";
 import { ScreenContent as SettingsScreenContent } from "../../../components/ui/ScreenContent";
 import { useWorkspaceTabControls } from "../../layout/workspace/WorkspaceTabsContext";
 import { useDeviceType } from "../../../native/native-layout-metrics";
 import { useCompactWorkspaceTabs } from "../../layout/workspace/useSystemWorkspaceTabBar";
 import { useSettingsPageBack } from "../useSettingsPageBack";
+import { DuetColumnSkyFade, useOnColumnSky } from "../../captains/DuetColumnSkyFade";
 import {
   ScreenScrollViewBottomInset,
   ScreenScrollViewSurface,
@@ -30,14 +32,16 @@ export function SettingsScreen(
   const deviceType = useDeviceType();
   const compactTabs = useCompactWorkspaceTabs();
   const back = useSettingsPageBack();
-  const cover = deviceType === "duo-folded";
   // Opened as a workspace tab, the Settings list has nothing to go back to.
   const workspaceRoot = props.workspaceRoot || (workspace !== null && route.name === "Settings");
 
-  const surfaceClassName = workspaceRoot || cover ? "bg-screen" : "bg-sheet";
+  const paneRole = usePaneRole();
+  const onSky = useOnColumnSky() && paneRole !== "sidebar";
+  const surfaceClassName = onSky ? undefined : "bg-screen";
 
   return (
-    <View collapsable={false} className={`flex-1 ${surfaceClassName}`}>
+    <View collapsable={false} className={onSky ? "flex-1" : "flex-1 bg-screen"}>
+      {onSky ? <DuetColumnSkyFade /> : null}
       <AppBar
         title={props.title}
         actions={props.actions}

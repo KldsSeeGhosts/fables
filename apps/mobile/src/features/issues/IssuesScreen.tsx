@@ -59,6 +59,7 @@ import { issueListFiltersAtom, issueSearchQuery } from "./issueListFilters";
 import { issueViewMatches } from "./issueSavedViews";
 import { SavedViewsMenu } from "../layout/workspace/SavedViewsMenu";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import { DuetColumnSkyFade, useOnColumnSky } from "../captains/DuetColumnSkyFade";
 
 const DEFAULT_ISSUE_LIST_INPUT = { state: "open", involvement: "all", limit: 50 } as const;
 const STATES = {
@@ -236,6 +237,7 @@ export function IssuesScreen(
 
   const paneRole = usePaneRole();
   const sidebar = props.sidebar === true || (primaryColumn !== null && paneRole === "sidebar");
+  const onSky = useOnColumnSky() && !sidebar;
   const selectedKey = props.selectedIssueKey ?? primaryColumn?.selectedIssueKey;
   const selectDetail = useSelectWorkspaceDetail();
   const selectIssue = (item: EnvironmentIssueEntry) => {
@@ -318,7 +320,8 @@ export function IssuesScreen(
       : null;
 
   const content = (
-    <View className={sidebar ? "flex-1 bg-drawer" : "flex-1 bg-screen"}>
+    <View className={sidebar ? "flex-1 bg-drawer" : onSky ? "flex-1" : "flex-1 bg-screen"}>
+      {onSky ? <DuetColumnSkyFade /> : null}
       <LegendList
         ref={listRef}
         data={entries}

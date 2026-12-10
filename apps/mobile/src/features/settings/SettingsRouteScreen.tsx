@@ -34,6 +34,7 @@ import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import { filterSettingsSections } from "./settings-search";
 import { usePaneRole } from "../../components/ui/Pane";
 import { useGT, useMessages } from "gt-react-native";
+import { DuetColumnSkyFade, useOnColumnSky } from "../captains/DuetColumnSkyFade";
 
 export function SettingsRouteScreen() {
   const list = useSettingsListPlacement();
@@ -43,9 +44,11 @@ export function SettingsRouteScreen() {
 /** The Settings list inside a workspace shell that draws its bar, title and search itself. */
 export function WorkspaceSettingsList() {
   const list = useSettingsListPlacement();
+  const onSky = useOnColumnSky() && !list.sidebar;
   return (
     <SettingsSidebarContext value={list.sidebar ? { selected: list.selected } : null}>
-      <View className="flex-1 bg-screen">
+      <View className={onSky ? "flex-1" : "flex-1 bg-screen"}>
+        {onSky ? <DuetColumnSkyFade /> : null}
         <SettingsListContent />
       </View>
     </SettingsSidebarContext>
@@ -172,7 +175,8 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
   // UIKit's scroll-edge material takes the scroll view's own color; like the chat list, match
   // the sidebar's surface so the bar doesn't darken over content at rest.
   // Grouped cards only lift off the screen surface; the drawer is as dark as they are.
-  const listSurface = use(SettingsSidebarContext) ? "bg-drawer" : "bg-screen";
+  const onSky = useOnColumnSky();
+  const listSurface = use(SettingsSidebarContext) ? "bg-drawer" : onSky ? "" : "bg-screen";
   const insets = useSafeAreaInsets();
   // UIKit insets the scroll view by its column's safe area, which this context can report as 0.
   const bottomSafeArea = useNativeColumnLayoutMetrics()?.safeArea.bottom ?? insets.bottom;

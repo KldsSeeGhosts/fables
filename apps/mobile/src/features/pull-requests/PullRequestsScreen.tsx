@@ -57,6 +57,7 @@ import {
 } from "../layout/workspace/WorkspaceTabsContext";
 import { useSearchScrollRestoration } from "../layout/workspace/useSearchScrollRestoration";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
+import { DuetColumnSkyFade, useOnColumnSky } from "../captains/DuetColumnSkyFade";
 
 function PullRequestListError(props: { readonly message: string }) {
   const [expanded, setExpanded] = useState(false);
@@ -207,6 +208,7 @@ export function PullRequestsScreen(
   );
   const paneRole = usePaneRole();
   const sidebar = props.sidebar === true || (primaryColumn !== null && paneRole === "sidebar");
+  const onSky = useOnColumnSky() && !sidebar;
   const selectedKey = props.selectedPullRequestKey ?? primaryColumn?.selectedPullRequestKey;
   const connectedKey = connectedTargets.map((target) => target.environmentId).join("\n");
   const connectedEnvironmentIds = useMemo(
@@ -312,7 +314,8 @@ export function PullRequestsScreen(
     />
   );
   const list = (
-    <View className={sidebar ? "flex-1 bg-drawer" : "flex-1 bg-screen"}>
+    <View className={sidebar ? "flex-1 bg-drawer" : onSky ? "flex-1" : "flex-1 bg-screen"}>
+      {onSky ? <DuetColumnSkyFade /> : null}
       <LegendList
         ref={listRef}
         data={entries}

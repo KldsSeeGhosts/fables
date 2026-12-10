@@ -60,9 +60,11 @@ export function NativeColumnContent(props: {
       right: props.insetHorizontally === false ? windowInsets.right : 0,
     },
   };
+  // A flush Duet column's bar and rail sit on this fill, so pages there match their own surface.
+  const columnFill = props.primary ? "bg-drawer" : duetShell ? "bg-screen" : "bg-header";
   return (
     <View
-      className={columnSky ? "flex-1" : props.primary ? "flex-1 bg-drawer" : "flex-1 bg-header"}
+      className={columnSky ? "flex-1" : `flex-1 ${columnFill}`}
       style={columnSky ? { backgroundColor: tokens.background } : undefined}
     >
       {columnSky ? <DuetSidebarSky visible={props.skyVisible === true} /> : null}
