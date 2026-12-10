@@ -754,10 +754,12 @@ const multiSelectQuestion = { ...checksQuestion, multiSelect: true };
 it.each([
   {
     name: "single choice",
-    questions: [languageQuestion],
-    taps: [[languageQuestion, "ts"]],
-    submit: false,
-    answers: { language: "ts" },
+    questions: [checksQuestion],
+    taps: [
+      [checksQuestion, "types"],
+      [checksQuestion, "Unit tests"],
+    ],
+    answers: { checks: "Unit tests" },
   },
   {
     name: "multiple questions",
@@ -766,7 +768,6 @@ it.each([
       [languageQuestion, "ts"],
       [checksQuestion, "types"],
     ],
-    submit: true,
     answers: { language: "ts", checks: "types" },
   },
   {
@@ -776,16 +777,14 @@ it.each([
       [multiSelectQuestion, "types"],
       [multiSelectQuestion, "Unit tests"],
     ],
-    submit: true,
     answers: { checks: ["types", "Unit tests"] },
   },
 ] satisfies ReadonlyArray<{
   name: string;
   questions: ThreadUserInputQuestion[];
   taps: [ThreadUserInputQuestion, string][];
-  submit: boolean;
   answers: Record<string, string | string[]>;
-}>)("sends the Duet answer for $name", async ({ name, questions, taps, submit, answers }) => {
+}>)("sends the Duet answer for $name", async ({ name, questions, taps, answers }) => {
   const requestId = RuntimeRequestId.make(`duet-${name}`);
   state.grantedEnvironments.add("secondary");
   state.pendingRequests = {
@@ -806,10 +805,8 @@ it.each([
       submitSingleChoice: true,
     });
   }
-  if (submit) {
-    expect(state.answer).not.toHaveBeenCalled();
-    await useSelectedThreadRequests().onSubmitUserInput();
-  }
+  expect(state.answer).not.toHaveBeenCalled();
+  await useSelectedThreadRequests().onSubmitUserInput();
 
   expect(state.answer).toHaveBeenCalledExactlyOnceWith({
     environmentId: "secondary",
