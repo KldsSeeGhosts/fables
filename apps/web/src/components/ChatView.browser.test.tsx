@@ -2372,6 +2372,36 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
   }
 });
 
+it("shows a Duet history window without user prompts while a Solo is pending", async () => {
+  const history = threadWithHistory("captain:assistant-only-window:0", 56);
+  const solo = { ...threadWithHistory("pending-solo", 0), delegatedSoloOf: history.id };
+  const duet = {
+    ...history,
+    items: history.items.filter((item) => item.type === "assistant_message").slice(-10),
+    subagents: [runningSoloDelegation(history, solo)],
+  };
+  using _environment = installFakeEnvironment([duet, solo], { supportsCaptains: true });
+  appAtomRegistry.reset();
+  using _registry = { [Symbol.dispose]: () => appAtomRegistry.reset() };
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${duet.id}`] }),
+  );
+  await router.load();
+  await using screen = await render(<AppRoot router={router} />, {
+    container: appContainer(),
+    // AppRoot brings its own router.
+    router: false,
+  });
+  await expect.element(screen.getByText(`Answer 55 for ${duet.id}.`)).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Prepare recap" }))
+    .not.toBeInTheDocument();
+});
+
 it("restores a revisited Duet timeline where the reader left it", async () => {
   await using _viewport = await appViewport(1400, 900);
   useLayoutStore.getState().reset();
