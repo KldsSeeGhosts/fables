@@ -2572,7 +2572,7 @@ it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full t
   await expect
     .element(profile.getByRole("button", { name: /Verify contrast/ }))
     .not.toBeInTheDocument();
-  await profile.getByRole("button", { name: "History", exact: true }).click();
+  await profile.getByRole("button", { name: /^History/ }).click();
   await page.getByRole("button", { name: /^Mar \d+/, expanded: false }).click();
   const finishedRow = page.getByRole("button", { name: /^Verify contrast.*Ready for you/ });
   await finishedRow.click();

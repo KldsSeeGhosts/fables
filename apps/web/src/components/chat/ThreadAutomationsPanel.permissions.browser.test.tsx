@@ -127,7 +127,7 @@ it("explains an empty schedule inside the Duet profile but hides the empty card 
           />,
         ),
     );
-    expect(screen.container.textContent).toContain("Nothing scheduled for this conversation.");
+    expect(screen.container.textContent).toContain("Nothing scheduled.");
     expect(page.getByRole("button", { name: "Manage scheduled tasks" }).element()).toBeTruthy();
 
     await act(
