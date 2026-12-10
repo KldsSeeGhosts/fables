@@ -1,6 +1,7 @@
 import {
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
+  isOrchestrationV2WorkActive,
   type Captain,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
@@ -108,6 +109,12 @@ function DuetBackgroundWork({ threadRef }: { threadRef: ScopedThreadRef }) {
   });
   const work = visible ? presentPendingBackgroundWork(tasks, m, "solo") : null;
   if (!work) return null;
+  // The interrupt has no per-task form: it ends all of the Duet's background work, Solos included.
+  const stopsSolos =
+    projection?.subagents.some(
+      (subagent) => subagent.origin === "app_owned" && isOrchestrationV2WorkActive(subagent.status),
+    ) ?? false;
+  const stopLabel = stopsSolos ? gt`Stop all background work and Solos` : gt`Stop background work`;
   // An interrupt during a live run stops that run first, so the composer owns Stop then.
   const stopDisabled =
     stop.stopping ||
@@ -143,8 +150,8 @@ function DuetBackgroundWork({ threadRef }: { threadRef: ScopedThreadRef }) {
                   : gt({ context: "status of background work" })`Running`}
               </span>
               <ThreadDetailsStopButton
-                label={gt`Stop background work`}
-                tooltip={gt`Stop background work`}
+                label={stopLabel}
+                tooltip={stopLabel}
                 disabled={stopDisabled}
                 onStop={() => void stop.stop()}
               />

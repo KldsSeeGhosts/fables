@@ -2249,7 +2249,8 @@ export function DuetDetailsSolo({
         {status === "unknown" || time === undefined ? null : (
           <span
             className={cn(
-              "grid max-w-[45%] shrink-0 justify-items-end gap-0.5 text-end",
+              // Two rows like the title and model, so the status stays on the title's line.
+              "grid max-w-[45%] shrink-0 grid-rows-[1.25rem_1rem] justify-items-end gap-0.5 text-end",
               swap && "group-hover/solo:invisible group-has-focus-visible/solo:invisible",
             )}
             data-duet-solo-status-text
