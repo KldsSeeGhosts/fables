@@ -112,7 +112,7 @@ it("updates the next-run label while the task stays unchanged", async () => {
   expect(container.textContent).toContain("in 4m");
 });
 
-it("explains an empty schedule inside the Duet profile but hides the empty card elsewhere", async () => {
+it("keeps a Duet's Scheduled section for its recap but hides an empty card elsewhere", async () => {
   await using fixture = await setup();
   const { screen } = fixture;
   state.tasks = [];
@@ -123,11 +123,12 @@ it("explains an empty schedule inside the Duet profile but hides the empty card 
           <ThreadAutomationsPanel
             environmentId={environmentId}
             threadId={threadId}
-            presentation="profile"
+            lead={{ taskId: "recap", node: <p>Recap</p> }}
           />,
         ),
     );
-    expect(screen.container.textContent).toContain("Nothing scheduled.");
+    expect(screen.container.textContent).toContain("Scheduled");
+    expect(screen.container.textContent).toContain("Recap");
     expect(page.getByRole("button", { name: "Manage scheduled tasks" }).element()).toBeTruthy();
 
     await act(

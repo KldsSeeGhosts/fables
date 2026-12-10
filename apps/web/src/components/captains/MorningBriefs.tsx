@@ -19,7 +19,7 @@ import { Button, ContentButton } from "../ui/button";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CaptainAvatar } from "./CaptainAvatar";
-import { openDuetProfile } from "./captainBriefTab";
+import { openThreadDetails } from "./captainBriefTab";
 import { useCaptains } from "./useCaptain";
 
 export interface MorningBriefDuet {
@@ -318,7 +318,7 @@ function MissingBriefPill({
       data-duet-brief-missing-duet=""
       aria-label={gt`Set up the recap for ${{ name: captain.name }}`}
       onClick={() => {
-        openDuetProfile(scopeThreadRef(environmentId, captain.primaryThreadId), "now");
+        openThreadDetails(scopeThreadRef(environmentId, captain.primaryThreadId));
         onOpenCaptain(environmentId, captain);
       }}
     >

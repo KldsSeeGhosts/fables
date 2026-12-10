@@ -1,5 +1,5 @@
 import { setDuetShellForTest } from "../../../test/duetShell";
-import { scopedThreadKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import "~/index.css";
 
 import {
@@ -208,15 +208,12 @@ import { render } from "../../../test/render";
 import { setAppearanceMode, setTheme } from "../../hooks/useTheme";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { useRightPanelStore } from "../../rightPanelStore";
-import { persistClientSettingsPatch } from "../../hooks/useSettings";
 import { PopoverCreateHandle } from "../ui/popover";
 import { CaptainHeaderTitleMenu, DuetHeaderStatusProvider } from "./CaptainHeaderHero";
 import { ChatCanvasContext } from "./ChatCanvasContext";
 import { resolveChatCanvasLayout } from "./chatCanvasLayout";
 import { ThreadDetailsPanel } from "./ThreadDetailsPanel";
 import { THREAD_DETAILS_CARD_GAP } from "./threadDetailsCardLayout";
-import { threadDetailsSlotRef } from "../../layout/threadDetailsSlot";
-import { DuetContextRow } from "../captains/DuetContextRow";
 import type { TaskListPlan } from "@t3tools/client-runtime/state/thread-execution";
 
 const threadRef: ScopedThreadRef = {
@@ -635,19 +632,24 @@ it("updates the draft base branch instead of checking out a previous worktree wh
   });
 });
 
-it("leaves a Duet's profile, schedules and lineage to its right sidebar", async () => {
+it("gives a Duet the shared details card with its Solos, schedule and documents", async () => {
+  setDuetShellForTest(true);
   using fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
   state.captain = captain;
   try {
     await using _screen = await render(<Panel fixture={fixture} />);
-    await expect.element(page.getByRole("region", { name: "Thread details" })).toBeVisible();
-    await expect
-      .element(page.getByRole("region", { name: "Duet profile" }))
-      .not.toBeInTheDocument();
-    await expect.element(page.getByRole("region", { name: "Automations" })).not.toBeInTheDocument();
-    await expect.element(page.getByRole("region", { name: "Lineage" })).not.toBeInTheDocument();
+    const details = page.getByRole("region", { name: "Thread details" });
+    await expect.element(details).toBeVisible();
+    await expect.element(details.getByRole("region", { name: "Workspace" })).toBeVisible();
+    await expect.element(details.getByRole("region", { name: "Solos" })).toBeVisible();
+    await expect.element(details.getByText("No active Solos")).toBeVisible();
+    await expect.element(details.getByRole("button", { name: /^History/ })).toBeVisible();
+    await expect.element(details.getByRole("region", { name: "Library" })).toBeVisible();
+    // The Solos section is a Duet's lineage, so the card draws no second one.
+    await expect.element(details.getByRole("region", { name: "Lineage" })).not.toBeInTheDocument();
   } finally {
     state.captain = undefined;
+    setDuetShellForTest(false);
   }
 });
 
@@ -658,96 +660,30 @@ it("shows no Duet profile in a regular thread", async () => {
   await expect.element(page.getByRole("region", { name: "Duet profile" })).not.toBeInTheDocument();
 });
 
-it("splits a Duet's hosted Now card into flat sections with one line each", async () => {
+it("keeps a fresh Duet's context row with N/A and a disabled Compact before usage arrives", async () => {
   setDuetShellForTest(true);
   using fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
-  const keep = async () => {};
-  await persistClientSettingsPatch({ threadDetailsItems: {} }, keep);
-  try {
-    await using _screen = await render(
-      <>
-        <div data-duet-profile-now className="flex w-80 flex-col">
-          <section aria-label="Solos">
-            <h3>Solos</h3>
-          </section>
-          <div data-duet-profile-workspace>
-            <div ref={threadDetailsSlotRef(scopedThreadKey(threadRef))} data-duet-details-slot />
-          </div>
-        </div>
-        <Panel fixture={fixture} />
-      </>,
-    );
-    const slot = page.elementLocator(document.querySelector("[data-duet-details-slot]")!);
-    await expect.element(slot.getByRole("heading", { name: "Usage" })).toBeVisible();
-    const stack = document.querySelector("[data-duet-details-slot] .thread-details-stack")!;
-    const shown = [...stack.children].filter((element) => element.getClientRects().length > 0);
-    // A Duet's Solos are its task list, so the hosted card has no Tasks section.
-    expect(shown.map((element) => element.getAttribute("aria-label"))).toEqual([
-      "Workspace",
-      "Usage",
-    ]);
-    const tops = shown.map((element) => element.getBoundingClientRect().top);
-    expect(tops).toEqual(tops.toSorted((a, b) => a - b));
-    expect(shown.map((element) => (element as HTMLElement).style.order)).toEqual(["", ""]);
-    // One line above the hosted card, drawn by its wrapper, then one between each section.
-    const wrapper = document.querySelector("[data-duet-profile-workspace]")!;
-    expect(getComputedStyle(wrapper).borderTopWidth).toBe("1px");
-    expect(shown.map((element) => getComputedStyle(element).borderTopWidth)).toEqual([
-      "0px",
-      "1px",
-    ]);
-    // Flat: no card, tray or drag handle in any section. Workspace's tab already names it.
-    for (const section of shown) {
-      expect(getComputedStyle(section).backgroundImage).toBe("none");
-      expect(section.querySelector(".surface-tray, .surface-composer, [draggable]")).toBeNull();
-    }
-    expect(
-      slot
-        .getByRole("heading", { level: 3 })
-        .elements()
-        .map((h) => h.textContent),
-    ).toEqual(["Usage"]);
-  } finally {
-    await persistClientSettingsPatch({ threadDetailsItems: {} }, keep);
-    setDuetShellForTest(false);
-  }
-});
-
-it("keeps a fresh Duet's context row with N/A and a disabled Compact before usage arrives", async () => {
-  using fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
+  state.captain = captain;
   const onCompact = vi.fn();
-  const keep = async () => {};
-  await persistClientSettingsPatch({ threadDetailsItems: {} }, keep);
   try {
     await using _screen = await render(
-      <>
-        <div className="w-80">
-          <DuetContextRow threadRef={threadRef} />
-        </div>
-        <Panel
-          fixture={fixture}
-          onCompactContext={onCompact}
-          compactUnavailableReason="Nothing to compact yet"
-        />
-      </>,
+      <Panel
+        fixture={fixture}
+        onCompactContext={onCompact}
+        compactUnavailableReason="Nothing to compact yet"
+      />,
     );
-    const row = page.elementLocator(document.querySelector("[data-duet-context]")!);
-    await expect.element(row).toBeVisible();
-    await expect.element(row.getByLabelText("Context: N/A")).toHaveTextContent("ContextN/A");
-    const compact = row.getByRole("button", { name: "Compact context" });
+    const details = page.getByRole("region", { name: "Thread details" });
+    await expect.element(details.getByLabelText("Context: N/A")).toHaveTextContent("ContextN/A");
+    const compact = details.getByRole("button", { name: "Compact context" });
     await expect.element(compact).toHaveAttribute("aria-disabled", "true");
     await expect.element(compact).toHaveAccessibleDescription("Nothing to compact yet");
     // aria-disabled keeps the reason hoverable, so a click still lands but must do nothing.
     (compact.element() as HTMLElement).click();
     expect(onCompact).not.toHaveBeenCalled();
-    const value = row.getByText("N/A").element().getBoundingClientRect();
-    expect(value.right).toBeLessThanOrEqual(compact.element().getBoundingClientRect().left);
-
-    await persistClientSettingsPatch({ threadDetailsItems: { context: false } }, keep);
-    await expect.element(row).not.toBeVisible();
-    expect(document.querySelector("[data-duet-context]")!.childElementCount).toBe(0);
   } finally {
-    await persistClientSettingsPatch({ threadDetailsItems: {} }, keep);
+    state.captain = undefined;
+    setDuetShellForTest(false);
   }
 });
 

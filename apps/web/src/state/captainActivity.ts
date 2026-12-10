@@ -32,7 +32,6 @@ import {
   isProviderNativeSubagentThread,
   type Captain,
   type EnvironmentId,
-  type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
@@ -143,19 +142,6 @@ const captainConversationShellsAtom = Atom.family((key: string) => {
     Atom.withLabel(`web-captain-conversation-shells:${key}`),
   );
 });
-
-const liveCaptainActivityIndexAtom = Atom.map(liveCaptainShellsAtom, captainShellsByConversation);
-const liveCaptainConversationShellsAtom = Atom.family((key: string) => {
-  const { environmentId, threadId } = parseThreadKey(key);
-  return Atom.map(
-    liveCaptainActivityIndexAtom,
-    (index) => index.get(environmentId, threadId) ?? EMPTY_ACTIVITY_SHELLS,
-  ).pipe(Atom.withEquality(sameActivityShells));
-});
-
-export function useLiveCaptainConversationShells(ref: ScopedThreadRef) {
-  return useAtomValue(liveCaptainConversationShellsAtom(threadKey(ref)));
-}
 
 export interface CaptainShelfActivity {
   readonly status: DuetRowStatus;

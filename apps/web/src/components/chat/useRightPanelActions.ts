@@ -39,7 +39,6 @@ import {
 import { useDiffPanelStore } from "../../diffPanelStore";
 import { type ThreadPanelPresentation } from "../../rightPanelLayout";
 import {
-  selectActiveRightPanel,
   selectThreadPanelOpen,
   type RightPanelSurface,
   useRightPanelStore,
@@ -63,28 +62,6 @@ import { openDeviceSetupDialog } from "./ChatOverlayHosts";
 import { previewEnvironment } from "../../state/preview";
 import { useAtomCommand } from "../../state/use-atom-command";
 import type { ChatShortcutCommands } from "./useChatShortcuts";
-import { appAtomRegistry } from "../../rpc/atomRegistry";
-import {
-  closeCanvasDetails,
-  duetSidebarViewAtom,
-  openDuetProfile,
-} from "../captains/captainBriefTab";
-/** The Duet sidebar's Workspace tab hosts the thread details card, so a Duet's details toggle
- * shows it. It lives here, not in captainBriefTab, which layout/openRules reaches back into. */
-function toggleDuetWorkspace(threadRef: ScopedThreadRef): void {
-  closeCanvasDetails(threadRef);
-  const view = duetSidebarViewAtom(threadRef);
-  const showing =
-    selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, threadRef) ===
-    "captain-brief";
-  const onWorkspace = appAtomRegistry.get(view) === "workspace";
-  appAtomRegistry.set(view, "workspace");
-  if (showing && !onWorkspace) return;
-  toggleThreadSurfaceTab(threadRef, "captain-brief", () =>
-    useRightPanelStore.getState().toggle(threadRef, "captain-brief"),
-  );
-}
-
 interface RightPanelActionsInput {
   readonly startTerminal: ReturnType<typeof useChatTerminalActions>["startTerminal"];
   readonly activeThreadRef: ScopedThreadRef | null;
@@ -291,10 +268,6 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   const activateRightPanelSurfaceStable = useStableCallback(activateRightPanelSurface);
   const toggleThreadPanel = () => {
     if (!activeThreadRef) return;
-    if (isCaptainThreadId(activeThreadRef.threadId)) {
-      toggleDuetWorkspace(activeThreadRef);
-      return;
-    }
     const store = useRightPanelStore.getState();
     if (threadPanelPresentation === "inline") {
       const open = selectThreadPanelOpen(
@@ -352,11 +325,6 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   // opens Diff, or Files for a draft that cannot show a diff yet.
   const openSidePaneDefault = (): boolean => {
     if (!activeThreadRef) return false;
-    // A Duet or Chorus conversation's side pane is its profile.
-    if (isCaptainThreadId(activeThreadRef.threadId)) {
-      openDuetProfile(activeThreadRef);
-      return true;
-    }
     const opensOn = getLayoutBehavior().sidePaneOpensOn;
     if ((opensOn === "diff" || opensOn === "last-used") && isServerThread && diffAvailable)
       return (addDiffSurface(), true);
@@ -447,10 +415,6 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
 
   const toggleSidePane = () => {
     if (activeThreadRef === null) return;
-    if (isCaptainThreadId(activeThreadRef.threadId)) {
-      const view = duetSidebarViewAtom(activeThreadRef);
-      if (appAtomRegistry.get(view) === "history") appAtomRegistry.set(view, "now");
-    }
     toggleThreadSidePane(activeThreadRef, openSidePaneDefaultStable);
   };
   const toggleSidePaneStable = useStableCallback(toggleSidePane);

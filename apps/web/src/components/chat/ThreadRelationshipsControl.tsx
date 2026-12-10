@@ -4,13 +4,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ThreadHoverCardPopup } from "../ThreadHoverCard";
-import {
-  DuetProfileCard,
-  DuetProfileNote,
-  DuetProfileRow,
-  DuetProfileSection,
-  DuetProfileStatusLine,
-} from "../captains/DuetProfileCards";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { SubagentTooltipContent } from "./SubagentTooltipContent";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
@@ -25,6 +18,7 @@ import {
   captainTaskActivityMs,
   captainTaskFinishedMs,
   isActiveDuetSoloStatus,
+  selectRecentlyFinishedDuetSolos,
   captainWorkingVisibleCount,
   duetFinishedExpansionKey,
   foldCaptainFinishedTasks,
@@ -81,7 +75,6 @@ import {
 import { groupBy } from "effect/Array";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import {
-  ArrowLeftIcon,
   BotIcon,
   EllipsisIcon,
   CornerLeftUpIcon,
@@ -132,14 +125,13 @@ import { orchestrationEnvironment, threadTitlesRead } from "../../state/orchestr
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useEnvironmentQuery } from "../../state/query";
 import { AgentElapsed } from "./AgentElapsed";
-import { SoloMetaParts, SoloStatusTime, SoloTime } from "./SoloRowMeta";
+import { SoloMetaParts, SoloStatusTime } from "./SoloRowMeta";
 import { ThreadRelationshipIcon, threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
 import { ThreadLineageWorkflowRow } from "./ThreadLineageWorkflowRow";
 import { reconcileProjectedSubagent } from "./threadSubagentsPanel.logic";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { openSoloHistory } from "../captains/captainBriefTab";
-import { cn } from "../../lib/utils";
 import { useCaptain } from "../captains/useCaptain";
 import { useCaptainScratchLineage } from "../captains/useCaptainScratchLineage";
 import { useDuetThreadTrigger } from "../captains/useDuetThreadTrigger";
@@ -155,6 +147,7 @@ import { Spinner } from "../ui/spinner";
 import { getTriggerDisplayModelName } from "./providerIconUtils";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { SoloMoon } from "./SoloMoon";
+import { SoloStatusChip, soloStatusLabel } from "./DuetSoloRow";
 import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import {
   THREAD_DETAILS_PANEL_ACTION_GROUP_CLASS,
@@ -1984,12 +1977,14 @@ export function ThreadRelationshipsPanel(props: {
   );
 }
 
-export function DuetProfileLineage(props: {
+/**
+ * A Duet's Solos at a glance in its details card: live work, then work that finished in the last
+ * hour. History keeps everything else, archived Solos included.
+ */
+export function ThreadDetailsDuetSolos(props: {
   environmentId: EnvironmentId;
   threadId: ThreadId;
   captain: Captain;
-  isCurrent: boolean;
-  statusLabel: string;
   unavailable: boolean;
   onOpenHistory: () => void;
 }) {
@@ -1999,29 +1994,19 @@ export function DuetProfileLineage(props: {
     threadId: props.threadId,
     profileCaptain: props.captain,
   });
-  const openPrimary = useDuetThreadTrigger(
-    lineage.ref,
-    props.isCurrent ? null : props.captain.primaryThreadId,
-  );
   const { solos } = lineage;
-  // The Solos list is the Duet's task list: live work, then the last day's newest finished work.
-  // Everything else, archived Solos included, stays in the history view.
-  // A shell's updatedAt moves on later bookkeeping, so finished work is dated by when it ended.
-  const endedAtMs = (row: NonNullable<typeof solos>["rows"][number]) =>
-    row.thread == null && row.subagent == null
-      ? row.updatedAtMs
-      : (captainTaskFinishedMs(row) ?? captainTaskActivityMs(row));
-  const finished = (solos?.rows ?? [])
-    .filter(
-      (row) =>
-        !isActiveDuetSoloStatus(row.status) &&
-        endedAtMs(row) >= lineage.nowMs - DUET_RECENTLY_FINISHED_WINDOW_MS,
-    )
-    .sort((left, right) => endedAtMs(right) - endedAtMs(left));
-  const renderSolo = (
-    { key, target, thread, subagent, title, status }: NonNullable<typeof solos>["rows"][number],
-    live: boolean,
-  ) => {
+  const rows = [
+    ...(solos?.visible ?? []),
+    ...selectRecentlyFinishedDuetSolos(solos?.rows ?? [], lineage.nowMs),
+  ];
+  const renderSolo = ({
+    key,
+    target,
+    thread,
+    subagent,
+    title,
+    status,
+  }: NonNullable<typeof solos>["rows"][number]) => {
     const selection = thread?.modelSelection ?? subagent?.modelSelection;
     const providers =
       target === null || target.environmentId === lineage.ref.environmentId
@@ -2038,7 +2023,7 @@ export function DuetProfileLineage(props: {
         ? (resolveSelectableModel(provider.driver, savedModel, provider.models) ?? savedModel)
         : savedModel;
     return (
-      <DuetProfileSolo
+      <DuetDetailsSolo
         key={key}
         panelRef={lineage.ref}
         target={target}
@@ -2049,105 +2034,59 @@ export function DuetProfileLineage(props: {
         }
         driver={provider?.driver ?? subagent?.driver}
         status={status}
-        meta={
-          <SoloMetaParts
-            model={modelSlug ? soloModelLabel(modelSlug, provider) : null}
-            effort={
-              modelSlug
-                ? formatSubagentEffort({ modelSlug, modelSelection: selection, provider })
-                : null
-            }
-            speed={modelSelectionSpeed(selection)}
-          />
-        }
-        time={
-          <SoloTime
-            status={status}
-            activityAtMs={captainTaskActivityMs({ status, thread, subagent })}
-            finishedAtMs={captainTaskFinishedMs({ thread, subagent })}
-          />
-        }
+        model={modelSlug ? soloModelLabel(modelSlug, provider) : null}
         unavailable={props.unavailable}
-        live={live}
       />
     );
   };
-  // The newest finished work stays in view; History holds the rest.
-  const finishedShown = finished.slice(0, DUET_RECENTLY_FINISHED_LIMIT);
   return (
-    <>
-      {props.isCurrent ? null : (
-        <DuetProfileCard emphasis>
-          <DuetProfileRow
-            icon={<ArrowLeftIcon aria-hidden className="size-4 rtl:rotate-180" />}
-            title={gt`Back to the current conversation`}
-            subtitle={props.statusLabel}
-            disabled={props.unavailable}
-            onClick={() => {}}
-            {...openPrimary}
-          />
-        </DuetProfileCard>
-      )}
-      <DuetProfileSection title={gt`Solos`}>
-        {solos?.visible.length ? (
-          // Cards bleed a little so their icons and chevrons share the finished rows' rails.
-          <div className="-mx-1 mb-1.5 flex flex-col gap-1.5" data-duet-live-solos>
-            {solos.visible.map((row) => renderSolo(row, true))}
-          </div>
-        ) : null}
-        <DuetProfileCard>
-          {solos?.visible.length || finished.length ? null : (
-            <DuetProfileNote>
-              {solos?.total ? gt`Nothing in the last day` : gt`No Solos yet`}
-            </DuetProfileNote>
-          )}
-          {finishedShown.map((row) => renderSolo(row, false))}
-          <DuetProfileRow
-            separator={false}
-            className="min-h-9"
-            icon={
-              <span className="grid size-[22px] place-items-center">
-                <HistoryIcon aria-hidden className="size-3.5" />
-              </span>
-            }
-            title={
-              <span className="text-muted-foreground">
-                {gt({ context: "Duet profile link to every Solo it delegated" })`History`}
-              </span>
-            }
-            detail={solos?.total ? solos.total : undefined}
-            disabled={props.unavailable}
-            onClick={props.onOpenHistory}
-          />
-        </DuetProfileCard>
-      </DuetProfileSection>
-    </>
+    <ThreadDetailsSection title={gt`Solos`} flat data-duet-solos>
+      <div className="flex flex-col">
+        {rows.length === 0 ? (
+          <p className="px-3 py-1.5 text-caption text-muted-foreground" data-duet-solos-empty>
+            {gt`No active Solos`}
+          </p>
+        ) : (
+          rows.map(renderSolo)
+        )}
+        <ThreadDetailsControl
+          part="choice"
+          tone="muted"
+          disabled={props.unavailable}
+          onClick={props.onOpenHistory}
+        >
+          <HistoryIcon aria-hidden />
+          <span className="min-w-0 flex-1 truncate">
+            {gt({ context: "Duet profile link to every Solo it delegated" })`History`}
+          </span>
+          {solos?.total ? (
+            <span className="text-caption text-muted-foreground tabular-nums">{solos.total}</span>
+          ) : null}
+        </ThreadDetailsControl>
+      </div>
+    </ThreadDetailsSection>
   );
 }
 
-function DuetProfileSolo({
+function DuetDetailsSolo({
   panelRef,
   target,
   title,
   driver,
   status,
-  meta,
-  time,
+  model,
   unavailable,
-  live,
 }: {
   panelRef: ScopedThreadRef;
   target: Pick<ScopedThreadRef, "environmentId" | "threadId"> | null;
   title: string;
   driver: OrchestrationV2Subagent["driver"] | undefined;
   status: CaptainTaskStatus;
-  meta: ReactNode;
-  time: ReactNode;
+  model: string | null;
   unavailable: boolean;
-  /** Live work draws as a card with its model; finished work is one quiet line. */
-  live: boolean;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const remote = target !== null && target.environmentId !== panelRef.environmentId ? target : null;
   const machine = useEnvironment(remote?.environmentId ?? null);
   const linked = useLinkedThreadOpener(
@@ -2161,58 +2100,29 @@ function DuetProfileSolo({
     remote === null ? (target?.threadId ?? null) : null,
     remote === null ? undefined : linked,
   );
-  const variant =
-    status === "needs-input"
-      ? "input"
-      : status === "working" || status === "failed" || status === "stopped"
-        ? status
-        : "done";
-  const label = {
-    input: gt({ context: "Solo row status" })`Needs you`,
-    working: gt({ context: "Solo row status" })`Working`,
-    failed: gt({ context: "Solo row status" })`Failed`,
-    stopped: gt({ context: "Solo row status" })`Stopped`,
-    done: gt({ context: "Solo row status" })`Done`,
-  }[variant];
+  const label = status === "unknown" ? gt`Loading Solo` : soloStatusLabel(status, m);
   return (
-    <DuetProfileRow
-      separator={false}
-      data-duet-solo={live ? "live" : "finished"}
-      className={
-        live
-          ? cn(
-              "bg-(--duet-card) px-2",
-              variant === "input" &&
-                "ring-1 ring-(--duet-needs-input-ring,var(--warning)) ring-inset",
-            )
-          : "min-h-10 py-1.5"
-      }
-      ariaLabel={gt`${{ title }}, ${{ status: label }}. Open Solo`}
-      title={title}
-      subtitle={
-        live ? (
-          <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">{meta}</span>
-        ) : undefined
-      }
-      titleDetail={
-        live || variant !== "done" ? (
-          <DuetProfileStatusLine status={variant}>{label}</DuetProfileStatusLine>
-        ) : (
-          time
-        )
-      }
-      subtitleDetail={live ? time : undefined}
-      icon={
-        <SoloMoon
-          driver={driver ?? null}
-          state={soloMoonState(status)}
-          disc
-          size={22}
-          className="size-[22px]"
-        />
-      }
+    <ThreadDetailsControl
+      multiline
+      data-duet-solo={isActiveDuetSoloStatus(status) ? "live" : "finished"}
+      aria-label={gt`${{ title }}, ${{ status: label }}. Open Solo`}
       disabled={unavailable || target === null || (remote !== null && linked === null)}
       {...open}
-    />
+    >
+      <SoloMoon
+        driver={driver ?? null}
+        state={soloMoonState(status)}
+        disc
+        size={20}
+        className="size-5"
+      />
+      <span className="grid min-w-0 flex-1">
+        <span className="truncate text-label leading-5">{title}</span>
+        {model ? (
+          <span className="truncate text-caption leading-4 text-muted-foreground">{model}</span>
+        ) : null}
+      </span>
+      {status === "unknown" ? null : <SoloStatusChip status={status} />}
+    </ThreadDetailsControl>
   );
 }

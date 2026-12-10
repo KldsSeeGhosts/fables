@@ -102,7 +102,7 @@ import { ChorusSkyMotion, observeSkyBadge } from "./ChorusSkyMotion";
 import { SoloMoon, useProviderInstanceDriver } from "../chat/SoloMoon";
 import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import { CaptainTaskRing } from "./CaptainTaskRing";
-import { openDuetProfile } from "./captainBriefTab";
+import { openThreadDetails } from "./captainBriefTab";
 import { CaptainProfileDialogs, useCaptainProfile } from "./CaptainBriefPanel";
 import { CaptainEditorDialog } from "./CaptainEditorDialog";
 import { useDuetPrewarm } from "./duetWarmCache";
@@ -680,7 +680,7 @@ const CaptainShelfRow = memo(function CaptainShelfRow({
   const isDuet = isDuetShellEnabled();
   const threadRef = scopeThreadRef(environmentId, captain.primaryThreadId);
   const openProfile = () => {
-    openDuetProfile(threadRef, "now");
+    openThreadDetails(threadRef);
     onOpen(threadRef);
   };
   const profile = useCaptainProfile({

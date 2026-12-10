@@ -8,7 +8,6 @@ import {
   ChevronDownIcon,
   FileTextIcon,
   FolderIcon,
-  ListChecksIcon,
   PencilIcon,
   RotateCcwIcon,
   ScrollTextIcon,
@@ -16,13 +15,9 @@ import {
 } from "lucide-react";
 import { useId, useState, type ReactElement, type ReactNode } from "react";
 
-import { toggleThreadSurfaceTab } from "../../layout/openRules";
-import { selectActiveRightPanel, useRightPanelStore } from "../../rightPanelStore";
 import { useProjects } from "../../state/entities";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
-import { duetSidebarViewAtom, openDuetProfile } from "./captainBriefTab";
-import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { CaptainProfileDialogs, useCaptainProfile } from "./CaptainBriefPanel";
 import { CaptainEarlierConversations } from "./CaptainEarlierConversations";
 import { CaptainReportPolicyPicker } from "./CaptainReportPolicyPicker";
@@ -99,9 +94,6 @@ export function CaptainHeaderActions({
             project.environmentId === environmentId && project.id === current.scopedProjectIds[0],
         )?.title
       : undefined;
-  const briefOpen = useRightPanelStore(
-    (state) => selectActiveRightPanel(state.byThreadKey, threadRef) === "captain-brief",
-  );
 
   const defaultTrigger = <Button variant="ghost" size="xs" />;
 
@@ -139,27 +131,11 @@ export function CaptainHeaderActions({
           padding="compact"
         >
           <div className="flex min-w-52 flex-col">
-            {/* The Duet header already has its own profile button. */}
-            {trigger ? null : (
-              <CaptainMenuRow
-                icon={<ListChecksIcon className="size-4" />}
-                pressed={briefOpen}
-                onClick={() => {
-                  setOpen(false);
-                  appAtomRegistry.set(duetSidebarViewAtom(threadRef), "now");
-                  toggleThreadSurfaceTab(threadRef, "captain-brief", () =>
-                    useRightPanelStore.getState().toggle(threadRef, "captain-brief"),
-                  );
-                }}
-              >
-                {briefOpen ? <T>Hide profile</T> : <T>Show profile</T>}
-              </CaptainMenuRow>
-            )}
             <CaptainMenuRow
               icon={<FileTextIcon className="size-4" />}
               onClick={() => {
-                openDuetProfile(threadRef);
                 setOpen(false);
+                profile.edit("memory");
               }}
             >
               <T>Docs &amp; memory</T>

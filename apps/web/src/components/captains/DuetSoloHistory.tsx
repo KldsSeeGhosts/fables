@@ -21,7 +21,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
-import { ChevronDownIcon, ChevronLeftIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, XIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { isElectron } from "../../env";
@@ -446,12 +446,9 @@ function TaskRowCard({
 export function DuetSoloHistory({
   threadRef,
   onClose,
-  onBack,
 }: {
   readonly threadRef: ScopedThreadRef;
   readonly onClose: () => void;
-  /** Returns to the Duet profile this view opened from. */
-  readonly onBack?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const panelTabSlots = usePanelTabSlots();
@@ -516,7 +513,6 @@ export function DuetSoloHistory({
           <DrawerHeader
             title={gt`Solo history`}
             onClose={onClose}
-            onBack={onBack}
             addSurfaceButton={addSurfaceButton}
           />
         )}
@@ -600,22 +596,14 @@ export function DuetSoloHistory({
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.stopPropagation();
-          (onBack ?? onClose)();
+          onClose();
         }
       }}
     >
-      {hideDrawerHeader ? (
-        onBack ? (
-          <div className="mt-3 flex h-[26px] shrink-0 items-center px-4">
-            {/* With the panel's tab bar shown there is no header to hold the way back. */}
-            <BackToProfileButton onBack={onBack} />
-          </div>
-        ) : null
-      ) : (
+      {hideDrawerHeader ? null : (
         <DrawerHeader
           title={gt`Solo history in #${{ channel: captain.name }}`}
           onClose={onClose}
-          onBack={onBack}
           addSurfaceButton={addSurfaceButton}
         />
       )}
@@ -703,30 +691,13 @@ function rowTime(date: Date): number {
   return date.getTime();
 }
 
-function BackToProfileButton({ onBack }: { readonly onBack: () => void }) {
-  const gt = useGT();
-  return (
-    <Button
-      variant="ghost"
-      size="icon-xs"
-      className="-ms-1.5 size-7 [-webkit-app-region:no-drag]"
-      aria-label={gt`Back to profile`}
-      onClick={onBack}
-    >
-      <ChevronLeftIcon />
-    </Button>
-  );
-}
-
 function DrawerHeader({
   title,
   onClose,
-  onBack,
   addSurfaceButton,
 }: {
   readonly title: string;
   readonly onClose: () => void;
-  readonly onBack?: (() => void) | undefined;
   readonly addSurfaceButton?: ReactNode;
 }) {
   const gt = useGT();
@@ -740,7 +711,6 @@ function DrawerHeader({
       )}
     >
       <div className="flex min-w-0 items-center gap-1">
-        {onBack ? <BackToProfileButton onBack={onBack} /> : null}
         <h2 className="min-w-0 truncate text-[13px] font-medium text-foreground">{title}</h2>
       </div>
       <div className="flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]">

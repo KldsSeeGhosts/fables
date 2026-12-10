@@ -12,15 +12,14 @@ import { formatBytes } from "../../lib/formatBytes";
 import { environmentHostPressureAtom, environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { UsageMeter, UsageRow, type UsageTone } from "./ThreadDetailsUsage";
+import { UsageRow, type UsageTone } from "./ThreadDetailsUsage";
 
 const toneOf = (level: HostPressureLevel | undefined): UsageTone =>
   level === "severe" ? "error" : level === "elevated" ? "warning" : null;
 
 const percent = (fraction: number) => Math.round(Math.max(0, Math.min(1, fraction)) * 100);
 
-export function useMachineLoad(environmentId: EnvironmentId) {
+function useMachineLoad(environmentId: EnvironmentId) {
   const result = useAtomValue(serverEnvironment.liveHostResources({ environmentId, input: {} }));
   const pressure = useAtomValue(environmentHostPressureAtom, (pressures) =>
     pressures.get(environmentId),
@@ -51,11 +50,9 @@ type MachineGauge = {
 export function ThreadDetailsMachineLoad({
   environmentId,
   flat = false,
-  hosted = false,
 }: {
   readonly environmentId: EnvironmentId;
   readonly flat?: boolean;
-  readonly hosted?: boolean;
 }) {
   const gt = useGT();
   const { snapshot, pressure } = useMachineLoad(environmentId);
@@ -115,71 +112,21 @@ export function ThreadDetailsMachineLoad({
       : []),
   ];
   return (
-    <ThreadDetailsSection title={gt`Machine load`} variant="static" flat={flat} hosted={hosted}>
-      {hosted ? (
-        // A Duet's sidebar is narrow: one row of gauges, with the exact figures on hover.
-        <div className="grid grid-cols-3 gap-1 px-1.5">
-          {gauges.map((gauge) => (
-            <MachineLoadGauge key={gauge.key} gauge={gauge} />
-          ))}
-        </div>
-      ) : (
-        <div className="grid grid-cols-[1rem_minmax(0,1fr)_max-content] gap-x-1.5 px-2">
-          {gauges.map((gauge) => (
-            <UsageRow
-              key={gauge.key}
-              meterBelow
-              label={gauge.label}
-              icon={gauge.icon}
-              fill={gauge.fill}
-              tone={gauge.tone}
-              value={gauge.value}
-              tooltip={<span className="text-foreground">{gauge.tooltip}</span>}
-            />
-          ))}
-        </div>
-      )}
-    </ThreadDetailsSection>
-  );
-}
-
-function MachineLoadGauge({ gauge }: { readonly gauge: MachineGauge }) {
-  const gt = useGT();
-  // A meter has to report a value, so a gauge the machine never reported keeps its name alone.
-  const meterProps =
-    gauge.fill === null
-      ? {}
-      : {
-          role: "meter" as const,
-          "aria-valuenow": gauge.fill,
-          "aria-valuemin": 0,
-          "aria-valuemax": 100,
-        };
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <div
-            tabIndex={0}
-            data-machine-gauge={gauge.key}
-            aria-label={gt`${{ label: gauge.label }}: ${{ value: gauge.value }}`}
-            {...meterProps}
-            className="flex min-w-0 cursor-default flex-col gap-1 rounded-lg px-1.5 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+    <ThreadDetailsSection title={gt`Machine load`} variant="static" flat={flat}>
+      <div className="grid grid-cols-[1rem_minmax(0,1fr)_max-content] gap-x-1.5 px-2">
+        {gauges.map((gauge) => (
+          <UsageRow
+            key={gauge.key}
+            meterBelow
+            label={gauge.label}
+            icon={gauge.icon}
+            fill={gauge.fill}
+            tone={gauge.tone}
+            value={gauge.value}
+            tooltip={<span className="text-foreground">{gauge.tooltip}</span>}
           />
-        }
-      >
-        <span className="flex min-w-0 items-center justify-between gap-1 text-caption">
-          <span className="truncate text-muted-foreground">{gauge.label}</span>
-          <span className="shrink-0 tabular-nums text-foreground">
-            {gauge.fill === null ? "–" : `${gauge.fill}%`}
-          </span>
-        </span>
-        <UsageMeter fill={gauge.fill} tone={gauge.tone} />
-      </TooltipTrigger>
-      <TooltipPopup side="top">
-        <span className="block text-foreground">{gauge.value}</span>
-        <span className="block text-muted-foreground">{gauge.tooltip}</span>
-      </TooltipPopup>
-    </Tooltip>
+        ))}
+      </div>
+    </ThreadDetailsSection>
   );
 }

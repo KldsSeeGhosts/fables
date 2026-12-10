@@ -83,12 +83,10 @@ export function CaptainMorningBriefControl({
   const dirty = time !== null || enabled !== null;
   const shownError = error ?? (task?.lastRunStatus === "failed" ? task.lastRunError : null);
   return (
-    // Shares the live Solo cards' fill and rails, so the Activity tab has one card style.
-    <div className="-mx-1 rounded-xl bg-(--duet-card) px-2 py-2.5">
+    // Lines up with the details card's rows: same inset, icon size and gap.
+    <div className="ps-2.5 pe-1 py-1.5">
       <div className="flex min-w-0 items-center gap-2.5">
-        <span className="grid size-[22px] shrink-0 place-items-center text-muted-foreground">
-          <SunriseIcon aria-hidden className="size-4" />
-        </span>
+        <SunriseIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         <div className="min-w-0 flex-1">
           <Text variant="label" truncate render={<div />}>
             <T>Recap</T>
@@ -104,7 +102,7 @@ export function CaptainMorningBriefControl({
           onCheckedChange={(checked) => setEnabled(checked)}
         />
       </div>
-      <div className="mt-2 ps-8">
+      <div className="mt-1.5 ps-6.5">
         <Input
           id={timeId}
           aria-label={gt`Recap time`}

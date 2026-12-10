@@ -149,7 +149,7 @@ import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPane
 import { makeThreadFixture, makeThreadProjectionFixture } from "../../test-fixtures";
 import { ScrollArea } from "../ui/scroll-area";
 import { ToastProvider } from "../ui/toast";
-import { DuetProfileLineage, ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
+import { ThreadDetailsDuetSolos, ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 
 const environmentId = EnvironmentId.make("environment");
 const threadId = ThreadId.make("fork");
@@ -1013,7 +1013,7 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
   const openHistory = vi.fn();
   {
     await using profile = await render(
-      <DuetProfileLineage
+      <ThreadDetailsDuetSolos
         environmentId={environmentId}
         threadId={captainThreadId}
         captain={{
@@ -1032,8 +1032,6 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
           updatedAt: "2026-11-24T08:00:00.000Z",
           archivedAt: null,
         }}
-        isCurrent
-        statusLabel="Quiet"
         unavailable={false}
         onOpenHistory={openHistory}
       />,
@@ -1047,8 +1045,8 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
       .toBeVisible();
     await expect.element(profile.getByText("Stale failure")).not.toBeInTheDocument();
     await expect.element(profile.getByText("Stale success")).not.toBeInTheDocument();
-    // Live Solos are cards; the last day's finished work follows as one line each, and older
-    // work stays in History.
+    // Live Solos lead; work that finished in the last hour follows, and older work stays in
+    // History.
     const live = [...document.querySelectorAll("[data-duet-solo]")].map((row) =>
       row.getAttribute("data-duet-solo"),
     );
@@ -1062,14 +1060,14 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
     await profile.getByRole("button", { name: /^History/ }).click();
     expect(openHistory).toHaveBeenCalledOnce();
   }
-  // A busy day keeps the three newest finished Solos in view; History holds the rest.
+  // Only Solos that finished in the last hour stay in view, however many there are.
   state.projection = {
     ...captainProjection,
     subagents: captainProjection.subagents.filter(({ id }) => id.startsWith("finished-")),
   };
   {
     await using profile = await render(
-      <DuetProfileLineage
+      <ThreadDetailsDuetSolos
         environmentId={environmentId}
         threadId={captainThreadId}
         captain={{
@@ -1088,16 +1086,17 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
           updatedAt: "2026-11-24T08:00:00.000Z",
           archivedAt: null,
         }}
-        isCurrent
-        statusLabel="Quiet"
         unavailable={false}
         onOpenHistory={openHistory}
       />,
       { router: "/environment/captain:duet:0" },
     );
     await expect.element(profile.getByRole("button", { name: /^History/ })).toBeVisible();
-    expect(document.querySelectorAll("[data-duet-solo='finished']")).toHaveLength(3);
-    expect(document.querySelectorAll("[data-duet-solo] [data-solo-moon]")).toHaveLength(3);
+    expect(document.querySelectorAll("[data-duet-solo='finished']")).toHaveLength(1);
+    await expect
+      .element(profile.getByRole("button", { name: /Newest success, Done/ }))
+      .toBeVisible();
+    await expect.element(profile.getByText("Middle failure")).not.toBeInTheDocument();
     await expect
       .element(profile.getByRole("button", { name: /finished today/ }))
       .not.toBeInTheDocument();

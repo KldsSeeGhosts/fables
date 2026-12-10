@@ -14,7 +14,7 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { UltrafastIcon } from "../Icons";
 
 /** Re-renders on the shared minute tick, so only this label updates, not the list around it. */
-export function SoloTime(props: SoloTimeInput) {
+function SoloTime(props: SoloTimeInput) {
   const m = useMessages();
   const minute = useSyncExternalStore(minuteTick.subscribe, minuteTick.getSnapshot);
   const time = formatSoloTime(props, Date.parse(`${minute}Z`), m);

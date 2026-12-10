@@ -1,11 +1,10 @@
-/* oxlint-disable t3code/no-dot-separated-text -- The Profile schedule subtitle shows the schedule alongside its state. */
 import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { m as resolveMessage } from "~/i18n/messages";
-import { CalendarClockIcon, PlayIcon, PlusIcon, Settings2Icon } from "lucide-react";
+import { CalendarClockIcon, PlayIcon, Settings2Icon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
   AuthOrchestrationOperateScope,
@@ -19,13 +18,6 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 
-import {
-  DuetProfileCard,
-  DuetProfileNote,
-  DuetProfileRow,
-  DuetProfileSection,
-} from "../captains/DuetProfileCards";
-import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { useClientSettings } from "../../hooks/useSettings";
@@ -88,23 +80,19 @@ const STATUS_DOT_TONE: Record<ScheduledTask["lastRunStatus"], StatusDotTone> = {
 export function ThreadAutomationsPanel(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
-  /** The profile keeps the schedule entry visible when there are no scheduled tasks. */
-  readonly presentation?: "card" | "profile";
-  readonly unavailable?: boolean;
-  readonly archived?: boolean;
-  readonly profileReadOnly?: boolean;
-  /** Leads the profile's section, such as a Duet's recap, whose task the list then leaves out. */
-  readonly profileLead?: { readonly node: ReactNode; readonly taskId: string } | undefined;
+  /**
+   * Leads the section, such as a Duet's recap, whose task the list then leaves out. A section
+   * with a lead is titled Scheduled and stays visible with no other tasks.
+   */
+  readonly lead?: { readonly node: ReactNode; readonly taskId: string } | undefined;
+  readonly flat?: boolean;
 }) {
-  const profile = props.presentation === "profile";
   const hasOperatePermission = useAtomValue(
     serverEnvironment.runScheduledTaskNow.permissionAtom(props.environmentId),
   );
-  const canOperate = hasOperatePermission && !props.unavailable && !props.profileReadOnly;
+  const canOperate = hasOperatePermission;
   const tasksQuery = useEnvironmentQuery(
-    props.unavailable
-      ? null
-      : serverEnvironment.scheduledTasksLive({ environmentId: props.environmentId, input: {} }),
+    serverEnvironment.scheduledTasksLive({ environmentId: props.environmentId, input: {} }),
     useMessages(),
   );
   const setTaskEnabled = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
@@ -120,10 +108,10 @@ export function ThreadAutomationsPanel(props: {
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
 
   const boundTasks = (tasksQuery.data?.tasks ?? []).filter(
-    (task) => task.threadId === props.threadId && task.id !== props.profileLead?.taskId,
+    (task) => task.threadId === props.threadId && task.id !== props.lead?.taskId,
   );
 
-  if (!profile && boundTasks.length === 0 && tasksQuery.error === null) return null;
+  if (!props.lead && boundTasks.length === 0 && tasksQuery.error === null) return null;
 
   const nextRun = boundTasks
     .filter((task) => task.enabled && task.nextRunAt !== null)
@@ -171,109 +159,6 @@ export function ThreadAutomationsPanel(props: {
       to: "/settings/scheduled-tasks",
       search: { environmentId: props.environmentId },
     });
-  if (profile) {
-    const body = props.unavailable ? (
-      <DuetProfileNote role="status">{gt`Scheduled tasks are unavailable.`}</DuetProfileNote>
-    ) : tasksQuery.error !== null ? (
-      <DuetProfileNote role="status">
-        {gt`Could not load automations: ${{ error: tasksQuery.error }}`}
-      </DuetProfileNote>
-    ) : tasksQuery.data === null ? (
-      <DuetProfileNote role="status">{gt`Loading scheduled tasks…`}</DuetProfileNote>
-    ) : boundTasks.length === 0 ? (
-      // The recap already fills an empty section, and New beside the title adds a task.
-      props.profileLead ? null : (
-        <DuetProfileNote>{gt`Nothing scheduled.`}</DuetProfileNote>
-      )
-    ) : (
-      boundTasks.map((task) => {
-        const schedule = scheduleLabel(
-          task.schedule,
-          timestampFormat,
-          tasksQuery.data?.timeZone,
-          task.nextRunAt,
-          m,
-        );
-        const subtitle =
-          task.blockedByPolicy ??
-          (!task.enabled ? (
-            gt`${{ schedule }} · Paused`
-          ) : task.lastRunStatus === "running" ? (
-            gt`${{ schedule }} · Running`
-          ) : task.lastRunStatus === "failed" ? (
-            <span className="text-error-foreground">{gt`${{ schedule }} · Failed`}</span>
-          ) : (
-            schedule
-          ));
-        return (
-          <div
-            key={task.id}
-            className="relative flex items-center pe-3 not-first:before:absolute not-first:before:inset-x-3 not-first:before:top-0 not-first:before:h-px not-first:before:bg-(--duet-card-line)"
-          >
-            <DuetProfileRow
-              className="min-w-0 flex-1"
-              title={task.title}
-              subtitle={subtitle}
-              chevron={false}
-              ariaLabel={
-                canOperate ? gt`Edit ${{ title: task.title }}` : gt`View ${{ title: task.title }}`
-              }
-              onClick={() =>
-                void navigate({
-                  to: "/settings/scheduled-tasks",
-                  search: { environmentId: props.environmentId, taskId: task.id },
-                })
-              }
-            />
-            <span
-              data-duet-profile-switch
-              className="flex [--gloss-on-background:var(--primary)] [&_[data-slot=switch]]:h-5.5 [&_[data-slot=switch]]:w-9 [&_[data-slot=switch]]:[--thumb-size:20px]"
-            >
-              <Switch
-                checked={task.enabled}
-                disabled={!canOperate || busyTaskId !== null}
-                aria-label={
-                  task.enabled
-                    ? gt`Pause ${{ title: task.title }}`
-                    : gt`Resume ${{ title: task.title }}`
-                }
-                onCheckedChange={(enabled) => void toggleEnabled(task, enabled)}
-              />
-            </span>
-          </div>
-        );
-      })
-    );
-    return (
-      <DuetProfileSection
-        title={gt({ context: "Duet profile section of scheduled tasks" })`Scheduled`}
-        detail={
-          <Button
-            variant="ghost"
-            size="xs"
-            aria-label={gt`Manage scheduled tasks`}
-            aria-disabled={props.unavailable || undefined}
-            disabled={props.unavailable}
-            onClick={openSettings}
-          >
-            <PlusIcon aria-hidden className="size-3" />
-            {gt({ context: "scheduled task action" })`New`}
-          </Button>
-        }
-      >
-        {props.archived ? (
-          <DuetProfileNote role="status">{gt`Routines don't run while this Duet is archived.`}</DuetProfileNote>
-        ) : null}
-        {props.profileLead?.node}
-        {body === null ? null : (
-          <DuetProfileCard data-thread-automations-panel className={props.profileLead && "mt-2"}>
-            {body}
-          </DuetProfileCard>
-        )}
-      </DuetProfileSection>
-    );
-  }
-
   const rows = (
     <>
       <div className="max-h-[13.5rem] overflow-x-hidden overflow-y-auto">
@@ -341,7 +226,10 @@ export function ThreadAutomationsPanel(props: {
 
   return (
     <ThreadDetailsSection
-      title={gt`Automations`}
+      title={
+        props.lead ? gt({ context: "Duet section of scheduled tasks" })`Scheduled` : gt`Automations`
+      }
+      flat={props.flat ?? false}
       summary={
         boundTasks.length ? (
           nextRun ? (
@@ -364,6 +252,7 @@ export function ThreadAutomationsPanel(props: {
       }
       data-thread-automations-panel
     >
+      {props.lead?.node}
       {rows}
     </ThreadDetailsSection>
   );

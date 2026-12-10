@@ -571,7 +571,7 @@ function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly n
   );
 }
 
-export function UsageMeter({
+function UsageMeter({
   fill,
   tone,
   tick = null,

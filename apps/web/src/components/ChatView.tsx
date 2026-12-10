@@ -471,7 +471,6 @@ import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useComposerHandleContext } from "../composerHandleContext";
 import { useLayoutPane, useLayoutPaneFocusedRef } from "../layout/layoutPaneContext";
 import { publishThreadChatBridge } from "../layout/threadSurfaceBridge";
-import { useThreadDetailsHosted } from "../layout/threadDetailsSlot";
 import { runInNewLayoutTab } from "../layout/layoutStore";
 import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -2531,9 +2530,7 @@ export default function ChatView(props: ChatViewProps) {
     if (workspaceInDetails || isServerThread) openWorkspaceDetailsStable();
     else branchToolbarRef.current?.openBranchPicker();
   });
-  const detailsInDuetSidebar =
-    activeThreadRef !== null && isCaptainThreadId(activeThreadRef.threadId);
-  const duetDetailsShown = useThreadDetailsHosted(activeThreadRef);
+  const isDuetThread = activeThreadRef !== null && isCaptainThreadId(activeThreadRef.threadId);
   const threadPanelOpen = useRightPanelStore((state) =>
     selectThreadPanelOpen(
       state.threadPanelVisibilityByThreadKey,
@@ -4115,7 +4112,7 @@ export default function ChatView(props: ChatViewProps) {
   // A Duet's Solos are its task list, so its own checklist would be a second one.
   const visibleComposerTasks =
     composerTasks?.type === "todo_list" &&
-    !detailsInDuetSidebar &&
+    !isDuetThread &&
     shouldShowComposerTasks({
       steps: composerTasks.steps,
       planRunSettled: isLatestRunSettled(activeActivityRun ?? activeLatestRun, activeRuntime),
@@ -4223,10 +4220,9 @@ export default function ChatView(props: ChatViewProps) {
       </>
     );
 
-  // A Duet's details live in its sidebar's Now tab, so its toggle opens the sidebar.
   const panelToggleControlProps = {
-    threadPanelOpen: detailsInDuetSidebar ? duetDetailsShown : threadPanelOpen,
-    threadPanelPresentation: detailsInDuetSidebar ? "inline" : threadPanelPresentation,
+    threadPanelOpen,
+    threadPanelPresentation,
     threadPanelPopoverHandle,
     threadPanelShortcutLabel: shortcutLabelForCommand(keybindings, "threadPanel.toggle"),
     onToggleThreadPanel: toggleThreadPanelStable,

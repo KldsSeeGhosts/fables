@@ -5,13 +5,7 @@ import {
   scopedThreadKey,
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
-import {
-  EnvironmentId,
-  isCaptainThreadId,
-  RunId,
-  ThreadId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { EnvironmentId, RunId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import { isPreviewTabFromEarlierRun } from "@t3tools/shared/preview";
 import { msg } from "gt-react";
 import { create } from "zustand";
@@ -383,11 +377,6 @@ const EMPTY_THREAD_STATE: ThreadRightPanelState = {
 
 const DEFAULT_THREAD_PANEL_VISIBILITY: ThreadPanelVisibility = {
   inlineOpen: true,
-  popoverOpen: false,
-};
-
-const CLOSED_THREAD_PANEL_VISIBILITY: ThreadPanelVisibility = {
-  inlineOpen: false,
   popoverOpen: false,
 };
 
@@ -2143,9 +2132,6 @@ export function selectThreadPanelVisibility(
   ref: ScopedThreadRef | null | undefined,
 ): ThreadPanelVisibility {
   if (!ref) return DEFAULT_THREAD_PANEL_VISIBILITY;
-  // A Duet's details live only in its sidebar. The fresh-thread default would otherwise
-  // float the old card over the chat whenever a Duet opens with its sidebar closed.
-  if (isCaptainThreadId(ref.threadId)) return CLOSED_THREAD_PANEL_VISIBILITY;
   return byThreadKey[scopedThreadKey(ref)] ?? DEFAULT_THREAD_PANEL_VISIBILITY;
 }
 

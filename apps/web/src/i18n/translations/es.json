@@ -10066,8 +10066,6 @@
     ]
   ],
   "b482f784250fabb0": "No scope",
-  "2f933a76d9685899": "Hide profile",
-  "46294bd8c513fecd": "Show profile",
   "8b4d7c84f3010d3b": "Docs & memory",
   "a9bfbc1d255d52ed": "Report policy",
   "a93bca3726a10e0c": "Reset conversation",
@@ -10257,70 +10255,13 @@
   "c6e1d4f94545dc5a": "Archive",
   "aba29e77e52bca46": "Eliminar",
   "b3adfd30f3d67559": "Duets",
-  "b9b1370cd56c56cd": "Instrucciones",
-  "6482e2a9cf0a762a": "Notas",
-  "c534ae305878091b": "Recuerdos",
-  "b89c81e6756456f6": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " memory"],
-        "other": [["count"], " memories"]
-      }
-    ]
-  ],
-  "942cf64e5d4d4ab4": "Resumen",
-  "2f0785ddbef95e07": "Documentos",
-  "6d2537bcb225589c": "Conversations",
-  "4db6dc0a5932e290": "Earlier conversations",
-  "6e7e7ffb5b4a8f55": "From this conversation",
-  "8ecb601325fea12b": ["Abrir ", ["title"]],
-  "a3a757da09429992": "Trabajo en segundo plano",
-  "d3287679a6193a80": "En ejecución",
-  "6af01ff4ea7a4b41": "Archivado",
-  "aebe754f58fc5952": "No disponible",
-  "548b067df1669e99": "Sin conexión",
-  "4155df65a5231b95": "Ready",
-  "4cd0886caf2472ea": "Done",
-  "2b277beabf856379": "Failed",
-  "0598fdea96753d17": "Stopped",
-  "aac5d9f47c3c6406": "Offline · last known information",
-  "9341056512cf7e52": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Working on ", ["count"], " Solo"],
-        "other": ["Working on ", ["count"], " Solos"]
-      }
-    ]
-  ],
-  "ae4e43b8ba89bb8d": "Activity",
-  "2b8a1ecdc8055273": "Espacio de trabajo",
-  "453f2eb5794a5bd3": "Biblioteca",
-  "1a6dca7355d0156e": "Perfil de Chorus",
-  "a7a8d45ba2c9e909": "Perfil del Duet",
-  "6b4aa52b8529dbe8": "Earlier conversation",
-  "699ae24eb15c76a5": ["Ready · home on ", ["machine"]],
-  "c64ab020a8d1c210": "Modelo",
-  "15166c1be00d83be": "No disponible",
-  "0e0d67d57aec062b": "Change the model from the current conversation with operating access.",
-  "9c8037fef4071916": "Banner and sound",
-  "707d4a602cdc18fb": "Banner only",
-  "30458b32e103050a": "Desactivado",
-  "09c824c2dfe2fb8c": "Notificaciones",
-  "b80b9f86f2172c46": "Todos los proyectos",
-  "aac13e88a6b87131": "Fleet",
-  "33e3838e357369b7": [["online"], " of ", ["total"], " machines online"],
-  "544dc5fd273a4282": "Cargando Duet…",
-  "60acdc8d39a4a635": "Esta conversación no tiene perfil de Duet.",
   "eaa88fd355ad3741": "Solo history",
   "f418f97e60369e3a": "Hoy",
   "0dcf0ec0b2e151e5": "Yesterday",
   "d1228c8bac4ab42c": ["Solo history in #", ["channel"]],
-  "d6174dddb3c66c0c": "Volver al perfil",
   "4d06f320617bbcde": "Close Solo history",
+  "544dc5fd273a4282": "Cargando Duet…",
+  "60acdc8d39a4a635": "Esta conversación no tiene perfil de Duet.",
   "c984a386e342904f": "Algunas tareas delegadas antiguas no están disponibles en este servidor.",
   "2af9786d09ee17d2": "Cargando tareas delegadas…",
   "83a9a566b3f71363": "No delegated tasks yet.",
@@ -10333,41 +10274,6 @@
   "6ffe128c9a0b1d37": "Show in channel",
   "564e34afb30c7f9c": "Open full thread",
   "0f67cd4f5396d8ce": "Close panel",
-  "b700919b0b439148": "Online",
-  "550fde4599d6adaf": [
-    ["os"],
-    " · ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " CPU"],
-        "other": [["count"], " CPUs"]
-      }
-    ]
-  ],
-  "9086c514bf648d6b": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " CPU"],
-        "other": [["count"], " CPU"]
-      }
-    ]
-  ],
-  "4a60f0faf05b4ef1": "Máquina",
-  "d46ee1c3bef4eadf": [["status"], " · ", ["machineInfo"]],
-  "a249c54a2e2de3b4": "CPU",
-  "74e11fa4858279e7": "Memoria",
-  "b4d3e3d43fd03323": "Disco",
-  "76e2fbdd0af19a6b": [["free"], " free"],
-  "7b05ebf223e48427": "Load",
-  "87141ccd6d4732e9": [["resource"], " is under pressure"],
-  "4924a14907093502": ["Live load is unavailable while ", ["machine"], " is offline."],
-  "7aa909e5cc2ef626": "Waiting for a live load sample…",
-  "d4b2f7ee5a355f8b": "Espacio de trabajo",
-  "bdad1a43dd00bd8f": "Cambios",
   "aa31d7b96c666fd6": ["Revision ", ["revision"]],
   "bbc79b9fe9294b82": [
     ["duets"],
@@ -10476,6 +10382,7 @@
   "5de5264f208a5537": "Libro abierto",
   "232e4cfaebf5da3b": "Polilla",
   "914979863964a394": ["Recap for ", ["name"]],
+  "6b4aa52b8529dbe8": "Earlier conversation",
   "a2045866759a00d7": "context full",
   "93523b4c5386253a": "compaction failed",
   "d5389aa0f80dc027": "context threshold reached",
@@ -10538,6 +10445,7 @@
   "c3395b0598ed5d35": "tarea en segundo plano",
   "87d9fff2bd603dde": "Comando",
   "014fa4b777e09303": "Esperando",
+  "d3287679a6193a80": "En ejecución",
   "2188eee8f81b0f51": "Abrir subagente",
   "b90e87f4b7125237": "Detalles",
   "16dc67f5429d8bae": "Trabajo en segundo plano",
@@ -11012,6 +10920,7 @@
   "a2574f8f3909bcee": "Descargar",
   "7b0aa21dde485b57": "Open",
   "0dfb7297d86fe81f": ["Download ", ["title"]],
+  "8ecb601325fea12b": ["Abrir ", ["title"]],
   "d53aba287f4be88c": ["Document · ", ["extension"]],
   "633231c8a736edde": [["name"], "'s library · Markdown"],
   "3fcefc376ab3d5a4": ["From ", ["title"], " · ", ["extension"]],
@@ -11741,23 +11650,13 @@
   "8dc01c69f37e07bb": "Restaurar rama",
   "b2ca78e944d7f42b": "No se pudo actualizar la automatización",
   "31e1de387cb2bfdf": "No se pudo ejecutar la automatización",
-  "0a40f3006601d5d6": "Scheduled tasks are unavailable.",
-  "4c76853aa607686a": ["Could not load automations: ", ["error"]],
-  "cb7082b43eca91e3": "Cargando tareas programadas…",
-  "1a9b8dd62a44b43f": "Nothing scheduled.",
-  "fa68c8daf15dc314": [["schedule"], " · Paused"],
-  "cb4881c0cd08c042": [["schedule"], " · Running"],
-  "a8a97be054ba78ef": [["schedule"], " · Failed"],
   "381a989d1c911bf6": ["Editar ", ["title"]],
-  "707de92502dd0ca1": ["Ver ", ["title"]],
+  "c45431083208136c": ["Ejecutar ", ["title"], " ahora"],
   "f5c63577e3b049cb": ["Pausar ", ["title"]],
   "12dba92e457057bd": ["Reanudar ", ["title"]],
-  "2d0a5271ea06690a": "Scheduled",
-  "3077560fdab78024": "Gestionar tareas programadas",
-  "9380ef5e4684e4f7": "Nuevo",
-  "3c6a8f8a6a81ef9b": "Routines don't run while this Duet is archived.",
-  "c45431083208136c": ["Ejecutar ", ["title"], " ahora"],
+  "27e5d486ce74ae54": "Scheduled",
   "78807d2cfb173b59": "Automatizaciones",
+  "3077560fdab78024": "Gestionar tareas programadas",
   "4a98174d589dc462": [
     "próxima ",
     {
@@ -11784,6 +11683,7 @@
       "i": 2
     }
   ],
+  "d4b2f7ee5a355f8b": "Espacio de trabajo",
   "6cfcdea92cfd773f": "Control de versiones",
   "913eaa8bec3d6292": "Para tomar un bloque, pulsa Espacio o Intro. Muévelo con las flechas, suéltalo con Espacio o Intro y cancela con Escape.",
   "aef65e1ba59f67a4": [["item"], " seleccionado."],
@@ -11826,6 +11726,11 @@
     },
     " más"
   ],
+  "b9b1370cd56c56cd": "Instrucciones",
+  "6482e2a9cf0a762a": "Notas",
+  "c534ae305878091b": "Recuerdos",
+  "942cf64e5d4d4ab4": "Resumen",
+  "1472e4ebd2fcf396": "Library",
   "35e3215e8ad8e268": ["Issue ", ["key"], ": ", ["title"]],
   "0d98ad687ea383e8": [
     [
@@ -11840,12 +11745,26 @@
   "0d10fae8b000d03a": ["Asignados: ", ["names"]],
   "42f634397f3960aa": "Mostrar en los detalles del hilo",
   "e3738ef0423ddfe7": "Restablecer al valor predeterminado",
+  "a249c54a2e2de3b4": "CPU",
+  "15166c1be00d83be": "No disponible",
+  "9086c514bf648d6b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " CPU"],
+        "other": [["count"], " CPU"]
+      }
+    ]
+  ],
   "84abaaf04253aea5": "El trabajo espera una CPU libre o el disco, así que los agentes van lentos.",
+  "74e11fa4858279e7": "Memoria",
   "1c528b5b00db717f": [["available"], " disponibles"],
   "2a38ecc77815d9a8": "Los agentes esperan una y otra vez mientras el sistema libera memoria.",
+  "b4d3e3d43fd03323": "Disco",
+  "76e2fbdd0af19a6b": [["free"], " free"],
   "b1f5101e4ce5006d": "Where T3 Code keeps its data and worktrees",
   "6db1a671fe0d556c": "Carga del equipo",
-  "fb9a968239b0bfc2": [["label"], ": ", ["value"]],
   "5933fca88a9e6e44": "Contexto",
   "8ab1235557b08956": "Elige qué mostrar",
   "f3e7ef7251a8e6f4": "Añadido al cuadro de mensaje",
@@ -12028,6 +11947,7 @@
   "cc79e9adf707d227": ["De ", ["sources"]],
   "ca834f7ebabb9f37": [["label"], ": ", ["used"], " % usado entre ", ["accounts"], " cuentas"],
   "bdcef6cf8a531442": [["label"], ": queda un ", ["left"], " % entre ", ["accounts"], " cuentas"],
+  "fb9a968239b0bfc2": [["label"], ": ", ["value"]],
   "f0eeae88188b01bb": [
     "Across ",
     {
@@ -12167,9 +12087,7 @@
   ],
   "f3867dc4375508d8": "Chats laterales",
   "1340ce9b41754fe7": [["count"], " en curso"],
-  "b6a184ba49429c1a": "Volver a la conversación actual",
-  "daf35e0ccdfd54d5": "Nothing in the last day",
-  "94329e46e636f7c0": "No Solos yet",
+  "98f40613dcfeb3eb": "No active Solos",
   "11e42df97fdeca5c": "History",
   "89dbdb4e59a009c0": [
     {
@@ -12229,6 +12147,7 @@
   "b9eb81adef3aa9b8": "Could not load Solos",
   "31f132a2c57aaf8c": "Could not load subagents",
   "56040a2d15b86022": "Could not stop Solo",
+  "94329e46e636f7c0": "No Solos yet",
   "8755d32c6f6ba379": "No subagents yet",
   "893c9e499c5e7df1": "Stop Solo",
   "98221e86b713e652": "Comprobando…",
@@ -13762,6 +13681,7 @@
   "d4891938718928e2": "Calendario",
   "64e05c99a5b244fa": "Recordatorios",
   "737973f21881169b": "Ubicación",
+  "09c824c2dfe2fb8c": "Notificaciones",
   "c4ef799443971ddd": "Movimiento",
   "da8bd88d16c6e986": "Biblioteca multimedia",
   "8e95ce5ae72c41cc": "Face ID",
@@ -14439,6 +14359,7 @@
   "9d82ebf35bfb4043": "Aquí no ha pasado nada todavía.",
   "72676bb6ee0259c2": "Estado",
   "b41dac24853bef0c": "Participación",
+  "b80b9f86f2172c46": "Todos los proyectos",
   "5bcb1854d06fdb27": [["hidden"], " ocultos"],
   "e339f34bb2e4ad66": "Cualquiera",
   "2b234896c0ffea22": [
@@ -19961,6 +19882,7 @@
   "ac497701853768ee": [["provider"], " está desactivado."],
   "200ff55eaf23c2f1": [["provider"], " no está disponible."],
   "97c143e17621f8a1": "No se guardó el modelo predeterminado",
+  "c64ab020a8d1c210": "Modelo",
   "3ff3dc70aa94787d": "Modelo para los nuevos hilos de este proyecto.",
   "d7aedaf2fd73c419": "Modelo predeterminado para los nuevos hilos, seleccionado automáticamente. Los proyectos pueden anularlo.",
   "da6b32170d640ab8": "Modelo predeterminado para los nuevos hilos. Los proyectos pueden anularlo.",
@@ -20982,6 +20904,7 @@
   "97a623ff8f124677": "A project checkout or a fresh worktree, with the model you chose.",
   "c5883735186dbe90": "As a thread",
   "ca2e110048ce5fa7": "It lands in the sidebar marked Scheduled, like any other run.",
+  "cb7082b43eca91e3": "Cargando tareas programadas…",
   "5c31830a0107114a": ["¿Eliminar \"", ["title"], "\"?"],
   "916cac37cfe13e64": "Esta acción no se puede deshacer.",
   "b0526919863fa87e": "No se pudo actualizar la tarea programada",

@@ -40,6 +40,30 @@ const STATUS = {
   },
 };
 
+type SoloStatus = keyof typeof STATUS;
+
+export function soloStatusLabel(status: SoloStatus, m: ReturnType<typeof useMessages>): string {
+  return m(STATUS[status].label);
+}
+
+/** A Solo's status word; finished work reads as a green "Done" chip. */
+export function SoloStatusChip({ status }: { readonly status: SoloStatus }) {
+  const m = useMessages();
+  const visual = STATUS[status];
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1.5 text-meta",
+        visual.text,
+        visual === DONE && "rounded-full bg-(--duet-ready,var(--success))/12 px-2 py-0.5",
+      )}
+    >
+      {status === "offline" ? <WifiOffIcon aria-hidden className="size-3" /> : null}
+      {m(visual.label)}
+    </span>
+  );
+}
+
 export function DuetSoloRow({
   title,
   status,
@@ -52,7 +76,7 @@ export function DuetSoloRow({
   tooltipProps,
 }: {
   readonly title: string;
-  readonly status: keyof typeof STATUS | "unknown";
+  readonly status: SoloStatus | "unknown";
   /** The provider driver, which picks the moon's tone. */
   readonly driver: string | null | undefined;
   readonly model?: ReactNode;
@@ -102,16 +126,7 @@ export function DuetSoloRow({
               {remoteLabel ? <span>{gt`on ${{ environment: remoteLabel }}`}</span> : null}
             </span>
           </span>
-          <span
-            className={cn(
-              "inline-flex shrink-0 items-center gap-1.5 text-meta",
-              visual.text,
-              visual === DONE && "rounded-full bg-(--duet-ready,var(--success))/12 px-2 py-0.5",
-            )}
-          >
-            {status === "offline" ? <WifiOffIcon aria-hidden className="size-3" /> : null}
-            {label}
-          </span>
+          {status === "unknown" ? null : <SoloStatusChip status={status} />}
         </>
       ) : (
         <span className="grid min-w-0 flex-1 gap-1.5">

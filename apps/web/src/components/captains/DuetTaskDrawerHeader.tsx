@@ -9,7 +9,6 @@ import type { ReactNode, Ref } from "react";
 import { isElectron } from "../../env";
 import { useLayoutPane } from "../../layout/layoutPaneContext";
 import { cn } from "../../lib/utils";
-import { useRightPanelStore } from "../../rightPanelStore";
 import { useQuietThreadShell } from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { usePanelTabSlots } from "../PanelTabBreadcrumb";
@@ -83,10 +82,7 @@ export function DuetTaskDrawerHeader({
           size="icon-xs"
           className="[-webkit-app-region:no-drag]"
           aria-label={gt`Back to the Duet`}
-          onClick={() => {
-            useRightPanelStore.getState().open(parentThreadRef, "captain-brief");
-            onBack();
-          }}
+          onClick={onBack}
         >
           <ChevronLeftIcon />
         </Button>
