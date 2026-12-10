@@ -52,7 +52,7 @@ import {
 import { ExpandableText } from "./ExpandableText";
 import { ResourceTelemetryDiagnostics } from "./ResourceTelemetryDiagnostics";
 import { formatHistoryWindowLabel } from "./ResourceTelemetryDiagnostics.logic";
-import { formatCpuTime } from "./ResourceTelemetryDiagnostics.logic";
+import { formatCpuPercent, formatCpuTime } from "./ResourceTelemetryDiagnostics.logic";
 import {
   SettingsPageContainer,
   SettingsNote,
@@ -459,7 +459,7 @@ function ProcessDiagnosticsTable({
                   />
                 </td>
                 <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
-                  {process.cpuPercent.toFixed(1)}%
+                  {formatCpuPercent(process.cpuPercent)}%
                 </td>
                 <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
                   {formatBytes(process.rssBytes)}
@@ -556,7 +556,7 @@ function ProcessResourceHistoryChart({
                 <div className="flex h-full min-w-1 flex-1 items-end">
                   <div className="relative h-full w-full">
                     <span className="sr-only">
-                      {gt`Average CPU ${{ average: bucket.avgCpuPercent.toFixed(1) }}%, peak CPU ${{ peak: bucket.maxCpuPercent.toFixed(1) }}%`}
+                      {gt`Average CPU ${{ average: formatCpuPercent(bucket.avgCpuPercent) }}%, peak CPU ${{ peak: formatCpuPercent(bucket.maxCpuPercent) }}%`}
                     </span>
                     <div
                       className="absolute inset-x-0 bottom-0 rounded-t-sm bg-foreground/15 transition-colors"
@@ -569,7 +569,7 @@ function ProcessResourceHistoryChart({
                   </div>
                 </div>
               }
-              label={gt`Avg ${{ average: bucket.avgCpuPercent.toFixed(1) }}%, peak ${{ peak: bucket.maxCpuPercent.toFixed(1) }}%`}
+              label={gt`Avg ${{ average: formatCpuPercent(bucket.avgCpuPercent) }}%, peak ${{ peak: formatCpuPercent(bucket.maxCpuPercent) }}%`}
             />
           );
         })}
@@ -680,10 +680,13 @@ function ProcessResourceHistoryTable({
                   {formatCpuTime(process.cpuSecondsApprox, m)}
                 </td>
                 <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
-                  {process.avgCpuPercent.toFixed(1)}%
+                  {formatCpuPercent(process.currentCpuPercent)}%
                 </td>
                 <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
-                  {process.maxCpuPercent.toFixed(1)}%
+                  {formatCpuPercent(process.avgCpuPercent)}%
+                </td>
+                <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
+                  {formatCpuPercent(process.maxCpuPercent)}%
                 </td>
                 <td className="px-3 py-2 text-right align-middle font-mono tabular-nums sm:pr-5">
                   {formatBytes(process.maxRssBytes)}

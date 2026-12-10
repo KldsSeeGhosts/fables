@@ -48,6 +48,8 @@ import { serverEnvironment } from "../../state/server";
 import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
 import { act, fakeTimers, render, stubGlobal } from "../../../test/render";
 import { MessagesTimeline } from "./MessagesTimeline";
+import { ScrollToEndButton } from "./TimelineOverlays";
+import { useTimelineFollow } from "./useTimelineFollow";
 import { timelineGapDevApi } from "./TimelineGapRecorder";
 import { V2LifecycleRow } from "./V2LifecycleRow";
 import { createWorkspaceFocusController, workspaceAreaProps } from "../../lib/workspaceFocus";
@@ -1051,7 +1053,11 @@ describe("MessagesTimeline work rows", () => {
       const tasks = [
         task("original", "interrupted", "Old interrupted progress"),
         task("continued", "completed", "Final implementation report"),
-        task("follow-up", "completed", "Follow-up explanation"),
+        task(
+          "follow-up",
+          "completed",
+          "## Follow-up\n**Result:** `#` starts a comment in <Config>",
+        ),
       ];
       using _threadAtom = vi.spyOn(environmentThreadDetails, "threadAtom").mockReturnValue(
         Atom.make({
@@ -1080,7 +1086,8 @@ describe("MessagesTimeline work rows", () => {
       );
       if (source === "delegated") {
         expect(screen.text()).toContain("Final implementation report");
-        expect(screen.text()).toContain("Follow-up explanation");
+        // A result is Markdown: the row shows its text, and text that is not syntax stays.
+        expect(screen.text()).toContain("Follow-up Result: # starts a comment in <Config>");
         expect(screen.text()).not.toContain("Old interrupted progress");
         await click(screen.buttons("Open Simplify delivery")[0]!);
         // A subagent's card says how it was clicked, so it opens beside the thread or in its place.
@@ -2785,6 +2792,121 @@ describe("MessagesTimeline citations", () => {
     );
     await expect.element(screen.getByText("the cited answer")).toBeVisible();
     expect(toast).not.toHaveBeenCalled();
+  });
+
+  function CitationFollowTimeline({
+    entries,
+    routeThreadKey,
+    citationRequest,
+  }: {
+    entries: Entry[];
+    routeThreadKey: string;
+    citationRequest: NonNullable<TimelineProps["citationRequest"]> | null;
+  }) {
+    const [staticProps] = useState(baseProps);
+    const listRef = useRef<LegendListRef | null>(null);
+    const [, setTimelineAnchor] = useState<{
+      readonly threadKey: string | null;
+      readonly messageId: MessageId | null;
+    }>({ threadKey: routeThreadKey, messageId: null });
+    const follow = useTimelineFollow({
+      legendListRef: listRef,
+      composerTimelineInset: 0,
+      routeThreadKey,
+      activeThreadKey: routeThreadKey,
+      isServerThread: false,
+      serverProjection: null,
+      threadStatus: "live",
+      activeActivityRun: null,
+      activeRunningTurnId: null,
+      timelineEntries: entries,
+      timelineAnchorMessageId: null,
+      setTimelineAnchor,
+    });
+    return (
+      <div className="relative flex h-80 w-[640px] flex-col">
+        <MessagesTimeline
+          {...staticProps}
+          listRef={listRef}
+          routeThreadKey={routeThreadKey}
+          displayThreadKey={routeThreadKey}
+          timelineEntries={entries}
+          citationRequest={citationRequest}
+          citationHistory={{ _tag: "found" }}
+          liveFollowEnabled={follow.timelineLiveFollowEnabled}
+          onIsAtEndChange={follow.onIsAtEndChangeStable}
+          onViewportAttach={follow.attachTimelineViewport}
+        />
+        {follow.showScrollToBottom ? (
+          <ScrollToEndButton
+            visible
+            summary={[]}
+            bottom={4}
+            onScrollToEnd={() => follow.scrollToEnd(true)}
+          />
+        ) : null}
+      </div>
+    );
+  }
+
+  it("shows Scroll to end after a text selection drag scrolls the timeline up", async () => {
+    setup();
+    const routeThreadKey = `environment-local:thread-select-${Math.random().toString(36).slice(2)}`;
+    const entries = Array.from({ length: 16 }, (_, index) => [
+      message(`Question ${index}`, {}, `select-user-${index}`),
+      message(`Answer ${index} `.repeat(40), { role: "assistant" }, `select-assistant-${index}`),
+    ]).flat();
+    await using screen = await renderElement(
+      <CitationFollowTimeline
+        entries={entries}
+        routeThreadKey={routeThreadKey}
+        citationRequest={null}
+      />,
+    );
+    const viewport = screen.container.querySelector<HTMLElement>(".messages-timeline-scroll")!;
+    const distanceFromEnd = () =>
+      viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
+    await vi.waitFor(() => {
+      expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight * 3);
+      expect(distanceFromEnd()).toBeLessThanOrEqual(2);
+    });
+    const lastAnswer = screen.container.querySelector<HTMLElement>(
+      '[data-timeline-row-id="entry-select-assistant-15"]',
+    )!;
+    const answerBox = lastAnswer.getBoundingClientRect();
+    const box = viewport.getBoundingClientRect();
+    const x = Math.round(answerBox.left + 60);
+    const startY = Math.round(Math.min(answerBox.bottom, box.bottom) - 30);
+    const mouse = (
+      type: "mousePressed" | "mouseMoved" | "mouseReleased",
+      y: number,
+      buttons: number,
+    ) =>
+      cdp().send("Input.dispatchMouseEvent", {
+        type,
+        x,
+        y,
+        button: "left",
+        buttons,
+        clickCount: 1,
+      });
+    await mouse("mousePressed", startY, 1);
+    await mouse("mouseMoved", startY - 20, 1);
+    // Holding the drag above the viewport makes the browser scroll the selection into history.
+    let step = 0;
+    await vi.waitFor(
+      async () => {
+        step += 1;
+        await mouse("mouseMoved", Math.max(1, Math.round(box.top) - 30 - (step % 2)), 1);
+        expect(distanceFromEnd()).toBeGreaterThan(viewport.clientHeight * 2);
+      },
+      { timeout: 5_000, interval: 50 },
+    );
+    await mouse("mouseReleased", Math.max(1, Math.round(box.top) - 30), 0);
+    expect(distanceFromEnd()).toBeGreaterThan(viewport.clientHeight);
+    expect(String(getSelection()).length).toBeGreaterThan(0);
+
+    await expect.element(screen.getByRole("button", { name: "Scroll to end" })).toBeVisible();
   });
 });
 

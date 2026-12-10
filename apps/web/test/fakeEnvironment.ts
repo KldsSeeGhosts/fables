@@ -34,6 +34,7 @@ import {
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2ThreadStreamItem,
+  type OrchestrationV2DomainEvent,
   type OrchestrationV2TurnItem,
   type TerminalMetadataStreamEvent,
   type ResolvedKeybindingsConfig,
@@ -827,8 +828,6 @@ export function dispatchedCommands(): ReadonlyArray<OrchestrationV2Command> {
   return dispatched;
 }
 
-type ThreadEvent = Extract<OrchestrationV2ThreadStreamItem, { readonly kind: "event" }>["event"];
-
 /** Answers one RPC method with `handler` until disposed. */
 export function answerRpc(method: string, handler: (input: never) => unknown): Disposable {
   const previous = handlers[method];
@@ -844,7 +843,7 @@ export function answerRpc(method: string, handler: (input: never) => unknown): D
 /** Delivers one domain event, such as a run or turn-item update, to the thread's subscription. */
 export async function emitThreadEvent(
   threadId: ThreadId,
-  event: Pick<ThreadEvent, "type" | "payload">,
+  event: Pick<OrchestrationV2DomainEvent, "type" | "payload">,
 ): Promise<void> {
   const queue = threadSubscribers.get(threadId);
   if (!queue) throw new Error(`No live subscription for ${threadId}`);

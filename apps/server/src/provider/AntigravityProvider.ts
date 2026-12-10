@@ -95,17 +95,29 @@ type SessionSetupResult = Pick<
   "configOptions" | "models"
 >;
 
-type ThinkingConfig = NonNullable<ReturnType<typeof antigravityThinkingConfig>>;
+type RawThinkingConfig = NonNullable<ReturnType<typeof antigravityThinkingConfig>>;
+/** Live and resumed observations omit `currentValue` until an authoritative default is known. */
+type ThinkingConfig = Omit<RawThinkingConfig, "currentValue"> & {
+  readonly currentValue?: string | undefined;
+};
 
 /** Thinking options each model reported when selected; `null` means it has none. */
 export type AntigravityThinkingLevels = ReadonlyMap<string, ThinkingConfig | null>;
 
 function thinkingCapabilities(config: ThinkingConfig | null | undefined) {
   const descriptor = config
-    ? acpProviderOptionDescriptors({ configOptions: [config], modeState: undefined })[0]
+    ? acpProviderOptionDescriptors({
+        configOptions: [{ ...config, currentValue: config.currentValue ?? "" }],
+        modeState: undefined,
+      })[0]
     : undefined;
   if (descriptor?.type !== "select") return EMPTY_MODEL_CAPABILITIES;
-  return createModelCapabilities({ optionDescriptors: [{ ...descriptor, role: "reasoning" }] });
+  const reasoning = { ...descriptor, role: "reasoning" as const };
+  if (config?.currentValue === undefined) {
+    const { currentValue: _placeholder, ...withoutDefault } = reasoning;
+    return createModelCapabilities({ optionDescriptors: [withoutDefault] });
+  }
+  return createModelCapabilities({ optionDescriptors: [reasoning] });
 }
 
 function selectOptionValues(config: ThinkingConfig): ReadonlyArray<string> {
@@ -116,14 +128,17 @@ function selectOptionValues(config: ThinkingConfig): ReadonlyArray<string> {
 
 function mergeLiveThinkingConfig(
   existing: ThinkingConfig | null | undefined,
-  next: ThinkingConfig | null,
-): ThinkingConfig | null | undefined {
-  if (existing === undefined) return undefined;
+  next: RawThinkingConfig | null,
+): ThinkingConfig | null {
   if (next === null) return null;
-  if (existing === null) return undefined;
-  return selectOptionValues(next).includes(existing.currentValue)
-    ? { ...next, currentValue: existing.currentValue }
-    : next;
+  if (existing?.currentValue !== undefined) {
+    return selectOptionValues(next).includes(existing.currentValue)
+      ? { ...next, currentValue: existing.currentValue }
+      : next;
+  }
+  // A live session's value is the thread's choice, not the model's default.
+  const { currentValue: _selected, ...withoutDefault } = next;
+  return withoutDefault;
 }
 
 function sessionModelSlug(setup: SessionSetupResult): string | undefined {
@@ -430,10 +445,10 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       thinkingLevels.set(model.currentValue, next);
       return;
     }
-    const merged = mergeLiveThinkingConfig(thinkingLevels.get(model.currentValue), next);
-    if (merged !== undefined) {
-      thinkingLevels.set(model.currentValue, merged);
-    }
+    thinkingLevels.set(
+      model.currentValue,
+      mergeLiveThinkingConfig(thinkingLevels.get(model.currentValue), next),
+    );
   };
   const rememberRuntimeModes = Effect.fn("AntigravityProvider.rememberRuntimeModes")(function* (
     previous: ReadonlyArray<RuntimeMode> | undefined,

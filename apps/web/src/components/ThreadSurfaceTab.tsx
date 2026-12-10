@@ -157,6 +157,13 @@ const PullRequestDetailPanel = lazy(() =>
 const IssueDetailPanel = lazy(() =>
   import("./issue/IssueDetailPanel").then((module) => ({ default: module.IssueDetailPanel })),
 );
+const ThreadSubagentsPanel = lazy(() =>
+  trackRequiredChunkLoad(() =>
+    import("./chat/ThreadSubagentsPanel").then(({ ThreadSubagentsPanel }) => ({
+      default: ThreadSubagentsPanel,
+    })),
+  ),
+);
 const ThreadPullRequestsPanel = lazy(() => trackRequiredChunkLoad(loadThreadPullRequestsPanel));
 
 const EMPTY_PENDING: ReadonlySet<string> = new Set();
@@ -961,6 +968,12 @@ function ThreadSurfaceContent({
       return (
         <Suspense fallback={<PullRequestListGhost />}>
           <ThreadPullRequestsPanel threadRef={threadRef} />
+        </Suspense>
+      );
+    case "subagents":
+      return (
+        <Suspense fallback={null}>
+          <ThreadSubagentsPanel threadRef={threadRef} />
         </Suspense>
       );
     case "device":

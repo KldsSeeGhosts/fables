@@ -66,14 +66,18 @@ export function ThreadDetailsCard({
   // The mode derives from canvas measurements, the preview frame and the
   // inline flag, which live in three stores, so no single write site sees the
   // card leave popover mode. A flag left set would reopen the popover unasked
-  // when the card returns to popover mode.
-  // A slot takes over from the canvas, so an inline flag left set would reserve canvas room
-  // and draw a second card once the sidebar closes.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the popover and inline flags in the right panel store when the derived mode leaves them
+  // when the card returns to popover mode. An open card can move inline after layout measures.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the two open flags aligned with the measured details mode
   useLayoutEffect(() => {
     const store = useRightPanelStore.getState();
-    if (mode !== "popover" && popoverOpen) store.setThreadPanelOpen(threadRef, "popover", false);
-    if (mode === "slot" && inlineOpen) store.setThreadPanelOpen(threadRef, "inline", false);
+    if (mode === "inline" && popoverOpen) {
+      store.setThreadPanelOpen(threadRef, "popover", false);
+      store.setThreadPanelOpen(threadRef, "inline", true);
+    }
+    if (mode === "slot") {
+      if (popoverOpen) store.setThreadPanelOpen(threadRef, "popover", false);
+      if (inlineOpen) store.setThreadPanelOpen(threadRef, "inline", false);
+    }
   }, [mode, popoverOpen, inlineOpen, threadRef]);
   const [contentElement, setContentElement] = useState<HTMLDivElement | null>(null);
   const hosted = mode === "slot";

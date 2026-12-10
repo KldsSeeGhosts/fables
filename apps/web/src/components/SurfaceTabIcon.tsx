@@ -27,6 +27,7 @@ import {
   TerminalSquare,
   UserRoundIcon,
   WorkflowIcon,
+  UsersRound,
 } from "lucide-react";
 
 import { AndroidIcon, AppleIcon } from "~/components/Icons";
@@ -170,6 +171,8 @@ export function SurfaceIcon({
       );
     case "thread":
       return <SideChatTabIcon environmentId={environmentId} threadId={surface.threadId} />;
+    case "subagents":
+      return <UsersRound className="size-3.5 shrink-0" />;
     case "workflow-run":
       return <WorkflowIcon className="size-3.5 shrink-0" />;
     case "captain-brief":

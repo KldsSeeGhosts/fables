@@ -8,23 +8,24 @@ import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../../connection/catalog";
 import { useThreadHtmlPreviewTheme } from "../../hooks/useHtmlRenderTheme";
-import { subscribeDocumentActivity } from "../../lib/documentActivity";
+import { getDocumentActivity, subscribeDocumentActivity } from "../../lib/documentActivity";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 import { useUiStateStore } from "../../uiStateStore";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
 import { findLayoutTab, type LayoutTab } from "../../layout/layoutModel";
 import { useLayoutStore } from "../../layout/layoutStore";
 
-const isDocumentViewed = () => document.visibilityState === "visible" && document.hasFocus();
-
-const documentViewedAtom = Atom.make((get) => {
-  get.addFinalizer(subscribeDocumentActivity(() => get.setSelf(isDocumentViewed())));
-  return isDocumentViewed();
-}).pipe(Atom.withLabel("document-viewed"));
-
-function makeVisitTracker() {
+function makeVisitTracker(view: Window) {
+  const isViewed = () => {
+    const activity = getDocumentActivity(view);
+    return activity.visible && activity.focused;
+  };
   return createThreadVisitTracker({
     dispatchedVisits: new Map(),
-    viewingAtom: documentViewedAtom,
+    viewingAtom: Atom.make((get) => {
+      get.addFinalizer(subscribeDocumentActivity(() => get.setSelf(isViewed()), view));
+      return isViewed();
+    }).pipe(Atom.withLabel("document-viewed")),
     threadShellAtom: environmentThreadShells.threadShellAtom,
     sessionGenerationAtom: environmentCatalog.sessionGenerationAtom,
     visit: threadEnvironment.visit,
@@ -33,14 +34,21 @@ function makeVisitTracker() {
   });
 }
 
-const trackersByTab = new WeakMap<LayoutTab, ReturnType<typeof makeVisitTracker>>();
-const loneTracker = makeVisitTracker();
-function trackerForTab(tab: LayoutTab | null) {
-  if (!tab) return loneTracker;
-  let tracker = trackersByTab.get(tab);
+const trackersByView = new WeakMap<
+  Window,
+  Map<LayoutTab | null, ReturnType<typeof makeVisitTracker>>
+>();
+
+function trackerForTab(view: Window, tab: LayoutTab | null) {
+  let trackers = trackersByView.get(view);
+  if (!trackers) {
+    trackers = new Map();
+    trackersByView.set(view, trackers);
+  }
+  let tracker = trackers.get(tab);
   if (!tracker) {
-    tracker = makeVisitTracker();
-    trackersByTab.set(tab, tracker);
+    tracker = makeVisitTracker(view);
+    trackers.set(tab, tracker);
   }
   return tracker;
 }
@@ -66,7 +74,9 @@ export function ThreadVisitWatermark(props: { readonly threadRef: ScopedThreadRe
   const onScreen = useLayoutStore(
     (state) => tabThreadKey === null || state.onScreenThreadKeys.has(tabThreadKey),
   );
-  useAtomMount(trackerForTab(tab)(visible && onScreen ? props.threadRef : null));
+  const view = useOwnerWindow();
+  const tracker = trackerForTab(view, tab);
+  useAtomMount(tracker(visible && onScreen ? props.threadRef : null));
   useThreadHtmlPreviewTheme(props.threadRef);
   return null;
 }

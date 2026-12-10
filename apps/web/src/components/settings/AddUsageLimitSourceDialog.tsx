@@ -1,3 +1,4 @@
+import { parseUrl } from "@t3tools/shared/url";
 import type {
   EnvironmentId,
   SecretReference,
@@ -50,7 +51,7 @@ export function AddUsageLimitSourceDialog({
   const managementKey = typeof keyDraft === "string" ? keyDraft.trim() : keyDraft;
   const trimmedUrl = url.trim();
   const http = kind === "http";
-  const endpoint = URL.parse(trimmedUrl);
+  const endpoint = parseUrl(trimmedUrl);
   const canSave =
     keyValid &&
     (http

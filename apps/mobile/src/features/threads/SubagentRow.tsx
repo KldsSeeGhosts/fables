@@ -11,10 +11,7 @@ import {
   resolveProviderInstanceDisplayName,
   shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
-import {
-  resolveSubagentMetadata,
-  subagentCardDetail,
-} from "@t3tools/client-runtime/state/subagent-display";
+import { resolveSubagentMetadata } from "@t3tools/client-runtime/state/subagent-display";
 import { formatSubagentEffort } from "@t3tools/client-runtime/state/thread-execution";
 import {
   PROVIDER_DISPLAY_NAMES,
@@ -53,7 +50,6 @@ type SubagentRowSubagent = Pick<
   | "childThreadId"
   | "model"
   | "modelSelection"
-  | "driver"
   | "providerInstanceId"
   | "title"
   | "prompt"
@@ -62,7 +58,9 @@ type SubagentRowSubagent = Pick<
   | "result"
   | "remoteChild"
 > &
-  Partial<Pick<OrchestrationV2Subagent, "startedAt" | "completedAt">>;
+  Partial<Pick<OrchestrationV2Subagent, "startedAt" | "completedAt">> & {
+    readonly driver?: OrchestrationV2Subagent["driver"] | undefined;
+  };
 
 export function SubagentRow(props: {
   readonly environmentId: EnvironmentId;
@@ -83,7 +81,7 @@ export function SubagentRow(props: {
   if (props.duetLayout) {
     return <DuetSoloRow {...props} title={presentation.title} />;
   }
-  const detail = subagentCardDetail(presentation.detail);
+  const detail = presentation.detail;
   return (
     <View className="flex-row gap-3">
       <View className="h-5 justify-center">

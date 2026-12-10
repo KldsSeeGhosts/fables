@@ -353,6 +353,7 @@ interface MessagesTimelineProps {
     citation: AssistantCitation,
     sourceAnchor: AssistantCitationSourceAnchor,
   ) => boolean;
+  onAskAssistantTextInSideChat?: (citation: AssistantCitation) => boolean;
   onReplyToResponse?: TimelineRowSharedState["onReplyToResponse"];
   isWorking: boolean;
   /** The thread is catching up from a cached copy, whose working state may be stale. */
@@ -505,6 +506,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   citationRequest = null,
   citationHistory = CITED_HISTORY_LOADING,
   onCiteAssistantText,
+  onAskAssistantTextInSideChat,
   onReplyToResponse,
   isWorking,
   syncing = false,
@@ -1078,7 +1080,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
             void (
               from === null
                 ? readAloudController.start(id, markdown, readAloudSettings)
-                : readAloudController.start(id, markdown, readAloudSettings, from)
+                : readAloudController.start(id, markdown, readAloudSettings, from, true)
             ).then(() => toastReadAloudError(id, gt`Could not read aloud`));
           },
         };
@@ -2293,11 +2295,15 @@ const ConversationTimeline = memo(function ConversationTimeline({
                   data-sidebar-slide-track="end"
                   data-pane-slide-track="lane"
                 >
-                  {(onCiteAssistantText || readFromHere) && citationThreadRef ? (
+                  {(onCiteAssistantText || onAskAssistantTextInSideChat || readFromHere) &&
+                  citationThreadRef ? (
                     <AssistantSelectionToolbar
                       viewport={timelineViewportElement}
                       threadRef={citationThreadRef}
                       {...(onCiteAssistantText ? { onCite: onCiteAssistantText } : {})}
+                      {...(onAskAssistantTextInSideChat
+                        ? { onAskInSideChat: onAskAssistantTextInSideChat }
+                        : {})}
                       {...(readFromHere ? { readFromHere } : {})}
                     />
                   ) : null}
@@ -2461,8 +2467,10 @@ function useSelectedTimelineRowIds(viewport: HTMLElement | null) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to document selectionchange to track which timeline rows a native selection covers
   useEffect(() => {
     if (!viewport) return;
+    // A thread pop-out shows the timeline in another window than the one running this code.
+    const viewportDocument = viewport.ownerDocument;
     const update = () => {
-      const selection = document.getSelection();
+      const selection = viewportDocument.getSelection();
       const range =
         selection && !selection.isCollapsed && selection.rangeCount > 0
           ? selection.getRangeAt(0)
@@ -2478,9 +2486,9 @@ function useSelectedTimelineRowIds(viewport: HTMLElement | null) {
         current.length === next.length && current.every((id, i) => id === next[i]) ? current : next,
       );
     };
-    document.addEventListener("selectionchange", update);
+    viewportDocument.addEventListener("selectionchange", update);
     return () => {
-      document.removeEventListener("selectionchange", update);
+      viewportDocument.removeEventListener("selectionchange", update);
       setRowIds([]);
     };
   }, [viewport]);

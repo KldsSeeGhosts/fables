@@ -848,6 +848,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --text-control: 0.8125rem;
   --text-control--line-height: 1.38;
   --text-control--font-weight: 500;
+  --color-thread-group: var(--thread-group);
   --text-label: var(--type-label);
   --text-label--line-height: 1.38;
   --text-label--font-weight: 500;
@@ -903,7 +904,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-update: var(--update);
   --color-success-foreground: var(--success-foreground);
   --color-success: var(--success);
-  --color-thread-group: var(--thread-group);
   --color-diff-addition: var(--diff-addition);
   --color-diff-deletion: var(--diff-deletion);
   --color-diff-addition-foreground: var(--diff-addition-foreground);
@@ -2935,6 +2935,14 @@ html[data-theme-id]:not([data-theme-id=""]):not(.black-chrome) {
   --guest-surface: color-mix(in srgb, var(--guest) 14%, var(--message-surface));
   --thread-group: var(--color-teal-700);
   /* Keep every sidebar primitive on the same surface hierarchy, including
+  --success: var(--color-emerald-500);
+  --success-foreground: var(--color-emerald-700);
+  --warning: var(--color-amber-500);
+  --warning-foreground: var(--color-amber-700);
+  --warning-surface: color-mix(in srgb, var(--warning) 8%, transparent);
+  --update: var(--primary);
+  --update-foreground: var(--primary);
+  /* Keep every sidebar primitive on the same light surface hierarchy, including
      portaled mobile sheets and settings navigation outside the app sidebar. */
   --sidebar: var(--app-chrome-background);
   --sidebar-foreground: var(--foreground);
@@ -6252,7 +6260,7 @@ body {
   border-radius: var(--radius-card);
   padding: 0.75rem 0.875rem;
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--contrast-border) 78%, transparent) transparent;
+  scrollbar-color: var(--app-scrollbar-thumb) transparent;
 }
 
 .chat-markdown pre code {
@@ -6267,7 +6275,11 @@ body {
 
 .chat-markdown pre::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: color-mix(in srgb, var(--contrast-border) 78%, transparent);
+  background: var(--app-scrollbar-thumb);
+}
+
+.chat-markdown pre::-webkit-scrollbar-thumb:hover {
+  background: var(--app-scrollbar-thumb-hover);
 }
 
 :is(.chat-markdown, .composer-tiptap) .chat-markdown-codeblock-header {

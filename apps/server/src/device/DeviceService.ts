@@ -321,6 +321,18 @@ export class DeviceService extends Context.Service<
   }
 >()("t3/device/DeviceService") {}
 
+// Opening one pool model or AVD twice gives two devices; then the opened-as id names neither.
+const sessionsOpenedBy = (sessions: ReadonlyArray<DeviceSession>, deviceId: DeviceId) => {
+  const exact = sessions.filter((session) => session.deviceId === deviceId);
+  if (exact.length > 0) return exact;
+  const aliased = sessions.filter((session) => session.openedAs === deviceId);
+  return aliased.filter((session) =>
+    aliased.every(
+      (other) => other.hostId !== session.hostId || other.deviceId === session.deviceId,
+    ),
+  );
+};
+
 interface ServiceState {
   readonly state: DeviceServiceState;
 }
@@ -1182,38 +1194,38 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
               reason: "Device support was turned off while the device was opening.",
             });
           const now = yield* DateTime.now;
-          const session: DeviceSession = {
+          let session: DeviceSession = {
             threadId: input.threadId,
             hostId: host.id,
             deviceId: device.id,
             platform: device.platform,
             openedAt: DateTime.formatIso(now),
           };
+          yield* publish((current) => {
+            const replaced = current.sessions.find(
+              (existing) =>
+                existing.threadId === session.threadId &&
+                existing.hostId === session.hostId &&
+                existing.deviceId === session.deviceId,
+            );
+            const openedAs = device.id === input.deviceId ? replaced?.openedAs : input.deviceId;
+            if (openedAs !== undefined) session = { ...session, openedAs };
+            return {
+              ...current,
+              ...(current.releasedSessions === undefined
+                ? {}
+                : {
+                    releasedSessions: current.releasedSessions.filter(
+                      (released) =>
+                        released.threadId !== session.threadId ||
+                        released.hostId !== session.hostId ||
+                        released.deviceId !== session.deviceId,
+                    ),
+                  }),
+              sessions: [...current.sessions.filter((existing) => existing !== replaced), session],
+            };
+          });
           lastActivity.set(session, DateTime.toEpochMillis(now));
-          yield* publish((current) => ({
-            ...current,
-            ...(current.releasedSessions === undefined
-              ? {}
-              : {
-                  releasedSessions: current.releasedSessions.filter(
-                    (released) =>
-                      released.threadId !== session.threadId ||
-                      released.hostId !== session.hostId ||
-                      released.deviceId !== session.deviceId,
-                  ),
-                }),
-            sessions: [
-              ...current.sessions.filter(
-                (existing) =>
-                  !(
-                    existing.threadId === session.threadId &&
-                    existing.hostId === session.hostId &&
-                    existing.deviceId === session.deviceId
-                  ),
-              ),
-              session,
-            ],
-          }));
           return session;
         }),
       );
@@ -1247,13 +1259,14 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
     const closing = yield* lifecycleLock.withPermit(
       Effect.gen(function* () {
         const { state } = yield* SynchronizedRef.get(stateRef);
-        const closing = state.sessions.filter(
+        const inScope = state.sessions.filter(
           (session) =>
             (expected === undefined || session === expected) &&
             session.threadId === input.threadId &&
-            (input.hostId === undefined || session.hostId === input.hostId) &&
-            (input.deviceId === undefined || session.deviceId === input.deviceId),
+            (input.hostId === undefined || session.hostId === input.hostId),
         );
+        const closing =
+          input.deviceId === undefined ? inScope : sessionsOpenedBy(inScope, input.deviceId);
         if (closing.length === 0 || !(yield* canClose)) return [];
         const ending = input.shutdown
           ? state.sessions.filter((session) =>
@@ -1707,8 +1720,9 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
     return yield* locate(
       state,
       input,
-      state.sessions.filter(
-        (session) => session.threadId === input.threadId && session.deviceId === input.deviceId,
+      sessionsOpenedBy(
+        state.sessions.filter((session) => session.threadId === input.threadId),
+        input.deviceId,
       ),
     );
   });
@@ -2163,6 +2177,7 @@ export const make = Effect.gen(function* () {
                   current.simlockDeviceHosts.find((saved) => saved.id === host.id),
                 ),
               ),
+              service.retryHost(host.id).pipe(Effect.ignore),
             ).pipe(Effect.provideService(Scope.Scope, hostScope), Effect.provide(simlockContext));
             hosts.set(host.id, instance);
             configured.set(host.id, { config: host, scope: hostScope });

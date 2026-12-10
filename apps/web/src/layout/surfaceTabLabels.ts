@@ -45,6 +45,8 @@ export function surfaceTabTitle(
       return surface.title;
     case "captain-brief":
       return resolve(msg({ context: "Duet or Chorus side panel" })`Profile`);
+    case "subagents":
+      return resolve(msg("Subagents"));
     case "diff":
       return resolve(msg("Diff"));
     case "files":

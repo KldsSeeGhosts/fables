@@ -6,9 +6,10 @@ import type {
   ScopedThreadRef,
   ThreadId,
 } from "@t3tools/contracts";
-import { useRouter, type AnyRouter } from "@tanstack/react-router";
+import { useRouter, type AnyRouter, type ParsedLocation } from "@tanstack/react-router";
 import {
   formatAssistantCitationHref,
+  MAX_CITATION_HREF_LENGTH,
   parseAssistantCitationHref,
 } from "@t3tools/shared/assistantCitations";
 import * as Base64Url from "effect/encoding/Base64Url";
@@ -35,6 +36,8 @@ export function assistantCitationScopeFromLocation(href: string): AssistantCitat
     ? "response"
     : "passage";
 }
+const MAX_CITATION_HASH_LENGTH =
+  CITATION_HASH_PREFIX.length + Math.ceil(MAX_CITATION_HREF_LENGTH / 3) * 4;
 
 /** Base64url keeps router hash normalization from decoding quote whitespace or source IDs. */
 function assistantCitationHash(citation: AssistantCitation, scope: AssistantCitationScope) {
@@ -50,7 +53,7 @@ export function assistantCitationFromLocation(href: string) {
     assistantCitationScopeFromLocation(href) === "response"
       ? RESPONSE_HASH_PREFIX
       : CITATION_HASH_PREFIX;
-  if (!hash.startsWith(prefix) || hash.length > 140_000) return null;
+  if (!hash.startsWith(prefix) || hash.length > MAX_CITATION_HASH_LENGTH) return null;
   try {
     return pipe(
       hash.slice(prefix.length),
@@ -61,6 +64,25 @@ export function assistantCitationFromLocation(href: string) {
   } catch {
     return null;
   }
+}
+
+function hasAssistantCitationHash(href: string) {
+  return withoutAssistantCitationHash(href) !== href;
+}
+
+/**
+ * Router selectors for a quote link's href and activation key; null for any other location.
+ * Every navigation changes the href and the history key one commit before the route's
+ * params, so a component that selects either unconditionally renders the outgoing route
+ * once more on each navigation.
+ */
+export function selectAssistantCitationHref(location: ParsedLocation) {
+  return hasAssistantCitationHash(location.href) ? location.href : null;
+}
+
+export function selectAssistantCitationKey(location: ParsedLocation) {
+  if (!hasAssistantCitationHash(location.href)) return null;
+  return location.state.assistantCitationActivation ?? location.state.__TSR_key ?? null;
 }
 
 /** Return paths drop the quote hash so going back does not reveal its source again. */
