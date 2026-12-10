@@ -183,15 +183,17 @@ function DuetDetailsSoloRows(props: {
 
 /** The live Solo's own Stop, as its overview row and the composer stop it. */
 function soloStopTarget(row: CaptainTaskRow): OverviewSubagentStopTarget | null {
-  const thread = row.thread?.lineage?.relationshipToParent === "subagent" ? row.thread : null;
-  return (
-    resolveOverviewSubagentStopTarget({
-      subagent: row.subagent ?? null,
-      childThreadId: row.thread?.id ?? null,
-      childShell: thread,
+  if (row.subagent) {
+    const target = resolveOverviewSubagentStopTarget({
+      subagent: row.subagent,
+      childThreadId: null,
+      childShell: null,
       active: true,
-    }) ?? (row.thread ? { kind: "thread", input: { threadId: row.thread.id } } : null)
-  );
+    });
+    // A provider's own agent has no Stop of its own; its work stops with the Duet's turn.
+    if (target !== null || row.subagent.origin === "provider_native") return target;
+  }
+  return row.thread ? { kind: "thread", input: { threadId: row.thread.id } } : null;
 }
 
 function DuetDetailsSoloRow(props: {

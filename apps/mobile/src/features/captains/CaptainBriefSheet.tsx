@@ -5,17 +5,12 @@ import {
   captainDigestMarkdownExcerpt,
   captainDigestNewSection,
 } from "@t3tools/client-runtime/state/captain-digest";
-import {
-  AuthOrchestrationReadScope,
-  CaptainId,
-  EnvironmentId,
-  ThreadId,
-  type CaptainDocumentName,
-} from "@t3tools/contracts";
+import { AuthOrchestrationReadScope, CaptainId, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { useGT } from "gt-react-native";
 import { View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -33,7 +28,10 @@ import {
   DuetProfileLineage,
   DuetProfileEditor,
   DuetProfileLibrary,
+  type DuetLibraryFocus,
 } from "./DuetBriefBody";
+import { DuetDetailsBand } from "./DuetDetailsBand";
+import { ProfileCard, ProfileRow } from "./DuetProfileRows";
 import { duetProfileWorkspaceMenuAtom, DuetProfileRoundButton } from "./DuetProfileChrome";
 import { useCaptainEnvironments } from "./useCaptainsDirectory";
 import { useDuetTokens } from "./useDuetTokens";
@@ -48,7 +46,7 @@ export type CaptainBriefParams = {
   readonly captainId: string;
   readonly conversationThreadId?: string;
   readonly page?: CaptainProfilePage;
-  readonly document?: CaptainDocumentName;
+  readonly document?: DuetLibraryFocus;
   /** Opens on Lineage, where finished Solos are listed. */
   readonly lineage?: boolean;
 };
@@ -84,11 +82,31 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
   );
   const editable =
     captain !== undefined && captain.archivedAt === null && hostAvailable && canUpdate;
-  const push = (next: CaptainProfilePage) =>
-    navigation.dispatch(StackActions.push("CaptainBrief", { ...route.params, page: next }));
+  const push = (next: CaptainProfilePage, focus?: DuetLibraryFocus) =>
+    navigation.dispatch(
+      StackActions.push("CaptainBrief", {
+        ...route.params,
+        page: next,
+        ...(focus === undefined ? {} : { document: focus }),
+      }),
+    );
+  const libraryTitle =
+    document === "AGENTS.md"
+      ? gt({ context: "Duet document" })`Instructions`
+      : document === "NOTES.md"
+        ? gt({ context: "Duet document" })`Notes`
+        : document === "memories"
+          ? gt({ context: "Duet document" })`Memories`
+          : document === "DIGEST.md"
+            ? gt({ context: "Duet document" })`Digest`
+            : document === "CREW.md"
+              ? gt({ context: "Duet document" })`Crew`
+              : document === "files"
+                ? gt`Files`
+                : gt({ context: "Duet profile tab" })`Library`;
   const title =
     page === "library"
-      ? gt({ context: "Duet profile tab" })`Library`
+      ? libraryTitle
       : page === "edit"
         ? gt`Edit profile`
         : gt({ context: "noun, a Duet's profile" })`Profile`;
@@ -116,7 +134,8 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
       >
         <ProfileStack.Screen name="Profile">
           {({ navigation: profileNavigation }) => (
-            <View className="flex-1" style={{ backgroundColor: tokens.background }}>
+            <GestureHandlerRootView style={{ flex: 1, backgroundColor: tokens.background }}>
+              <DuetDetailsBand />
               <View className="min-h-[54px] flex-row items-center justify-between px-3 pt-1">
                 <DuetProfileRoundButton icon="xmark" label={gt`Close`} onPress={closeSheet} />
                 {editable ? (
@@ -139,16 +158,10 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
                   agentWorkThread={agentWorkThread}
                   editable={editable}
                   menu={menu}
-                  library={
-                    <ProfileLibraryDocuments
-                      environmentId={environmentId}
-                      captainId={captainId}
-                      live={live.data}
-                      name={captain.name}
-                      captain={captain}
-                      document={undefined}
-                    />
+                  hasCrew={
+                    (captainDocument(live.data, captainId, "CREW.md")?.content.trim() ?? "") !== ""
                   }
+                  onOpenLibrary={(focus) => push("library", focus)}
                   onEdit={() => push("edit")}
                   onOpenLineage={() => profileNavigation.navigate("Lineage")}
                   closeSheet={closeSheet}
@@ -161,7 +174,7 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
                   hostAvailable={hostAvailable}
                 />
               </View>
-            </View>
+            </GestureHandlerRootView>
           )}
         </ProfileStack.Screen>
         <ProfileStack.Screen name="Lineage">
@@ -188,7 +201,7 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
                   accessibilityRole="header"
                   className="flex-1 text-center font-t3-semibold text-base"
                 >
-                  {gt`Lineage`}
+                  {gt({ context: "Duet profile link to every Solo it delegated" })`History`}
                 </Text>
                 <View className="w-[44px]" />
               </View>
@@ -199,6 +212,22 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
                   paddingBottom: Math.max(insets.bottom, 20),
                 }}
               >
+                <View className="pt-2">
+                  <ProfileCard>
+                    <ProfileRow
+                      icon="list.number"
+                      label={gt`All tasks`}
+                      onPress={() =>
+                        navigation.navigate("CaptainTasks", {
+                          environmentId: String(environmentId),
+                          captainId: String(captain.id),
+                          conversationThreadId: String(captain.primaryThreadId),
+                          initialRange: "all",
+                        })
+                      }
+                    />
+                  </ProfileCard>
+                </View>
                 <DuetProfileLineage
                   captain={captain}
                   environmentId={environmentId}
@@ -265,7 +294,7 @@ function ProfileLibraryDocuments(props: {
   readonly live: Parameters<typeof captainDocument>[0];
   readonly name: string;
   readonly captain: Parameters<typeof DuetProfileLibrary>[0]["captain"];
-  readonly document: CaptainDocumentName | undefined;
+  readonly document: DuetLibraryFocus | undefined;
 }) {
   const markdownStyle = useMarkdownPreviewStyles().nativeTextStyle;
   const { live, captainId } = props;

@@ -135,7 +135,8 @@ vi.mock("./useDuetSolos", () => ({
   useCaptainArchivedShells: () => [],
   useDuetSolos: () => ({ rows: [], visible: [], total: 0 }),
 }));
-vi.mock("./useDuetTokens", () => ({ useDuetTokens: () => ({}) }));
+vi.mock("./useDuetTokens", () => ({ useDuetTokens: () => ({}), useDuetDetailsSky: () => ({}) }));
+vi.mock("./DuetDetailsSolos", () => ({ DuetDetailsSolos: () => <div>solos marker</div> }));
 
 import { chorusSkyColors } from "./chorusSky";
 import { DuetBriefBody } from "./DuetBriefBody";
@@ -175,7 +176,8 @@ function renderMarkup(
       agentWorkThread={agentWork}
       editable={false}
       menu={null}
-      library={null}
+      hasCrew={false}
+      onOpenLibrary={() => undefined}
       onEdit={() => undefined}
       onOpenLineage={() => undefined}
       closeSheet={() => undefined}
@@ -193,25 +195,31 @@ function renderBody(
   );
 }
 
-it("holds the Duet's own work first, then Solos, the context row and the machine gauges", () => {
+it("reads in desktop's order: meters, the Duet's own work, Solos, Scheduled, Library, Workspace", () => {
   const text = renderBody(agentWorkThread);
   const order = [
-    "agent work marker",
-    "No Solos yet",
     "context row marker",
-    "machine load marker",
-    "Scheduled tasks",
+    "agent work marker",
+    "solos marker",
+    "Scheduled",
+    "Library",
+    "Instructions",
+    "Memories",
+    "Digest",
     "Machine",
+    "machine load marker",
+    "Notifications",
   ];
   const indexes = order.map((marker) => text.indexOf(marker));
   expect(indexes.every((index) => index >= 0)).toBe(true);
   expect([...indexes].sort((left, right) => left - right)).toEqual(indexes);
+  expect(text).not.toContain("Crew");
 });
 
-it("keeps Solos on top when the Duet has no work thread of its own", () => {
+it("keeps Solos right after the meters when the Duet has no work thread of its own", () => {
   const text = renderBody(null);
   expect(text).not.toContain("agent work marker");
-  expect(text.indexOf("No Solos yet")).toBeLessThan(text.indexOf("context row marker"));
+  expect(text.indexOf("context row marker")).toBeLessThan(text.indexOf("solos marker"));
 });
 
 it("has no Handoffs row in the Now tab, even with peer messaging enabled", () => {
