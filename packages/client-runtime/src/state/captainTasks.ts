@@ -678,7 +678,12 @@ function withAssignments(
       (state === "destination_accepted" || state === "unknown") &&
       known?.delegatedFrom?.environmentId === assignment.ownerEnvironmentId &&
       known.delegatedFrom.threadId === assignment.sourceThreadId;
-    const finished = !adopted && !isActiveDuetSoloStatus(assignmentStatus);
+    const finished =
+      !adopted &&
+      (assignmentStatus === "ready" ||
+        assignmentStatus === "done" ||
+        assignmentStatus === "failed" ||
+        assignmentStatus === "stopped");
     const thread = adopted || finished ? known : null;
     const status =
       adopted && thread !== null ? captainLocalTaskStatus(thread, null) : assignmentStatus;
