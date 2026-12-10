@@ -7059,8 +7059,6 @@ body {
 }
 
 [data-chat-bubbles] .duet-assistant-bubble {
-  max-width: 88%;
-
   & .chat-markdown {
     line-height: 1.65;
   }

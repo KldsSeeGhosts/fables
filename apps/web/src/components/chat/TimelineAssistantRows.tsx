@@ -45,8 +45,9 @@ import { getTriggerDisplayModelName } from "./providerIconUtils";
 import { SoloMoon } from "./SoloMoon";
 import type { HandoffTimelineRun } from "./V2LifecycleRow";
 
+/** The bubble spans the chat column so code, tables and HTML renders keep upstream's full width. */
 const DUET_ASSISTANT_BUBBLE =
-  "duet-assistant-bubble in-data-chat-bubbles:w-fit in-data-chat-bubbles:max-w-full in-data-chat-bubbles:rounded-3xl in-data-chat-bubbles:rounded-es-lg in-data-chat-bubbles:bg-(--duet-assistant-bubble,var(--muted)) in-data-chat-bubbles:px-3.75 in-data-chat-bubbles:py-2.5";
+  "duet-assistant-bubble in-data-chat-bubbles:w-full in-data-chat-bubbles:rounded-3xl in-data-chat-bubbles:rounded-es-lg in-data-chat-bubbles:bg-(--duet-assistant-bubble,var(--muted)) in-data-chat-bubbles:px-3.75 in-data-chat-bubbles:py-2.5";
 
 /** The provider moon is an identity mark here, not a status, so it always draws full. */
 const BYLINE_MOON = { phase: "done", dimmed: false } as const;

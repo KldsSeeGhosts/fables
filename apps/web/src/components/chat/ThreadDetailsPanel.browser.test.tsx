@@ -7,9 +7,6 @@ import {
   AuthSourceControlWriteScope,
   CaptainId,
   EnvironmentId,
-  NodeId,
-  PlanId,
-  RunId,
   ProjectId,
   ThreadId,
   type Captain,
@@ -661,21 +658,9 @@ it("shows no Duet profile in a regular thread", async () => {
   await expect.element(page.getByRole("region", { name: "Duet profile" })).not.toBeInTheDocument();
 });
 
-it("leads a Duet's hosted Now card with Tasks, and splits its flat sections with one line each", async () => {
+it("splits a Duet's hosted Now card into flat sections with one line each", async () => {
   setDuetShellForTest(true);
   using fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
-  const plan: TaskListPlan = {
-    id: PlanId.make("plan"),
-    threadId: threadRef.threadId,
-    runId: RunId.make("run"),
-    nodeId: NodeId.make("node"),
-    kind: "todo_list",
-    status: "active",
-    steps: [
-      { id: "one", text: "Read the review", status: "completed" },
-      { id: "two", text: "Flatten the hosted sections", status: "running" },
-    ],
-  };
   const keep = async () => {};
   await persistClientSettingsPatch({ threadDetailsItems: {} }, keep);
   try {
@@ -689,33 +674,29 @@ it("leads a Duet's hosted Now card with Tasks, and splits its flat sections with
             <div ref={threadDetailsSlotRef(scopedThreadKey(threadRef))} data-duet-details-slot />
           </div>
         </div>
-        <Panel fixture={fixture} taskList={plan} />
+        <Panel fixture={fixture} />
       </>,
     );
     const slot = page.elementLocator(document.querySelector("[data-duet-details-slot]")!);
-    await expect
-      .element(slot.getByRole("listitem"))
-      .toHaveTextContent("Running: Flatten the hosted sections");
+    await expect.element(slot.getByRole("heading", { name: "Usage" })).toBeVisible();
     const stack = document.querySelector("[data-duet-details-slot] .thread-details-stack")!;
     const shown = [...stack.children].filter((element) => element.getClientRects().length > 0);
-    // DOM and rendered order agree: no inline flex order moves Tasks below the workspace.
+    // A Duet's Solos are its task list, so the hosted card has no Tasks section.
     expect(shown.map((element) => element.getAttribute("aria-label"))).toEqual([
-      "Tasks",
       "Workspace",
       "Usage",
     ]);
     const tops = shown.map((element) => element.getBoundingClientRect().top);
     expect(tops).toEqual(tops.toSorted((a, b) => a - b));
-    expect(shown.map((element) => (element as HTMLElement).style.order)).toEqual(["", "", ""]);
+    expect(shown.map((element) => (element as HTMLElement).style.order)).toEqual(["", ""]);
     // One line above the hosted card, drawn by its wrapper, then one between each section.
     const wrapper = document.querySelector("[data-duet-profile-workspace]")!;
     expect(getComputedStyle(wrapper).borderTopWidth).toBe("1px");
     expect(shown.map((element) => getComputedStyle(element).borderTopWidth)).toEqual([
       "0px",
       "1px",
-      "1px",
     ]);
-    // Flat: no card, tray or drag handle in any section, and each has a visible title.
+    // Flat: no card, tray or drag handle in any section. Workspace's tab already names it.
     for (const section of shown) {
       expect(getComputedStyle(section).backgroundImage).toBe("none");
       expect(section.querySelector(".surface-tray, .surface-composer, [draggable]")).toBeNull();
@@ -725,23 +706,8 @@ it("leads a Duet's hosted Now card with Tasks, and splits its flat sections with
         .getByRole("heading", { level: 3 })
         .elements()
         .map((h) => h.textContent),
-    ).toEqual(["Tasks", "Workspace", "Usage"]);
-    // Section titles share the Now panel's inset with the Solos title beside them.
-    const titleLeft = (heading: Element) =>
-      heading.getBoundingClientRect().left - stack.getBoundingClientRect().left;
-    const [tasksTitle, workspaceTitle] = slot.getByRole("heading", { level: 3 }).elements();
-    expect(titleLeft(tasksTitle!)).toBeCloseTo(titleLeft(workspaceTitle!), 0);
-
-    // Tasks still collapses.
-    const toggle = slot.getByRole("button", { name: "Tasks", exact: true });
-    await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
-    await toggle.click();
-    await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect.element(slot.getByRole("listitem")).not.toBeInTheDocument();
-    await toggle.click();
-    await expect.element(slot.getByRole("listitem")).toBeVisible();
+    ).toEqual(["Usage"]);
   } finally {
-    localStorage.removeItem("thread-details:collapsed:Tasks");
     await persistClientSettingsPatch({ threadDetailsItems: {} }, keep);
     setDuetShellForTest(false);
   }

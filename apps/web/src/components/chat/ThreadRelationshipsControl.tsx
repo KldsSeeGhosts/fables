@@ -25,6 +25,7 @@ import {
   captainLocalTaskStatus,
   captainTaskActivityMs,
   captainTaskFinishedMs,
+  isActiveDuetSoloStatus,
   captainWorkingVisibleCount,
   duetFinishedExpansionKey,
   foldCaptainFinishedTasks,
@@ -83,6 +84,7 @@ import { useNavigate, useRouter } from "@tanstack/react-router";
 import {
   ArrowLeftIcon,
   BotIcon,
+  ChevronRightIcon,
   EllipsisIcon,
   CornerLeftUpIcon,
   GitForkIcon,
@@ -138,7 +140,8 @@ import { ThreadLineageWorkflowRow } from "./ThreadLineageWorkflowRow";
 import { reconcileProjectedSubagent } from "./threadSubagentsPanel.logic";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { useNowMinute } from "../../hooks/useNowMinute";
-import { openCaptainTasks } from "../captains/captainBriefTab";
+import { openSoloHistory } from "../captains/captainBriefTab";
+import { cn } from "../../lib/utils";
 import { useCaptain } from "../captains/useCaptain";
 import { useCaptainScratchLineage } from "../captains/useCaptainScratchLineage";
 import { useDuetThreadTrigger } from "../captains/useDuetThreadTrigger";
@@ -1852,7 +1855,7 @@ export function ThreadRelationshipsPanel(props: {
                 </MenuTrigger>
                 <MenuPopup align="end">
                   {duetParent ? (
-                    <MenuItem onClick={() => openCaptainTasks(ref, "all")}>
+                    <MenuItem onClick={() => openSoloHistory(ref)}>
                       <HistoryIcon />
                       <MenuItemLabel>
                         <T>View Solo history</T>
@@ -1988,9 +1991,10 @@ export function DuetProfileLineage(props: {
   isCurrent: boolean;
   statusLabel: string;
   unavailable: boolean;
-  onOpenTasks: () => void;
+  onOpenHistory: () => void;
 }) {
   const gt = useGT();
+  const [showFinished, setShowFinished] = useState(false);
   const lineage = useThreadLineage({
     environmentId: props.environmentId,
     threadId: props.threadId,
@@ -2001,9 +2005,78 @@ export function DuetProfileLineage(props: {
     props.isCurrent ? null : props.captain.primaryThreadId,
   );
   const { solos } = lineage;
-  const running = solos?.working ?? 0;
-  const linkClass =
-    "rounded-item px-1 text-meta text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-45";
+  // The Solos list is the Duet's task list: live work, then the last day's finished work folded.
+  // Older work, archived Solos included, stays in the history view.
+  // A shell's updatedAt moves on later bookkeeping, so finished work is dated by when it ended.
+  const endedAtMs = (row: NonNullable<typeof solos>["rows"][number]) =>
+    row.thread == null && row.subagent == null
+      ? row.updatedAtMs
+      : (captainTaskFinishedMs(row) ?? captainTaskActivityMs(row));
+  const finished = (solos?.rows ?? [])
+    .filter(
+      (row) =>
+        !isActiveDuetSoloStatus(row.status) &&
+        endedAtMs(row) >= lineage.nowMs - DUET_RECENTLY_FINISHED_WINDOW_MS,
+    )
+    .sort((left, right) => endedAtMs(right) - endedAtMs(left));
+  const renderSolo = (
+    { key, target, thread, subagent, title, status }: NonNullable<typeof solos>["rows"][number],
+    live: boolean,
+  ) => {
+    const selection = thread?.modelSelection ?? subagent?.modelSelection;
+    const providers =
+      target === null || target.environmentId === lineage.ref.environmentId
+        ? lineage.providers
+        : lineage.providersByEnvironment.get(target.environmentId);
+    const provider = providers?.find(
+      ({ instanceId }) =>
+        instanceId ===
+        (selection?.instanceId ?? subagent?.providerInstanceId ?? thread?.providerInstanceId),
+    );
+    const savedModel = selection?.model ?? subagent?.model ?? null;
+    const modelSlug =
+      provider && savedModel
+        ? (resolveSelectableModel(provider.driver, savedModel, provider.models) ?? savedModel)
+        : savedModel;
+    return (
+      <DuetProfileSolo
+        key={key}
+        panelRef={lineage.ref}
+        target={target}
+        title={
+          target?.threadId === title
+            ? (lineage.resolvedThreadTitles[target.threadId] ?? title)
+            : title
+        }
+        driver={provider?.driver ?? subagent?.driver}
+        provider={provider}
+        status={status}
+        meta={
+          <SoloMetaParts
+            model={modelSlug ? soloModelLabel(modelSlug, provider) : null}
+            effort={
+              modelSlug
+                ? formatSubagentEffort({ modelSlug, modelSelection: selection, provider })
+                : null
+            }
+            speed={modelSelectionSpeed(selection)}
+          />
+        }
+        time={
+          <SoloTime
+            status={status}
+            activityAtMs={captainTaskActivityMs({ status, thread, subagent })}
+            finishedAtMs={captainTaskFinishedMs({ thread, subagent })}
+          />
+        }
+        unavailable={props.unavailable}
+        live={live}
+      />
+    );
+  };
+  // The latest finished work stays in view; older finished rows fold behind one toggle.
+  const finishedShown = showFinished ? finished : finished.slice(0, DUET_RECENTLY_FINISHED_LIMIT);
+  const finishedFolded = finished.length - finishedShown.length;
   return (
     <>
       {props.isCurrent ? null : (
@@ -2018,83 +2091,63 @@ export function DuetProfileLineage(props: {
           />
         </DuetProfileCard>
       )}
-      <DuetProfileSection
-        title={gt`Solos`}
-        detail={
-          <span className="flex items-center gap-1.5">
-            {running > 0 ? (
-              <span className="text-(--duet-working-text,var(--primary))">
-                {gt({ context: "running Solos" })`${{ count: running }} running`}
-              </span>
-            ) : null}
-            <button
-              type="button"
-              // oxlint-disable-next-line t3code/no-styled-raw-controls -- A section header link sized to the header's meta text.
-              className={linkClass}
-              disabled={props.unavailable}
-              onClick={props.onOpenTasks}
-            >
-              {gt`All tasks ${{ count: solos?.total ?? 0 }}`}
-            </button>
-          </span>
-        }
-      >
+      <DuetProfileSection title={gt`Solos`}>
+        {solos?.visible.length ? (
+          // Cards bleed a little so their icons and chevrons share the finished rows' rails.
+          <div className="-mx-1 mb-1.5 flex flex-col gap-1.5" data-duet-live-solos>
+            {solos.visible.map((row) => renderSolo(row, true))}
+          </div>
+        ) : null}
         <DuetProfileCard>
-          {solos?.visible.length ? null : <DuetProfileNote>{gt`No Solos yet`}</DuetProfileNote>}
-          {solos?.visible.map(({ key, target, thread, subagent, title, status }) => {
-            const selection = thread?.modelSelection ?? subagent?.modelSelection;
-            const providers =
-              target === null || target.environmentId === lineage.ref.environmentId
-                ? lineage.providers
-                : lineage.providersByEnvironment.get(target.environmentId);
-            const provider = providers?.find(
-              ({ instanceId }) =>
-                instanceId ===
-                (selection?.instanceId ??
-                  subagent?.providerInstanceId ??
-                  thread?.providerInstanceId),
-            );
-            const savedModel = selection?.model ?? subagent?.model ?? null;
-            const modelSlug =
-              provider && savedModel
-                ? (resolveSelectableModel(provider.driver, savedModel, provider.models) ??
-                  savedModel)
-                : savedModel;
-            return (
-              <DuetProfileSolo
-                key={key}
-                panelRef={lineage.ref}
-                target={target}
-                title={
-                  target?.threadId === title
-                    ? (lineage.resolvedThreadTitles[target.threadId] ?? title)
-                    : title
-                }
-                driver={provider?.driver ?? subagent?.driver}
-                provider={provider}
-                status={status}
-                meta={
-                  <SoloMetaParts
-                    model={modelSlug ? soloModelLabel(modelSlug, provider) : null}
-                    effort={
-                      modelSlug
-                        ? formatSubagentEffort({ modelSlug, modelSelection: selection, provider })
-                        : null
-                    }
-                    speed={modelSelectionSpeed(selection)}
+          {solos?.visible.length || finished.length ? null : (
+            <DuetProfileNote>
+              {solos?.total ? gt`Nothing in the last day` : gt`No Solos yet`}
+            </DuetProfileNote>
+          )}
+          {finishedShown.map((row) => renderSolo(row, false))}
+          {finished.length > DUET_RECENTLY_FINISHED_LIMIT ? (
+            <DuetProfileRow
+              separator={false}
+              className="min-h-9"
+              icon={
+                <span className="grid size-[22px] place-items-center">
+                  <ChevronRightIcon
+                    aria-hidden
+                    className={cn("size-3.5 transition-transform", showFinished && "rotate-90")}
                   />
-                }
-                time={
-                  <SoloTime
-                    status={status}
-                    activityAtMs={captainTaskActivityMs({ status, thread, subagent })}
-                    finishedAtMs={captainTaskFinishedMs({ thread, subagent })}
-                  />
-                }
-                unavailable={props.unavailable}
-              />
-            );
-          })}
+                </span>
+              }
+              title={
+                <span className="text-muted-foreground">
+                  {showFinished
+                    ? gt`Show less`
+                    : gt({
+                        context: "finished Solo tasks hidden behind a toggle",
+                      })`${{ count: finishedFolded }} more finished today`}
+                </span>
+              }
+              chevron={false}
+              aria-expanded={showFinished}
+              onClick={() => setShowFinished((value) => !value)}
+            />
+          ) : null}
+          <DuetProfileRow
+            separator={false}
+            className="min-h-9"
+            icon={
+              <span className="grid size-[22px] place-items-center">
+                <HistoryIcon aria-hidden className="size-3.5" />
+              </span>
+            }
+            title={
+              <span className="text-muted-foreground">
+                {gt({ context: "Duet profile link to every Solo it delegated" })`History`}
+              </span>
+            }
+            detail={solos?.total ? solos.total : undefined}
+            disabled={props.unavailable}
+            onClick={props.onOpenHistory}
+          />
         </DuetProfileCard>
       </DuetProfileSection>
     </>
@@ -2111,6 +2164,7 @@ function DuetProfileSolo({
   meta,
   time,
   unavailable,
+  live,
 }: {
   panelRef: ScopedThreadRef;
   target: Pick<ScopedThreadRef, "environmentId" | "threadId"> | null;
@@ -2121,6 +2175,8 @@ function DuetProfileSolo({
   meta: ReactNode;
   time: ReactNode;
   unavailable: boolean;
+  /** Live work draws as a card with its model; finished work is one quiet line. */
+  live: boolean;
 }) {
   const gt = useGT();
   const remote = target !== null && target.environmentId !== panelRef.environmentId ? target : null;
@@ -2152,11 +2208,31 @@ function DuetProfileSolo({
   return (
     <DuetProfileRow
       separator={false}
+      data-duet-solo={live ? "live" : "finished"}
+      className={
+        live
+          ? cn(
+              "bg-(--duet-card) px-2",
+              variant === "input" &&
+                "ring-1 ring-(--duet-needs-input-ring,var(--warning)) ring-inset",
+            )
+          : "min-h-10 py-1.5"
+      }
       ariaLabel={gt`${{ title }}, ${{ status: label }}. Open Solo`}
       title={title}
-      subtitle={<span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">{meta}</span>}
-      titleDetail={<DuetProfileStatusLine status={variant}>{label}</DuetProfileStatusLine>}
-      subtitleDetail={time}
+      subtitle={
+        live ? (
+          <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">{meta}</span>
+        ) : undefined
+      }
+      titleDetail={
+        live || variant !== "done" ? (
+          <DuetProfileStatusLine status={variant}>{label}</DuetProfileStatusLine>
+        ) : (
+          time
+        )
+      }
+      subtitleDetail={live ? time : undefined}
       icon={
         <DuetProfileTile size="small">
           {driver ? (

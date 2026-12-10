@@ -1,10 +1,9 @@
 import { Tabs } from "@base-ui/react/tabs";
-import { useAtom, useAtomSet } from "@effect/atom-react";
+import { useAtom } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   captainForEarlierConversation,
   captainForThread,
-  captainInboxItems,
   captainThreadActivity,
   fleetChorusStateLabel,
   withoutStoredChoruses,
@@ -14,10 +13,7 @@ import {
   deriveLogicalProjectKeyFromSettings,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
-import type {
-  EnvironmentProject,
-  EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/models";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import {
   applyProviderInstanceSettings,
   deriveProviderInstanceEntries,
@@ -55,6 +51,8 @@ import { getAppModelOptionsForInstance } from "../../modelSelection";
 import { useLiveCaptainConversationShells } from "../../state/captainActivity";
 import { useProjects, useQuietThreadShell } from "../../state/entities";
 import { useEnvironment, useEnvironmentProviders } from "../../state/environments";
+import { useEnvironmentQuery } from "../../state/query";
+import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useUiStateStore } from "../../uiStateStore";
@@ -75,20 +73,15 @@ import { ScrollArea } from "../ui/scroll-area";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useSidebar } from "../ui/sidebar";
 import { CaptainAvatar } from "./CaptainAvatar";
+import { CaptainMorningBriefControl, captainMorningBriefTask } from "./CaptainDigest";
+import { captainMorningBriefTaskId } from "./captainMorningBrief";
 import { CaptainProfileDialogs, useCaptainProfile } from "./CaptainBriefPanel";
-import { CaptainTasksDrawer } from "./CaptainTasksDrawer";
-import {
-  captainDrawerTabAtom,
-  duetSidebarViewAtom,
-  type DuetProfileTab,
-  type DuetSidebarView,
-} from "./captainBriefTab";
+import { duetSidebarViewAtom, type DuetProfileTab, type DuetSidebarView } from "./captainBriefTab";
 import { useCaptainEnvironments, useFleetChorus } from "./captainsDirectory";
 import { DuetWorkspaceFallback } from "./DuetWorkspaceFallback";
 import { DuetContextRow } from "./DuetContextRow";
 import { DuetProfileAgentWork } from "./DuetProfileAgentWork";
-import { CaptainInboxCard } from "./CaptainsInbox";
-import { useOpenCaptainThread } from "./captainNavigation";
+import { DuetSoloHistory } from "./DuetSoloHistory";
 import { DuetLibraryTab } from "./DuetLibraryTab";
 import {
   DuetNowPanelContext,
@@ -118,9 +111,9 @@ export function DuetSidebar({
   onClose: () => void;
 }) {
   const [view, setView] = useAtom(duetSidebarViewAtom(threadRef));
-  if (view === "tasks") {
+  if (view === "history") {
     return (
-      <CaptainTasksDrawer
+      <DuetSoloHistory
         key={scopedThreadKey(threadRef)}
         threadRef={threadRef}
         onClose={onClose}
@@ -211,7 +204,6 @@ function DuetProfile({
 }) {
   const gt = useGT();
   const navigate = useNavigate();
-  const setTasksTab = useAtomSet(captainDrawerTabAtom(threadRef));
   const { environmentId } = threadRef;
   const environment = useEnvironment(environmentId);
   const canRead = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
@@ -263,7 +255,7 @@ function DuetProfile({
   const BadgeIcon = badge?.[0] ?? EllipsisIcon;
   const customize = isChorus ? gt`Customize Chorus` : gt`Customize Duet`;
   const tabLabels: Record<DuetProfileTab, string> = {
-    now: gt({ context: "Duet profile tab" })`Tasks`,
+    now: gt({ context: "Duet profile tab" })`Activity`,
     workspace: gt({ context: "Duet profile tab" })`Workspace`,
     library: gt({ context: "Duet profile tab" })`Library`,
   };
@@ -429,13 +421,6 @@ function DuetProfile({
             >
               {view === "now" ? (
                 <DuetNowPanelContext value>
-                  {isCurrent && !unavailable ? (
-                    <ProfileNeedsYou
-                      captain={current}
-                      environmentId={environmentId}
-                      shells={shells}
-                    />
-                  ) : null}
                   {isChorus ? <ProfileFleet unavailable={unavailable} /> : null}
                   {/* The Duet's own work leads, so a Duet that never starts Solos still shows it. */}
                   {canRead && !unavailable ? <DuetProfileAgentWork threadRef={threadRef} /> : null}
@@ -446,18 +431,29 @@ function DuetProfile({
                     isCurrent={isCurrent}
                     statusLabel={statusLabel}
                     unavailable={unavailable}
-                    onOpenTasks={() => {
-                      setTasksTab("all");
-                      setView("tasks");
-                    }}
+                    onOpenHistory={() => setView("history")}
                   />
                   <ThreadAutomationsPanel
                     environmentId={environmentId}
                     threadId={current.primaryThreadId}
                     unavailable={unavailable || !canRead}
                     presentation="profile"
-                    profileName={current.name}
                     profileReadOnly={!profile.canUpdate}
+                    archived={archived}
+                    profileLead={
+                      isCurrent && !unavailable && canRead
+                        ? {
+                            taskId: captainMorningBriefTaskId(current.id),
+                            node: (
+                              <ProfileRecap
+                                key={current.id}
+                                captain={current}
+                                primaryRef={primaryRef}
+                              />
+                            ),
+                          }
+                        : undefined
+                    }
                   />
                 </DuetNowPanelContext>
               ) : null}
@@ -472,6 +468,11 @@ function DuetProfile({
               {view === "workspace" ? (
                 <DuetNowPanelContext value>
                   <ProfileWorkspace threadRef={threadRef} />
+                  <ProfileProjects
+                    captain={current}
+                    environmentId={environmentId}
+                    unavailable={unavailable}
+                  />
                 </DuetNowPanelContext>
               ) : null}
             </Tabs.Panel>
@@ -487,11 +488,6 @@ function DuetProfile({
                     profile={profile}
                     threadRef={threadRef}
                     unavailable={unavailable || !canRead}
-                  />
-                  <ProfileProjects
-                    captain={current}
-                    environmentId={environmentId}
-                    unavailable={unavailable}
                   />
                   <ProfileNotifications unavailable={unavailable} />
                 </>
@@ -526,35 +522,21 @@ function ProfileWorkspace({ threadRef }: { threadRef: ScopedThreadRef }) {
   );
 }
 
-function ProfileNeedsYou({
-  captain,
-  environmentId,
-  shells,
-}: {
-  captain: Captain;
-  environmentId: ScopedThreadRef["environmentId"];
-  shells: ReadonlyArray<EnvironmentThreadShell>;
-}) {
-  const gt = useGT();
-  const openThread = useOpenCaptainThread();
-  // The Duet's own requests wait in its chat beside this sidebar; its Solos' requests do not.
-  const items = captainInboxItems([{ environmentId, captains: [captain] }], shells).filter(
-    (item) => item.isChild,
+/** The Duet's daily recap, which writes DIGEST.md on its own schedule. */
+function ProfileRecap({ captain, primaryRef }: { captain: Captain; primaryRef: ScopedThreadRef }) {
+  const m = useMessages();
+  const tasks = useEnvironmentQuery(
+    serverEnvironment.scheduledTasksLive({ environmentId: primaryRef.environmentId, input: {} }),
+    m,
   );
-  if (items.length === 0) return null;
+  const thread = useQuietThreadShell(primaryRef);
   return (
-    <DuetProfileSection title={gt`Needs you`}>
-      <div className="flex flex-col gap-2">
-        {items.map((item) => (
-          <CaptainInboxCard
-            key={`${item.kind}:${item.threadRef.environmentId}:${item.threadRef.threadId}`}
-            item={item}
-            captain={captain}
-            onReview={openThread}
-          />
-        ))}
-      </div>
-    </DuetProfileSection>
+    <CaptainMorningBriefControl
+      captain={captain}
+      environmentId={primaryRef.environmentId}
+      thread={thread ?? undefined}
+      task={captainMorningBriefTask(tasks.data?.tasks ?? [], captain)}
+    />
   );
 }
 
@@ -704,17 +686,15 @@ function ProfileNotifications({ unavailable }: { unavailable: boolean }) {
     off: gt({ context: "notification mode" })`Off`,
   }[mode];
   return (
-    <DuetProfileSection title={gt`Notifications`}>
-      <DuetProfileCard>
-        <DuetProfileRow
-          icon={<BellIcon aria-hidden className="size-4" />}
-          title={label}
-          subtitle={gt`For every Duet when it finishes or needs you`}
-          disabled={unavailable}
-          onClick={() => void navigate({ to: "/settings/general", hash: "notifications" })}
-        />
-      </DuetProfileCard>
-    </DuetProfileSection>
+    <DuetProfileCard>
+      <DuetProfileRow
+        icon={<BellIcon aria-hidden className="size-4" />}
+        title={gt`Notifications`}
+        detail={label}
+        disabled={unavailable}
+        onClick={() => void navigate({ to: "/settings/general", hash: "notifications" })}
+      />
+    </DuetProfileCard>
   );
 }
 

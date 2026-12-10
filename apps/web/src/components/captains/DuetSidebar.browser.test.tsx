@@ -160,13 +160,13 @@ vi.mock(import("../chat/ThreadDetailsMachineLoad"), async (importOriginal) => ({
     snapshot: null,
   }),
 }));
-vi.mock(import("./CaptainTasksDrawer"), async () => {
+vi.mock(import("./DuetSoloHistory"), async () => {
   const { createElement } = await import("react");
   return {
-    CaptainTasksDrawer: (({ onBack }: { onBack?: () => void }) =>
+    DuetSoloHistory: (({ onBack }: { onBack?: () => void }) =>
       createElement(
         "section",
-        { "aria-label": "Tasks drawer" },
+        { "aria-label": "Solo history" },
         createElement("button", { type: "button", onClick: onBack }, "Back to profile"),
       )) as never,
   };
@@ -174,7 +174,6 @@ vi.mock(import("./CaptainTasksDrawer"), async () => {
 
 import { act, render } from "../../../test/render";
 import { Atom } from "effect/reactivity";
-import { persistClientSettingsPatch } from "../../hooks/useSettings";
 import { makeThreadFixture, makeThreadProjectionFixture } from "../../test-fixtures";
 import { appAtomRegistry, AppAtomRegistryProvider } from "../../rpc/atomRegistry";
 import { publishThreadChatBridge } from "../../layout/threadSurfaceBridge";
@@ -186,7 +185,7 @@ import { HiddenThreadContext } from "../chat/backgroundThread";
 import { useThreadDetailsSlot } from "../../layout/threadDetailsSlot";
 import { createPortal } from "react-dom";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { captainDrawerTabAtom, duetSidebarViewAtom } from "./captainBriefTab";
+import { duetSidebarViewAtom } from "./captainBriefTab";
 import { DuetSidebar } from "./DuetSidebar";
 
 const environmentId = EnvironmentId.make("environment");
@@ -241,9 +240,9 @@ function setup(threadId: ThreadId, captains: Captain[] = [duet, chorus]) {
   };
 }
 
-it("shows a tracked provider task in Tasks without a hosted chat card", async () => {
+it("keeps the Duet's own checklist out of its profile, since its Solos are its tasks", async () => {
   using fixture = setup(duet.primaryThreadId);
-  const plan = {
+  appAtomRegistry.set(duetPlan, {
     id: PlanId.make("claude-plan"),
     threadId: fixture.threadRef.threadId,
     runId: RunId.make("run"),
@@ -251,47 +250,20 @@ it("shows a tracked provider task in Tasks without a hosted chat card", async ()
     kind: "todo_list",
     status: "active",
     steps: [{ id: "task-178", text: "Run the evaluation", status: "running" }],
-  } satisfies OrchestrationV2PlanArtifact;
-  appAtomRegistry.set(duetPlan, plan);
-  const sidebar = () => (
+  } satisfies OrchestrationV2PlanArtifact);
+  await using screen = await render(
     <AppAtomRegistryProvider>
       <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
-    </AppAtomRegistryProvider>
+    </AppAtomRegistryProvider>,
   );
-  const persist = async () => {};
-  try {
-    await persistClientSettingsPatch({ threadDetailsItems: {} }, persist);
-    await using screen = await render(sidebar());
-    const tasks = screen.getByRole("region", { name: "Tasks", exact: true });
-    await expect.element(tasks.getByText("Run the evaluation", { exact: true })).toBeVisible();
-    await expect.element(tasks.getByText("Running:", { exact: true })).toBeInTheDocument();
-    await expect.element(tasks.getByText("task-178")).toBeVisible();
-
-    await act(() =>
-      appAtomRegistry.set(duetPlan, {
-        ...plan,
-        steps: [{ ...plan.steps[0]!, status: "completed" }],
-      }),
-    );
-    await expect.element(tasks.getByText("All done")).toBeVisible();
-    await tasks.getByRole("button", { name: "Expand tasks, 1 of 1 completed" }).click();
-    await expect.element(tasks.getByText("Run the evaluation", { exact: true })).toBeVisible();
-    await expect.element(tasks.getByText("Completed:", { exact: true })).toBeInTheDocument();
-    await expect.element(tasks.getByText("task-178")).toBeVisible();
-
-    await persistClientSettingsPatch({ threadDetailsItems: { tasks: false } }, persist);
-    await expect.element(tasks).not.toBeInTheDocument();
-    await persistClientSettingsPatch({ threadDetailsItems: {} }, persist);
-    await expect.element(tasks).toBeVisible();
-
-    await act(() => appAtomRegistry.set(duetPlan, { ...plan, steps: [] }));
-    await expect.element(tasks).not.toBeInTheDocument();
-  } finally {
-    await persistClientSettingsPatch({ threadDetailsItems: {} }, persist);
-  }
+  await expect.element(screen.getByRole("region", { name: "Solos" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("region", { name: "Tasks", exact: true }))
+    .not.toBeInTheDocument();
+  await expect.element(screen.getByText("Run the evaluation")).not.toBeInTheDocument();
 });
 
-it("shows a pending shell job in Tasks until its roster entry clears", async () => {
+it("shows a pending shell job in Activity until its roster entry clears", async () => {
   using fixture = setup(duet.primaryThreadId);
   appAtomRegistry.set(duetBackground, [
     { taskId: "bg-evaluation-178", kind: "command", description: "pwsh ./evaluate.ps1" },
@@ -304,9 +276,10 @@ it("shows a pending shell job in Tasks until its roster entry clears", async () 
   await using screen = await render(sidebar());
   const work = screen.getByRole("region", { name: "Background work" });
   await expect.element(work.getByText("pwsh ./evaluate.ps1")).toBeVisible();
-  await expect.element(work.getByText("bg-evaluation-178")).toBeVisible();
+  // The raw task id is for the agent, so the row does not print it.
+  await expect.element(work.getByText("bg-evaluation-178")).not.toBeInTheDocument();
   await expect.element(work.getByText("Running")).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: "All tasks 0" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: /^History/ })).toBeVisible();
 
   await act(() => appAtomRegistry.set(duetBackground, []));
   await expect.element(work).not.toBeInTheDocument();
@@ -323,24 +296,29 @@ it("changes tabs with the keyboard, mounts only the active cards, and opens a do
   await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
   await expect.element(profile.getByText("Coordinator")).toBeVisible();
   await expect.element(profile.getByRole("region", { name: "Solos" })).toBeVisible();
+  // The recap fills an empty Scheduled section; it needs no instructions beside it.
   await expect
-    .element(profile.getByText("Nothing scheduled. Ask Maria", { exact: false }))
-    .toBeVisible();
+    .element(profile.getByText("Nothing scheduled", { exact: false }))
+    .not.toBeInTheDocument();
+  const scheduled = profile.getByRole("region", { name: "Scheduled" });
+  await expect.element(scheduled.getByRole("switch", { name: "Enable recap" })).toBeVisible();
   await expect.element(profile.getByRole("region", { name: "Documents" })).not.toBeInTheDocument();
   expect(profile.getByRole("tab").elements()).toHaveLength(3);
 
-  const now = profile.getByRole("tab", { name: "Tasks" });
+  const now = profile.getByRole("tab", { name: "Activity" });
   await now.click();
   await userEvent.keyboard("{ArrowRight}");
   await expect.element(profile.getByRole("region", { name: "Machine" })).toBeVisible();
+  await expect.element(profile.getByRole("region", { name: "Projects" })).toBeVisible();
   await userEvent.keyboard("{ArrowRight}");
   const library = profile.getByRole("tab", { name: "Library" });
   await expect.element(library).toHaveAttribute("aria-selected", "true");
   await expect.element(library).toHaveFocus();
   await expect.element(profile.getByText("2 memories")).toBeVisible();
-  await expect.element(profile.getByText("Files Maria shares appear here.")).toBeVisible();
-  await expect.element(profile.getByRole("region", { name: "Projects" })).toBeVisible();
-  await expect.element(profile.getByRole("region", { name: "Notifications" })).toBeVisible();
+  // An empty Files section folds away instead of explaining itself.
+  await expect.element(profile.getByRole("region", { name: "Files" })).not.toBeInTheDocument();
+  await expect.element(profile.getByRole("region", { name: "Projects" })).not.toBeInTheDocument();
+  await expect.element(profile.getByRole("button", { name: /^Notifications/ })).toBeVisible();
   await expect.element(profile.getByRole("region", { name: "Solos" })).not.toBeInTheDocument();
 
   await userEvent.keyboard("{Home}");
@@ -398,34 +376,13 @@ it("keeps the chat's context row above every tab", async () => {
       <ChatContextRow />
     </AppAtomRegistryProvider>,
   );
-  for (const tab of ["Tasks", "Workspace", "Library"] as const) {
+  for (const tab of ["Activity", "Workspace", "Library"] as const) {
     await page.getByRole("tab", { name: tab }).click();
     const row = document.querySelector<HTMLElement>("[data-duet-context]");
     expect(row, `${tab} keeps the sidebar's context row`).not.toBeNull();
     await expect.element(page.elementLocator(row!)).toBeVisible();
     await expect.element(page.elementLocator(row!)).toHaveTextContent("42% of the context window");
   }
-});
-
-it("leads Tasks with the Duet's own work, ahead of its Solos", async () => {
-  using fixture = setup(duet.primaryThreadId);
-  appAtomRegistry.set(duetPlan, {
-    id: PlanId.make("claude-plan"),
-    threadId: fixture.threadRef.threadId,
-    runId: RunId.make("run"),
-    nodeId: NodeId.make("node"),
-    kind: "todo_list",
-    status: "active",
-    steps: [{ id: "task-178", text: "Run the evaluation", status: "running" }],
-  } satisfies OrchestrationV2PlanArtifact);
-  await using screen = await render(
-    <AppAtomRegistryProvider>
-      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
-    </AppAtomRegistryProvider>,
-  );
-  const tasks = screen.getByRole("region", { name: "Tasks", exact: true }).element();
-  const solos = screen.getByRole("region", { name: "Solos" }).element();
-  expect(tasks.compareDocumentPosition(solos) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it("fills the slot with one card, preferring a chat on screen, scoped to its environment", async () => {
@@ -581,10 +538,8 @@ it("closes the previous Duet's Library popover when the brief retargets", async 
     .not.toBeInTheDocument();
 });
 
-it("navigates to Tasks inside the sidebar and back to the profile", async () => {
+it("opens Solo history inside the sidebar and goes back to the profile", async () => {
   using fixture = setup(duet.primaryThreadId);
-  const tasksTab = captainDrawerTabAtom(fixture.threadRef);
-  appAtomRegistry.set(tasksTab, "today");
   await using _screen = await render(
     <AppAtomRegistryProvider>
       <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
@@ -592,10 +547,10 @@ it("navigates to Tasks inside the sidebar and back to the profile", async () => 
   );
   await page
     .getByRole("region", { name: "Duet profile" })
-    .getByRole("button", { name: /^All tasks/ })
+    .getByRole("button", { name: "History" })
     .click();
-  await expect.element(page.getByRole("region", { name: "Tasks drawer" })).toBeVisible();
-  expect(appAtomRegistry.get(tasksTab)).toBe("all");
+  await expect.element(page.getByRole("region", { name: "Solo history" })).toBeVisible();
+  expect(appAtomRegistry.get(duetSidebarViewAtom(fixture.threadRef))).toBe("history");
   await expect.element(page.getByRole("region", { name: "Duet profile" })).not.toBeInTheDocument();
   await page.getByRole("button", { name: "Back to profile" }).click();
   await expect.element(page.getByRole("region", { name: "Duet profile" })).toBeVisible();
@@ -656,7 +611,7 @@ it("shows the current Duet link in an earlier conversation", async () => {
 
   // Library keeps its cards.
   await profile.getByRole("tab", { name: "Library" }).click();
-  await expect.element(profile.getByRole("region", { name: "Projects" })).toBeVisible();
+  await expect.element(profile.getByRole("region", { name: "Documents" })).toBeVisible();
   const libraryCards = document.querySelectorAll("[data-duet-profile-card]");
   expect(libraryCards.length).toBeGreaterThan(0);
   for (const card of libraryCards) {

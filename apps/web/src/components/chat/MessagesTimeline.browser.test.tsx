@@ -4734,6 +4734,63 @@ describe("MessagesTimeline work rows", () => {
   });
 });
 
+it("fills the agent's bubble across the chat column and keeps the user's bubble", async () => {
+  setDuetShellForTest(true);
+  environmentQuery.data = { captains: [], documents: [], memories: [] };
+  onTestFinished(() => {
+    setDuetShellForTest(false);
+    environmentQuery.data = null;
+  });
+  const frame: Entry = {
+    kind: "html-render",
+    id: "bubble-frame",
+    createdAt: CREATED_AT,
+    runId: null,
+    htmlRender: { attachmentId: "visual", title: "Visual", height: 80 },
+  };
+  const entries = [
+    message("Summarize it", {}, "bubble-user"),
+    frame,
+    message("Short reply.", { role: "assistant" }, "bubble-assistant"),
+  ];
+  await using screen = await renderElement(
+    <div data-chat-bubbles="">
+      <MessagesTimeline
+        {...baseProps()}
+        renderHtmlRender={() => <div data-test-frame="" className="h-20 w-full" />}
+        timelineEntries={entries as Entry[]}
+        duetConversation
+        routeThreadKey="environment-local:captain:maria:0"
+      />
+    </div>,
+  );
+  void screen;
+
+  const userBubble = document.querySelector<HTMLElement>(".duet-user-bubble")!;
+  expect(getComputedStyle(userBubble).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+  const reply = document.querySelector<HTMLElement>(
+    '[data-message-role="assistant"] .duet-assistant-bubble',
+  )!;
+  expect(getComputedStyle(reply).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+  // A short reply still spans the column instead of hugging its text.
+  expect(reply.getBoundingClientRect().width).toBe(
+    reply.parentElement!.getBoundingClientRect().width,
+  );
+  expect(reply.getBoundingClientRect().width).toBeGreaterThan(
+    userBubble.getBoundingClientRect().width,
+  );
+  // HTML renders are their own rows on the same column edges, never nested in the bubble.
+  const htmlFrame = await vi.waitFor(() => {
+    const element = document.querySelector<HTMLElement>("[data-test-frame]");
+    expect(element).not.toBeNull();
+    return element!;
+  });
+  expect(htmlFrame.closest(".duet-assistant-bubble")).toBeNull();
+  const lane = htmlFrame.closest<HTMLElement>(".html-preview-lane")!.getBoundingClientRect();
+  expect(lane.left).toBe(reply.getBoundingClientRect().left);
+  expect(lane.right).toBe(reply.getBoundingClientRect().right);
+});
+
 it("renders a Captain conversation as a Duet channel stream", async () => {
   setDuetShellForTest(true);
   setTheme("ksg-salon");

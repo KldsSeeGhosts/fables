@@ -24,6 +24,7 @@ import {
   normalizeExpandedDuetKeys,
   pageCaptainWorkingTasks,
   selectDuetSolos,
+  selectEarlierWaitingSolos,
   toggleExpandedDuetKey,
 } from "./captainTasks.ts";
 
@@ -445,6 +446,52 @@ describe("selectDuetSolos", () => {
     ]);
     expect(selection.working).toBe(1);
     expect(selection.active).toBe(1);
+  });
+
+  it("lists an earlier conversation's Solo that still needs the user", () => {
+    const earlierThreadId = ThreadId.make("captain:duet-1:0");
+    const captain = { ...duetCaptain, earlierThreadIds: [earlierThreadId] };
+    const solo = (id: string, parentThreadId: ThreadId, hasPendingUserInput: boolean) =>
+      ({
+        environmentId,
+        id: ThreadId.make(id),
+        title: id,
+        branch: null,
+        createdAt: "2026-12-07T10:00:00.000Z",
+        updatedAt: "2026-12-07T10:05:00.000Z",
+        archivedAt: null,
+        deletedAt: null,
+        settledAt: null,
+        hasPendingUserInput,
+        hasPendingApprovals: false,
+        pendingSubagentRequest: null,
+        connectionPhase: "connected",
+        runtime: { status: "idle", activeRunId: null },
+        latestRun: { status: "running" },
+        pendingBackgroundTasks: [],
+        lineage: {
+          rootThreadId: parentThreadId,
+          parentThreadId,
+          relationshipToParent: "subagent",
+        },
+      }) as unknown as EnvironmentThreadShell;
+    const shells = [
+      solo("current-waiting", captain.primaryThreadId, true),
+      solo("earlier-waiting", earlierThreadId, true),
+      solo("earlier-working", earlierThreadId, false),
+    ];
+    const current = selectDuetSolos({
+      captain,
+      shells,
+      assignments: null,
+      lineage: { environmentId, threadId: captain.primaryThreadId, subagents: [] },
+    });
+    expect(current.rows.map(({ key }) => key)).toEqual(["current-waiting"]);
+    expect(
+      selectEarlierWaitingSolos({ captain, environmentId, shells, exclude: current.rows }).map(
+        ({ key }) => key,
+      ),
+    ).toEqual(["earlier-waiting"]);
   });
 });
 

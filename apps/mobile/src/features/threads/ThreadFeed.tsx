@@ -447,6 +447,7 @@ const FEED_PADDING_TOP = 12;
 const VIEWED_IMAGE_GAP = 8;
 const USER_BUBBLE_HORIZONTAL_PADDING = 3.5 * 3.5;
 const ASSISTANT_ROW_HORIZONTAL_PADDING = 3.5;
+const ASSISTANT_BUBBLE_HORIZONTAL_PADDING = 15;
 // Virtualization remounts old rows; only newly created content should replay an entrance.
 const FRESH_ENTRY_WINDOW_MS = 3_000;
 function isFreshTimestamp(input: string): boolean {
@@ -2185,7 +2186,7 @@ function renderFeedEntry(
     readonly assistantJoinedAbove: boolean;
     readonly assistantJoinedBelow: boolean;
     readonly duetLayout: boolean;
-    readonly assistantBubbleMaxWidth: number;
+    readonly assistantBubbleWidth: number;
     readonly userBubbleMaxWidth: number;
     readonly markdownContentWidth: number;
     readonly contentWidth: number;
@@ -2972,19 +2973,19 @@ function renderFeedEntry(
         {props.assistantByline ? <AssistantByline byline={props.assistantByline} /> : null}
         {prose.trim().length > 0 ? (
           <View
-            className="self-start rounded-[22px] px-[15px] py-[10px]"
+            className="rounded-[22px] py-[10px]"
             style={{
               backgroundColor: props.assistantBubbleColor,
               borderBottomStartRadius: 8,
               borderTopStartRadius: props.assistantJoinedAbove ? 8 : 22,
-              maxWidth: props.assistantBubbleMaxWidth,
-              width: hasWideBlock ? props.assistantBubbleMaxWidth : undefined,
+              paddingHorizontal: ASSISTANT_BUBBLE_HORIZONTAL_PADDING,
+              width: props.assistantBubbleWidth,
             }}
           >
             <MarkdownImageAvailableWidthContext
               value={Math.max(
                 0,
-                props.assistantBubbleMaxWidth - USER_BUBBLE_HORIZONTAL_PADDING * 2,
+                props.assistantBubbleWidth - ASSISTANT_BUBBLE_HORIZONTAL_PADDING * 2,
               )}
             >
               <AssistantMarkdownContent
@@ -3583,8 +3584,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const contentWidth = Math.max(0, usableViewportWidth - contentHorizontalPadding * 2);
   const duetLayout = props.duet != null;
   const userBubbleMaxWidth = contentWidth * 0.85;
-  const assistantBubbleMaxWidth = duetLayout ? contentWidth : contentWidth * 0.88;
   const markdownContentWidth = Math.max(0, contentWidth - ASSISTANT_ROW_HORIZONTAL_PADDING * 2);
+  // Agent replies fill the column so code, tables and HTML renders keep upstream's width.
+  const assistantBubbleWidth = duetLayout ? contentWidth : markdownContentWidth;
   const reviewCommentBubbleWidth = Math.min(Math.max(280, contentWidth * 0.85), contentWidth);
   const barInset = useBarInset();
   const columnTopInset = useContentTopInset();
@@ -5064,7 +5066,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             assistantJoinedAbove: isAssistantBubble(presentedFeed[info.index - 1]),
             assistantJoinedBelow: isAssistantBubble(presentedFeed[info.index + 1]),
             duetLayout,
-            assistantBubbleMaxWidth,
+            assistantBubbleWidth,
             userBubbleMaxWidth,
             markdownContentWidth,
             contentWidth,

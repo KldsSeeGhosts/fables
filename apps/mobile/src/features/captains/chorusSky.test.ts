@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { DEFAULT_MOBILE_THEME_ID, themeColorContrastRatio } from "../../lib/mobileTheme";
+import {
+  DEFAULT_MOBILE_THEME_ID,
+  flattenThemeColor,
+  themeColorContrastRatio,
+} from "../../lib/mobileTheme";
 import { getMobileThemeRuntimeVariables } from "../../lib/mobileThemeVariables";
 import { chorusSkyColors, DUET_SKY_WASH, duetSkyStarColor, duetSkyTokens } from "./chorusSky";
 import { resolveDuetTokens } from "./duetTokens";
@@ -19,18 +23,17 @@ describe("chorusSky", () => {
     expect(duetSkyStarColor("dark", "#f4f4f5")).toBe("#f4f4f5");
   });
 
-  it("settles the wash from indigo to the dusk horizon", () => {
+  it("keeps the wash deep enough that the rows never sit on near-white", () => {
     for (const mode of ["light", "dark"] as const) {
       const wash = DUET_SKY_WASH[mode];
-      expect(wash[0]![1]).toBe(chorusSkyColors(mode).color);
-      expect(wash.at(-1)![1]).not.toBe(chorusSkyColors(mode).color);
-      expect(wash.map(([offset]) => offset)).toEqual([0, 0.25, 0.55, 0.82, 1]);
+      expect(wash.map(([offset]) => offset)).toEqual([0, 0.22, 0.5, 0.8, 1]);
     }
+    expect(Math.min(...DUET_SKY_WASH.light.map(([, opacity]) => opacity))).toBe(0.13);
   });
 
-  it("holds sky ink at 4.5:1, darkening it in light and keeping dark ink where it passes", () => {
+  it("holds sky ink at 4.5:1 on the deepest sky, darkening it in light and lifting it in dark", () => {
     const light = duetSkyTokens(salon("light"), "light");
-    const deepest = "#dddcec";
+    const deepest = "#b7b5dd";
     for (const ink of [light.muted, light.workingText, light.needsInputText]) {
       expect(themeColorContrastRatio(ink, deepest)).toBeGreaterThanOrEqual(4.5);
     }
@@ -64,7 +67,14 @@ describe("chorusSky", () => {
     const dark = salon("dark");
     const darkSky = duetSkyTokens(dark, "dark");
     expect(darkSky.row).toBe("#ffffff1c");
-    expect(themeColorContrastRatio(darkSky.muted, "#3c3b45")).toBeGreaterThanOrEqual(4.5);
-    expect(darkSky.needsInputText).toBe(dark.needsInputText);
+    // A selected row on the deepest dark sky: 26% sky, then the 11% white row fill.
+    const darkZenith = flattenThemeColor(
+      "#aaa4f642",
+      flattenThemeColor(dark.sidebar, dark.background),
+    );
+    const darkSelected = flattenThemeColor("#ffffff1c", darkZenith);
+    for (const ink of [darkSky.muted, darkSky.workingText, darkSky.needsInputText]) {
+      expect(themeColorContrastRatio(ink, darkSelected)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

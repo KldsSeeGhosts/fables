@@ -54,7 +54,6 @@ describe("duetTokens", () => {
           background: theme["--color-screen"],
           foreground: theme["--color-foreground"],
           card: theme["--color-grouped-card"],
-          bubble: theme["--color-user-bubble"],
           userBubble: theme["--color-primary"],
           link: theme["--color-md-link"],
           working: theme["--color-primary"],

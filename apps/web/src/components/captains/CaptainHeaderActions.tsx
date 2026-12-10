@@ -139,20 +139,20 @@ export function CaptainHeaderActions({
           padding="compact"
         >
           <div className="flex min-w-52 flex-col">
-            {/* The Duet header already has its own Tasks button. */}
+            {/* The Duet header already has its own profile button. */}
             {trigger ? null : (
               <CaptainMenuRow
                 icon={<ListChecksIcon className="size-4" />}
                 pressed={briefOpen}
                 onClick={() => {
                   setOpen(false);
-                  appAtomRegistry.set(duetSidebarViewAtom(threadRef), "tasks");
+                  appAtomRegistry.set(duetSidebarViewAtom(threadRef), "now");
                   toggleThreadSurfaceTab(threadRef, "captain-brief", () =>
                     useRightPanelStore.getState().toggle(threadRef, "captain-brief"),
                   );
                 }}
               >
-                {briefOpen ? <T>Hide tasks</T> : <T>Show tasks</T>}
+                {briefOpen ? <T>Hide profile</T> : <T>Show profile</T>}
               </CaptainMenuRow>
             )}
             <CaptainMenuRow

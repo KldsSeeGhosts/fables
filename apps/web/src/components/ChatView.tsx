@@ -4111,8 +4111,10 @@ export default function ChatView(props: ChatViewProps) {
         duet={duetComposerDesktop}
       />
     ) : null;
+  // A Duet's Solos are its task list, so its own checklist would be a second one.
   const visibleComposerTasks =
     composerTasks?.type === "todo_list" &&
+    !detailsInDuetSidebar &&
     shouldShowComposerTasks({
       steps: composerTasks.steps,
       planRunSettled: isLatestRunSettled(activeActivityRun ?? activeLatestRun, activeRuntime),

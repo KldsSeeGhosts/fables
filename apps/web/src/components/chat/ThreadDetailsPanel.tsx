@@ -405,13 +405,10 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                   flat={duet}
                 />
               ) : null,
+            // A Duet's Solos are its task list, so its own checklist would be a second one.
             tasks:
-              visible.tasks && props.taskList ? (
-                <ThreadDetailsTasks
-                  plan={props.taskList}
-                  compact={density !== "full"}
-                  hosted={hosted}
-                />
+              visible.tasks && props.taskList && !captain ? (
+                <ThreadDetailsTasks plan={props.taskList} compact={density !== "full"} />
               ) : null,
             usage: visible.usage ? (
               <ThreadDetailsUsage {...props.usage} environmentId={props.environmentId} />
@@ -439,10 +436,8 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
               <div className="group/details-items thread-details-stack flex flex-col gap-1">
                 {duet ? (
                   <>
-                    {/* In a Duet's sidebar the agent's steps lead, above the workspace. */}
-                    {hosted ? blocks.tasks : null}
                     {Object.values(show).some(Boolean) ? (
-                      <DuetDetailsSection title={gt`Workspace`} hosted={hosted}>
+                      <DuetDetailsSection title={gt`Workspace`} hosted={hosted} untitled>
                         <div>
                           {show.environment ? (
                             <div className="flex min-w-0 items-center">
@@ -601,7 +596,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
 
                     {blocks.machineLoad}
                     {blocks.relationships}
-                    {hosted ? null : blocks.tasks}
+                    {blocks.tasks}
                   </>
                 ) : (
                   <ThreadDetailsBlocks order={order} blocks={blocks} density={density} />
@@ -652,12 +647,22 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
 function DuetDetailsSection({
   title,
   hosted,
+  untitled = false,
   children,
 }: {
   title: string;
   hosted: boolean;
+  /** Hosted under a tab that already names it, so only assistive tech reads the title. */
+  untitled?: boolean;
   children: ReactNode;
 }) {
+  if (hosted && untitled) {
+    return (
+      <section aria-label={title} data-thread-details-hosted="">
+        <div className="-mx-1.5 flex flex-col">{children}</div>
+      </section>
+    );
+  }
   if (hosted) {
     return (
       <ThreadDetailsSection title={title} variant="static" hosted>

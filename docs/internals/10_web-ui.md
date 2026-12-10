@@ -126,6 +126,11 @@ The user bubble defaults to the palette's `messageAction` role. When overriding
 appearances `--duet-assistant-bubble` tints the message surface toward the foreground, because the
 light message surface is nearly the page color.
 
+The agent's bubble spans the whole chat column and holds only the message's markdown. Code blocks,
+tables and images are laid out for the page width, so a bubble that hugs its text squeezes them.
+Tool and work rows, HTML renders, approvals and question cards are their own timeline rows outside
+the bubble.
+
 The bubble styles apply to every chat column through `data-chat-bubbles`, ordinary threads included.
 `data-duet-conversation` only drives the Duet layout and composer, so do not hang bubble colors off
 it. Chips, links and inline code inside a bubble take the bubble's ink, not their kind or status
