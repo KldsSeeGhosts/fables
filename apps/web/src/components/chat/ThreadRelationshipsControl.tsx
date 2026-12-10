@@ -10,7 +10,6 @@ import {
   DuetProfileRow,
   DuetProfileSection,
   DuetProfileStatusLine,
-  DuetProfileTile,
 } from "../captains/DuetProfileCards";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { SubagentTooltipContent } from "./SubagentTooltipContent";
@@ -84,7 +83,6 @@ import { useNavigate, useRouter } from "@tanstack/react-router";
 import {
   ArrowLeftIcon,
   BotIcon,
-  ChevronRightIcon,
   EllipsisIcon,
   CornerLeftUpIcon,
   GitForkIcon,
@@ -156,6 +154,8 @@ import { toastManager } from "../ui/toast";
 import { Spinner } from "../ui/spinner";
 import { getTriggerDisplayModelName } from "./providerIconUtils";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { SoloMoon } from "./SoloMoon";
+import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import {
   THREAD_DETAILS_PANEL_ACTION_GROUP_CLASS,
   THREAD_DETAILS_PANEL_META_CLASS,
@@ -1994,7 +1994,6 @@ export function DuetProfileLineage(props: {
   onOpenHistory: () => void;
 }) {
   const gt = useGT();
-  const [showFinished, setShowFinished] = useState(false);
   const lineage = useThreadLineage({
     environmentId: props.environmentId,
     threadId: props.threadId,
@@ -2005,8 +2004,8 @@ export function DuetProfileLineage(props: {
     props.isCurrent ? null : props.captain.primaryThreadId,
   );
   const { solos } = lineage;
-  // The Solos list is the Duet's task list: live work, then the last day's finished work folded.
-  // Older work, archived Solos included, stays in the history view.
+  // The Solos list is the Duet's task list: live work, then the last day's newest finished work.
+  // Everything else, archived Solos included, stays in the history view.
   // A shell's updatedAt moves on later bookkeeping, so finished work is dated by when it ended.
   const endedAtMs = (row: NonNullable<typeof solos>["rows"][number]) =>
     row.thread == null && row.subagent == null
@@ -2049,7 +2048,6 @@ export function DuetProfileLineage(props: {
             : title
         }
         driver={provider?.driver ?? subagent?.driver}
-        provider={provider}
         status={status}
         meta={
           <SoloMetaParts
@@ -2074,9 +2072,8 @@ export function DuetProfileLineage(props: {
       />
     );
   };
-  // The latest finished work stays in view; older finished rows fold behind one toggle.
-  const finishedShown = showFinished ? finished : finished.slice(0, DUET_RECENTLY_FINISHED_LIMIT);
-  const finishedFolded = finished.length - finishedShown.length;
+  // The newest finished work stays in view; History holds the rest.
+  const finishedShown = finished.slice(0, DUET_RECENTLY_FINISHED_LIMIT);
   return (
     <>
       {props.isCurrent ? null : (
@@ -2105,32 +2102,6 @@ export function DuetProfileLineage(props: {
             </DuetProfileNote>
           )}
           {finishedShown.map((row) => renderSolo(row, false))}
-          {finished.length > DUET_RECENTLY_FINISHED_LIMIT ? (
-            <DuetProfileRow
-              separator={false}
-              className="min-h-9"
-              icon={
-                <span className="grid size-[22px] place-items-center">
-                  <ChevronRightIcon
-                    aria-hidden
-                    className={cn("size-3.5 transition-transform", showFinished && "rotate-90")}
-                  />
-                </span>
-              }
-              title={
-                <span className="text-muted-foreground">
-                  {showFinished
-                    ? gt`Show less`
-                    : gt({
-                        context: "finished Solo tasks hidden behind a toggle",
-                      })`${{ count: finishedFolded }} more finished today`}
-                </span>
-              }
-              chevron={false}
-              aria-expanded={showFinished}
-              onClick={() => setShowFinished((value) => !value)}
-            />
-          ) : null}
           <DuetProfileRow
             separator={false}
             className="min-h-9"
@@ -2159,7 +2130,6 @@ function DuetProfileSolo({
   target,
   title,
   driver,
-  provider,
   status,
   meta,
   time,
@@ -2170,7 +2140,6 @@ function DuetProfileSolo({
   target: Pick<ScopedThreadRef, "environmentId" | "threadId"> | null;
   title: string;
   driver: OrchestrationV2Subagent["driver"] | undefined;
-  provider: ServerProvider | undefined;
   status: CaptainTaskStatus;
   meta: ReactNode;
   time: ReactNode;
@@ -2234,18 +2203,13 @@ function DuetProfileSolo({
       }
       subtitleDetail={live ? time : undefined}
       icon={
-        <DuetProfileTile size="small">
-          {driver ? (
-            <ProviderInstanceIcon
-              driverKind={driver}
-              displayName={provider?.displayName ?? driver}
-              size="compact"
-              acpRegistryIconUrl={provider?.iconUrl}
-            />
-          ) : (
-            <BotIcon className="size-3.5" />
-          )}
-        </DuetProfileTile>
+        <SoloMoon
+          driver={driver ?? null}
+          state={soloMoonState(status)}
+          disc
+          size={22}
+          className="size-[22px]"
+        />
       }
       disabled={unavailable || target === null || (remote !== null && linked === null)}
       {...open}

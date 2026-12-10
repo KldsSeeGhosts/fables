@@ -386,8 +386,9 @@ it("shows a finished local task's result image and never shows one while it is w
     await expect.element(screen.getByText("Ready for you")).toBeVisible();
 
     const row = screen.getByRole("button", { name: /Fix checkout/ }).query();
-    expect(row?.querySelectorAll("img")).toHaveLength(1);
-    expect(row?.querySelector("img")?.getAttribute("src")).toBe("https://assets.test/preview.png");
+    const images = row?.querySelectorAll("img:not([data-moon-rest])");
+    expect(images).toHaveLength(1);
+    expect(images?.[0]?.getAttribute("src")).toBe("https://assets.test/preview.png");
     expect(state.assetResources[0]).toEqual({
       _tag: "media-file",
       threadId: childThreadId,
@@ -404,7 +405,7 @@ it("shows a finished local task's result image and never shows one while it is w
     await expect.element(screen.getByText("Working")).toBeVisible();
 
     const row = screen.getByRole("button", { name: /Fix checkout/ }).query();
-    expect(row?.querySelectorAll("img")).toHaveLength(0);
+    expect(row?.querySelectorAll("img:not([data-moon-rest])")).toHaveLength(0);
     expect(state.assetResources).toEqual([]);
   }
 });

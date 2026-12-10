@@ -3,8 +3,10 @@ import {
   EnvironmentId,
   ThreadId,
   type Captain,
+  type CaptainAssignmentSummary,
   type OrchestrationV2Subagent,
 } from "@t3tools/contracts";
+import { indexCaptainAssignments } from "./captains.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
@@ -446,6 +448,74 @@ describe("selectDuetSolos", () => {
     ]);
     expect(selection.working).toBe(1);
     expect(selection.active).toBe(1);
+  });
+
+  it("dates a completed remote Scratch by its thread, not its last status check", () => {
+    const remote = EnvironmentId.make("macbook");
+    const scratchThreadId = ThreadId.make("mcp:scratch:65e7f3a4");
+    const assignment = {
+      id: "scratch:request",
+      captainId: duetCaptain.id,
+      ownerEnvironmentId: environmentId,
+      sourceThreadId: duetCaptain.primaryThreadId,
+      receiptKey: `scratch:${scratchThreadId}`,
+      destinationProjection: false,
+      environmentId: remote,
+      threadId: scratchThreadId,
+      runId: null,
+      title: "Cut the Studio over",
+      delivery: "destination_accepted",
+      execution: "completed",
+      settlement: "none",
+      statusAvailable: true,
+      pendingRequest: null,
+      // The source server reports when the remote machine last answered a status check.
+      updatedAt: "2026-12-10T04:01:05.122Z",
+    } satisfies CaptainAssignmentSummary;
+    const assignments = indexCaptainAssignments([
+      { environmentId, page: { assignments: [assignment], nextCursor: null }, connected: true },
+    ]);
+    const lineage = { environmentId, threadId: duetCaptain.primaryThreadId, subagents: [] };
+    const scratch = {
+      environmentId: remote,
+      id: scratchThreadId,
+      title: "Cut the Studio over to Fables server mode",
+      branch: null,
+      createdAt: "2026-12-02T05:07:38.000Z",
+      updatedAt: "2026-12-09T20:00:00.000Z",
+      archivedAt: null,
+      deletedAt: null,
+      settledAt: "2026-12-02T07:00:00.000Z",
+      hasPendingUserInput: false,
+      hasPendingApprovals: false,
+      pendingSubagentRequest: null,
+      connectionPhase: "connected",
+      runtime: { status: "idle", activeRunId: null },
+      latestRun: {
+        status: "completed",
+        requestedAt: "2026-12-02T05:07:38.000Z",
+        startedAt: "2026-12-02T05:07:39.000Z",
+        completedAt: "2026-12-02T06:30:00.000Z",
+      },
+      pendingBackgroundTasks: [],
+      lineage: { rootThreadId: scratchThreadId, parentThreadId: null, relationshipToParent: null },
+    } as unknown as EnvironmentThreadShell;
+
+    const known = selectDuetSolos({
+      captain: duetCaptain,
+      shells: [scratch],
+      assignments,
+      lineage,
+    });
+    expect(known.rows).toHaveLength(1);
+    expect(known.rows[0]?.status).toBe("ready");
+    expect(known.rows[0]?.thread?.id).toBe(scratchThreadId);
+    expect(known.rows[0]?.updatedAtMs).toBe(Date.parse("2026-12-02T06:30:00.000Z"));
+    expect(known.active).toBe(0);
+
+    const unseen = selectDuetSolos({ captain: duetCaptain, shells: [], assignments, lineage });
+    expect(unseen.rows[0]?.thread).toBeNull();
+    expect(unseen.rows[0]?.updatedAtMs).toBe(0);
   });
 
   it("lists an earlier conversation's Solo that still needs the user", () => {

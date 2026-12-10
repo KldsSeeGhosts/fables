@@ -48,7 +48,9 @@ import { ProjectFavicon } from "../ProjectFavicon";
 import { WorkingStatusShine } from "../WorkingStatusShine";
 import { Button } from "../ui/button";
 import { CaptainTaskPreview, type CaptainTaskPreviewProps } from "./CaptainTaskPreview";
-import { CaptainTaskRing, useCaptainTaskStatusLabel } from "./CaptainTaskRing";
+import { useCaptainTaskStatusLabel } from "./CaptainTaskRing";
+import { SoloMoon, useProviderInstanceDriver } from "../chat/SoloMoon";
+import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import {
   captainLocalTaskStatus,
   captainTaskActivityMs,
@@ -272,6 +274,7 @@ function ProjectMeta({
 
 function TaskCardLayout({
   status,
+  driver,
   assignment,
   title,
   elapsed,
@@ -281,6 +284,8 @@ function TaskCardLayout({
   openProps,
 }: {
   readonly status: CaptainTaskStatus;
+  /** The Solo's provider driver; null draws the neutral moon. */
+  readonly driver: string | null;
   readonly assignment?: CaptainAssignmentCard | undefined;
   readonly title: string;
   readonly elapsed: string;
@@ -303,7 +308,11 @@ function TaskCardLayout({
         {...openProps}
       >
         <span className="flex min-w-0 items-center gap-2 duet:gap-2.5">
-          <CaptainTaskRing status={status} />
+          <SoloMoon
+            driver={driver}
+            state={soloMoonState(status)}
+            className="size-3.5 shrink-0 duet:size-4"
+          />
           <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-[18px] text-foreground duet:text-[14px]">
             {title}
           </span>
@@ -357,6 +366,10 @@ function LocalTaskCard({
   const { thread } = row;
   const childThreadId = thread?.id ?? row.subagent?.childThreadId ?? null;
   const openProps = useDuetThreadTrigger(parent, childThreadId);
+  const threadDriver = useProviderInstanceDriver(
+    thread?.environmentId ?? parent.environmentId,
+    thread?.modelSelection?.instanceId,
+  );
   const pullRequest =
     thread?.pullRequests[0] ?? thread?.linkedPullRequest ?? thread?.branchPullRequest ?? null;
   const snapshot = pullRequest && "snapshot" in pullRequest ? pullRequest.snapshot : null;
@@ -375,6 +388,7 @@ function LocalTaskCard({
   return (
     <TaskCardLayout
       status={row.status}
+      driver={row.subagent?.driver ?? threadDriver}
       assignment={row.assignment}
       title={row.title ?? gt`Subagent`}
       elapsed={compactElapsed(row.activityAtMs, nowMs, messages)}
@@ -432,6 +446,7 @@ function RemoteTaskCard({
   return (
     <TaskCardLayout
       status={row.status}
+      driver={row.task.driver}
       assignment={row.assignment}
       title={title}
       elapsed={compactElapsed(row.activityAtMs, nowMs, messages)}
@@ -471,6 +486,7 @@ function AssignmentTaskCard({
   return (
     <TaskCardLayout
       status={row.status}
+      driver={null}
       assignment={assignment}
       title={title}
       elapsed={compactElapsed(row.activityAtMs, nowMs, messages)}

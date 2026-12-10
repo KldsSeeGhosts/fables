@@ -671,17 +671,20 @@ function withAssignments(
     if (shell && (shell.deletedAt !== null || (shell.archivedAt !== null && !includeArchived)))
       continue;
     const state = captainAssignmentState(assignment);
+    const assignmentStatus = captainAssignmentTaskStatus(state);
+    const known = shell?.connectionPhase === "connected" && shell.deletedAt === null ? shell : null;
     // The parent projection can omit linked Solos. Their launch receipt may still say queued.
-    const thread =
+    const adopted =
       (state === "destination_accepted" || state === "unknown") &&
-      shell?.connectionPhase === "connected" &&
-      shell.deletedAt === null &&
-      shell.delegatedFrom?.environmentId === assignment.ownerEnvironmentId &&
-      shell.delegatedFrom.threadId === assignment.sourceThreadId
-        ? shell
-        : null;
+      known?.delegatedFrom?.environmentId === assignment.ownerEnvironmentId &&
+      known.delegatedFrom.threadId === assignment.sourceThreadId;
+    const finished = !adopted && !isActiveDuetSoloStatus(assignmentStatus);
+    const thread = adopted || finished ? known : null;
     const status =
-      thread === null ? captainAssignmentTaskStatus(state) : captainLocalTaskStatus(thread, null);
+      adopted && thread !== null ? captainLocalTaskStatus(thread, null) : assignmentStatus;
+    // A remote receipt's updatedAt is its machine's last status answer, not when the work ended.
+    const remoteCheckOnly =
+      thread === null && finished && assignment.environmentId !== assignment.ownerEnvironmentId;
     enriched.push({
       key: assignment.cardKey,
       title: thread?.title ?? assignment.title,
@@ -691,9 +694,12 @@ function withAssignments(
       status,
       detail: captainTaskDetail({ status, thread }),
       updatedAtMs:
-        thread === null
-          ? Date.parse(assignment.updatedAt) || 0
-          : captainTaskActivityMs({ status, thread }),
+        thread !== null
+          ? ((finished ? captainTaskFinishedMs({ thread }) : null) ??
+            captainTaskActivityMs({ status, thread }))
+          : remoteCheckOnly
+            ? 0
+            : Date.parse(assignment.updatedAt) || 0,
     });
   }
   return enriched;

@@ -1062,7 +1062,7 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
     await profile.getByRole("button", { name: /^History/ }).click();
     expect(openHistory).toHaveBeenCalledOnce();
   }
-  // A busy day keeps the three newest finished Solos in view and folds the rest.
+  // A busy day keeps the three newest finished Solos in view; History holds the rest.
   state.projection = {
     ...captainProjection,
     subagents: captainProjection.subagents.filter(({ id }) => id.startsWith("finished-")),
@@ -1095,17 +1095,12 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
       />,
       { router: "/environment/captain:duet:0" },
     );
-    const finishedRows = () => document.querySelectorAll("[data-duet-solo='finished']").length;
-    const more = profile.getByRole("button", { name: "2 more finished today" });
-    await expect.element(more).toHaveAttribute("aria-expanded", "false");
-    expect(finishedRows()).toBe(3);
-    await more.click();
-    const less = profile.getByRole("button", { name: "Show less" });
-    await expect.element(less).toHaveAttribute("aria-expanded", "true");
-    expect(finishedRows()).toBe(5);
-    await less.click();
-    await expect.element(more).toBeVisible();
-    expect(finishedRows()).toBe(3);
+    await expect.element(profile.getByRole("button", { name: /^History/ })).toBeVisible();
+    expect(document.querySelectorAll("[data-duet-solo='finished']")).toHaveLength(3);
+    expect(document.querySelectorAll("[data-duet-solo] [data-solo-moon]")).toHaveLength(3);
+    await expect
+      .element(profile.getByRole("button", { name: /finished today/ }))
+      .not.toBeInTheDocument();
   }
   state.projection = captainProjection;
   const renderPanel = (targetEnvironment = environmentId) => (
