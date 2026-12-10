@@ -220,7 +220,7 @@ const withFixtures = <A, E>(
                   here.environmentId,
                   state.sourceProjectId,
                 );
-                expect(input).toMatchObject({ fleetProjectId, projectId: remoteProject });
+                expect(input).toMatchObject({ projectId: remoteProject });
                 const result = {
                   project: {
                     projectId: remoteProject,
@@ -568,6 +568,12 @@ it.effect.each([true, false])(
         state.linkedRepository = "github.com/acme/different";
         expect(yield* call(input)).toMatchObject({ isError: true });
         state.linkedRepository = remoteRepositoryKey;
+        state.linkedOwner = {
+          environmentId: there.environmentId,
+          captainId: CaptainId.make("other-duet"),
+        };
+        expect(yield* call(input)).toMatchObject({ isError: true });
+        state.linkedOwner = null;
         const allowed = yield* decodeResult((yield* call(input)).structuredContent);
         expect(allowed.linkedWorkspace).toEqual({
           environmentId: there.environmentId,

@@ -129,7 +129,7 @@ export const OrchestratorMcpTarget = Schema.Struct({
   projectId: Schema.optional(
     ProjectId.annotate({
       description:
-        "Linked project ID, or a local scoped project ID for a Duet. Defaults to a repository match.",
+        "Project ID on target.environmentId for a linked task. A Duet can omit it to match a same-repository checkout, or pass a scoped local project ID to select the source. For a Duet with multiple scoped projects, requiredCapabilities.fleetProjectId can select the source when projectId names the linked checkout.",
     }),
   ),
   requiredCapabilities: Schema.optional(

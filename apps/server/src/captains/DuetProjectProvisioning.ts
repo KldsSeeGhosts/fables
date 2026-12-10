@@ -4,7 +4,6 @@ import {
   DuetProjectProvisionInput,
   DuetProjectProvisionResult,
   EnvironmentId,
-  fleetProjectIdForProject,
   ProjectId,
   SourceControlProviderKind,
   ThreadId,
@@ -34,7 +33,7 @@ import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolv
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as CaptainStore from "./CaptainStore.ts";
-import { readPeerFleetProject } from "./fleetProjectProbe.ts";
+import { canUseFleetReplica, readPeerFleetProject } from "./fleetProjectProbe.ts";
 import { soloRepositoryMatch } from "./captainDelegation.ts";
 
 type Operation = DuetProjectProvisionInput["operation"];
@@ -154,7 +153,7 @@ const make = Effect.gen(function* () {
       const denied = new CaptainError({
         code: "locked",
         message:
-          "The linked workspace must be an available, writable Fleet replica of this exact project.",
+          "The linked workspace must be writable, match this repository and scope, and have no competing Fleet owner.",
       });
       if (
         target.environmentId === environmentId ||
@@ -177,17 +176,14 @@ const make = Effect.gen(function* () {
         target.environmentId,
         {
           projectId: target.projectId,
-          fleetProjectId: fleetProjectIdForProject(environmentId, sourceProjectId),
           verifyWorkspace: true,
           verifyRepository: true,
         },
       ).pipe(Effect.mapError(() => denied));
       const repository = workspace?.repository;
       if (
-        project?.replicaOf?.environmentId !== environmentId ||
-        project.replicaOf.projectId !== sourceProjectId ||
-        project.projectId !== target.projectId ||
-        project.owner !== null ||
+        project?.projectId !== target.projectId ||
+        !canUseFleetReplica(project, { environmentId, projectId: sourceProjectId }) ||
         repository == null ||
         repository.repositoryKey !== sourceRepository.repositoryKey ||
         repository.repositoryScope !== sourceRepository.repositoryScope

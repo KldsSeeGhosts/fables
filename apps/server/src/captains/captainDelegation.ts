@@ -39,6 +39,33 @@ export const captainDelegationProject = Effect.fn("CaptainService.delegationProj
   },
 );
 
+export const assertFleetSoloOwner = Effect.fn("CaptainService.assertFleetSoloOwner")(function* (
+  store: CaptainStore.CaptainStore["Service"],
+  environmentId: EnvironmentId,
+  projectId: ProjectId,
+  captain: Captain,
+) {
+  const [project] = yield* store
+    .listFleetProjects(environmentId, projectId)
+    .pipe(
+      Effect.mapError(
+        (error) =>
+          new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message }),
+      ),
+    );
+  if (
+    project?.ownerStatus !== "active" ||
+    project.owner?.environmentId !== environmentId ||
+    project.owner.captainId !== captain.id
+  ) {
+    return yield* new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message: "Only the fleet project's current Duet owner can delegate work for it.",
+    });
+  }
+  return project;
+});
+
 export const soloRepositoryMatch = Effect.fn("CaptainService.soloRepositoryMatch")(function* (
   workspaceRoot: string,
   resolver: RepositoryIdentityResolver.RepositoryIdentityResolver["Service"],

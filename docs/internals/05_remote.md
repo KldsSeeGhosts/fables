@@ -63,10 +63,12 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   link session, so a legacy retry after relinking can dispatch again. A new sender requires the
   durable peer tool. An older receiver explicitly blocks the send and prompts for an upgrade.
 - **A scoped Duet's linked Solo stays in the initiating conversation.** The sending server checks
-  the active primary profile and selects a project in its scope. Both servers resolve repository
-  identities from registered Git roots and match by the fork's origin when it differs from upstream.
-  Only a linked Duet attestation can use the scoped Solo launch tool. The receiver picks the unique
-  matching project and keeps its usual mode, provider and worktree checks. The sender stores the
+  that the active primary Duet owns the source project. Both servers resolve repository identities
+  from registered Git roots and match by the fork's origin when it differs from upstream.
+  A matching linked checkout can run the Solo without a stored Fleet replica if it has no local
+  Duet coverage. An explicit replica must point to the source project. The receiver checks this
+  before accepting the launch, and verifies a requested base against its own HEAD before starting
+  the worktree. Only a linked Duet attestation can use the scoped Solo launch tool. The sender stores the
   accepted thread as a remote delegated task. The source saves the launch intent and the receiver
   commits an argument-bound receipt with the thread and initial run. After an uncertain reply,
   the source can read this receipt through a replacement link, including a read-only grant.

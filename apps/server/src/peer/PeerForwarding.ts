@@ -29,6 +29,7 @@ import * as Schema from "effect/Schema";
 import type * as Tool from "effect/ai/Tool";
 
 import * as CaptainStore from "../captains/CaptainStore.ts";
+import { assertFleetSoloOwner } from "../captains/captainDelegation.ts";
 import { ScratchLineage } from "../captains/ScratchLineage.ts";
 import { isStandaloneScratch } from "../captains/scratchLineageProtocol.ts";
 import { runtimeModeRank } from "../mcp/delegatedTaskModes.ts";
@@ -226,18 +227,22 @@ const make = Effect.gen(function* () {
           message: "This thread is no longer the active Chorus.",
         });
       }
-      if (
-        duetSolo &&
-        (scope.duetSoloProjectId === undefined ||
+      if (duetSolo) {
+        const projectId = scope.duetSoloProjectId;
+        if (
+          projectId === undefined ||
+          Option.isNone(captains) ||
           captain?.kind !== "duet" ||
           captain.primaryThreadId !== captainThread ||
           captain.archivedAt !== null ||
-          !captain.scopedProjectIds.includes(scope.duetSoloProjectId))
-      ) {
-        return yield* new OrchestratorMcpFailure({
-          code: "capability_denied",
-          message: "The active Duet must own the source project to launch this linked Solo.",
-        });
+          !captain.scopedProjectIds.includes(projectId)
+        ) {
+          return yield* new OrchestratorMcpFailure({
+            code: "capability_denied",
+            message: "The active Duet must own the source project to launch this linked Solo.",
+          });
+        }
+        yield* assertFleetSoloOwner(captains.value, scope.environmentId, projectId, captain);
       }
       const encoded = (yield* Schema.encodeUnknownEffect(parameters as Schema.Encoder<unknown>)(
         params,

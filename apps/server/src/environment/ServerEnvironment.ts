@@ -311,6 +311,7 @@ export const make = Effect.gen(function* () {
       captainScratchLineage: true,
       fleetChorus: true,
       fleetProjectOwnership: true,
+      duetSoloReplicaMatching: true,
       scheduledTaskThreadModes: true,
       npmReleaseLookup: true,
       voiceTranscription: isSpeechPlatformSupported(hostPlatform, hostArchitecture, hostLibc),

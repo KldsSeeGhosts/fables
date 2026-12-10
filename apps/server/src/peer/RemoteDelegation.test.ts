@@ -1279,6 +1279,7 @@ const seedScopedDuet = Effect.fnUntraced(function* (
     archivedAt: null,
   } satisfies Captain;
   yield* source.captains.save(profile);
+  yield* seedFleetCheckout(source.sql, duetProject, "/home/me/duet");
   yield* seedParent(source, modelSelection, duetThread);
   return profile;
 });
@@ -1423,7 +1424,14 @@ const serveSoloBoxOn = Effect.fnUntraced(function* (descriptor: ExecutionEnviron
     Layer.merge(ThreadLaunch.layer, DuetSoloJournal.layer).pipe(Layer.provideMerge(layerServices)),
   );
   const peer = yield* servePeer(
-    descriptor,
+    {
+      ...descriptor,
+      capabilities: {
+        ...descriptor.capabilities,
+        fleetProjectOwnership: true,
+        duetSoloReplicaMatching: true,
+      },
+    },
     Layer.merge(
       McpHttpServer.layerDuetSoloRegistration,
       McpHttpServer.layerOrchestratorToolkit,
@@ -1453,6 +1461,7 @@ const serveSoloBoxOn = Effect.fnUntraced(function* (descriptor: ExecutionEnviron
     loadAgeMs,
     providers,
     launchCount,
+    captains: Context.get(services, CaptainStore.CaptainStore),
     threads: Context.get(services, ThreadManagement.ThreadManagementService),
     sink: Context.get(services, EventSink.EventSinkV2),
     sql: Context.get(services, SqlClient.SqlClient),
@@ -1497,7 +1506,6 @@ const makeSoloLaptop = Effect.fnUntraced(function* (
   >([]);
   const source = yield* makeLaptop(database, offers, linked, Effect.void, auto);
   const profile = yield* seedScopedDuet(source);
-  yield* seedFleetCheckout(source.sql, duetProject, "/home/me/duet");
   return { source, peer, profile, database, offers, linking: linked };
 });
 
@@ -1591,6 +1599,93 @@ it.live.each(["target project ID", "source project as Fleet selector"])(
         expect(ownership?.owner?.captainId).toBe(profile.id);
       }),
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live("refuses an unlinked replica, and the linked receiver refuses a stale base", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const launches = yield* Ref.make(0);
+      const { source } = yield* makeSoloLaptop((peer) => ({
+        call: (input) =>
+          (input.tool === durableDuetSoloTool
+            ? Ref.update(launches, (n) => n + 1)
+            : Effect.void
+          ).pipe(Effect.andThen(peer.call(input))),
+      }));
+      const target = {
+        environmentId: box.environmentId,
+        projectId: boxProject,
+        providerInstanceId: boxClaude.instanceId,
+        model: "claude-sonnet-4-6",
+        requiredCapabilities: { baseRevision: yield* destination.head(destination.workspace) },
+      };
+      expect(
+        soloFailure(yield* scopedSolo(source, { target, clientRequestId: "unlinked" })),
+      ).toMatchObject({ code: "invalid_request", message: expect.stringContaining("not linked") });
+      expect(yield* Ref.get(launches)).toBe(0);
+      yield* linkTo(source.links, destination.peer, "auto");
+      yield* destination.advanceHead;
+      expect(
+        soloFailure(yield* scopedSolo(source, { target, clientRequestId: "stale-base" })),
+      ).toMatchObject({
+        code: "invalid_request",
+        message: expect.stringContaining("no longer matches the required base commit"),
+      });
+      expect(yield* Ref.get(launches)).toBe(1);
+      expect(yield* Ref.get(destination.launchCount)).toBe(0);
+      expect(
+        yield* destination.sql`SELECT thread_id FROM orchestration_v2_projection_threads`,
+      ).toEqual([]);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live("refuses a competing Duet on either side of a matched replica", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const { source, profile } = yield* makeSoloLaptop();
+      const other = {
+        ...profile,
+        id: CaptainId.make("other-duet"),
+        primaryThreadId: ThreadId.make("captain:other-duet:0"),
+        name: "Other Duet",
+        scopedProjectIds: [],
+      };
+      yield* linkTo(source.links, destination.peer, "auto");
+      yield* destination.captains.save({ ...other, scopedProjectIds: [boxProject] });
+      const target = {
+        environmentId: box.environmentId,
+        projectId: boxProject,
+        providerInstanceId: boxClaude.instanceId,
+        model: "claude-sonnet-4-6",
+      };
+      expect(
+        soloFailure(yield* scopedSolo(source, { target, clientRequestId: "owned-target" })),
+      ).toMatchObject({
+        code: "invalid_request",
+        message: expect.stringContaining("unassigned or a Fleet replica"),
+      });
+
+      yield* source.captains.save(other);
+      yield* source.captains.reconcileFleetProjects(laptop.environmentId);
+      const [owned] = yield* source.captains.listFleetProjects(laptop.environmentId, duetProject);
+      yield* source.captains.changeFleetProjectOwnership(laptop.environmentId, {
+        _tag: "assign",
+        projectId: duetProject,
+        owner: { environmentId: laptop.environmentId, captainId: other.id },
+        expectedRevision: owned!.revision,
+      });
+      expect(
+        soloFailure(yield* scopedSolo(source, { target, clientRequestId: "not-owner" })),
+      ).toMatchObject({
+        code: "invalid_request",
+        message: expect.stringContaining("current Duet owner"),
+      });
+      expect(yield* Ref.get(destination.launchCount)).toBe(0);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
 it.live("places a scoped Duet burst on both hosts and leaves explicit and shared work local", () =>
@@ -2051,7 +2146,11 @@ it.live(
               code: "orchestration_error",
               message: expect.stringContaining("linked-solo"),
             });
-            expect(yield* Ref.get(attempted)).toEqual([durableDuetSoloTool, duetSoloReceiptTool]);
+            expect(yield* Ref.get(attempted)).toEqual([
+              "orchestrator_capabilities",
+              durableDuetSoloTool,
+              duetSoloReceiptTool,
+            ]);
             expect(
               (yield* before.threads.getThreadRecords(duetThread, ["subagents"])).subagents,
             ).toEqual([]);
@@ -2369,6 +2468,7 @@ it.live("an unconfirmed scoped Solo only checks for a receipt on a same-key retr
         message: expect.stringContaining("unconfirmed"),
       });
       expect(yield* Ref.get(calls)).toEqual([
+        "orchestrator_capabilities",
         durableDuetSoloTool,
         duetSoloReceiptTool,
         duetSoloReceiptTool,
@@ -2448,11 +2548,14 @@ it.live(
           providerInstanceId: boxClaude.instanceId,
           model: "claude-sonnet-4-6",
         };
-        for (const projectId of [laptopProject, boxProject]) {
-          const wrong = yield* scopedSolo(source, { target: { ...valid, projectId } });
+        for (const projectId of [laptopProject, destination.unrelated.id]) {
+          const wrong = yield* scopedSolo(source, {
+            clientRequestId: `wrong-project:${projectId}`,
+            target: { ...valid, projectId },
+          });
           expect(soloFailure(wrong)).toMatchObject({
             code: "invalid_request",
-            message: expect.stringContaining("local project"),
+            message: expect.stringContaining("No registered Git project"),
           });
         }
         const escalation = yield* scopedSolo(source, {

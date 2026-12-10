@@ -3,6 +3,7 @@ import {
   AssignmentRestartLineage,
   clampedPositiveInt,
   FleetProjectId,
+  FleetProjectReplicaRef,
   HostPressureLevel,
   ProviderDriverKind,
   NonNegativeInt,
@@ -234,6 +235,7 @@ const ChorusSoloLaunchTool = Tool.make("chorus_solo_launch", {
 
 const scratchFields = threadLaunchOptions.parameters.fields;
 export const DuetSoloLaunchArguments = Schema.Struct({
+  replicaSource: Schema.optionalKey(FleetProjectReplicaRef),
   repositoryKey: Schema.optionalKey(TrimmedNonEmptyString),
   repositoryScope: Schema.optionalKey(TrimmedNonEmptyString),
   verifiedProjectId: Schema.optionalKey(ProjectId),

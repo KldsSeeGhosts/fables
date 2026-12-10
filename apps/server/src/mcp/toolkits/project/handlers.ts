@@ -45,7 +45,7 @@ import {
 } from "@t3tools/shared/projectSettings";
 import { resolveProjectScripts } from "@t3tools/shared/projectScripts";
 import * as CaptainStore from "../../../captains/CaptainStore.ts";
-import { readFleetProjectProbe } from "../../../captains/fleetProjectProbe.ts";
+import { canUseFleetReplica, readFleetProjectProbe } from "../../../captains/fleetProjectProbe.ts";
 import { ScratchLineage } from "../../../captains/ScratchLineage.ts";
 import { isStandaloneScratch } from "../../../captains/scratchLineageProtocol.ts";
 import {
@@ -753,6 +753,7 @@ const resolveDuetSoloProject = Effect.fn("ProjectMcp.resolveDuetSoloProject")(fu
     DuetSoloParameters,
     | "repositoryKey"
     | "repositoryScope"
+    | "replicaSource"
     | "verifiedProjectId"
     | "verifiedBaseRevision"
     | "automaticPlacement"
@@ -760,7 +761,8 @@ const resolveDuetSoloProject = Effect.fn("ProjectMcp.resolveDuetSoloProject")(fu
     | "repositories"
   >,
 ) {
-  const { repositoryKey, repositoryScope, verifiedProjectId, automaticPlacement } = args;
+  const { repositoryKey, repositoryScope, verifiedProjectId, automaticPlacement, replicaSource } =
+    args;
   const isolation = args.isolation ?? "worktree";
   if (args.repositories !== undefined && isolation !== "worktree") {
     return yield* new OrchestratorMcpFailure({
@@ -813,9 +815,40 @@ const resolveDuetSoloProject = Effect.fn("ProjectMcp.resolveDuetSoloProject")(fu
           : `No registered Git project on the linked machine matches ${repositoryKey}. Register its checkout and verify both Git remotes.`,
     });
   }
-  if (automaticPlacement !== undefined) {
+  const sourceProjectId = replicaSource?.projectId ?? automaticPlacement?.sourceProjectId;
+  if (sourceProjectId !== undefined) {
     const sender = soloSender(scope);
-    if (sender === undefined) return yield* soloDenied;
+    if (
+      sender === undefined ||
+      (replicaSource !== undefined && replicaSource.environmentId !== sender.environmentId)
+    )
+      return yield* soloDenied;
+    const captains = yield* Effect.serviceOption(CaptainStore.CaptainStore);
+    const unavailableReplica = new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message:
+        "The linked checkout must be unassigned or a Fleet replica of the Duet's source project.",
+    });
+    if (Option.isNone(captains)) return yield* unavailableReplica;
+    const store = captains.value;
+    const [[fleet], covered] = yield* store.reconcileFleetProjects(scope.environmentId).pipe(
+      Effect.andThen(
+        Effect.all([
+          store.listFleetProjects(scope.environmentId, project.id),
+          store.hasCompetingProjectCoverage(project.id),
+        ]),
+      ),
+      Effect.mapError(() => unavailableReplica),
+    );
+    if (
+      covered ||
+      !canUseFleetReplica(fleet, {
+        environmentId: sender.environmentId,
+        projectId: sourceProjectId,
+      })
+    )
+      return yield* unavailableReplica;
+    if (automaticPlacement === undefined) return project;
     const unavailableWorkspace = new OrchestratorMcpFailure({
       code: "invalid_request",
       message: "Automatic placement requires a plain worktree in the matching Duet project.",
@@ -828,35 +861,19 @@ const resolveDuetSoloProject = Effect.fn("ProjectMcp.resolveDuetSoloProject")(fu
       !EXACT_COMMIT_SHA.test(args.verifiedBaseRevision)
     )
       return yield* unavailableWorkspace;
-    const captains = yield* Effect.serviceOption(CaptainStore.CaptainStore);
-    if (Option.isNone(captains)) return yield* unavailableWorkspace;
     const taskFolders = yield* TaskFolders.TaskFolders;
-    const [fleet, covering, plan, sdk] = yield* Effect.all(
+    const [plan, sdk] = yield* Effect.all(
       [
-        captains.value
-          .listFleetProjects(scope.environmentId, project.id)
-          .pipe(Effect.map(([project]) => project)),
-        captains.value.coveringDuetNames(project.id),
         taskFolders.plan({ projectId: project.id }),
         automaticPlacement.iosSimulatorSdk === true
-          ? readFleetProjectProbe(captains.value, scope.environmentId, {
+          ? readFleetProjectProbe(store, scope.environmentId, {
               verifyIosSimulatorSdk: true,
             }).pipe(Effect.map(({ iosSimulatorSdk }) => iosSimulatorSdk))
           : Effect.succeed(null),
       ],
       { concurrency: "unbounded" },
     ).pipe(Effect.mapError(() => unavailableWorkspace));
-    const replica = fleet?.replicaOf;
-    if (
-      plan !== null ||
-      (automaticPlacement.iosSimulatorSdk === true && sdk === null) ||
-      (automaticPlacement.fleetProjectId !== undefined &&
-        fleet?.fleetProjectId !== automaticPlacement.fleetProjectId) ||
-      (replica != null
-        ? replica.environmentId !== sender.environmentId ||
-          replica.projectId !== automaticPlacement.sourceProjectId
-        : (fleet !== undefined && fleet.ownerStatus !== "unassigned") || covering.length > 0)
-    )
+    if (plan !== null || (automaticPlacement.iosSimulatorSdk === true && sdk === null))
       return yield* unavailableWorkspace;
   }
   return project;
@@ -996,6 +1013,7 @@ const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
         const {
           repositoryKey: _key,
           repositoryScope: _scope,
+          replicaSource: _source,
           verifiedProjectId: _project,
           automaticPlacement: _placement,
           isolation: _isolation,

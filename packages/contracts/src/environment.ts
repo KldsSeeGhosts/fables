@@ -242,6 +242,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   fleetChorus: Schema.optionalKey(Schema.Boolean),
   /** Persists explicit fleet project ownership and reports verified execution capabilities. */
   fleetProjectOwnership: Schema.optionalKey(Schema.Boolean),
+  /** Verifies linked Solo destinations against the source project and the target's Fleet coverage. */
+  duetSoloReplicaMatching: Schema.optionalKey(Schema.Boolean),
   scheduledTaskThreadModes: Schema.optionalKey(Schema.Boolean),
   /** Server can transcribe 16 kHz mono PCM audio on the environment machine. */
   voiceTranscription: Schema.optionalKey(Schema.Boolean),
