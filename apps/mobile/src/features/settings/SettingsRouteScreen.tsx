@@ -34,7 +34,7 @@ import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import { filterSettingsSections } from "./settings-search";
 import { usePaneRole } from "../../components/ui/Pane";
 import { useGT, useMessages } from "gt-react-native";
-import { DuetColumnSkyFade, useOnColumnSky } from "../captains/DuetColumnSkyFade";
+import { DuetSkyInk, useOnColumnSky } from "../captains/DuetColumnSkyPage";
 
 export function SettingsRouteScreen() {
   const list = useSettingsListPlacement();
@@ -48,8 +48,13 @@ export function WorkspaceSettingsList() {
   return (
     <SettingsSidebarContext value={list.sidebar ? { selected: list.selected } : null}>
       <View className={onSky ? "flex-1" : "flex-1 bg-screen"}>
-        {onSky ? <DuetColumnSkyFade /> : null}
-        <SettingsListContent />
+        {onSky ? (
+          <DuetSkyInk>
+            <SettingsListContent />
+          </DuetSkyInk>
+        ) : (
+          <SettingsListContent />
+        )}
       </View>
     </SettingsSidebarContext>
   );

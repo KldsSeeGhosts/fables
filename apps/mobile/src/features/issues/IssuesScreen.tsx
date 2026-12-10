@@ -54,12 +54,13 @@ import {
 } from "../layout/workspace/WorkspaceTabsContext";
 import { isSelectedIssueRow, issueParamsKey } from "./issueParams";
 import { IssueListRow } from "./IssueListRow";
+import { groupedRowPosition } from "../pull-requests/PullRequestListRow";
 import type { PullRequestFilterMenu } from "../pull-requests/PullRequestListFilters";
 import { issueListFiltersAtom, issueSearchQuery } from "./issueListFilters";
 import { issueViewMatches } from "./issueSavedViews";
 import { SavedViewsMenu } from "../layout/workspace/SavedViewsMenu";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
-import { DuetColumnSkyFade, useOnColumnSky } from "../captains/DuetColumnSkyFade";
+import { DuetSkyInk, useOnColumnSky } from "../captains/DuetColumnSkyPage";
 
 const DEFAULT_ISSUE_LIST_INPUT = { state: "open", involvement: "all", limit: 50 } as const;
 const STATES = {
@@ -319,13 +320,13 @@ export function IssuesScreen(
         }
       : null;
 
-  const content = (
+  const rows = (
     <View className={sidebar ? "flex-1 bg-drawer" : onSky ? "flex-1" : "flex-1 bg-screen"}>
-      {onSky ? <DuetColumnSkyFade /> : null}
       <LegendList
         ref={listRef}
         data={entries}
-        extraData={selectedKey}
+        // The row count decides which row closes the grouped card on the sky.
+        extraData={`${selectedKey}:${onSky ? entries.length : 0}`}
         keyExtractor={rowKey}
         estimatedItemSize={84}
         drawDistance={1_000}
@@ -359,12 +360,13 @@ export function IssuesScreen(
         }}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
-        renderItem={({ item }) => (
+        renderItem={({ item, index }) => (
           <IssueListRow
             item={item}
             onSelect={selectIssue}
             selected={isSelectedIssueRow(selectedKey, item)}
             sidebar={sidebar}
+            grouped={onSky ? groupedRowPosition(index, entries.length) : undefined}
           />
         )}
         // Lifted above the rows so an iOS filter menu's dismissal morph is not covered.
@@ -548,5 +550,6 @@ export function IssuesScreen(
       />
     </View>
   );
+  const content = onSky ? <DuetSkyInk>{rows}</DuetSkyInk> : rows;
   return props.renderFrame ? props.renderFrame(headerMenu, content) : content;
 }

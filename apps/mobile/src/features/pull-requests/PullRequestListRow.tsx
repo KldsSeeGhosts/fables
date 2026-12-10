@@ -8,6 +8,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { Menu } from "../../components/ui/Menu";
 import type { MenuProps } from "../../components/ui/Menu.types";
 import { cn } from "../../lib/cn";
+import { MOBILE_SHAPE } from "../../lib/designTokens";
 import { RelativeTime } from "../../components/RelativeTime";
 import {
   selectedThreadRowColors,
@@ -54,12 +55,57 @@ export function ListRowLabel(props: {
   );
 }
 
+const GROUPED_ROW_RADIUS = MOBILE_SHAPE.group.ios;
+const GROUPED_ROW_BLEED_STYLE = {
+  position: "absolute",
+  left: 0,
+  right: 0,
+  bottom: -1,
+  height: 2,
+} as const;
+
+/** Where a row sits in a list drawn as one inset card, for a list on the Duet sky. */
+export type GroupedRowPosition = "first" | "middle" | "last" | "only";
+
+export function groupedRowPosition(index: number, count: number): GroupedRowPosition {
+  if (count === 1) return "only";
+  return index === 0 ? "first" : index === count - 1 ? "last" : "middle";
+}
+
+const closesTop = (position: GroupedRowPosition) => position === "first" || position === "only";
+export const closesBottom = (position: GroupedRowPosition) =>
+  position === "last" || position === "only";
+
+/** The corners of a row in one inset card: round only at the card's ends. */
+export function groupedRowRadius(position: GroupedRowPosition) {
+  const top = closesTop(position) ? GROUPED_ROW_RADIUS : 0;
+  const bottom = closesBottom(position) ? GROUPED_ROW_RADIUS : 0;
+  return {
+    borderTopLeftRadius: top,
+    borderTopRightRadius: top,
+    borderBottomLeftRadius: bottom,
+    borderBottomRightRadius: bottom,
+  };
+}
+
+/**
+ * The list places rows at fractional points, so a row's antialiased bottom edge lets a hairline
+ * of sky through between two rows of one card. Each row but the last paints a strip across that
+ * edge, under its content so the divider still shows.
+ */
+export function GroupedRowBleed(props: { readonly grouped: GroupedRowPosition | undefined }) {
+  return props.grouped && !closesBottom(props.grouped) ? (
+    <View pointerEvents="none" className="bg-grouped-card" style={GROUPED_ROW_BLEED_STYLE} />
+  ) : null;
+}
+
 export const PullRequestListRow = memo(
   function PullRequestListRow(props: {
     readonly item: EnvironmentPullRequestListEntry;
     readonly onSelect: (item: EnvironmentPullRequestListEntry) => void;
     readonly selected: boolean;
     readonly sidebar: boolean;
+    readonly grouped?: GroupedRowPosition;
     readonly busy: boolean;
     readonly getActions: (item: EnvironmentPullRequestListEntry) => MenuProps["actions"];
     readonly onAction: (item: EnvironmentPullRequestListEntry, action: string) => void;
@@ -100,8 +146,19 @@ export const PullRequestListRow = memo(
         }[item.checksState]
       : undefined;
     const checks = item.checksState ? pullRequestChecksStatus(item.checksState) : null;
+    const { grouped } = props;
     return (
-      <View style={props.sidebar ? THREAD_LIST_V2_SIDEBAR_ROW_CONTAINER_STYLE : undefined}>
+      <View
+        className={grouped ? "mx-4 border-continuous bg-grouped-card" : undefined}
+        style={
+          props.sidebar
+            ? THREAD_LIST_V2_SIDEBAR_ROW_CONTAINER_STYLE
+            : grouped
+              ? groupedRowRadius(grouped)
+              : undefined
+        }
+      >
+        <GroupedRowBleed grouped={grouped} />
         <Menu
           shouldOpenOnLongPress
           title={`#${item.number} · ${item.repository}`}
@@ -142,10 +199,17 @@ export const PullRequestListRow = memo(
             accessibilityHint={gt`Double tap to open. Touch and hold for quick actions.`}
             onPress={() => props.onSelect(item)}
             disabled={props.busy}
-            style={props.sidebar ? THREAD_LIST_V2_SIDEBAR_ROW_STYLE : undefined}
+            style={
+              props.sidebar
+                ? THREAD_LIST_V2_SIDEBAR_ROW_STYLE
+                : grouped
+                  ? groupedRowRadius(grouped)
+                  : undefined
+            }
             className={cn(
               "flex-row gap-3 overflow-hidden",
-              !props.sidebar && "px-4 active:bg-row-hover",
+              !props.sidebar &&
+                (grouped ? "px-4 active:bg-foreground/5" : "px-4 active:bg-row-hover"),
               props.sidebar && "bg-drawer",
               props.sidebar && !props.selected && "active:bg-thread-hover",
               props.selected && "bg-thread-selected",
@@ -161,7 +225,9 @@ export const PullRequestListRow = memo(
                       ? "text-thread-selected"
                       : props.sidebar
                         ? "text-drawer"
-                        : "text-screen"
+                        : grouped
+                          ? "text-grouped-card"
+                          : "text-screen"
                   }
                 />
               ) : null}
@@ -169,7 +235,10 @@ export const PullRequestListRow = memo(
             <View
               className={cn(
                 "min-w-0 flex-1 gap-1",
-                !props.sidebar && "border-b border-border-subtle py-2.5",
+                !props.sidebar && "py-2.5",
+                !props.sidebar &&
+                  !(grouped && closesBottom(grouped)) &&
+                  "border-b border-border-subtle",
               )}
             >
               <View className="flex-row items-center gap-1.5">
@@ -256,6 +325,7 @@ export const PullRequestListRow = memo(
     pullRequestListRowsAreEqual(previous.item, next.item) &&
     previous.selected === next.selected &&
     previous.sidebar === next.sidebar &&
+    previous.grouped === next.grouped &&
     previous.busy === next.busy &&
     previous.onSelect === next.onSelect &&
     previous.onAction === next.onAction &&

@@ -77,4 +77,20 @@ describe("chorusSky", () => {
       expect(themeColorContrastRatio(ink, darkSelected)).toBeGreaterThanOrEqual(4.5);
     }
   });
+
+  it("holds sky ink at 4.5:1 on the grouped cards that tab pages float on the sky", () => {
+    for (const themeId of [DEFAULT_MOBILE_THEME_ID, "ksg-salon"] as const) {
+      for (const mode of ["light", "dark"] as const) {
+        const variables = getMobileThemeRuntimeVariables(themeId, mode, "ios");
+        const sky = duetSkyTokens(resolveDuetTokens(themeId, mode, variables), mode);
+        const card = flattenThemeColor(
+          variables["--color-grouped-card"],
+          flattenThemeColor(variables["--color-screen"], "#000000"),
+        );
+        for (const ink of [sky.muted, sky.meta, sky.icon]) {
+          expect(themeColorContrastRatio(ink, card)).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
 });

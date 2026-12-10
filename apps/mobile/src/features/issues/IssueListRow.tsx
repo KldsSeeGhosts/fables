@@ -7,7 +7,13 @@ import { RelativeTime } from "../../components/RelativeTime";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
-import { ListRowLabel } from "../pull-requests/PullRequestListRow";
+import {
+  closesBottom,
+  GroupedRowBleed,
+  groupedRowRadius,
+  ListRowLabel,
+  type GroupedRowPosition,
+} from "../pull-requests/PullRequestListRow";
 import { PullRequestAvatar } from "../pull-requests/PullRequestPresentation";
 import {
   selectedThreadRowColors,
@@ -21,6 +27,7 @@ export const IssueListRow = memo(function IssueListRow(props: {
   readonly onSelect: (item: EnvironmentIssueEntry) => void;
   readonly selected: boolean;
   readonly sidebar: boolean;
+  readonly grouped?: GroupedRowPosition;
 }) {
   const gt = useGT();
   const { item } = props;
@@ -35,8 +42,19 @@ export const IssueListRow = memo(function IssueListRow(props: {
       ? "text-drawer-foreground-muted"
       : "text-foreground-muted";
   const status = issueStatus(item.state);
+  const { grouped } = props;
   return (
-    <View style={props.sidebar ? THREAD_LIST_V2_SIDEBAR_ROW_CONTAINER_STYLE : undefined}>
+    <View
+      className={grouped ? "mx-4 border-continuous bg-grouped-card" : undefined}
+      style={
+        props.sidebar
+          ? THREAD_LIST_V2_SIDEBAR_ROW_CONTAINER_STYLE
+          : grouped
+            ? groupedRowRadius(grouped)
+            : undefined
+      }
+    >
+      <GroupedRowBleed grouped={grouped} />
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ selected: props.selected }}
@@ -59,10 +77,16 @@ export const IssueListRow = memo(function IssueListRow(props: {
           .filter(Boolean)
           .join(", ")}
         onPress={() => props.onSelect(item)}
-        style={props.sidebar ? THREAD_LIST_V2_SIDEBAR_ROW_STYLE : undefined}
+        style={
+          props.sidebar
+            ? THREAD_LIST_V2_SIDEBAR_ROW_STYLE
+            : grouped
+              ? groupedRowRadius(grouped)
+              : undefined
+        }
         className={cn(
           "flex-row gap-3 overflow-hidden",
-          !props.sidebar && "px-4 active:bg-row-hover",
+          !props.sidebar && (grouped ? "px-4 active:bg-foreground/5" : "px-4 active:bg-row-hover"),
           props.sidebar && "bg-drawer",
           props.sidebar && !props.selected && "active:bg-thread-hover",
           props.selected && "bg-thread-selected",
@@ -74,7 +98,10 @@ export const IssueListRow = memo(function IssueListRow(props: {
         <View
           className={cn(
             "min-w-0 flex-1 gap-1",
-            !props.sidebar && "border-b border-border-subtle py-2.5",
+            !props.sidebar && "py-2.5",
+            !props.sidebar &&
+              !(grouped && closesBottom(grouped)) &&
+              "border-b border-border-subtle",
           )}
         >
           <View className="flex-row items-center gap-1.5">

@@ -7,6 +7,7 @@ import {
   pullRequestMenuFilters,
 } from "@t3tools/client-runtime/pull-request-query";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
+import { MOBILE_SHAPE } from "../../lib/designTokens";
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { useNavigation } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
@@ -26,7 +27,7 @@ import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics
 import { useWorkspaceState } from "../../state/workspace";
 import { useProjects } from "../../state/entities";
 import { environmentPresentations } from "../../state/presentation";
-import { PullRequestListRow } from "./PullRequestListRow";
+import { groupedRowPosition, PullRequestListRow } from "./PullRequestListRow";
 import {
   PullRequestListFilters,
   usePullRequestListFilters,
@@ -57,7 +58,7 @@ import {
 } from "../layout/workspace/WorkspaceTabsContext";
 import { useSearchScrollRestoration } from "../layout/workspace/useSearchScrollRestoration";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
-import { DuetColumnSkyFade, useOnColumnSky } from "../captains/DuetColumnSkyFade";
+import { DuetSkyInk, useOnColumnSky } from "../captains/DuetColumnSkyPage";
 
 function PullRequestListError(props: { readonly message: string }) {
   const [expanded, setExpanded] = useState(false);
@@ -302,7 +303,13 @@ export function PullRequestsScreen(
         labelColors,
       }),
   });
-  const renderPullRequest = ({ item }: { readonly item: EnvironmentPullRequestListEntry }) => (
+  const renderPullRequest = ({
+    item,
+    index,
+  }: {
+    readonly item: EnvironmentPullRequestListEntry;
+    readonly index: number;
+  }) => (
     <PullRequestListRow
       item={item}
       onSelect={selectPullRequest}
@@ -311,15 +318,16 @@ export function PullRequestsScreen(
       busy={busyKey === pullRequestKey(item)}
       selected={selectedKey === pullRequestKey(item)}
       sidebar={sidebar}
+      grouped={onSky ? groupedRowPosition(index, entries.length) : undefined}
     />
   );
-  const list = (
+  const rows = (
     <View className={sidebar ? "flex-1 bg-drawer" : onSky ? "flex-1" : "flex-1 bg-screen"}>
-      {onSky ? <DuetColumnSkyFade /> : null}
       <LegendList
         ref={listRef}
         data={entries}
-        extraData={`${selectedKey}:${busyKey}`}
+        // The row count decides which row closes the grouped card on the sky.
+        extraData={`${selectedKey}:${busyKey}:${onSky ? entries.length : 0}`}
         keyExtractor={pullRequestKey}
         itemsAreEqual={pullRequestListRowsAreEqual}
         estimatedItemSize={88}
@@ -403,7 +411,13 @@ export function PullRequestsScreen(
               filters={filters}
             />
             {result.data?.errors.length ? (
-              <View key={JSON.stringify(targets)}>
+              <View
+                key={JSON.stringify(targets)}
+                className={
+                  onSky ? "mx-4 mb-3 overflow-hidden border-continuous bg-grouped-card" : undefined
+                }
+                style={onSky ? { borderRadius: MOBILE_SHAPE.group.ios } : undefined}
+              >
                 {result.data.errors.map((error) => (
                   <PullRequestListError
                     key={`${error.environmentId} ${error.projectTitle} ${error.message}`}
@@ -477,5 +491,6 @@ export function PullRequestsScreen(
       />
     </View>
   );
+  const list = onSky ? <DuetSkyInk>{rows}</DuetSkyInk> : rows;
   return props.renderFrame ? props.renderFrame(filters.headerMenu, list) : list;
 }

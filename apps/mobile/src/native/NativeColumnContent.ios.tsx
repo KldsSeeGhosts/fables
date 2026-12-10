@@ -10,6 +10,10 @@ import {
 import { DuetColumnSkyContext, DuetSidebarSky } from "../features/captains/DuetSidebarSky";
 import { duetShellEnabled } from "../features/captains/duetShell";
 import { useDuetTokens } from "../features/captains/useDuetTokens";
+import {
+  useWorkspaceTabControls,
+  useWorkspaceTabsSelector,
+} from "../features/layout/workspace/WorkspaceTabsContext";
 import { NativeColumnLayoutMetricsContext } from "./native-layout-metrics";
 import type { NativeLayoutMetrics } from "../lib/reserved-regions";
 import { NativeLayoutObserver } from "./NativeLayoutObserver";
@@ -38,6 +42,10 @@ export function NativeColumnContent(props: {
   // the wash: the column root and the content wrapper keep theirs only when no sky paints.
   const columnSky = props.sky === true && duetShell;
   const tokens = useDuetTokens();
+  // Tab pages draw on the Home column's sky too; only the Chats tab lets its stars wink.
+  const chatsTab = useWorkspaceTabsSelector((state) => state.selectedTab === "threads") !== false;
+  const settingsOpen = useWorkspaceTabControls()?.settingsOpen === true;
+  const winks = props.skyVisible === true && chatsTab && !settingsOpen;
   const shared = use(WorkspaceColumnMetricsContext);
   const [measured, setMeasured] = useState<NativeLayoutMetrics | null>(null);
   const onMetrics = (next: NativeLayoutMetrics) => {
@@ -67,7 +75,7 @@ export function NativeColumnContent(props: {
       className={columnSky ? "flex-1" : `flex-1 ${columnFill}`}
       style={columnSky ? { backgroundColor: tokens.background } : undefined}
     >
-      {columnSky ? <DuetSidebarSky visible={props.skyVisible === true} /> : null}
+      {columnSky ? <DuetSidebarSky visible={winks} /> : null}
       <SafeAreaProvider style={{ flex: 1 }}>
         <SafeAreaView
           edges={{

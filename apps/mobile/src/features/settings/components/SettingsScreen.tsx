@@ -10,7 +10,7 @@ import { useWorkspaceTabControls } from "../../layout/workspace/WorkspaceTabsCon
 import { useDeviceType } from "../../../native/native-layout-metrics";
 import { useCompactWorkspaceTabs } from "../../layout/workspace/useSystemWorkspaceTabBar";
 import { useSettingsPageBack } from "../useSettingsPageBack";
-import { DuetColumnSkyFade, useOnColumnSky } from "../../captains/DuetColumnSkyFade";
+import { DuetSkyInk, useOnColumnSky } from "../../captains/DuetColumnSkyPage";
 import {
   ScreenScrollViewBottomInset,
   ScreenScrollViewSurface,
@@ -39,9 +39,8 @@ export function SettingsScreen(
   const onSky = useOnColumnSky() && paneRole !== "sidebar";
   const surfaceClassName = onSky ? undefined : "bg-screen";
 
-  return (
+  const page = (
     <View collapsable={false} className={onSky ? "flex-1" : "flex-1 bg-screen"}>
-      {onSky ? <DuetColumnSkyFade /> : null}
       <AppBar
         title={props.title}
         actions={props.actions}
@@ -60,4 +59,5 @@ export function SettingsScreen(
       </ScreenScrollViewBottomInset>
     </View>
   );
+  return onSky ? <DuetSkyInk>{page}</DuetSkyInk> : page;
 }
