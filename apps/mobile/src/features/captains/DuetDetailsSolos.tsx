@@ -18,7 +18,7 @@ import {
 } from "@t3tools/contracts";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { part, plural, useGT, useMessages } from "gt-react-native";
-import { useRef, useState } from "react";
+import { createContext, use, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import ReanimatedSwipeable, {
   type SwipeableMethods,
@@ -50,6 +50,15 @@ import { useDuetSolos } from "./useDuetSolos";
 import { useDuetTokens } from "./useDuetTokens";
 
 const STOP_ACTION_WIDTH = 76;
+
+/**
+ * React Native's press still fires when a swipe lifts the finger, so a swiped row reports its
+ * drag here and skips that press. A tap on a row whose Stop shows closes it instead of opening.
+ */
+const SwipeTapGuard = createContext<{
+  readonly pressIn: () => void;
+  readonly consume: () => boolean;
+} | null>(null);
 
 /**
  * A Duet's Solos as desktop's details list them: the live ones, the ones that finished today, and
@@ -207,6 +216,7 @@ function DuetDetailsSoloRow(props: {
   const m = useMessages();
   const tokens = useDuetTokens();
   const formatTime = useMessageTimeFormatter();
+  const guard = use(SwipeTapGuard);
   const { row } = props;
   const selection = row.thread?.modelSelection ?? row.subagent?.modelSelection;
   const model = selection
@@ -279,7 +289,11 @@ function DuetDetailsSoloRow(props: {
         .join(", ")}
       accessibilityHint={gt`Opens this Solo`}
       disabled={props.onPress === undefined}
-      onPress={props.onPress}
+      onPressIn={guard?.pressIn}
+      onPress={() => {
+        if (guard?.consume()) return;
+        props.onPress?.();
+      }}
       className="min-h-[62px] flex-row items-center gap-3 px-3 py-2.5"
       style={({ pressed }) => ({
         backgroundColor: pressed ? tokens.cardHover : tokens.card,
@@ -366,6 +380,7 @@ function SoloStopSwipeable(props: {
   const gt = useGT();
   const tokens = useDuetTokens();
   const swipeable = useRef<SwipeableMethods | null>(null);
+  const gesture = useRef({ dragged: false, open: false });
   const workflow = props.target.kind === "workflow";
   const canStopWorkflow = useAtomValue(
     orchestrationEnvironment.stopWorkflow.permissionAtom(props.environmentId),
@@ -400,6 +415,10 @@ function SoloStopSwipeable(props: {
       // A clearly sideways swipe, so the sheet's scroll keeps vertical drags.
       failOffsetY={[-12, 12]}
       containerStyle={{ backgroundColor: tokens.card }}
+      onSwipeableOpenStartDrag={() => (gesture.current.dragged = true)}
+      onSwipeableCloseStartDrag={() => (gesture.current.dragged = true)}
+      onSwipeableOpen={() => (gesture.current.open = true)}
+      onSwipeableClose={() => (gesture.current.open = false)}
       renderRightActions={() => (
         <Pressable
           accessibilityRole="button"
@@ -417,7 +436,19 @@ function SoloStopSwipeable(props: {
         </Pressable>
       )}
     >
-      {props.children}
+      <SwipeTapGuard
+        value={{
+          pressIn: () => (gesture.current.dragged = false),
+          consume: () => {
+            if (gesture.current.dragged) return true;
+            if (!gesture.current.open) return false;
+            swipeable.current?.close();
+            return true;
+          },
+        }}
+      >
+        {props.children}
+      </SwipeTapGuard>
     </ReanimatedSwipeable>
   );
 }
