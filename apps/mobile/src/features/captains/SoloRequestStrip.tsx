@@ -3,6 +3,7 @@ import { type CaptainId, type ScopedThreadRef } from "@t3tools/contracts";
 import {
   buildPendingUserInputAnswers,
   isPendingUserInputOptionSelected,
+  selectedPendingUserInputOptionDescriptions,
   setPendingUserInputCustomAnswer,
   togglePendingUserInputOptionSelection,
 } from "@t3tools/client-runtime/state/pending-user-input";
@@ -394,12 +395,7 @@ function QuestionFields({
     <View className="gap-2">
       {question.questions.map((item, index) => {
         const draft = drafts[item.id];
-        const descriptions = item.options.flatMap((option) =>
-          option.description && option.description !== option.label ? [option.description] : [],
-        );
-        const selected = item.options.some((option) =>
-          isPendingUserInputOptionSelected(item, draft, option.value ?? option.label),
-        );
+        const descriptions = selectedPendingUserInputOptionDescriptions(item, draft);
         return (
           <View key={item.id} className="gap-2">
             <AppText className="font-t3-medium" style={{ fontSize: 16, lineHeight: 22 }}>
@@ -408,17 +404,14 @@ function QuestionFields({
             {canAnswer ? (
               <>
                 <View className="flex-row flex-wrap gap-1.5">
-                  {item.options.map((option, optionIndex) => {
+                  {item.options.map((option) => {
                     const value = option.value ?? option.label;
                     const checked = isPendingUserInputOptionSelected(item, draft, value);
-                    const emphasized =
-                      checked ||
-                      (!item.multiSelect && !selected && !draft?.customAnswer && optionIndex === 0);
                     return (
                       <DuetRequestPill
                         key={value}
                         label={option.label}
-                        tone={emphasized ? "primary" : "soft"}
+                        tone={checked ? "primary" : "soft"}
                         role={item.multiSelect ? "checkbox" : "radio"}
                         checked={checked}
                         disabled={disabled}
@@ -437,11 +430,11 @@ function QuestionFields({
                     );
                   })}
                 </View>
-                {descriptions.length > 0 ? (
-                  <AppText style={{ color: tokens.cardMuted, fontSize: 13 }}>
-                    {descriptions.join(" · ")}
+                {descriptions.map(({ value, description }) => (
+                  <AppText key={value} style={{ color: tokens.cardMuted, fontSize: 13 }}>
+                    {description}
                   </AppText>
-                ) : null}
+                ))}
                 {item.allowCustomAnswer !== false ? (
                   <View className="gap-1 pt-1">
                     <AppText style={{ color: tokens.cardMuted, fontSize: 13 }}>

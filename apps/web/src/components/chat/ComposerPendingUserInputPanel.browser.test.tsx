@@ -1,3 +1,4 @@
+import { type PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
 import { type ReactNode, useState } from "react";
 import { expect, it, vi } from "vite-plus/test";
@@ -35,7 +36,6 @@ function panel(onToggleOption: (questionId: string, optionValue: string) => bool
       answers={{}}
       questionIndex={0}
       onToggleOption={onToggleOption}
-      onAdvance={vi.fn()}
       onDismiss={vi.fn()}
     />
   );
@@ -130,31 +130,35 @@ it.each<{ focus: string; html: string; nested?: boolean; typed: string; toggles:
   },
 );
 
-it("submits a typed Duet answer from its inline field", async () => {
+it.each(["typed answer", "selected option"])("submits a Duet $0 explicitly", async (method) => {
   const submit = vi.fn<(answer: string) => void>();
+  const singleChoicePrompt = {
+    ...prompt,
+    questions: prompt.questions.map((question) => ({ ...question, multiSelect: false })),
+  };
   function DuetQuestion() {
-    const [answer, setAnswer] = useState("");
+    const [draft, setDraft] = useState<PendingUserInputDraftAnswer>({});
+    const answer = draft.customAnswer?.trim() || draft.selectedOptionValues?.[0] || "";
     return (
       <ComposerPendingUserInputPanel
         duet={{
           captain: { name: "Ye", kind: "duet", avatar: { preset: "compass", color: "violet" } },
-          onChangeAnswer: (_id, value) => setAnswer(value),
+          onChangeAnswer: (_id, value) => setDraft({ customAnswer: value }),
         }}
-        pendingUserInputs={[prompt]}
+        pendingUserInputs={[singleChoicePrompt]}
         cwd={undefined}
         threadRef={threadRef}
         respondingRequestIds={[]}
-        answers={{ question: { customAnswer: answer } }}
+        answers={{ question: draft }}
         questionIndex={0}
-        onToggleOption={vi.fn()}
-        onAdvance={vi.fn()}
+        onToggleOption={(_id, value) => setDraft({ selectedOptionValues: [value] })}
         onDismiss={vi.fn()}
         onWriteAnswer={vi.fn()}
         primaryAction={{
           questionIndex: 0,
           isLastQuestion: true,
-          canAdvance: answer.trim().length > 0,
-          isComplete: answer.trim().length > 0,
+          canAdvance: answer.length > 0,
+          isComplete: answer.length > 0,
           isResponding: false,
         }}
         onSubmit={() => submit(answer)}
@@ -167,10 +171,17 @@ it("submits a typed Duet answer from its inline field", async () => {
   const field = question.getByRole("textbox", { name: "Your answer" });
   const send = question.getByRole("button", { name: "Send", exact: true });
   await expect.element(send).toBeDisabled();
-  await field.fill("Wait until Monday");
-  await expect.element(send).toBeEnabled();
-  await userEvent.keyboard("{Enter}");
-  expect(submit).toHaveBeenCalledExactlyOnceWith("Wait until Monday");
+  if (method === "typed answer") {
+    await field.fill("Wait until Monday");
+    await expect.element(send).toBeEnabled();
+    await userEvent.keyboard("{Enter}");
+    expect(submit).toHaveBeenCalledExactlyOnceWith("Wait until Monday");
+  } else {
+    await question.getByRole("radio", { name: "Incremental" }).click();
+    expect(submit).not.toHaveBeenCalled();
+    await question.getByRole("button", { name: "Answer", exact: true }).click();
+    expect(submit).toHaveBeenCalledExactlyOnceWith("Incremental");
+  }
 });
 
 it("holding a digit key toggles its option once", async () => {

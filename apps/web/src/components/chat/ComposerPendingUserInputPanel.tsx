@@ -1,4 +1,3 @@
-/* oxlint-disable t3code/no-dot-separated-text -- the Duet dock uses the approved status and option description separators. */
 import { type Captain, type RuntimeRequestId, type ScopedThreadRef } from "@t3tools/contracts";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { T, useGT } from "gt-react";
@@ -12,10 +11,10 @@ import {
   useSyncExternalStore,
 } from "react";
 import { BackgroundThreadContext } from "./backgroundThread";
-import { useStableCallback } from "~/hooks/useStableCallback";
 import { type PendingUserInput } from "../../session-logic";
 import {
   countPendingUserInputQuestions,
+  selectedPendingUserInputOptionDescriptions,
   type PendingUserInputDraftAnswer,
 } from "@t3tools/client-runtime/state/pending-user-input";
 import { derivePendingUserInputProgress } from "../../pendingUserInput";
@@ -54,9 +53,7 @@ interface PendingUserInputPanelProps {
   respondingRequestIds: RuntimeRequestId[];
   answers: Record<string, PendingUserInputDraftAnswer>;
   questionIndex: number;
-  /** False when the option could not be taken; the panel then neither selects nor advances. */
-  onToggleOption: (questionId: string, optionValue: string) => boolean;
-  onAdvance: () => void;
+  onToggleOption: (questionId: string, optionValue: string) => void;
   onDismiss: (requestId: RuntimeRequestId) => void;
   /** Provider display name for the header, such as "Codex". */
   providerLabel?: string | null;
@@ -79,7 +76,6 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
   answers,
   questionIndex,
   onToggleOption,
-  onAdvance,
   onDismiss,
   providerLabel = null,
   primaryAction = null,
@@ -105,7 +101,6 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
       answers={answers}
       questionIndex={questionIndex}
       onToggleOption={onToggleOption}
-      onAdvance={onAdvance}
       onDismiss={onDismiss}
       providerLabel={providerLabel}
       primaryAction={primaryAction}
@@ -128,7 +123,6 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   answers,
   questionIndex,
   onToggleOption,
-  onAdvance,
   onDismiss,
   providerLabel,
   primaryAction,
@@ -146,8 +140,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   isResponding: boolean;
   answers: Record<string, PendingUserInputDraftAnswer>;
   questionIndex: number;
-  onToggleOption: (questionId: string, optionValue: string) => boolean;
-  onAdvance: () => void;
+  onToggleOption: (questionId: string, optionValue: string) => void;
   onDismiss: (requestId: RuntimeRequestId) => void;
   providerLabel: string | null;
   primaryAction: PendingUserInputPrimaryAction | null;
@@ -159,12 +152,6 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   // Message-mode requests remain answerable after their provider turn ends.
   const canRespond = prompt.responseCapability !== "not_resumable";
   const responseDisabled = disabled || isResponding || !canRespond;
-  const autoAdvanceTimerRef = useRef<number | null>(null);
-  const advance = useStableCallback(onAdvance);
-  const [optimisticSingleSelect, setOptimisticSingleSelect] = useState<{
-    questionId: string;
-    optionValue: string;
-  } | null>(null);
   const [collapsedQuestionId, setCollapsedQuestionId] = useState<string | null>(null);
   // Keep question identity stable for its shortcut listener.
   const progress = derivePendingUserInputProgress(prompt.questions, answers, questionIndex);
@@ -177,17 +164,6 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   );
   const isCollapsed = collapsedQuestionId !== null && collapsedQuestionId === activeQuestion?.id;
 
-  if (
-    optimisticSingleSelect &&
-    activeQuestion &&
-    !activeQuestion.multiSelect &&
-    (optimisticSingleSelect.questionId !== activeQuestion.id ||
-      (!customAnswerActive &&
-        progress.selectedOptionValues.includes(optimisticSingleSelect.optionValue)))
-  ) {
-    setOptimisticSingleSelect(null);
-  }
-
   const inlineAnswer = useRef<HTMLInputElement>(null);
   const canWriteAnswer = activeQuestion?.allowCustomAnswer !== false && onWriteAnswer !== undefined;
   const primaryDisabled =
@@ -198,43 +174,14 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     onSubmit && !primaryDisabled && !responseDisabled && !isCollapsed ? onSubmit : null,
   );
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the auto-advance timer when the question changes, input is disabled, or the panel unmounts
-  useEffect(() => {
-    const clearAutoAdvance = () => {
-      if (autoAdvanceTimerRef.current !== null) {
-        window.clearTimeout(autoAdvanceTimerRef.current);
-        autoAdvanceTimerRef.current = null;
-      }
-    };
-    if (disabled || activeQuestion?.id === undefined) clearAutoAdvance();
-    return clearAutoAdvance;
-  }, [activeQuestion?.id, disabled]);
-
   const handleOptionSelection = (questionId: string, optionValue: string) => {
-    if (disabled || isResponding) return;
-    if (activeQuestion?.multiSelect) {
-      onToggleOption(questionId, optionValue);
-      return;
-    }
-    if (!onToggleOption(questionId, optionValue)) return;
-    setOptimisticSingleSelect({ questionId, optionValue });
-    if (autoAdvanceTimerRef.current !== null) {
-      window.clearTimeout(autoAdvanceTimerRef.current);
-    }
-    autoAdvanceTimerRef.current = window.setTimeout(() => {
-      autoAdvanceTimerRef.current = null;
-      advance();
-    }, 200);
+    if (!responseDisabled) onToggleOption(questionId, optionValue);
   };
 
   const selectOptionFromShortcut = useEffectEvent(handleOptionSelection);
   const backgroundThread = use(BackgroundThreadContext);
   const handleWriteAnswer = () => {
     if (responseDisabled) return;
-    if (autoAdvanceTimerRef.current !== null) {
-      window.clearTimeout(autoAdvanceTimerRef.current);
-      autoAdvanceTimerRef.current = null;
-    }
     if (inlineAnswer.current) inlineAnswer.current.focus();
     else onWriteAnswer?.();
   };
@@ -328,11 +275,13 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     const questionLabel = gt`Question from ${{ title: duet.captain.name }}`;
     const useInlineSend =
       canWriteAnswer && questionIndex === 0 && primaryAction?.isLastQuestion === true;
-    const optionDescriptions = activeQuestion.options
-      .map((option) =>
-        option.description && option.description !== option.label ? option.description : null,
-      )
-      .filter(Boolean);
+    const optionDescriptions = selectedPendingUserInputOptionDescriptions(
+      activeQuestion,
+      progress.activeDraft,
+    );
+    const showPrimaryAction =
+      !useInlineSend ||
+      (!customAnswerActive && (activeQuestion.multiSelect || draftSelectedOptions?.some(Boolean)));
     return (
       <ComposerRequestCard.Root
         duet
@@ -373,18 +322,11 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                 <div className="flex flex-wrap gap-1.5">
                   {activeQuestion.options.map((option, index) => {
                     const value = option.value ?? option.label;
-                    const selected =
-                      draftSelectedOptions?.[index] === true ||
-                      (optimisticSingleSelect?.questionId === activeQuestion.id &&
-                        optimisticSingleSelect.optionValue === value);
+                    const selected = draftSelectedOptions?.[index] === true;
                     return (
                       <div key={value} className={cn("min-w-0", option.preview && "w-full")}>
                         <Pill
-                          tone={
-                            selected || (!activeQuestion.multiSelect && index === 0)
-                              ? "primary"
-                              : "soft"
-                          }
+                          tone={selected ? "primary" : "soft"}
                           role={activeQuestion.multiSelect ? "checkbox" : "radio"}
                           aria-checked={selected}
                           aria-description={option.description}
@@ -406,11 +348,11 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                     );
                   })}
                 </div>
-                {optionDescriptions.length > 0 ? (
-                  <p className="text-meta text-muted-foreground">
-                    {optionDescriptions.join(" · ")}
+                {optionDescriptions.map(({ value, description }) => (
+                  <p key={value} className="text-meta text-muted-foreground">
+                    {description}
                   </p>
-                ) : null}
+                ))}
                 {canWriteAnswer ? (
                   <ComposerRequestCard.AnswerField
                     ref={inlineAnswer}
@@ -427,10 +369,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         </ComposerBanner.Scroll>
         {!disabled &&
         canRespond &&
-        (prompt.dismissible ||
-          questionIndex > 0 ||
-          !useInlineSend ||
-          activeQuestion.multiSelect) ? (
+        (prompt.dismissible || questionIndex > 0 || showPrimaryAction) ? (
           <div className="flex flex-wrap justify-end gap-1.5">
             {prompt.dismissible ? (
               <Pill
@@ -446,7 +385,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                 {gt({ context: "button that goes to the previous question" })`Back`}
               </Pill>
             ) : null}
-            {onSubmit && (!useInlineSend || (activeQuestion.multiSelect && !customAnswerActive)) ? (
+            {onSubmit && showPrimaryAction ? (
               <Pill
                 tone="primary"
                 disabled={primaryDisabled || responseDisabled}
@@ -542,13 +481,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
             <ComposerRequestCard.Well density="options">
               {activeQuestion.options.map((option, index) => {
                 const optionValue = option.value ?? option.label;
-                const isOptimisticallySelected =
-                  optimisticSingleSelect?.questionId === activeQuestion.id &&
-                  optimisticSingleSelect.optionValue === optionValue;
-                const isSelected =
-                  isOptimisticallySelected || draftSelectedOptions?.[index] === true;
                 return (
-                  // The preview sits outside the row: it can hold links, and a click on a single-select option advances.
+                  // The preview sits outside the row so it can hold links.
                   <div key={`${activeQuestion.id}:${optionValue}`}>
                     <QuestionOptionRow
                       textAlign={questionTextAlign}
@@ -559,7 +493,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                           : null
                       }
                       multiSelect={activeQuestion.multiSelect === true}
-                      selected={isSelected}
+                      selected={draftSelectedOptions?.[index] === true}
                       shortcutKey={index < 9 ? `${shortcutBadgePrefix}${index + 1}` : null}
                       disabled={disabled || isResponding}
                       onSelect={() => handleOptionSelection(activeQuestion.id, optionValue)}

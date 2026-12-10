@@ -89,7 +89,6 @@ function setUserInputDraftOption(
       [question.id]: draft,
     },
   });
-  return draft;
 }
 
 function setUserInputDraftCustomAnswer(
@@ -434,7 +433,6 @@ export function useSelectedThreadRequests(focusRequestId: string | null = null) 
     requestId: RuntimeRequestId,
     question: ThreadUserInputQuestion,
     value: string,
-    options?: { readonly submitSingleChoice: boolean },
   ) => {
     if (!selectedThreadShell) return;
 
@@ -443,20 +441,7 @@ export function useSelectedThreadRequests(focusRequestId: string | null = null) 
       selectedThreadShell.id,
       requestId,
     );
-    const draft = setUserInputDraftOption(requestKey, question, value);
-    if (
-      options?.submitSingleChoice &&
-      activePendingUserInput?.requestId === requestId &&
-      activePendingUserInput.questions.length === 1 &&
-      !question.multiSelect
-    ) {
-      const { attachmentCount = 0, attachmentsBlocked = false } =
-        activePendingUserInputDrafts[question.id] ?? {};
-      const answers = buildPendingUserInputAnswers(activePendingUserInput.questions, {
-        [question.id]: { ...draft, attachmentCount, attachmentsBlocked },
-      });
-      return onSubmitUserInput(answers);
-    }
+    setUserInputDraftOption(requestKey, question, value);
   };
 
   const onDismissUserInput = async () => {

@@ -61,7 +61,6 @@ it("suspends question Enter and number shortcuts under an app modal and resumes 
       answers={{}}
       questionIndex={0}
       onToggleOption={onToggleOption}
-      onAdvance={vi.fn()}
       onDismiss={vi.fn()}
       onSubmit={onSubmit}
       onWriteAnswer={onWriteAnswer}
@@ -135,7 +134,6 @@ it("replaces a Duet choice and its description without advancing until Next", as
           );
           return true;
         }}
-        onAdvance={advance}
         onDismiss={vi.fn()}
         onSubmit={advance}
         primaryAction={{

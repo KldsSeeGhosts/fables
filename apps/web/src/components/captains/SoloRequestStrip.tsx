@@ -1,9 +1,9 @@
-/* oxlint-disable t3code/no-dot-separated-text -- the Duet dock uses the approved status and option description separators. */
 import { useAtomValue } from "@effect/atom-react";
 import { type CaptainId, type ScopedThreadRef } from "@t3tools/contracts";
 import {
   buildPendingUserInputAnswers,
   isPendingUserInputOptionSelected,
+  selectedPendingUserInputOptionDescriptions,
   setPendingUserInputCustomAnswer,
   togglePendingUserInputOptionSelection,
 } from "@t3tools/client-runtime/state/pending-user-input";
@@ -397,7 +397,7 @@ function QuestionFields({
           {canAnswer ? (
             <>
               <div className="flex flex-wrap gap-1.5">
-                {item.options.map((option, optionIndex) => {
+                {item.options.map((option) => {
                   const value = option.value ?? option.label;
                   const selected = isPendingUserInputOptionSelected(item, drafts[item.id], value);
                   const onClick = () =>
@@ -412,9 +412,7 @@ function QuestionFields({
                   return duet ? (
                     <ComposerRequestCard.Pill
                       key={value}
-                      tone={
-                        selected || (!item.multiSelect && optionIndex === 0) ? "primary" : "soft"
-                      }
+                      tone={selected ? "primary" : "soft"}
                       aria-pressed={selected}
                       aria-description={option.description}
                       disabled={disabled}
@@ -437,14 +435,14 @@ function QuestionFields({
                   );
                 })}
               </div>
-              {duet && item.options.some((option) => option.description) ? (
-                <p className="text-meta text-muted-foreground">
-                  {item.options
-                    .map((option) => option.description)
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-              ) : null}
+              {duet &&
+                selectedPendingUserInputOptionDescriptions(item, drafts[item.id]).map(
+                  ({ value, description }) => (
+                    <p key={value} className="text-meta text-muted-foreground">
+                      {description}
+                    </p>
+                  ),
+                )}
               {item.allowCustomAnswer !== false ? (
                 <SoloAnswerField
                   duet={duet}

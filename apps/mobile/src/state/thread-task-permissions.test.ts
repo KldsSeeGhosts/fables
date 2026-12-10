@@ -801,9 +801,7 @@ it.each([
   };
 
   for (const [question, value] of taps) {
-    await useSelectedThreadRequests().onSelectUserInputOption(requestId, question, value, {
-      submitSingleChoice: true,
-    });
+    useSelectedThreadRequests().onSelectUserInputOption(requestId, question, value);
   }
   expect(state.answer).not.toHaveBeenCalled();
   await useSelectedThreadRequests().onSubmitUserInput();

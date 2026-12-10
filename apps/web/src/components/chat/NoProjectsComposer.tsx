@@ -233,7 +233,6 @@ export function NoProjectsComposer({
           onResume={noop}
           onInterrupt={noop}
           onSelectActivePendingUserInputOption={() => false}
-          onAdvanceActivePendingUserInput={noop}
           onDismissActivePendingUserInput={noop}
           onPreviousActivePendingUserInputQuestion={noop}
           onChangeActivePendingUserInputCustomAnswer={noop}
