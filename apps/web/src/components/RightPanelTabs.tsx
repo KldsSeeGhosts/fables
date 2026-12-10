@@ -21,11 +21,13 @@ import {
 } from "../layout/PaneTabs";
 import { DUET_PROFILE_DEFAULT_WIDTH, findLayoutTab, type LayoutTab } from "../layout/layoutModel";
 import { preloadRightPanelSurface } from "./chat/rightPanelSurfacePreload";
-import type {
-  ContextMenuItem,
-  EnvironmentId,
-  PreviewSessionSnapshot,
-  ResolvedKeybindingsConfig,
+import {
+  isCaptainThreadId,
+  type ContextMenuItem,
+  type EnvironmentId,
+  type PreviewSessionSnapshot,
+  type ResolvedKeybindingsConfig,
+  type ThreadId,
 } from "@t3tools/contracts";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import {
@@ -152,6 +154,7 @@ export interface RightPanelTabsProps {
   selectionScope?: string | null;
   surfaces: readonly RightPanelSurface[];
   environmentId: EnvironmentId | null;
+  ownerThreadId?: ThreadId;
   activeSurfaceId: string | null;
   pendingSurfaceIds: ReadonlySet<string>;
   previewSessions: Readonly<Record<string, PreviewSessionSnapshot>>;
@@ -355,6 +358,7 @@ function PanelActionsNotch(props: { notched: boolean; hasActions: boolean; child
  * The focused launcher also supports arrows and explains unavailable surfaces.
  */
 function RightPanelEmptyState(props: {
+  isDuet: boolean;
   onClose: (() => void) | undefined;
   open: boolean;
   onAddBrowser: () => void;
@@ -468,6 +472,7 @@ function RightPanelEmptyState(props: {
         className="flex w-full max-w-110 flex-col gap-0.5 py-6"
       >
         <SurfaceLauncherRows
+          isDuet={props.isDuet}
           actions={actions}
           browserProfiles={props.browserProfiles}
           onAddBrowserInProfile={props.onAddBrowserInProfile}
@@ -1035,7 +1040,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     });
   };
 
+  const isDuet = props.ownerThreadId !== undefined && isCaptainThreadId(props.ownerThreadId);
   const addSurfaceActions = surfaceMenuActions({
+    isDuet,
     onNewThread: props.onNewThread,
     surfaces: {
       browser: {
@@ -1078,7 +1085,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         ? {
             subagents: {
               available: props.subagentsAvailable === true,
-              disabledReason: messages(SURFACE_DISABLED_REASONS.subagents),
+              disabledReason: messages(
+                isDuet ? msg("This thread has no Solos yet.") : SURFACE_DISABLED_REASONS.subagents,
+              ),
               onClick: props.onAddSubagents,
             },
           }
@@ -1382,6 +1391,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                 props.previewSessions,
                 props.terminalLabelsById,
                 messages,
+                props.ownerThreadId,
               ),
             }}`
           : gt`Workspace panel`
@@ -1497,6 +1507,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                           props.previewSessions,
                           props.terminalLabelsById,
                           messages,
+                          props.ownerThreadId,
                         )}
                         audio={tabAudioState(
                           previewTabId ? (props.desktopByTabId[previewTabId] ?? null) : null,
@@ -1617,6 +1628,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       >
         {props.activeSurfaceId === null ? (
           <RightPanelEmptyState
+            isDuet={isDuet}
             onClose={props.onClose}
             open={props.open ?? true}
             onAddBrowser={props.onAddBrowser}

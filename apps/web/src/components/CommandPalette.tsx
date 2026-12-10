@@ -59,6 +59,7 @@ import {
   type Project,
   resolveEnvironmentMachineKind,
   type ScopedProjectRef,
+  isCaptainThreadId,
 } from "@t3tools/contracts";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
@@ -1861,8 +1862,8 @@ function OpenCommandPaletteDialog(props: {
     actionItems.push({
       kind: "action",
       value: "action:open-thread-subagents",
-      searchTerms: ["subagents", "agents", "lineage", "delegated", "children", "panel"],
-      title: gt`Show subagents`,
+      searchTerms: ["subagents", "solos", "agents", "lineage", "delegated", "children", "panel"],
+      title: isCaptainThreadId(threadRef.threadId) ? gt`Show Solos` : gt`Show subagents`,
       disabled: !hasSubagents,
       icon: <BotIcon className={ITEM_ICON_CLASS} />,
       run: async () => {

@@ -167,6 +167,7 @@ export interface SurfaceMenuAction {
 /** The "+" menus' rows: a new thread when offered, then the launcher's surfaces in its order. */
 export function surfaceMenuActions(input: {
   readonly onNewThread?: (() => void) | undefined;
+  readonly isDuet?: boolean | undefined;
   readonly surfaces: Partial<
     Record<
       LauncherSurfaceKind,
@@ -195,7 +196,7 @@ export function surfaceMenuActions(input: {
     if (!surface) continue;
     actions.push({
       kind: entry.kind,
-      label: entry.label,
+      label: input.isDuet && entry.kind === "subagents" ? msg("Solos") : entry.label,
       icon: entry.icon,
       shortcut: entry.shortcut,
       available: surface.available,
@@ -462,6 +463,7 @@ function BrowserProfileChooser(props: {
  * profiles once there is more than one to choose between.
  */
 export function SurfaceLauncherRows(props: {
+  readonly isDuet?: boolean | undefined;
   readonly actions: readonly SurfaceLauncherAction[];
   readonly browserProfiles: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   readonly onAddBrowserInProfile: (profileId: string) => void;
@@ -475,6 +477,7 @@ export function SurfaceLauncherRows(props: {
         const action = props.actions.find((candidate) => candidate.kind === entry.kind);
         if (!action) return null;
         const Icon = entry.icon;
+        const isSolos = props.isDuet && entry.kind === "subagents";
         // Same choice the tab bar's "+" menu offers: the row opens the
         // default profile, the chevron picks another.
         const profileChooser =
@@ -488,8 +491,13 @@ export function SurfaceLauncherRows(props: {
           <DraftProjectRow
             key={entry.kind}
             icon={<Icon className="size-4 shrink-0 text-muted-foreground" />}
-            label={messages(entry.label)}
-            detail={action.available ? "" : (action.disabledReason ?? messages(entry.hint))}
+            label={messages(isSolos ? msg("Solos") : entry.label)}
+            detail={
+              action.available
+                ? ""
+                : (action.disabledReason ??
+                  messages(isSolos ? msg("No Solos in this thread yet.") : entry.hint))
+            }
             shortcut={entry.shortcut}
             disabled={!action.available}
             action={profileChooser}
@@ -576,6 +584,7 @@ function PullRequestCell(props: { readonly row: LauncherPullRequestRow }) {
 }
 
 export function SurfaceLauncherGrid(props: {
+  readonly isDuet: boolean;
   readonly actions: readonly SurfaceLauncherAction[];
   readonly pullRequest: LauncherPullRequestRow | null;
   readonly browserProfiles: ReadonlyArray<{ readonly id: string; readonly name: string }>;
@@ -602,7 +611,9 @@ export function SurfaceLauncherGrid(props: {
             <SurfaceLauncherCell
               key={entry.kind}
               icon={<Icon className="size-4 shrink-0 text-muted-foreground" />}
-              label={messages(entry.label)}
+              label={messages(
+                props.isDuet && entry.kind === "subagents" ? msg("Solos") : entry.label,
+              )}
               shortcut={entry.shortcut}
               action={
                 entry.kind === "browser" && props.browserProfiles.length > 1 ? (

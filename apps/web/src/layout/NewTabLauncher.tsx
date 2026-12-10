@@ -314,6 +314,7 @@ function NewTabLauncherBody({
             <div aria-hidden className="h-2 shrink-0" />
             <LauncherThreadLabel threadRef={contextThreadRef} projectId={contextProjectId} />
             <SurfaceLauncherGrid
+              isDuet={isCaptainThreadId(contextThreadRef.threadId)}
               actions={actions}
               pullRequest={pullRequest}
               browserProfiles={browserProfiles}

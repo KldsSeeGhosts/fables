@@ -282,6 +282,7 @@ export function LinkedThreadPane(props: {
     props.onBackToSubagents || props.onOpenInMainView
       ? (title: string) => (
           <SubagentPaneHeader
+            ownerThreadId={props.panelRef.threadId}
             title={title}
             onBackToSubagents={props.onBackToSubagents}
             onOpenInMainView={props.onOpenInMainView}

@@ -1,4 +1,4 @@
-import type { PreviewSessionSnapshot } from "@t3tools/contracts";
+import { isCaptainThreadId, type PreviewSessionSnapshot, type ThreadId } from "@t3tools/contracts";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabelsCopy";
 import { msg, type Msg } from "gt-react";
 
@@ -39,6 +39,7 @@ export function surfaceTabTitle(
   snapshot: PreviewSessionSnapshot | null | undefined,
   terminalLabel?: string,
   resolve: MessageResolver = m,
+  ownerThreadId?: ThreadId,
 ): string {
   switch (surface.kind) {
     case "workflow-run":
@@ -46,7 +47,9 @@ export function surfaceTabTitle(
     case "captain-brief":
       return resolve(msg({ context: "Duet or Chorus side panel" })`Profile`);
     case "subagents":
-      return resolve(msg("Subagents"));
+      return resolve(
+        ownerThreadId && isCaptainThreadId(ownerThreadId) ? msg("Solos") : msg("Subagents"),
+      );
     case "diff":
       return resolve(msg("Diff"));
     case "files":

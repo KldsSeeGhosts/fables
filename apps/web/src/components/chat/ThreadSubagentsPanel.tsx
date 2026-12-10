@@ -26,6 +26,7 @@ import {
 import { subagentRequest, threadFamilyRead } from "@t3tools/client-runtime/state/threads";
 import {
   AuthOrchestrationOperateScope,
+  isCaptainThreadId,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadShell,
   type ScopedThreadRef,
@@ -100,6 +101,7 @@ const TRIGGER_CLASS = "h-auto min-w-0 flex-1";
 
 interface PanelCtxValue {
   readonly threadRef: ScopedThreadRef;
+  readonly isDuet: boolean;
   readonly currentThread: Pick<
     OrchestrationV2ThreadShell,
     "projectId" | "worktreePath" | "branch"
@@ -360,7 +362,7 @@ function RemoteSubagentRow(props: {
     nonEmptyTitle(childShell?.title) ??
       nonEmptyTitle(titles.data?.[childRef.threadId]) ??
       nonEmptyTitle(subagent.title) ??
-      gt`Subagent`,
+      (ctx.isDuet ? gt`Solo` : gt`Subagent`),
   );
   const opener = useLinkedThreadOpener(ctx.threadRef, remoteChild, title);
   const provider = ctx.providersByEnvironment
@@ -453,7 +455,7 @@ function SubagentRowItem(props: {
       nonEmptyTitle(childShell?.title) ??
       nonEmptyTitle(subagent?.title) ??
       (subagent && subagent.prompt.trim().length > 0 ? promptTitle(subagent.prompt) : null) ??
-      gt`Subagent`,
+      (ctx.isDuet ? gt`Solo` : gt`Subagent`),
   );
   const childSelection =
     subagent?.origin === "app_owned" ? childShell?.modelSelection : subagent?.modelSelection;
@@ -732,11 +734,15 @@ function SubagentRowItem(props: {
                   label={
                     stopTarget.kind === "workflow"
                       ? gt`Stop entire workflow`
-                      : gt`Stop subagent ${{ threadTitle: title }}`
+                      : ctx.isDuet
+                        ? gt`Stop Solo ${{ threadTitle: title }}`
+                        : gt`Stop subagent ${{ threadTitle: title }}`
                   }
                   tooltip={
                     stopTarget.kind === "workflow" ? (
                       <T>Stop entire workflow</T>
+                    ) : ctx.isDuet ? (
+                      <T>Stop Solo</T>
                     ) : (
                       <T>Stop subagent</T>
                     )
@@ -815,6 +821,8 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
   const m = useMessages();
   const navigate = useNavigate();
   const { environmentId, threadId } = threadRef;
+  const isDuet = isCaptainThreadId(threadId);
+  const loadError = isDuet ? gt`Could not load Solos` : gt`Could not load subagents`;
 
   useOpenThreadFamily(threadRef, true);
   const familyReadState = threadFamilyRead(
@@ -868,7 +876,11 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
       toastManager.add({
         type: "error",
         title:
-          target.kind === "workflow" ? gt`Could not stop workflow` : gt`Could not stop subagent`,
+          target.kind === "workflow"
+            ? gt`Could not stop workflow`
+            : isDuet
+              ? gt`Could not stop Solo`
+              : gt`Could not stop subagent`,
       });
     }
   };
@@ -893,11 +905,11 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
           <>
             <BotIcon aria-hidden className="size-6 text-muted-foreground/60" />
             <p className="text-label">
-              {familyReadState === "failed" ? (
-                <T>Could not load subagents</T>
-              ) : (
-                <T>No subagents yet</T>
-              )}
+              {familyReadState === "failed"
+                ? loadError
+                : isDuet
+                  ? gt`No Solos yet`
+                  : gt`No subagents yet`}
             </p>
             {familyReadState === "failed" ? (
               <Button
@@ -919,6 +931,7 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
       <PanelCtx
         value={{
           threadRef,
+          isDuet,
           currentThread,
           currentProject: projects.find((project) => project.id === currentThread?.projectId),
           projects,
@@ -949,16 +962,17 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
         <div data-testid="thread-subagents-panel" className="flex h-full min-h-0 flex-col">
           <ScrollArea scrollFade className="min-h-0 flex-1">
             <div className="flex flex-col p-1.5">
-              <ul aria-label={gt`Subagents`} className="m-0 flex list-none flex-col p-0">
+              <ul
+                aria-label={isDuet ? gt`Solos` : gt`Subagents`}
+                className="m-0 flex list-none flex-col p-0"
+              >
                 {overview.rows.map((row) => (
                   <SubagentRowItem key={row.key} row={row} />
                 ))}
               </ul>
               {familyReadState === "failed" ? (
                 <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/60 px-2 pt-2 text-meta text-muted-foreground">
-                  <span className="min-w-0 truncate">
-                    <T>Could not load subagents</T>
-                  </span>
+                  <span className="min-w-0 truncate">{loadError}</span>
                   <Button
                     size="xs"
                     variant="secondary"
@@ -976,13 +990,21 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
               {summarizeSubagentStatuses(overview.statuses, m)}
             </span>
             <span className="shrink-0 tabular-nums">
-              {gt`${plural(
-                { count: overview.totalCount },
-                {
-                  one: part`${{ count: overview.totalCount }} subagent`,
-                  other: part`${{ count: overview.totalCount }} subagents`,
-                },
-              )}`}
+              {isDuet
+                ? gt`${plural(
+                    { count: overview.totalCount },
+                    {
+                      one: part`${{ count: overview.totalCount }} Solo`,
+                      other: part`${{ count: overview.totalCount }} Solos`,
+                    },
+                  )}`
+                : gt`${plural(
+                    { count: overview.totalCount },
+                    {
+                      one: part`${{ count: overview.totalCount }} subagent`,
+                      other: part`${{ count: overview.totalCount }} subagents`,
+                    },
+                  )}`}
             </span>
           </footer>
         </div>

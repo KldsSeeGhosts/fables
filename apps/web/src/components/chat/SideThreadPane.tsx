@@ -14,6 +14,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
+  isCaptainThreadId,
   isOrchestrationV2WorkActive,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
@@ -69,6 +70,7 @@ import { useCaptain } from "../captains/useCaptain";
 import { SoloPaneHeader } from "./SoloPaneHeader";
 
 export function SubagentPaneHeader(props: {
+  readonly ownerThreadId: ScopedThreadRef["threadId"];
   readonly title?: string | undefined;
   readonly leading?: ReactNode;
   readonly trailing?: ReactNode;
@@ -77,6 +79,9 @@ export function SubagentPaneHeader(props: {
   readonly onClose?: (() => void) | undefined;
 }) {
   const gt = useGT();
+  const backLabel = isCaptainThreadId(props.ownerThreadId)
+    ? gt`Back to Solos`
+    : gt`Back to subagents`;
   return (
     <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-border/60 pr-1.5 pl-2">
       {props.onBackToSubagents ? (
@@ -85,13 +90,13 @@ export function SubagentPaneHeader(props: {
             <Button
               variant="ghost-muted"
               size="icon-xs"
-              aria-label={gt`Back to subagents`}
+              aria-label={backLabel}
               onClick={props.onBackToSubagents}
             >
               <ArrowLeftIcon />
             </Button>
           }
-          label={gt`Back to subagents`}
+          label={backLabel}
           side="bottom"
         />
       ) : null}
@@ -405,6 +410,7 @@ export default function SideThreadPane(props: {
         <SoloPaneHeader shell={shell} title={title} />
       ) : (
         <SubagentPaneHeader
+          ownerThreadId={parentRef.threadId}
           onBackToSubagents={props.onBackToSubagents}
           onOpenInMainView={thread !== null ? props.onOpenInMainView : undefined}
           onClose={props.onClose}

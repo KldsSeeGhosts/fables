@@ -291,7 +291,7 @@ function DraggedContentLabel({ source }: { source: LayoutDragContentSource }) {
   return (
     <GhostLabel
       icon={<ThreadSurfaceTabIcon threadRef={source.threadRef} surface={source.surface} />}
-      title={surfaceTabTitle(source.surface, null, undefined, messages)}
+      title={surfaceTabTitle(source.surface, null, undefined, messages, source.threadRef.threadId)}
     />
   );
 }

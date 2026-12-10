@@ -5,16 +5,20 @@ import { SURFACE_LAUNCHER_ENTRIES, surfaceMenuActions } from "./SurfaceLauncher"
 vi.mock("@pierre/diffs/worker/worker.js?worker", () => ({ default: vi.fn() }));
 
 describe("surface launcher entries", () => {
-  it("offers subagents with the A shortcut", () => {
+  it.each([
+    { isDuet: false, label: "Subagents" },
+    { isDuet: true, label: "Solos" },
+  ])("offers $label with the A shortcut", ({ isDuet, label }) => {
     const entry = SURFACE_LAUNCHER_ENTRIES.find((candidate) => candidate.kind === "subagents");
     expect(entry?.shortcut).toBe("A");
     const actions = surfaceMenuActions({
+      isDuet,
       surfaces: {
         subagents: { available: true, onClick: () => undefined },
       },
     });
     expect(actions).toContainEqual(
-      expect.objectContaining({ kind: "subagents", shortcut: "A", available: true }),
+      expect.objectContaining({ kind: "subagents", label, shortcut: "A", available: true }),
     );
   });
 

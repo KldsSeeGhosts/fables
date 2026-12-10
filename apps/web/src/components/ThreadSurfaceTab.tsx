@@ -626,6 +626,7 @@ function ThreadSurfacePane({
       keybindings={keybindings}
       surfaces={[surface]}
       environmentId={threadRef.environmentId}
+      ownerThreadId={threadRef.threadId}
       activeSurfaceId={surface.id}
       pendingSurfaceIds={EMPTY_PENDING}
       previewSessions={previewState.sessions}

@@ -75,12 +75,14 @@ export function surfaceTitle(
   sessions: Readonly<Record<string, PreviewSessionSnapshot>>,
   terminalLabelsById: ReadonlyMap<string, string>,
   resolve: MessageResolver = m,
+  ownerThreadId?: ThreadId,
 ): string {
   return surfaceTabTitle(
     surface,
     surface.kind === "preview" && surface.resourceId ? sessions[surface.resourceId] : null,
     surface.kind === "terminal" ? terminalLabelsById.get(surface.activeTerminalId) : undefined,
     resolve,
+    ownerThreadId,
   );
 }
 

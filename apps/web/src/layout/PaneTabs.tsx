@@ -1788,7 +1788,13 @@ export function useLayoutTabLabel(tab: LayoutTab): {
         : null);
     const title = surface
       ? (sideChat?.title ??
-        surfaceTabTitle(surface, preview, terminal?.state.summary?.label, messages))
+        surfaceTabTitle(
+          surface,
+          preview,
+          terminal?.state.summary?.label,
+          messages,
+          threadRef?.threadId,
+        ))
       : terminalRef
         ? terminalTabTitle(activeTerminalId, terminal?.state.summary?.label, messages)
         : gt({ context: "a side panel tab with no known kind" })`Surface`;
