@@ -113,7 +113,7 @@ export function ThreadDetailsSection({
             id={contentId}
             ref={contentRef}
             hidden={collapsed}
-            className="flex flex-col rounded-xl bg-(--details-group-fill,var(--card)) p-1 inset-ring inset-ring-(--details-group-rim,var(--border)) empty:hidden"
+            className="flex flex-col rounded-2xl bg-(--details-group-fill,var(--card)) p-1 inset-ring inset-ring-(--details-group-rim,var(--border)) empty:hidden"
           >
             {children}
           </div>

@@ -47,6 +47,7 @@ import {
   type ThreadDetailsUsageInput,
 } from "./ThreadDetailsUsage";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
+import { ThreadDetailsHeaderCard } from "./ThreadDetailsHeader";
 import { ThreadDetailsTasks } from "./ThreadDetailsTasks";
 import type { TaskListPlan } from "@t3tools/client-runtime/state/thread-execution";
 import { ThreadDetailsItemsMenuItems } from "./ThreadDetailsItemsMenu";
@@ -395,6 +396,23 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
             >
               {duet ? (
                 <>
+                  {props.isServerThread ? (
+                    <ThreadDetailsHeaderCard
+                      threadRef={activeThreadRef}
+                      meters={
+                        visible.context ? (
+                          <ThreadDetailsContext
+                            usage={props.usage.contextWindow}
+                            captainContextDiagnostics={props.usage.captainContextDiagnostics}
+                            onCompact={props.onCompactContext}
+                            compactUnavailableReason={props.compactUnavailableReason}
+                            // A fresh Duet keeps its Compact control before any usage arrives.
+                            compactWithoutUsage={captain !== undefined}
+                          />
+                        ) : null
+                      }
+                    />
+                  ) : null}
                   {captain ? (
                     <ThreadDetailsDuet captain={captain} threadRef={activeThreadRef} />
                   ) : null}
@@ -518,7 +536,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                       </div>
                     </ThreadDetailsSection>
                   ) : null}
-                  {visible.usage || visible.context ? (
+                  {visible.usage ? (
                     <ThreadDetailsSection
                       title={gt({
                         context: "thread details section: usage limits and context window",
@@ -526,22 +544,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                       flat
                     >
                       <div className="grid grid-cols-[1rem_minmax(0,max-content)_minmax(min-content,1fr)] gap-x-2.5 ps-2.5 pe-2">
-                        {visible.usage ? (
-                          <ThreadDetailsUsage
-                            {...props.usage}
-                            environmentId={props.environmentId}
-                          />
-                        ) : null}
-                        {visible.context ? (
-                          <ThreadDetailsContext
-                            usage={props.usage.contextWindow}
-                            captainContextDiagnostics={props.usage.captainContextDiagnostics}
-                            onCompact={props.onCompactContext}
-                            compactUnavailableReason={props.compactUnavailableReason}
-                            // A fresh Duet keeps its Compact control before any usage arrives.
-                            compactWithoutUsage={captain !== undefined}
-                          />
-                        ) : null}
+                        <ThreadDetailsUsage {...props.usage} environmentId={props.environmentId} />
                       </div>
                     </ThreadDetailsSection>
                   ) : null}

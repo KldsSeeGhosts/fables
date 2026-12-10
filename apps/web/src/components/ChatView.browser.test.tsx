@@ -2931,7 +2931,8 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   await page.viewport(1280, 900);
   await screen.getByRole("button", { name: "Toggle details" }).click();
   const profile = page.getByRole("region", { name: "Thread details" });
-  const paneHeading = page.getByRole("heading", { name: "Details", exact: true });
+  // The pane opens on the Duet's own header: its name and status.
+  const paneHeading = page.getByRole("heading", { name: "Maria", exact: true, level: 2 });
   await expect.element(paneHeading).toBeVisible();
   expect(activeSurface()).toBe("captain-brief");
   const lineageRow = profile.getByRole("button", { name: /Review the layout, Working/ });

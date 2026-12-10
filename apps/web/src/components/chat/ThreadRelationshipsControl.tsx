@@ -2032,25 +2032,50 @@ export function ThreadDetailsDuetSolos(props: {
         driver={provider?.driver ?? subagent?.driver}
         status={status}
         model={modelSlug ? soloModelLabel(modelSlug, provider) : null}
+        time={
+          status === "unknown"
+            ? undefined
+            : {
+                status,
+                activityAtMs: captainTaskActivityMs({ status, thread, subagent }),
+                finishedAtMs: captainTaskFinishedMs({ thread, subagent }),
+              }
+        }
         unavailable={props.unavailable}
       />
     );
   };
   return (
-    <ThreadDetailsSection title={gt`Solos`} flat data-duet-solos>
+    <ThreadDetailsSection
+      title={gt`Solos`}
+      flat
+      data-duet-solos
+      summary={
+        rows.length > 0
+          ? gt`${plural({ count: rows.length }, { one: gtPart`${{ count: rows.length }} running`, other: gtPart`${{ count: rows.length }} running` })}`
+          : undefined
+      }
+    >
       {rows.length === 0 ? (
-        <p
-          className="flex h-10 items-center ps-2.5 text-meta text-muted-foreground"
-          data-duet-solos-empty
-        >
-          {gt`No Solos running`}
-        </p>
+        <div className="flex items-center gap-3 px-2.5 pt-3 pb-2.5" data-duet-solos-empty>
+          <SoloMoon
+            driver={null}
+            state={soloMoonState("ready")}
+            disc
+            size={32}
+            className="size-8 opacity-70"
+          />
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            <span className="text-meta [--text-meta--font-weight:500] text-foreground">{gt`No Solos running`}</span>
+            <span className="text-caption leading-4 text-muted-foreground">
+              {gt`Work ${{ name: props.captain.name }} hands off shows up here.`}
+            </span>
+          </span>
+        </div>
       ) : (
-        <>
-          {rows.map(renderSolo)}
-          <span aria-hidden className="mx-2.5 my-1 h-px bg-(--details-group-rim,var(--border))" />
-        </>
+        <div className="flex flex-col gap-1">{rows.map(renderSolo)}</div>
       )}
+      <span aria-hidden className="mx-2.5 my-1 h-px bg-(--details-group-line,var(--border))" />
       <ThreadDetailsControl
         part="choice"
         tone="muted"
@@ -2076,6 +2101,7 @@ function DuetDetailsSolo({
   driver,
   status,
   model,
+  time,
   unavailable,
 }: {
   panelRef: ScopedThreadRef;
@@ -2084,6 +2110,7 @@ function DuetDetailsSolo({
   driver: OrchestrationV2Subagent["driver"] | undefined;
   status: CaptainTaskStatus;
   model: string | null;
+  time: SoloTimeInput | undefined;
   unavailable: boolean;
 }) {
   const gt = useGT();
@@ -2108,21 +2135,24 @@ function DuetDetailsSolo({
       data-duet-solo={isActiveDuetSoloStatus(status) ? "live" : "finished"}
       aria-label={gt`${{ title }}, ${{ status: label }}. Open Solo`}
       disabled={unavailable || target === null || (remote !== null && linked === null)}
-      className="min-h-12 sm:min-h-12"
+      data-duet-solo-status={status}
+      className="min-h-14 sm:min-h-14"
       {...open}
     >
       <SoloMoon
         driver={driver ?? null}
         state={soloMoonState(status)}
         disc
-        size={28}
-        className="me-1 size-7"
+        size={34}
+        className="me-0.5 size-[34px]"
       />
-      <span className="grid min-w-0 flex-1 gap-px">
-        <span className="truncate text-meta leading-5 text-foreground">{title}</span>
-        {model ? (
-          <span className="truncate text-caption leading-4 text-muted-foreground">{model}</span>
-        ) : null}
+      <span className="grid min-w-0 flex-1 gap-0.5">
+        <span className="truncate text-meta leading-5 [--text-meta--font-weight:500] text-strong-foreground">
+          {title}
+        </span>
+        <span className="flex min-w-0 text-caption leading-4 text-muted-foreground">
+          <SoloMetaParts model={model} effort={null} speed={null} time={time} />
+        </span>
       </span>
       {status === "unknown" ? null : <SoloStatusChip status={status} pill />}
     </ThreadDetailsControl>

@@ -50,10 +50,11 @@ html:root[data-app-shell="duet"] {
   --duet-details-tray-fill: var(--muted);
   --duet-details-tray-stroke: var(--duet-hairline);
   --duet-details-card-fill: var(--card);
-  /* The details pane is an inspector: groups of rows raised on a recessed plane. */
-  --details-pane-fill: var(--duet-details-tray-fill);
-  --details-group-fill: var(--duet-details-card-fill);
-  --details-group-rim: var(--duet-details-tray-stroke);
+  /* The details pane continues v0.13's Duet profile: soft cards on the page colour. */
+  --details-pane-fill: var(--background);
+  --details-group-fill: var(--duet-card);
+  --details-group-rim: transparent;
+  --details-group-line: color-mix(in srgb, var(--foreground) 7%, transparent);
 
   /* The light message surface is nearly the page colour; tint it so the bubble separates. */
   @variant light {
@@ -126,10 +127,48 @@ html:root[data-app-shell="duet"] {
     height: 12px;
   }
 
-  /* The pane's rows read as one family with the groups they sit in. */
+  /* The pane's rows read as one family with the groups they sit in. Its head takes a band of
+     the sidebar's deep dusk, a fixed Fables hue, so it reads the same in every theme. */
   [data-thread-details-pane] {
     --muted-foreground: var(--duet-details-popover-muted);
     --dim-foreground: var(--duet-details-popover-muted);
+    --chorus-sky: #4f48b5;
+    --details-sky-band: color-mix(in oklab, var(--chorus-sky) 15%, var(--background));
+    --details-identity-ring: var(--details-sky-band);
+    --details-chip-fill: color-mix(in oklab, var(--chorus-sky) 9%, var(--duet-card));
+    --details-chip-hover: color-mix(in oklab, var(--chorus-sky) 15%, var(--duet-card));
+    background: linear-gradient(
+        to bottom,
+        var(--details-sky-band),
+        color-mix(in oklab, var(--chorus-sky) 8%, var(--background)) 8rem,
+        var(--background) 15rem
+      )
+      var(--background);
+
+    @variant dark {
+      --chorus-sky: #aaa4f6;
+      --details-sky-band: color-mix(in oklab, var(--chorus-sky) 12%, var(--background));
+      --details-chip-fill: color-mix(in oklab, var(--chorus-sky) 10%, var(--duet-card));
+      --details-chip-hover: color-mix(in oklab, var(--chorus-sky) 16%, var(--duet-card));
+    }
+  }
+
+  [data-details-meters] {
+    border: 1px solid color-mix(in oklab, var(--chorus-sky) 16%, transparent);
+    background: color-mix(in oklab, var(--chorus-sky) 6%, var(--background));
+  }
+
+  /* A Solo waiting on the user keeps a warm wash in the list, as its chip does. */
+  [data-duet-solo-status="needs-input"] {
+    background: color-mix(in oklab, var(--duet-needs-input) 8%, transparent);
+
+    &:hover {
+      background: color-mix(in oklab, var(--duet-needs-input) 13%, transparent);
+    }
+  }
+
+  [data-details-identity-tile] {
+    background: var(--details-chip-fill);
   }
 
   /* A dark field well would read as a hole in a raised group. */

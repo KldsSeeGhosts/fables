@@ -1,9 +1,22 @@
 import { AuthOrchestrationReadScope, type Captain, type ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
-import { BookOpenTextIcon, BrainIcon, NotebookPenIcon, ScrollTextIcon } from "lucide-react";
+import {
+  deriveDuetPendingBackgroundTasks,
+  presentPendingBackgroundWork,
+} from "@t3tools/client-runtime/state/thread-execution";
+import {
+  BookOpenTextIcon,
+  BrainIcon,
+  ClockIcon,
+  NotebookPenIcon,
+  ScrollTextIcon,
+  TerminalIcon,
+  UsersIcon,
+} from "lucide-react";
 
-import { useQuietThreadShell } from "../../state/entities";
+import { useClientSettings } from "../../hooks/useSettings";
+import { useQuietThreadProjection, useQuietThreadShell } from "../../state/entities";
 import { useEnvironment } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -20,6 +33,8 @@ import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { ThreadDetailsDuetSolos } from "./ThreadRelationshipsControl";
+import { resolveThreadDetailsVisibility } from "./threadDetailsItems";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 /** What a Duet adds to the details every thread shares: its Solos, schedule and documents. */
 export function ThreadDetailsDuet({
@@ -41,6 +56,7 @@ export function ThreadDetailsDuet({
   });
   return (
     <>
+      {unavailable ? null : <DuetBackgroundWork threadRef={threadRef} />}
       <ThreadDetailsDuetSolos
         environmentId={threadRef.environmentId}
         threadId={threadRef.threadId}
@@ -64,6 +80,50 @@ export function ThreadDetailsDuet({
         <CaptainProfileDialogs profile={profile} />
       ) : null}
     </>
+  );
+}
+
+/** Commands and monitors the Duet left running between turns. */
+function DuetBackgroundWork({ threadRef }: { threadRef: ScopedThreadRef }) {
+  const gt = useGT();
+  const m = useMessages();
+  const visible = useClientSettings((settings) => resolveThreadDetailsVisibility(settings).tasks);
+  const projection = useQuietThreadProjection(threadRef)?.projection ?? null;
+  const shell = useQuietThreadShell(threadRef);
+  const work = visible
+    ? presentPendingBackgroundWork(deriveDuetPendingBackgroundTasks(projection, shell), m, "solo")
+    : null;
+  if (!work) return null;
+  return (
+    <ThreadDetailsSection title={gt`Background work`} flat>
+      <div className="flex max-h-48 flex-col overflow-y-auto">
+        {work.items.map((item) => {
+          const Icon =
+            item.kind === "subagent"
+              ? UsersIcon
+              : item.kind === "monitor"
+                ? ClockIcon
+                : TerminalIcon;
+          return (
+            <div
+              key={item.taskId}
+              className="flex min-h-9 items-center gap-2.5 ps-2.5 pe-2 text-meta"
+            >
+              <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              <SharedTooltipTrigger
+                label={`${item.label} (${item.taskId})`}
+                render={<span className="min-w-0 flex-1 truncate" />}
+              >
+                {item.label}
+              </SharedTooltipTrigger>
+              <span className="shrink-0 rounded-full bg-(--duet-working-text,var(--info-foreground))/10 px-2 py-0.5 text-caption [--text-caption--font-weight:500] text-(--duet-working-text,var(--info-foreground))">
+                {gt({ context: "status of background work" })`Running`}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </ThreadDetailsSection>
   );
 }
 

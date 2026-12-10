@@ -11115,11 +11115,18 @@
     },
     "개 더 보기"
   ],
+  "a3a757da09429992": "Background work",
   "b9b1370cd56c56cd": "지침",
   "6482e2a9cf0a762a": "노트",
   "c534ae305878091b": "Memories",
   "942cf64e5d4d4ab4": "다이제스트",
   "1472e4ebd2fcf396": "Library",
+  "4155df65a5231b95": "Ready",
+  "2b277beabf856379": "Failed",
+  "548b067df1669e99": "Offline",
+  "aa33bea104f1fdb0": "Solo",
+  "c64ab020a8d1c210": "모델",
+  "0e0d67d57aec062b": "Change the model from the current conversation with operating access.",
   "35e3215e8ad8e268": ["이슈 ", ["key"], ": ", ["title"]],
   "0d98ad687ea383e8": [
     [
@@ -11467,7 +11474,17 @@
   ],
   "f3867dc4375508d8": "사이드 채팅",
   "1340ce9b41754fe7": [["count"], "개 실행 중"],
+  "7a101aceb8045610": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], "개 실행 중"]
+      }
+    ]
+  ],
   "fc1a3d15d6f46f12": "No Solos running",
+  "44a92ebc6c598650": ["Work ", ["name"], " hands off shows up here."],
   "11e42df97fdeca5c": "History",
   "89dbdb4e59a009c0": [
     {
@@ -19007,7 +19024,6 @@
   "ac497701853768ee": [["provider"], "이(가) 꺼져 있습니다."],
   "200ff55eaf23c2f1": [["provider"], "을(를) 사용할 수 없습니다."],
   "97c143e17621f8a1": "기본 모델이 저장되지 않았습니다",
-  "c64ab020a8d1c210": "모델",
   "3ff3dc70aa94787d": "이 프로젝트의 새 스레드에 사용할 모델입니다.",
   "d7aedaf2fd73c419": "자동으로 선택되는 새 스레드의 기본 모델입니다. 프로젝트별로 재정의할 수 있습니다.",
   "da6b32170d640ab8": "새 스레드의 기본 모델입니다. 프로젝트별로 재정의할 수 있습니다.",
@@ -22914,15 +22930,6 @@
     ]
   ],
   "14eb31f3eb6dda11": "업데이트",
-  "7a101aceb8045610": [
-    [
-      "count",
-      "plural",
-      {
-        "other": [["count"], "개 실행 중"]
-      }
-    ]
-  ],
   "c8bac68c57d8335f": [
     "서버를",
     " ",

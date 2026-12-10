@@ -11796,11 +11796,18 @@
     },
     " de plus"
   ],
+  "a3a757da09429992": "Background work",
   "b9b1370cd56c56cd": "Instructions",
   "6482e2a9cf0a762a": "Notes",
   "c534ae305878091b": "Souvenirs",
   "942cf64e5d4d4ab4": "Synthèse",
   "1472e4ebd2fcf396": "Library",
+  "4155df65a5231b95": "Ready",
+  "2b277beabf856379": "Failed",
+  "548b067df1669e99": "Offline",
+  "aa33bea104f1fdb0": "Solo",
+  "c64ab020a8d1c210": "Modèle",
+  "0e0d67d57aec062b": "Change the model from the current conversation with operating access.",
   "35e3215e8ad8e268": ["Ticket ", ["key"], " : ", ["title"]],
   "0d98ad687ea383e8": [
     [
@@ -12165,7 +12172,18 @@
   ],
   "f3867dc4375508d8": "Discussions annexes",
   "1340ce9b41754fe7": [["count"], " en cours"],
+  "7a101aceb8045610": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " en cours"],
+        "other": [["count"], " en cours"]
+      }
+    ]
+  ],
   "fc1a3d15d6f46f12": "No Solos running",
+  "44a92ebc6c598650": ["Work ", ["name"], " hands off shows up here."],
   "11e42df97fdeca5c": "History",
   "89dbdb4e59a009c0": [
     "Échec de ",
@@ -19955,7 +19973,6 @@
   "ac497701853768ee": [["provider"], " est désactivé."],
   "200ff55eaf23c2f1": [["provider"], " n’est pas disponible."],
   "97c143e17621f8a1": "Modèle par défaut non enregistré",
-  "c64ab020a8d1c210": "Modèle",
   "3ff3dc70aa94787d": "Modèle des nouveaux fils de ce projet.",
   "d7aedaf2fd73c419": "Modèle par défaut des nouveaux fils, sélectionné automatiquement. Les projets peuvent le remplacer.",
   "da6b32170d640ab8": "Modèle par défaut des nouveaux fils. Les projets peuvent le remplacer.",
@@ -23993,16 +24010,6 @@
     ]
   ],
   "14eb31f3eb6dda11": "Mettre à jour",
-  "7a101aceb8045610": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " en cours"],
-        "other": [["count"], " en cours"]
-      }
-    ]
-  ],
   "c8bac68c57d8335f": [
     "Serveurs vers",
     " ",
