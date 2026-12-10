@@ -270,7 +270,7 @@ it("shows an idle channel's scope and compact activity time, with its details on
   await expect.element(page.getByText("Ready", { exact: true })).toBeVisible();
 });
 
-it("puts working status beside the Duet name and its project icon below", async () => {
+it("puts working status beside the Duet name and project icons before Solo moons below", async () => {
   const project = {
     id: ProjectId.make("project"),
     environmentId,
@@ -290,12 +290,20 @@ it("puts working status beside the Duet name and its project icon below", async 
   expect(lines?.[0]?.textContent).toBe("MariaWorking");
   expect(lines?.[1]?.querySelector('[aria-label="Fables"]')).not.toBeNull();
   expect(lines?.[1]?.querySelector('[data-slot="project-monogram"]')).not.toBeNull();
-  // The running Solo leads the second line as a mini-moon, before the project icons.
+  // Project icons hold the start of the second line; running Solos follow as mini-moons.
   const moons = lines?.[1]?.querySelectorAll<HTMLElement>(
     "[data-duet-solo-moons] [data-solo-moon]",
   );
   expect([...(moons ?? [])].map((moon) => moon.dataset.soloMoon)).toEqual(["working"]);
-  expect(lines?.[1]?.firstElementChild?.hasAttribute("data-duet-solo-moons")).toBe(true);
+  expect(
+    [...(lines?.[1]?.children ?? [])].map((part) =>
+      part.hasAttribute("data-duet-scope-icons")
+        ? "projects"
+        : part.hasAttribute("data-duet-solo-moons")
+          ? "moons"
+          : "other",
+    ),
+  ).toEqual(["projects", "moons"]);
   const avatar = row.element().querySelector("[data-captain-avatar]")!;
   expect(avatar.getAttribute("data-captain-state")).toBe("working");
   expect(getComputedStyle(avatar).animationName).toBe("none");
@@ -891,7 +899,7 @@ it("keeps an offline Chorus home's reachability apart from its work", async () =
   await expect.element(page.getByText("Activity unknown", { exact: true })).toBeVisible();
 });
 
-it("shows a time for a finished reply and keeps Done in its hover card until opened", async () => {
+it("labels a finished reply Done until opened, then shows a muted time", async () => {
   const running = {
     ...primary,
     lastVisitedAt: visitedBeforeReply,
@@ -913,9 +921,10 @@ it("shows a time for a finished reply and keeps Done in its hover card until ope
   await screen.rerender(rowOf({ primary: finished }));
   const done = screen.getByRole("button", { name: "Maria, Done, All workspace, Coordinator" });
   await expect.element(done).toBeVisible();
-  expect(done.element().textContent).toBe("Maria10m");
-  await userEvent.hover(done);
-  await expect.element(page.getByText("Done", { exact: true })).toBeVisible();
+  expect(done.element().textContent).toBe("MariaDone");
+  const doneLabel = done.element().querySelector('[data-duet-live="done"]');
+  expect(doneLabel?.className).toContain("text-success-foreground");
+  expect(done.element().querySelector(".tabular-nums")).toBeNull();
   expect(
     done.element().querySelector("[data-captain-avatar]")?.getAttribute("data-captain-state"),
   ).toBe("idle");
@@ -926,6 +935,9 @@ it("shows a time for a finished reply and keeps Done in its hover card until ope
   const quiet = screen.getByRole("button", { name: "Maria, Ready, All workspace, Coordinator" });
   await expect.element(quiet).toBeVisible();
   expect(quiet.element().textContent).toBe("Maria10m");
+  expect(quiet.element().querySelector(".tabular-nums")?.className).toContain(
+    "text-muted-foreground",
+  );
 });
 
 it("ranks Approval over Input over Done, and labels an unseen failure Failed", async () => {

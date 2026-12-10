@@ -416,8 +416,7 @@ function DuetChannelRow({
     : busy
       ? "text-(--duet-working-text)"
       : (statusStyle?.className ?? "text-muted-foreground");
-  const showStatus =
-    archived || activityUnknown || (statusKind !== "quiet" && (isChorus || statusKind !== "done"));
+  const showStatus = archived || activityUnknown || statusKind !== "quiet";
   // The label is a sibling button over the row, so the row itself stays one button.
   const requestButton = requestKind !== undefined && oldestRequest !== undefined;
 
@@ -496,7 +495,7 @@ function DuetChannelRow({
                   {rowStatus}
                 </span>
               ) : lastActiveAt !== undefined ? (
-                <span className={cn("shrink-0 text-meta tabular-nums", statusColor)}>
+                <span className="shrink-0 text-meta text-muted-foreground tabular-nums">
                   <SidebarRelativeTimeLabel timestamp={lastActiveAt} />
                 </span>
               ) : null}
@@ -509,12 +508,12 @@ function DuetChannelRow({
                 </>
               ) : (
                 <>
+                  <DuetScopeIcons scoped={scoped} total={projectCount} />
                   <DuetSoloMoons
                     environmentId={environmentId}
                     solos={activity.solos}
                     offline={offline}
                   />
-                  <DuetScopeIcons scoped={scoped} total={projectCount} />
                 </>
               )}
             </span>
