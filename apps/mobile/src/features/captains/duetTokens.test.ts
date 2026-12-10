@@ -72,7 +72,6 @@ describe("duetTokens", () => {
       const tokens = resolveDuetTokens("ksg-salon", appearance, variables);
       expect(tokens.background).toBe(colors.canvas);
       expect(tokens.foreground).toBe(colors.text);
-      expect(tokens.bubble).toBe(colors.messageSurface);
       expect(tokens.row).toBe(colors.sidebarRowSelected);
     }
   });

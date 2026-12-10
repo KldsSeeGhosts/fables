@@ -4612,6 +4612,41 @@ describe("MessagesTimeline work rows", () => {
   });
 });
 
+it("keeps the user's bubble and draws agent replies as full-width page markdown", async () => {
+  setDuetShellForTest(true);
+  environmentQuery.data = { captains: [], documents: [], memories: [] };
+  onTestFinished(() => {
+    setDuetShellForTest(false);
+    environmentQuery.data = null;
+  });
+  const entries = [
+    message("Summarize it", {}, "bubble-user"),
+    message("Short reply.", { role: "assistant" }, "bubble-assistant"),
+  ];
+  await using screen = await renderElement(
+    <div data-chat-bubbles="">
+      <MessagesTimeline
+        {...baseProps()}
+        timelineEntries={entries as Entry[]}
+        duetConversation
+        routeThreadKey="environment-local:captain:maria:0"
+      />
+    </div>,
+  );
+  void screen;
+
+  const userBubble = document.querySelector<HTMLElement>(".duet-user-bubble")!;
+  expect(getComputedStyle(userBubble).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+  const reply = document.querySelector<HTMLElement>(
+    '[data-message-role="assistant"] [data-thread-find-text]',
+  )!;
+  expect(getComputedStyle(reply).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  expect(reply.getBoundingClientRect().width).toBe(
+    reply.parentElement!.getBoundingClientRect().width -
+      Number.parseFloat(getComputedStyle(reply.parentElement!).paddingInlineStart) * 2,
+  );
+});
+
 it("renders a Captain conversation as a Duet channel stream", async () => {
   setDuetShellForTest(true);
   setTheme("ksg-salon");
@@ -4648,7 +4683,6 @@ it("renders a Captain conversation as a Duet channel stream", async () => {
 
   expect(document.querySelector('[data-duet-stream="channel"]')).not.toBeNull();
   expect(document.querySelectorAll("[data-duet-timestamp-divider]")).toHaveLength(2);
-  expect(document.querySelector("[data-assistant-bubble]")).toBeNull();
   expect(document.querySelector('a[href^="#duet-thread/"]')?.textContent).toBe("○ Fix checkout");
   expect(document.querySelector("[data-duet-file-card]")?.getAttribute("aria-label")).toBe(
     "Open DIGEST.md",
