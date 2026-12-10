@@ -21,7 +21,12 @@ import { makeThreadShellFixture } from "../../test-fixtures";
 import { CaptainsHomeSection } from "./CaptainsHomeSection";
 import { DuetEmblemMotion } from "./DuetEmblemMotion";
 import { SoloMoon } from "./SoloMoon";
-import { DuetHomeSection, type DuetHomeRow } from "./DuetHomeSection";
+import {
+  DuetHomeSection,
+  duetWaitingKey,
+  type DuetHomeRow,
+  type DuetRowWaiting,
+} from "./DuetHomeSection";
 import { resolveHomeFleetChorus } from "./fleetChorusHome";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -382,7 +387,12 @@ function mountRoster() {
   const root = createRoot(container);
   const registry = AtomRegistry.make();
   const viewport = createScrollVisibility();
-  const render = (rows: ReadonlyArray<DuetHomeRow>, visible = true, onRender?: () => void) =>
+  const render = (
+    rows: ReadonlyArray<DuetHomeRow>,
+    visible = true,
+    onRender?: () => void,
+    byDuet: ReadonlyMap<string, DuetRowWaiting> = new Map(),
+  ) =>
     act(() =>
       root.render(
         <RegistryContext.Provider value={registry}>
@@ -392,7 +402,7 @@ function mountRoster() {
               visible={visible}
               viewport={viewport}
               hasCachedDuets={false}
-              navigation={{ byDuet: new Map() }}
+              navigation={{ byDuet }}
               showsEnvironment={false}
               projects={[]}
               selectedThreadKey={null}
@@ -414,6 +424,7 @@ function mountRoster() {
     registry,
     viewport,
     render,
+    button,
     layoutSection: (y: number, height: number) => place(container.firstElementChild!, y, height),
     labels: () => [...container.querySelectorAll("button")].map((row) => row.ariaLabel),
     text: (name: string) => button(name).textContent,
@@ -428,6 +439,61 @@ function mountRoster() {
     },
   };
 }
+
+it("keeps the desktop roster order and row identity as Duet activity changes", async () => {
+  await using roster = mountRoster();
+  const first = rosterRow(captains[0]!);
+  const second = rosterRow(captains[1]!);
+  const names = () => roster.labels().map((label) => label?.split(",")[0]);
+  const rosterOrder = [first.captain.name, second.captain.name];
+  await roster.render([first, second]);
+  expect(names()).toEqual(rosterOrder);
+  const secondButton = roster.button(second.captain.name);
+
+  const updatedAt = "2026-11-02T00:00:00.000Z";
+  const updated = {
+    ...second,
+    activity: { ...second.activity, primary: makeThreadShellFixture({ updatedAt }) },
+  };
+  await roster.render([first, updated]);
+  expect.soft(names()).toEqual(rosterOrder);
+
+  const working = { ...updated, activity: { ...updated.activity, working: true } };
+  await roster.render([first, working]);
+  expect.soft(names()).toEqual(rosterOrder);
+  expect(roster.button(second.captain.name).getAttribute("aria-label")).toContain("Working");
+
+  const waiting = new Map<string, DuetRowWaiting>([
+    [
+      duetWaitingKey(environmentId, second.captain.id),
+      {
+        oldest: {
+          kind: "input",
+          key: "remote-question",
+          title: "Remote question",
+          environmentId,
+          captainId: second.captain.id,
+          threadRef: {
+            environmentId: EnvironmentId.make("worker"),
+            threadId: ThreadId.make("solo"),
+          },
+          requestId: "request",
+          updatedAt,
+        },
+        count: 1,
+        requests: 1,
+      },
+    ],
+  ]);
+  await roster.render([first, working], true, undefined, waiting);
+  expect.soft(names()).toEqual(rosterOrder);
+  expect.soft(roster.button(second.captain.name)).toBe(secondButton);
+  expect(roster.button(second.captain.name).getAttribute("aria-label")).toContain("Needs you");
+
+  await roster.render([first, updated]);
+  expect.soft(names()).toEqual(rosterOrder);
+  expect(roster.button(second.captain.name)).toBe(secondButton);
+});
 
 function threadSnapshot(captain: Captain, text: string): EnvironmentThreadStructure {
   const { updatedAt } = v2Projection;
