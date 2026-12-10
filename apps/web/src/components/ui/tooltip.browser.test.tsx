@@ -258,9 +258,10 @@ it("blocks sidebar hover cards until scrolling settles", async () => {
   await act(() => screen.getByTestId("viewport").element().dispatchEvent(new Event("scroll")));
   await screen.getByRole("button", { name: "Second row" }).hover();
   await act(() => vi.advanceTimersByTime(50));
-  await expect.element(page.getByText("Second details")).not.toBeInTheDocument();
-  expect(onOpenChange.mock.calls.some(([open, details]) => open && !details.isCanceled)).toBe(
-    false,
+  expect(page.getByText("Second details").query()).toBeNull();
+  expect(onOpenChange).toHaveBeenCalledWith(
+    true,
+    expect.objectContaining({ reason: "trigger-hover", isCanceled: true }),
   );
 
   await act(() => vi.advanceTimersByTime(200));

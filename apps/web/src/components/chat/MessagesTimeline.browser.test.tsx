@@ -1738,7 +1738,7 @@ describe("MessagesTimeline messages", () => {
 
   it("disables the minimap's next turn button at the bottom of the thread", async () => {
     setup();
-    const props = baseProps();
+    const props = { ...baseProps(), liveFollowEnabled: false };
     const entries = Array.from({ length: 16 }, (_, index) => [
       message(`Question ${index}`, {}, `user-${index}`),
       message(`Answer ${index}`, { role: "assistant" }, `assistant-${index}`),
@@ -1764,15 +1764,15 @@ describe("MessagesTimeline messages", () => {
     expect(screen.button("Next turn")).toBeDisabled();
 
     viewport.scrollTop -= 30;
-    await vi.waitFor(() => expect(screen.button("Next turn")).not.toBeDisabled());
+    await vi.waitFor(() => {
+      expect(viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop).toBeGreaterThan(1);
+      expect(screen.button("Next turn")).not.toBeDisabled();
+    });
     // Legend keeps its initial end anchor until a scroll leaves the end, and re-pins on resize.
     viewport.scrollTop = 0;
     await vi.waitFor(() => expect(strips()[0]?.dataset.inView).toBe("true"));
 
     // Shrinking a detached viewport moves the bottom away without a scroll event.
-    await screen.rerender(
-      <MessagesTimeline {...props} timelineEntries={entries} liveFollowEnabled={false} />,
-    );
     viewport.scrollTop = viewport.scrollHeight;
     await vi.waitFor(() => expect(screen.button("Next turn")).toBeDisabled());
     screen.container.style.height = "600px";
