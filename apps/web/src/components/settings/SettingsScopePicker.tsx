@@ -260,7 +260,7 @@ function ScopePopover({
               {visibleGroups.map(({ group, secondary }) => (
                 <ScopeRow
                   key={group.projectKey}
-                  icon={<ProjectFavicon project={group} className="size-3.5" />}
+                  icon={<ProjectFavicon project={group} className="size-3.5" defer />}
                   label={group.displayName}
                   secondary={
                     group.archived
@@ -392,7 +392,7 @@ function ScopeRow({
       size="sm-multiline"
       aria-pressed={selected}
       onClick={onSelect}
-      className="w-full justify-start"
+      className="w-full justify-start [content-visibility:auto] [contain-intrinsic-block-size:auto_44px]"
     >
       <span className="flex w-full min-w-0 items-center gap-2 text-body">
         <span className="flex shrink-0 items-center">{icon}</span>
