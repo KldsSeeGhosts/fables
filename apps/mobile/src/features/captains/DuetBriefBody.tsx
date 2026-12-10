@@ -556,6 +556,7 @@ function ProfileModelPill(props: {
   const modelLabel = resolved?.label ?? gt`Unavailable`;
   const effort = resolved?.effort ?? null;
   const disabled = !props.hostAvailable || !canOperate || model === undefined;
+  const chip = useDuetDetailsSky().chip;
   return (
     <Pressable
       accessibilityRole="button"
@@ -574,7 +575,7 @@ function ProfileModelPill(props: {
       }
       className="min-h-[36px] max-w-full flex-row items-center gap-1.5 rounded-full px-3"
       style={({ pressed }) => ({
-        backgroundColor: pressed ? tokens.cardHover : tokens.card,
+        backgroundColor: pressed ? tokens.cardHover : chip,
         opacity: disabled ? 0.6 : 1,
       })}
     >

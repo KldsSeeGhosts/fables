@@ -110,8 +110,13 @@ it("renders the scoped provider list and live background roster as separate sect
     expect(container.textContent).toContain("bg-evaluation-178");
     expect(container.textContent).toContain("native-agent");
     expect(container.textContent).not.toContain("solo-evaluation");
+    expect(
+      [...container.querySelectorAll("button")].filter((button) =>
+        button.ariaLabel?.startsWith("Stop"),
+      ),
+    ).toHaveLength(1);
     const stop = [...container.querySelectorAll("button")].find(
-      (button) => button.ariaLabel === "Stop pwsh ./evaluate.ps1",
+      (button) => button.ariaLabel === "Stop all background work and running Solos",
     );
     await act(() => stop!.click());
     expect(state.interrupt).toHaveBeenCalledWith({

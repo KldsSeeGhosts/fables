@@ -11824,7 +11824,8 @@
   "6a656536ad95880f": "Contraer tareas",
   "4cfac1a091aae90a": "Todo completado",
   "5b072a94301a3ec7": "Could not stop background work",
-  "e3fcd929eb8ea654": ["Stop ", ["label"]],
+  "235d6574a358c20f": "Stop all background work and running Solos",
+  "87bae3e671475c14": "Stop all",
   "9341056512cf7e52": [
     [
       "count",
