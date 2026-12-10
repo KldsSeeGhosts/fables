@@ -67,10 +67,11 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   from registered Git roots and match by the fork's origin when it differs from upstream.
   A matching linked checkout can run the Solo without a stored Fleet replica if it has no local
   Duet coverage. An explicit replica must point to the source project. The receiver checks this
-  before accepting the launch, and verifies a requested base against its own HEAD before starting
-  the worktree. Only a linked Duet attestation can use the scoped Solo launch tool. The sender stores the
-  accepted thread as a remote delegated task. The source saves the launch intent and the receiver
-  commits an argument-bound receipt with the thread and initial run. After an uncertain reply,
+  before accepting a new launch, including requests from older senders. A linked replica worktree
+  starts at the source checkout's HEAD or an explicitly requested commit. The receiver requires
+  that commit to exist locally. Only a linked Duet attestation can use the scoped Solo launch tool.
+  The sender saves the launch intent and stores the accepted thread as a remote delegated task.
+  The receiver commits an argument-bound receipt with the thread and initial run. After an uncertain reply,
   the source can read this receipt through a replacement link, including a read-only grant.
   Recovery records the task under the original conversation and run, even after rollover.
   Keep the same `clientRequestId` and launch arguments when checking an uncertain launch.

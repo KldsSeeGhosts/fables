@@ -129,7 +129,7 @@ export const OrchestratorMcpTarget = Schema.Struct({
   projectId: Schema.optional(
     ProjectId.annotate({
       description:
-        "Project ID on target.environmentId for a linked task. A Duet can omit it to match a same-repository checkout, or pass a scoped local project ID to select the source. For a Duet with multiple scoped projects, requiredCapabilities.fleetProjectId can select the source when projectId names the linked checkout.",
+        "Project ID on the target environment. A Duet can select its scoped source project ID to match a linked checkout automatically.",
     }),
   ),
   requiredCapabilities: Schema.optional(
@@ -192,7 +192,7 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
   isolation: Schema.optional(
     Schema.Literals(["shared", "worktree"]).annotate({
       description:
-        "'worktree' (Duet Solo default): separate checkout at the parent commit or linked project's HEAD. Extra repos use their default branches. Uncommitted edits stay out. 'shared' (otherwise default): use the parent's or linked project's checkout.",
+        "'worktree' (Duet Solo default): separate checkout at the source commit. Extra repos use their default branches. Uncommitted edits stay out. 'shared' (otherwise default): use the parent's or linked project's checkout.",
     }),
   ),
   repositories: Schema.optional(

@@ -5,7 +5,6 @@ import {
   type EnvironmentId,
   type FleetExecutionCapabilities,
   type FleetProjectReplicaRef,
-  fleetProjectIdForProject,
   type LinkedAssignmentResult,
   type ModelSelection,
   NodeId,
@@ -73,6 +72,7 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.t
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as PeerForwarding from "./PeerForwarding.ts";
@@ -281,6 +281,7 @@ const make = Effect.gen(function* () {
   const threads = yield* ThreadManagement.ThreadManagementService;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const projects = yield* ProjectService.ProjectService;
+  const git = yield* GitVcsDriver.GitVcsDriver;
   const repositoryIdentities = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
   const path = yield* Path.Path;
   const random = yield* SecureRandom.SecureRandom;
@@ -349,6 +350,79 @@ const make = Effect.gen(function* () {
           : `Several projects there have this repository: ${matches.map((project) => `${project.title} (${project.id})`).join(", ")}. Pass target.projectId.`,
     });
   });
+
+  const readSourceCheckout = (projectId: ProjectId) =>
+    projects.getById(projectId).pipe(
+      Effect.map(Option.getOrUndefined),
+      Effect.orElseSucceed(() => undefined),
+      Effect.map((project) => (project?.deletedAt === null ? project.workspaceRoot : undefined)),
+    );
+
+  const resolveDuetSourceProject = Effect.fn("RemoteDelegation.resolveDuetSourceProject")(
+    function* (
+      scope: ThreadScope,
+      captain: Captain,
+      currentProjectId: ProjectId,
+      target: OrchestratorMcpDelegateTaskInput["target"] & { environmentId: EnvironmentId },
+      localProjectId: ProjectId | undefined,
+      clientRequestId: string | undefined,
+    ) {
+      const selected = yield* captainDelegationProject({
+        captain,
+        currentProjectId,
+        requestedProjectId: localProjectId,
+      }).pipe(Effect.result);
+      if (selected._tag === "Success") return selected.success;
+      if (target.projectId === undefined) return yield* selected.failure;
+
+      if (clientRequestId !== undefined) {
+        const existing = yield* soloJournal.findIntent(captain.id, clientRequestId);
+        if (existing !== undefined)
+          return (yield* soloJournal.getIntent(existing.commandId)).intent.sourceProjectId;
+      }
+
+      const nameSource = new OrchestratorMcpFailure({
+        code: "invalid_request",
+        message:
+          "Name the Duet's source project as target.projectId to match a linked checkout automatically.",
+      });
+      if (!(yield* links.enabled)) return yield* PeerForwarding.linkedEnvironmentsOff;
+      const resolved = yield* links
+        .resolve(target.environmentId)
+        .pipe(Effect.mapError(() => nameSource));
+      if (resolved.link.access === "read-only") {
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message: `The link to ${resolved.link.label} is read-only. No work was sent.`,
+        });
+      }
+      if (resolved.capabilities.duetSoloReplicaMatching !== true) return yield* nameSource;
+      const probe = yield* forwarding.call(
+        scope,
+        ProjectToolkit.tools.fleet_project_probe,
+        target.environmentId,
+        { projectId: target.projectId, verifyWorkspace: true, verifyRepository: true },
+      );
+      const remote = probe.workspace?.repository;
+      if (remote === undefined) return yield* nameSource;
+      const matches = yield* Effect.filter(
+        captain.scopedProjectIds,
+        (projectId) =>
+          Effect.gen(function* () {
+            const checkout = yield* readSourceCheckout(projectId);
+            if (checkout === undefined) return false;
+            const repository = yield* soloRepositoryMatch(checkout, repositoryIdentities, path);
+            return (
+              repository?.repositoryKey === remote.repositoryKey &&
+              repository.repositoryScope === remote.repositoryScope
+            );
+          }),
+        { concurrency: 4 },
+      );
+      if (matches.length !== 1) return yield* nameSource;
+      return matches[0]!;
+    },
+  );
 
   /** The instance there of the driver the caller named, preferring the one this thread runs on, as a task here does. */
   const resolveRemoteInstance = Effect.fn("RemoteDelegation.resolveRemoteInstance")(function* (
@@ -1082,20 +1156,18 @@ const make = Effect.gen(function* () {
         target.projectId !== undefined && scopedDuet?.scopedProjectIds.includes(target.projectId)
           ? target.projectId
           : undefined;
-      const requestedFleetId: string | undefined = target.requiredCapabilities?.fleetProjectId;
-      const fleetSource = scopedDuet?.scopedProjectIds.find(
-        (projectId) =>
-          requestedFleetId === projectId ||
-          requestedFleetId === fleetProjectIdForProject(hereId, projectId),
-      );
+      const required = target.requiredCapabilities;
       const duetProjectId =
         scopedDuet === undefined
           ? undefined
-          : yield* captainDelegationProject({
-              captain: scopedDuet,
-              currentProjectId: parent.thread.projectId,
-              requestedProjectId: localProject ?? fleetSource,
-            });
+          : yield* resolveDuetSourceProject(
+              scope,
+              scopedDuet,
+              parent.thread.projectId,
+              target,
+              localProject,
+              input.clientRequestId,
+            );
       const isolation = input.isolation ?? (duetProjectId === undefined ? "shared" : "worktree");
       if (chorusSolo && (isolation !== "worktree" || target.projectId === undefined)) {
         return yield* new OrchestratorMcpFailure({
@@ -1136,9 +1208,8 @@ const make = Effect.gen(function* () {
         yield* store.reconcileFleetProjects(hereId).pipe(Effect.mapError(() => soloUnavailable));
         const project = yield* assertFleetSoloOwner(store, hereId, duetProjectId, scopedDuet);
         if (
-          requestedFleetId !== undefined &&
-          requestedFleetId !== project.fleetProjectId &&
-          requestedFleetId !== duetProjectId
+          required?.fleetProjectId !== undefined &&
+          required.fleetProjectId !== project.fleetProjectId
         ) {
           return yield* new OrchestratorMcpFailure({
             code: "invalid_request",
@@ -1183,31 +1254,23 @@ const make = Effect.gen(function* () {
                 },
               };
             });
+      const sourceCheckout =
+        duetProjectId === undefined ? undefined : yield* readSourceCheckout(duetProjectId);
       const repositoryMatch =
-        duetProjectId === undefined
+        sourceCheckout === undefined
           ? undefined
-          : yield* Effect.gen(function* () {
-              const project = yield* projects.getById(duetProjectId).pipe(
-                Effect.map(Option.getOrUndefined),
-                Effect.orElseSucceed(() => undefined),
-              );
-              const identity =
-                project === undefined || project.deletedAt !== null
-                  ? undefined
-                  : yield* soloRepositoryMatch(project.workspaceRoot, repositoryIdentities, path);
-              if (
-                identity === undefined &&
-                (target.requiredCapabilities?.fleetProjectId === undefined ||
-                  isolation === "worktree")
-              ) {
-                return yield* new OrchestratorMcpFailure({
-                  code: "invalid_request",
-                  message:
-                    "Select a registered Git checkout or explicitly link a fleet replica for root-workspace execution.",
-                });
-              }
-              return identity;
-            });
+          : yield* soloRepositoryMatch(sourceCheckout, repositoryIdentities, path);
+      if (
+        duetProjectId !== undefined &&
+        repositoryMatch === undefined &&
+        (required?.fleetProjectId === undefined || isolation === "worktree")
+      ) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message:
+            "Select a registered Git checkout or explicitly link a fleet replica for root-workspace execution.",
+        });
+      }
       if (repositoryMatch?.repositoryScope !== undefined && isolation === "worktree") {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
@@ -1252,15 +1315,12 @@ const make = Effect.gen(function* () {
           : localProject === undefined
             ? target.projectId
             : undefined;
-      const required = target.requiredCapabilities;
       const { verifiedProjectId, replicaSource } = yield* verifyRemoteExecution(
         scope,
         target.environmentId,
         instanceId,
         model,
-        required !== undefined && duetProjectId !== undefined && requestedFleetId === duetProjectId
-          ? { ...required, fleetProjectId: fleetProjectIdForProject(hereId, duetProjectId) }
-          : required,
+        required,
         remoteProjectId,
         repositoryMatch?.repositoryScope !== undefined,
         duetProjectId === undefined || repositoryMatch === undefined
@@ -1329,15 +1389,37 @@ const make = Effect.gen(function* () {
                 message: "This Solo predates argument verification. Open its existing task.",
               });
             }
+            const baseRevision =
+              required?.baseRevision ??
+              (isolation === "worktree" && sourceCheckout !== undefined
+                ? yield* git
+                    .resolveCommit({
+                      cwd:
+                        parent.thread.projectId === duetProjectId
+                          ? (parent.thread.worktreePath ?? sourceCheckout)
+                          : sourceCheckout,
+                      revision: "HEAD",
+                    })
+                    .pipe(
+                      Effect.map((base) => base.commitSha),
+                      Effect.timeout("2 seconds"),
+                      Effect.mapError(
+                        () =>
+                          new OrchestratorMcpFailure({
+                            code: "invalid_request",
+                            message:
+                              "Unable to resolve the Duet source checkout's HEAD. No work was sent.",
+                          }),
+                      ),
+                    )
+                : undefined);
             const { clientRequestId: _clientRequestId, ...resolved } = launchArgs;
             const args = yield* decodeDuetSoloLaunchArguments({
               ...resolved,
               ...repositoryMatch,
               ...(replicaSource === undefined ? {} : { replicaSource }),
               ...(verifiedProjectId === undefined ? {} : { verifiedProjectId }),
-              ...(target.requiredCapabilities?.baseRevision === undefined
-                ? {}
-                : { verifiedBaseRevision: target.requiredCapabilities.baseRevision }),
+              ...(baseRevision === undefined ? {} : { verifiedBaseRevision: baseRevision }),
               isolation,
               repositories: input.repositories,
             }).pipe(

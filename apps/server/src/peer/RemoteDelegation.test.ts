@@ -10,6 +10,7 @@ import {
   OrchestratorMcpFailure,
   EventId,
   FleetProjectId,
+  fleetProjectIdForProject,
   MessageId,
   type ModelSelection,
   NodeId,
@@ -1101,7 +1102,8 @@ const makeLaptop = (
         Layer.merge(
           layerNoTaskFolders,
           Layer.mock(GitVcsDriver.GitVcsDriver)({
-            resolveCommit: () => Effect.succeed({ commitSha: auto!.baseRevision }),
+            resolveCommit: () =>
+              Effect.succeed({ commitSha: auto?.baseRevision ?? soloSourceRevision }),
           }),
         ),
       ),
@@ -1284,6 +1286,9 @@ const seedScopedDuet = Effect.fnUntraced(function* (
   return profile;
 });
 
+// The source mock and the linked fixture checkouts share a reproducible initial commit.
+const soloSourceRevision = "1d6f3a136973b56f5a026606a11dd2ca242363c5";
+
 const layerSoloGit = GitVcsDriver.layer.pipe(
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-linked-solo-git-" })),
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
@@ -1298,14 +1303,19 @@ const serveSoloBoxOn = Effect.fnUntraced(function* (descriptor: ExecutionEnviron
     const cwd = path.join(root, name);
     yield* fs.makeDirectory(cwd);
     for (const args of [
-      ["init", "-b", "dev"],
+      ["init", "--object-format=sha1", "-b", "dev"],
       ["config", "user.name", "Linked Solo test"],
       ["config", "user.email", "solo@example.test"],
-      ["commit", "--allow-empty", "-m", name],
+      ["commit", "--allow-empty", "--no-gpg-sign", "-m", name],
       ["remote", "add", "upstream", "https://github.com/acme/upstream.git"],
       ["remote", "add", "origin", `git@github.com:acme/${origin}.git`],
     ]) {
-      yield* git.execute({ operation: "linked-solo-test", cwd, args });
+      yield* git.execute({
+        operation: "linked-solo-test",
+        cwd,
+        args,
+        env: { GIT_AUTHOR_DATE: "1795478400 +0000", GIT_COMMITTER_DATE: "1795478400 +0000" },
+      });
     }
     return cwd;
   });
@@ -1432,9 +1442,10 @@ const serveSoloBoxOn = Effect.fnUntraced(function* (descriptor: ExecutionEnviron
         duetSoloReplicaMatching: true,
       },
     },
-    Layer.merge(
+    Layer.mergeAll(
       McpHttpServer.layerDuetSoloRegistration,
       McpHttpServer.layerOrchestratorToolkit,
+      McpHttpServer.layerProjectRegistration,
     ).pipe(
       Layer.provide(Layer.succeedContext(services)),
       Layer.provide(adapters),
@@ -1446,6 +1457,8 @@ const serveSoloBoxOn = Effect.fnUntraced(function* (descriptor: ExecutionEnviron
           Layer.mock(PeerForwarding.PeerForwarding)({}),
           Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
           Layer.mock(PeerLinks.PeerLinks)({}),
+          Layer.mock(ThreadImportService.ThreadImportService)({}),
+          HandoffTestkit.layerUnused,
         ),
       ),
     ),
@@ -1567,41 +1580,73 @@ const soloTask = (result: McpSchema.CallToolResult) => {
   };
 };
 
-it.live.each(["target project ID", "source project as Fleet selector"])(
-  "launches a same-repo linked worktree by %s",
-  (selector) =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const destination = yield* serveSoloBox;
-        const { source, profile } = yield* makeSoloLaptop();
-        yield* linkTo(source.links, destination.peer, "auto");
-        const baseRevision = yield* destination.head(destination.workspace);
-        const target = {
-          environmentId: box.environmentId,
-          providerInstanceId: boxClaude.instanceId,
-          model: "claude-sonnet-4-6",
-          ...(selector === "target project ID" ? { projectId: boxProject } : {}),
-          requiredCapabilities: {
-            baseRevision,
-            ...(selector === "source project as Fleet selector"
-              ? { fleetProjectId: duetProject }
-              : {}),
-          },
-        };
-        const task = soloTask(yield* scopedSolo(source, { target }));
-        const child = yield* awaitSoloWorktree(destination, task.remoteChild!.threadId);
-        expect(child.thread.projectId).toBe(boxProject);
-        expect(yield* destination.head(child.thread.worktreePath!)).toBe(baseRevision);
-        const [ownership] = yield* source.captains.listFleetProjects(
-          laptop.environmentId,
-          duetProject,
-        );
-        expect(ownership?.owner?.captainId).toBe(profile.id);
-      }),
-    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+it.live.each([
+  "source HEAD",
+  "explicit base with a Fleet ID",
+  "linked project in a multi-project Duet",
+])("launches a same-repo linked worktree using %s", (selector) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const { source, profile } = yield* makeSoloLaptop();
+      yield* linkTo(source.links, destination.peer, "auto");
+      expect(yield* destination.head(destination.workspace)).toBe(soloSourceRevision);
+      yield* destination.advanceHead;
+      const baseRevision =
+        selector === "explicit base with a Fleet ID"
+          ? yield* destination.head(destination.workspace)
+          : soloSourceRevision;
+      yield* destination.advanceHead;
+      if (selector === "linked project in a multi-project Duet") {
+        yield* source.captains.save({
+          ...profile,
+          scopedProjectIds: [duetProject, ProjectId.make("project:another-source")],
+        });
+      }
+      const target = {
+        environmentId: box.environmentId,
+        providerInstanceId: boxClaude.instanceId,
+        model: "claude-sonnet-4-6",
+        ...(selector === "explicit base with a Fleet ID"
+          ? {
+              requiredCapabilities: {
+                baseRevision,
+                fleetProjectId: fleetProjectIdForProject(laptop.environmentId, duetProject),
+              },
+            }
+          : { projectId: boxProject }),
+      };
+      if (selector === "explicit base with a Fleet ID") {
+        expect(
+          soloFailure(
+            yield* scopedSolo(source, {
+              target: { ...target, requiredCapabilities: { fleetProjectId: duetProject } },
+            }),
+          ),
+        ).toMatchObject({
+          code: "invalid_request",
+          message: expect.stringContaining("requested Fleet project"),
+        });
+      }
+      const task = soloTask(yield* scopedSolo(source, { target }));
+      const child = yield* awaitSoloWorktree(destination, task.remoteChild!.threadId);
+      expect(child.thread.projectId).toBe(boxProject);
+      expect(yield* destination.head(child.thread.worktreePath!)).toBe(baseRevision);
+      if (selector === "linked project in a multi-project Duet") {
+        yield* destination.captains.save({ ...profile, scopedProjectIds: [boxProject] });
+        const replayed = soloTask(yield* scopedSolo(source, { target }));
+        expect(replayed.taskId).toBe(task.taskId);
+      }
+      const [ownership] = yield* source.captains.listFleetProjects(
+        laptop.environmentId,
+        duetProject,
+      );
+      expect(ownership?.owner?.captainId).toBe(profile.id);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
-it.live("refuses an unlinked replica, and the linked receiver refuses a stale base", () =>
+it.live("refuses an unlinked replica or a required commit missing on the linked host", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const destination = yield* serveSoloBox;
@@ -1618,19 +1663,18 @@ it.live("refuses an unlinked replica, and the linked receiver refuses a stale ba
         projectId: boxProject,
         providerInstanceId: boxClaude.instanceId,
         model: "claude-sonnet-4-6",
-        requiredCapabilities: { baseRevision: yield* destination.head(destination.workspace) },
+        requiredCapabilities: { baseRevision: "1111111111111111111111111111111111111111" },
       };
       expect(
         soloFailure(yield* scopedSolo(source, { target, clientRequestId: "unlinked" })),
       ).toMatchObject({ code: "invalid_request", message: expect.stringContaining("not linked") });
       expect(yield* Ref.get(launches)).toBe(0);
       yield* linkTo(source.links, destination.peer, "auto");
-      yield* destination.advanceHead;
       expect(
-        soloFailure(yield* scopedSolo(source, { target, clientRequestId: "stale-base" })),
+        soloFailure(yield* scopedSolo(source, { target, clientRequestId: "missing-base" })),
       ).toMatchObject({
         code: "invalid_request",
-        message: expect.stringContaining("no longer matches the required base commit"),
+        message: expect.stringContaining("Fetch it on the linked machine first"),
       });
       expect(yield* Ref.get(launches)).toBe(1);
       expect(yield* Ref.get(destination.launchCount)).toBe(0);
@@ -1639,6 +1683,30 @@ it.live("refuses an unlinked replica, and the linked receiver refuses a stale ba
       ).toEqual([]);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live(
+  "asks for the source project when a linked checkout cannot disambiguate the Duet scope",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const destination = yield* serveSoloBox;
+        const { source, profile } = yield* makeSoloLaptop();
+        yield* source.captains.save({
+          ...profile,
+          scopedProjectIds: [duetProject, ProjectId.make("project:another-source")],
+        });
+        yield* linkTo(source.links, destination.peer, "auto");
+        const result = yield* scopedSolo(source, {
+          target: { environmentId: box.environmentId, projectId: ProjectId.make("unknown-linked") },
+        });
+        expect(soloFailure(result)).toMatchObject({
+          code: "invalid_request",
+          message: expect.stringContaining("Name the Duet's source project"),
+        });
+        expect(yield* Ref.get(destination.launchCount)).toBe(0);
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
 it.live("refuses a competing Duet on either side of a matched replica", () =>
@@ -1790,11 +1858,12 @@ it.live("excludes peers whose exact options, project, access or samples cannot b
           }),
         ),
       ).toMatchObject({ code: "provider_unavailable" });
-      yield* destination.advanceHead;
-      expect(
-        soloTask(yield* automaticSolo(source, "different-commit")).childThreadId,
-      ).not.toBeNull();
       expect(yield* Ref.get(destination.launchCount)).toBe(0);
+      yield* destination.advanceHead;
+      const placed = soloTask(yield* automaticSolo(source, "different-head"));
+      expect(placed.remoteChild?.environmentId).toBe(box.environmentId);
+      const child = yield* awaitSoloWorktree(destination, placed.remoteChild!.threadId);
+      expect(yield* destination.head(child.thread.worktreePath!)).toBe(baseRevision);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
@@ -2484,11 +2553,11 @@ it.live("an unconfirmed scoped Solo only checks for a receipt on a same-key retr
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
-it.live("accepts an older source's Solo request on an upgraded receiver", () =>
+it.live("checks new legacy and replica requests while replaying an accepted Solo", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const destination = yield* serveSoloBox;
-      const { source, peer } = yield* makeSoloLaptop();
+      const { source, peer, profile } = yield* makeSoloLaptop();
       yield* linkTo(source.links, destination.peer, "auto");
       const launch = {
         environmentId: box.environmentId,
@@ -2511,6 +2580,68 @@ it.live("accepts an older source's Solo request on an upgraded receiver", () =>
       };
       const accepted = yield* peer.call(launch);
       expect(accepted.projectId).toBe(boxProject);
+      const spoofed = yield* peer
+        .call({
+          ...launch,
+          arguments: {
+            ...launch.arguments,
+            clientRequestId: "spoofed-source",
+            replicaSource: { environmentId: box.environmentId, projectId: duetProject },
+            verifiedBaseRevision: soloSourceRevision,
+          },
+        })
+        .pipe(Effect.flip);
+      expect(spoofed.code).toBe("capability_denied");
+
+      yield* destination.captains.save({ ...profile, scopedProjectIds: [boxProject] });
+      const covered = yield* peer
+        .call({
+          ...launch,
+          arguments: { ...launch.arguments, clientRequestId: "covered-legacy-solo" },
+        })
+        .pipe(Effect.flip);
+      expect(covered).toMatchObject({
+        code: "invalid_request",
+        message: expect.stringContaining("unassigned or a Fleet replica"),
+      });
+      expect((yield* peer.call(launch)).threadId).toBe(accepted.threadId);
+      yield* destination.captains.save({
+        ...profile,
+        scopedProjectIds: [],
+        archivedAt: profile.updatedAt,
+      });
+      const [unassigned] = yield* destination.captains.listFleetProjects(
+        box.environmentId,
+        boxProject,
+      );
+      const released = yield* destination.captains.changeFleetProjectOwnership(box.environmentId, {
+        _tag: "assign",
+        projectId: boxProject,
+        owner: null,
+        expectedRevision: unassigned!.revision,
+      });
+      yield* destination.captains.changeFleetProjectOwnership(box.environmentId, {
+        _tag: "replica",
+        projectId: boxProject,
+        replicaOf: { environmentId: laptop.environmentId, projectId: duetProject },
+        expectedRevision: released.revision,
+      });
+      const wrongProject = yield* peer
+        .call({
+          ...launch,
+          arguments: {
+            ...launch.arguments,
+            clientRequestId: "wrong-source",
+            replicaSource: { environmentId: laptop.environmentId, projectId: laptopProject },
+            verifiedBaseRevision: soloSourceRevision,
+          },
+        })
+        .pipe(Effect.flip);
+      expect(wrongProject).toMatchObject({
+        code: "invalid_request",
+        message: expect.stringContaining("unassigned or a Fleet replica"),
+      });
+
       expect((yield* peer.call(launch)).threadId).toBe(accepted.threadId);
       const changed = yield* peer
         .call({

@@ -42,11 +42,12 @@ const FleetProjectSummary = FleetProjectRecord.mapFields(
 
 export function canUseFleetReplica(
   project: typeof FleetProjectSummary.Type | null | undefined,
-  source: FleetProjectReplicaRef,
+  source?: FleetProjectReplicaRef,
 ) {
   if (project == null || project.owner !== null) return false;
   if (project.replicaOf === null) return project.ownerStatus === "unassigned";
   return (
+    source !== undefined &&
     project.replicaOf.environmentId === source.environmentId &&
     project.replicaOf.projectId === source.projectId &&
     project.fleetProjectId === fleetProjectIdForProject(source.environmentId, source.projectId)
