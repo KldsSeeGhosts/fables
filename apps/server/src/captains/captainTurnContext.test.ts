@@ -239,7 +239,7 @@ describe("formatCaptainBriefing", () => {
 
   it("evicts essential memories before reports and marks the byte-capped briefing incomplete", () => {
     const input = {
-      captain: { ...captain, coordinatorOnly: true, instructions: "x".repeat(950) },
+      captain: { ...captain, coordinatorOnly: true, instructions: "x".repeat(400) },
       projects: [],
       memories: Array.from({ length: 8 }, (_, index) =>
         memory(`memory-${index}-` + "m".repeat(480)),
