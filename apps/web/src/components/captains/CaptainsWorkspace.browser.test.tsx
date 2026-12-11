@@ -118,6 +118,7 @@ const scheduledTask = {
 
 const openThread = vi.hoisted(() => vi.fn());
 const fixture = vi.hoisted(() => ({
+  connected: true,
   captains: [] as Captain[],
   fleetStatus: null as FleetChorusStatus | null,
   snapshots: new Map<string, CaptainSnapshot>(),
@@ -127,6 +128,10 @@ const fixture = vi.hoisted(() => ({
   subagents: new Map<string, ReadonlyArray<unknown>>(),
 }));
 const openLinked = vi.hoisted(() => vi.fn());
+vi.mock(import("../../state/environments"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useConnectedEnvironmentIds: () => (fixture.connected ? [environmentId, studio] : [studio]),
+}));
 vi.mock(import("../../hooks/useDuetNavigation"), () => ({
   useDuetNavigation: () => fixture.duetNavigation,
 }));
@@ -193,6 +198,7 @@ function useFixture(captains: Captain[], snapshots: Map<string, CaptainSnapshot>
   openThread.mockClear();
   return {
     [Symbol.dispose]() {
+      fixture.connected = true;
       fixture.captains = [];
       fixture.fleetStatus = null;
       fixture.snapshots = new Map();
@@ -629,6 +635,20 @@ it("shows a Duet working in its own conversation without counting a task", async
     .element(screen.getByRole("heading", { name: "Waiting to start" }))
     .not.toBeInTheDocument();
   await expect.element(screen.getByRole("list", { name: "Idle Duets" })).not.toBeInTheDocument();
+});
+
+it("opens an offline Duet without counting cached tasks or requests", async () => {
+  using _fixture = useFixture([captain], new Map());
+  fixture.connected = false;
+  fixture.subagents.set(captain.primaryThreadId, [linkedTask("Old build", "old-build")]);
+  await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
+  await expect.element(screen.getByText("0 Duets working")).toBeVisible();
+  await expect.element(screen.getByText("0 tasks running")).toBeVisible();
+  await expect.element(screen.getByText("0 need you")).toBeVisible();
+  const offline = screen.getByRole("button", { name: "Open Maria, Offline" });
+  await expect.element(offline.getByText("Offline")).toBeVisible();
+  await activate(offline);
+  expect(openThread).toHaveBeenCalledWith(threadRef);
 });
 
 it("shows a queued conversation waiting to start without counting it working or as a task", async () => {

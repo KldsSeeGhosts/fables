@@ -6,6 +6,7 @@ import {
   captainAssignmentAttentionKey,
   captainAssignmentStateLabel,
   captainInboxItems,
+  captainOverviewSources,
   captainResultsAwaitingReview,
   fleetChorusStateLabel,
   partitionCaptainOverview,
@@ -68,16 +69,14 @@ type OverviewEntry = (
 /** One Duet's heading over its open work: its name opens the conversation. */
 function DuetWorkHeading(props: {
   readonly row: CaptainOverviewRow;
+  readonly connected: boolean;
   readonly work: CaptainOverviewWork;
   readonly lane: "in-flight" | "waiting";
   readonly onOpen: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { row, work, lane } = props;
-  const connected = useAtomValue(connectedEnvironmentIdsAtom, (ids) =>
-    ids.includes(row.environment.environmentId),
-  );
+  const { row, work, lane, connected } = props;
   const waiting = lane === "waiting";
   const count = waiting
     ? work.waiting.length > 0
@@ -87,23 +86,26 @@ function DuetWorkHeading(props: {
       ? gt`${{ count: work.running.length }} running`
       : null;
   const background = work.background.filter((line): line is string => line !== null);
-  const activity = waiting
-    ? work.conversationQueued
-      ? captainAssignmentStateLabel("source_queued", m)
-      : null
-    : work.conversationWorking
-      ? gt`Working in conversation`
-      : background.length > 0
-        ? gt`In the background: ${{ work: background.join(", ") }}`
-        : work.background.length > 0
-          ? gt`Background work running`
-          : null;
+  const activity =
+    !connected && row.fleetState === undefined
+      ? gt`Offline`
+      : waiting
+        ? work.conversationQueued
+          ? captainAssignmentStateLabel("source_queued", m)
+          : null
+        : work.conversationWorking
+          ? gt`Working in conversation`
+          : background.length > 0
+            ? gt`In the background: ${{ work: background.join(", ") }}`
+            : work.background.length > 0
+              ? gt`Background work running`
+              : null;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={[row.captain.name, count, activity].filter(Boolean).join(", ")}
       onPress={props.onOpen}
-      className="mt-2 min-h-11 flex-row items-center gap-2.5 rounded-xl px-2 py-1.5 active:bg-subtle"
+      className="mt-2 min-h-[44px] flex-row items-center gap-2.5 rounded-xl px-2 py-1.5 active:bg-subtle"
     >
       <DuetCreature
         captain={row.captain}
@@ -142,6 +144,7 @@ function DuetWorkHeading(props: {
 /** A Duet with nothing under way: a compact row in the low-priority roster. */
 function IdleDuetRow(props: {
   readonly row: CaptainOverviewRow;
+  readonly connected: boolean;
   readonly showEnvironment: boolean;
   readonly remoteAttention: number;
   readonly nowMs: number;
@@ -151,9 +154,7 @@ function IdleDuetRow(props: {
   const m = useMessages();
   const { row, nowMs } = props;
   const { captain, activity, fleetState, environment } = row;
-  const connected = useAtomValue(connectedEnvironmentIdsAtom, (ids) =>
-    ids.includes(environment.environmentId),
-  );
+  const offline = fleetState === undefined && !props.connected;
   const trail = duetRowTrail({
     captain,
     activity: { ...activity, attention: activity.attention + props.remoteAttention },
@@ -161,19 +162,21 @@ function IdleDuetRow(props: {
   const reachability = fleetState === undefined ? null : fleetChorusStateLabel(fleetState, m);
   const showsActivity =
     fleetState === undefined || (fleetState === "ready" && activity.primary !== undefined);
-  const status = !showsActivity
-    ? reachability
-    : trail.kind === "working"
-      ? gt({ context: "Duet state" })`Working`
-      : trail.kind === "quiet"
-        ? relativeTime(trail.at, nowMs, m)
-        : m(threadStatusPillLabel(trail.kind));
+  const status = offline
+    ? gt`Offline`
+    : !showsActivity
+      ? reachability
+      : trail.kind === "working"
+        ? gt({ context: "Duet state" })`Working`
+        : trail.kind === "quiet"
+          ? relativeTime(trail.at, nowMs, m)
+          : m(threadStatusPillLabel(trail.kind));
   const detail = [captain.role, props.showEnvironment ? environment.label : ""]
     .filter(Boolean)
     .join(" · ");
   const disabled = fleetState !== undefined && fleetState !== "ready";
   const creatureState = duetCreatureState({
-    offline: fleetState === undefined ? !connected : disabled,
+    offline: offline || disabled,
     kind: trail.kind,
     latestRun: activity.primary?.latestRun,
   });
@@ -191,7 +194,7 @@ function IdleDuetRow(props: {
         .join(", ")}
       disabled={disabled}
       onPress={props.onOpen}
-      className="min-h-11 flex-row items-center gap-2.5 rounded-xl px-2 py-1 active:bg-subtle"
+      className="min-h-[44px] flex-row items-center gap-2.5 rounded-xl px-2 py-1 active:bg-subtle"
     >
       <DuetCreature captain={captain} size={22} state={creatureState} />
       <View className="min-w-0 flex-1">
@@ -200,7 +203,7 @@ function IdleDuetRow(props: {
             {captain.name}
           </Text>
           {showsActivity ? (
-            trail.kind === "quiet" || trail.kind === "working" ? (
+            offline || trail.kind === "quiet" || trail.kind === "working" ? (
               <Text className="text-xs text-foreground-muted">{status}</Text>
             ) : (
               <ThreadStatusPill kind={trail.kind} />
@@ -225,9 +228,17 @@ export function CaptainsOverviewScreen() {
   const locale = useLocale();
   const navigation = useNavigation();
   const visible = useIsFocused();
-  const { environments, shells, showsEnvironment } = useCaptainsDirectory({ visible });
+  const {
+    environments,
+    shells: directoryShells,
+    showsEnvironment,
+  } = useCaptainsDirectory({ visible });
   const fleet = useFleetChorus();
-  const assignments = useCaptainAssignments();
+  const { connected, shells, assignments } = captainOverviewSources(
+    useAtomValue(connectedEnvironmentIdsAtom),
+    directoryShells,
+    useCaptainAssignments(),
+  );
   const remoteAttention = captainAssignmentAttention(assignments);
   const canCreate = useCaptainCreateDestinations().length > 0;
   const openLinked = useOpenLinkedThreadRead();
@@ -251,7 +262,7 @@ export function CaptainsOverviewScreen() {
     environments
       .find(({ environmentId }) => environmentId === entry.environmentId)
       ?.captains.find(({ id }) => id === entry.captainId)?.name;
-  const { works, finished } = useCaptainOverviewTasks(active, assignments, visible);
+  const { works, finished } = useCaptainOverviewTasks(active, assignments, connected, visible);
   const summary = summarizeCaptainOverview([...works.values()]);
   const sections = partitionCaptainOverview(roster, (row) => works.get(row));
   const attentionCount = needsYou.length;
@@ -457,6 +468,7 @@ export function CaptainsOverviewScreen() {
                 return (
                   <DuetWorkHeading
                     row={item.row}
+                    connected={connected.has(item.row.environment.environmentId)}
                     work={item.work}
                     lane={item.lane}
                     onOpen={() => openDuet(item.row)}
@@ -475,6 +487,7 @@ export function CaptainsOverviewScreen() {
                 return (
                   <IdleDuetRow
                     row={item.row}
+                    connected={connected.has(item.row.environment.environmentId)}
                     remoteAttention={
                       remoteAttention.get(
                         captainAssignmentAttentionKey(

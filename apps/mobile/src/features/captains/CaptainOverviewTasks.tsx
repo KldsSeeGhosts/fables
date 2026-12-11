@@ -74,6 +74,7 @@ export type OverviewTask =
 export function useCaptainOverviewTasks(
   rows: ReadonlyArray<CaptainOverviewRow>,
   assignments: CaptainAssignmentIndex | null,
+  connected: ReadonlySet<EnvironmentId>,
   visible: boolean,
 ) {
   const tracked = rows.map((captainRow) => ({
@@ -87,7 +88,10 @@ export function useCaptainOverviewTasks(
   }));
   // Servers without assignment summaries keep the shell and delegation view.
   const detailed = tracked
-    .filter(({ overview }) => overview === null)
+    .filter(
+      ({ captainRow, overview }) =>
+        overview === null && connected.has(captainRow.environment.environmentId),
+    )
     .map(({ captainRow }) => captainRow)
     .sort(
       (a, b) =>
@@ -176,7 +180,7 @@ function TaskRow(props: {
       onPress={props.onOpen ?? undefined}
       className={
         props.name === null
-          ? "ml-8 min-h-11 flex-row items-start gap-2.5 rounded-xl px-2 py-1.5 active:bg-subtle"
+          ? "ml-8 min-h-[44px] flex-row items-start gap-2.5 rounded-xl px-2 py-1.5 active:bg-subtle"
           : "min-h-14 flex-row items-center gap-3 rounded-xl px-2 py-2 active:bg-subtle"
       }
     >

@@ -375,6 +375,44 @@ it("shows Needs you first only when something waits, and a Duet working alone in
   expect(screen.entries()).toContain("idle");
 });
 
+it("keeps a cached Duet accessible offline and counts only the connected conversation", async () => {
+  const live = duet("Marigold");
+  const cached = duet("Fleet test");
+  fixture.environments = [
+    { environmentId: home, label: "Studio", status: "ready", captains: [live] },
+    { environmentId: windowsBox, label: "Windows", status: "ready", captains: [cached] },
+  ];
+  fixture.fleet = null;
+  fixture.assignments = null;
+  fixture.subagents = new Map([[cached.primaryThreadId, [linkedTask("Stale delegation")]]]);
+  const child = running(cached, "Cached Solo");
+  const primary = makeThreadShellFixture({ environmentId: home, id: live.primaryThreadId });
+  fixture.shells = [
+    { ...primary, runtime: child.runtime },
+    {
+      ...primary,
+      environmentId: windowsBox,
+      id: cached.primaryThreadId,
+      runtime: child.runtime,
+      pendingBackgroundTasks: [{ taskId: "cached", kind: "command", description: "Old build" }],
+    },
+    { ...child, environmentId: windowsBox },
+  ];
+  await using screen = await renderScreen();
+  expect(
+    screen.container.querySelector('[aria-label="1 Duet working, 0 tasks running, 0 need you"]'),
+  ).not.toBeNull();
+  expect(screen.button("Marigold, Working in conversation")).toBeDefined();
+  const offline = screen.button("Fleet test, Offline");
+  expect(offline?.textContent).toContain("Offline");
+  expect(screen.entries()).toContain('idle:["windows-box","fleet test"]');
+  await act(async () => offline?.click());
+  expect(fixture.dispatch).toHaveBeenCalledWith({
+    name: "Thread",
+    params: { environmentId: windowsBox, threadId: cached.primaryThreadId },
+  });
+});
+
 it("shows a queued conversation in Waiting to start without counting it working or as a task", async () => {
   const maria = duet("Maria");
   fixture.environments = [

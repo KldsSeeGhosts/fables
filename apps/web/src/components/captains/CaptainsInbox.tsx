@@ -11,6 +11,7 @@ import {
   nextCaptainAttentionCursor,
   captainInboxItems,
   captainOverviewAssignments,
+  captainOverviewSources,
   captainOverviewWork,
   captainThreadActivity,
   duetRowStatus,
@@ -52,7 +53,7 @@ import {
 } from "./CaptainsOverviewTasks";
 import { MorningBriefs } from "./MorningBriefs";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
-import { useEnvironment } from "../../state/environments";
+import { useConnectedEnvironmentIds } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 
@@ -231,6 +232,7 @@ function CaptainInboxCard({
 
 type OverviewDuet = {
   readonly environmentId: EnvironmentId;
+  readonly connected: boolean;
   readonly label: string;
   readonly captain: Captain;
   readonly activity: CaptainActivity;
@@ -239,10 +241,9 @@ type OverviewDuet = {
   readonly work: CaptainOverviewWork;
 };
 
-function useDuetOrbState(row: OverviewDuet, waiting: boolean) {
-  const environment = useEnvironment(row.environmentId);
+function duetOrbState(row: OverviewDuet, waiting: boolean) {
   return resolveDuetOrbState({
-    connected: environment === null || environment.connection.phase === "connected",
+    connected: row.connected,
     attention: row.activity.attention,
     runtimeActive: row.work.conversationWorking,
     backgroundTasks: row.work.background.length,
@@ -267,7 +268,7 @@ function DuetWorkGroup({
   const messages = useMessages();
   const { environmentId, captain, work } = row;
   const waiting = lane === "waiting";
-  const state = useDuetOrbState(row, waiting);
+  const state = duetOrbState(row, waiting);
   const parent = scopeThreadRef(environmentId, captain.primaryThreadId);
   const tasks = waiting ? work.waiting : [...work.running, ...work.open];
   const count = waiting
@@ -278,6 +279,10 @@ function DuetWorkGroup({
       ? gt`${{ count: work.running.length }} running`
       : null;
   const background = work.background.filter((line): line is string => line !== null);
+  const offline = row.connected
+    ? null
+    : gt({ context: "Duet status: its machine is unreachable" })`Offline`;
+  const status = [count, offline].filter(Boolean).join(", ");
   const activity = waiting
     ? work.conversationQueued
       ? captainAssignmentStateLabel("source_queued", messages)
@@ -294,9 +299,9 @@ function DuetWorkGroup({
       <ContentButton
         variant="inset-row-multiline"
         aria-label={
-          count === null
+          status === ""
             ? gt`Open ${{ name: captain.name }}`
-            : gt`Open ${{ name: captain.name }}, ${{ status: count }}`
+            : gt`Open ${{ name: captain.name }}, ${{ status }}`
         }
         onClick={() => onOpenThread(parent)}
         className="min-h-9"
@@ -311,6 +316,11 @@ function DuetWorkGroup({
         <Text variant="label" emphasis render={<span className="min-w-0 break-words" />}>
           {captain.name}
         </Text>
+        {offline === null ? null : (
+          <Text variant="meta" tone="muted">
+            {offline}
+          </Text>
+        )}
         {count === null ? null : (
           <Text
             variant="meta"
@@ -349,7 +359,7 @@ function IdleDuet({ row, onOpen }: { readonly row: OverviewDuet; readonly onOpen
   const gt = useGT();
   const message = useMessages();
   const { environmentId, captain, activity } = row;
-  const state = useDuetOrbState(row, false);
+  const state = duetOrbState(row, false);
   const rowStatus = duetRowStatus({ ...activity, working: false });
   const replyKind =
     rowStatus === "done" ||
@@ -358,8 +368,11 @@ function IdleDuet({ row, onOpen }: { readonly row: OverviewDuet; readonly onOpen
     rowStatus === "input"
       ? rowStatus
       : null;
-  const replyLabel =
-    replyKind === null ? null : message(SIDEBAR_STATUSES[replyKind]?.label ?? msg("Needs you"));
+  const replyLabel = !row.connected
+    ? gt({ context: "Duet status: its machine is unreachable" })`Offline`
+    : replyKind === null
+      ? null
+      : message(SIDEBAR_STATUSES[replyKind]?.label ?? msg("Needs you"));
   return (
     <li className="min-w-0">
       <ContentButton
@@ -383,7 +396,11 @@ function IdleDuet({ row, onOpen }: { readonly row: OverviewDuet; readonly onOpen
         <Text variant="label" truncate>
           {captain.name}
         </Text>
-        {replyKind === null ? null : (
+        {!row.connected ? (
+          <Text variant="meta" tone="muted">
+            {replyLabel}
+          </Text>
+        ) : replyKind === null ? null : (
           <SidebarStatusLabel
             environmentId={environmentId}
             compact
@@ -401,7 +418,7 @@ function IdleDuet({ row, onOpen }: { readonly row: OverviewDuet; readonly onOpen
 export function CaptainsInbox({
   environments,
   chorusHome,
-  shells,
+  shells: directoryShells,
   onOpenThread,
   onOpenCaptain,
   onCreate,
@@ -419,7 +436,11 @@ export function CaptainsInbox({
   const now = new Date(`${useNowMinute()}Z`);
   const nowMs = now.getTime();
   const hello = useTimeOfDayGreeting();
-  const assignments = useCaptainAssignments();
+  const { connected, shells, assignments } = captainOverviewSources(
+    useConnectedEnvironmentIds(),
+    directoryShells,
+    useCaptainAssignments(),
+  );
   const duetNavigation = useDuetNavigation();
   const shellItems = captainInboxItems(environments, shells);
   const items = withCaptainAssignmentInboxItems(
@@ -443,6 +464,7 @@ export function CaptainsInbox({
           ? [
               {
                 environmentId,
+                connected: connected.has(environmentId),
                 label,
                 captain,
                 activity: captainThreadActivity(environmentId, captain, shells),
@@ -465,7 +487,9 @@ export function CaptainsInbox({
         b.captain.updatedAt.localeCompare(a.captain.updatedAt),
     );
   // Servers without assignment summaries show linked work from a few Duets' conversations only.
-  const detailed = listed.filter(({ overview }) => overview === null).slice(0, DETAILED_CAPTAINS);
+  const detailed = listed
+    .filter((row) => row.connected && row.overview === null)
+    .slice(0, DETAILED_CAPTAINS);
   const parentOf = (index: number) => {
     const row = detailed[index];
     return row === undefined
