@@ -634,9 +634,12 @@ it("shows a Duet working in its own conversation without counting a task", async
 it("shows a queued conversation waiting to start without counting it working or as a task", async () => {
   using _fixture = useFixture([captain], new Map());
   const queuedRuntime = {
-    ...shells[1]!.runtime,
     status: "queued" as const,
     activeRunId: RunId.make("maria-queued-run"),
+    providerInstanceId: primaryShell.providerInstanceId,
+    providerName: null,
+    lastError: null,
+    updatedAt: "2026-11-25T09:00:00.000Z",
   };
   fixture.shells = [
     { ...primaryShell, hasPendingApprovals: false, pendingRequestId: null, runtime: queuedRuntime },
