@@ -9,6 +9,7 @@ import {
   ThreadId,
   type Captain,
 } from "@t3tools/contracts";
+import { markdownToPreview } from "@t3tools/shared/markdownPreview";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { act, createElement, Profiler, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -571,6 +572,39 @@ it("uses a server assistant excerpt without subscribing to the thread detail", a
   expect(quietThreadReads.value).toBe(0);
   expect(formatPreview).toHaveBeenCalledTimes(0);
 });
+
+it.each(["server", "fallback"])(
+  "hides an interrupted local image path in the %s Duet preview and accessibility label",
+  async (source) => {
+    await using roster = mountRoster();
+    const reply =
+      "The updated quota panel is ready.\n\n![Redesigned quota panel](C:/Users/example/brain/97d";
+    const captain = captains[0]!;
+    const row = rosterRow(
+      source === "server"
+        ? { ...captain, lastAssistantExcerpt: markdownToPreview(reply) }
+        : captain,
+    );
+    const threadId = captain.primaryThreadId;
+    const primary = makeThreadShellFixture({ id: threadId, environmentId, visibleItemCount: 1 });
+    if (source === "fallback") {
+      roster.registry.set(threadSnapshots(threadId), threadSnapshot(captain, reply));
+    }
+    await roster.render([{ ...row, activity: { ...row.activity, primary } }]);
+    await act(() => {
+      roster.layoutSection(0, 480);
+      roster.layoutRow(captain.name, 0, 60);
+      roster.viewport.layout(480, 0);
+    });
+
+    const preview = "The updated quota panel is ready. Redesigned quota panel";
+    expect.soft(roster.text(captain.name)).toContain(preview);
+    expect.soft(roster.text(captain.name)).not.toContain("C:/Users");
+    expect(roster.button(captain.name).ariaLabel).toBe(
+      `${captain.name}, Ready, All projects, ${preview}`,
+    );
+  },
+);
 
 it("keeps warm excerpts in the first Home commit and formats only replies changed while covered", async () => {
   await using roster = mountRoster();

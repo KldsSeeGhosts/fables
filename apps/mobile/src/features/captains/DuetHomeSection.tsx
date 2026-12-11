@@ -1,3 +1,4 @@
+import { hideIncompleteTrailingLocalImageEmbed } from "@t3tools/client-runtime/markdown-images";
 import { markdownToPreview } from "@t3tools/client-runtime/markdown-preview";
 import {
   fleetChorusStateLabel,
@@ -350,11 +351,17 @@ const duetPreviewAtom = Atom.family((key: string) =>
     if (message === undefined) return "";
     const cached = previewsByMessage.get(message);
     if (cached !== undefined) return cached;
-    const preview = truncate(markdownToPreview(message.text), 180);
+    const markdown = hideIncompleteTrailingLocalImageEmbed(message.text);
+    const preview = truncate(markdownToPreview(markdown), 180);
     previewsByMessage.set(message, preview);
     return preview;
   }).pipe(Atom.setIdleTTL(0)),
 );
+
+function duetServerPreview(excerpt: string) {
+  const cleaned = hideIncompleteTrailingLocalImageEmbed(excerpt);
+  return cleaned === excerpt ? excerpt : markdownToPreview(cleaned);
+}
 
 function DuetChannelRow(props: {
   readonly row: DuetHomeRow;
@@ -398,7 +405,9 @@ function DuetChannelRow(props: {
     visible,
     { hiddenInitialValue: "" },
   );
-  const displayedPreview = captain.lastAssistantExcerpt ?? preview;
+  const displayedPreview = hasServerPreview
+    ? duetServerPreview(captain.lastAssistantExcerpt)
+    : preview;
   const statusLabel = {
     attention: gt({ context: "Duet state" })`Needs you`,
     working: gt({ context: "Duet state" })`Working`,
