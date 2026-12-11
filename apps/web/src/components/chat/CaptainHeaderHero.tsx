@@ -88,7 +88,7 @@ const DUET_ACTIVITY_ICONS = {
   command: "terminal",
   edit: "square-pen",
   eye: "eye",
-  lock: "message-circle",
+  lock: "lock",
   message: "message-circle",
   search: "search",
   zap: "zap",
