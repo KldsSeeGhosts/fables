@@ -592,6 +592,7 @@ describe("selectDuetSolos", () => {
       expect(selection.visible.map(({ title }) => title)).toEqual(["waiting", "running", "queued"]);
       expect(selection.working).toBe(1);
       expect(selection.active).toBe(3);
+      expect(selection.total).toBe(6);
     });
 
     it("marks a result ready only when its assignment recorded one nobody reviewed", () => {
@@ -640,6 +641,9 @@ describe("selectDuetSolos", () => {
           remoteSolo("plain", "completed"),
         ]),
       });
+      expect(selection.visible).toEqual([]);
+      expect(selection.working).toBe(0);
+      expect(selection.total).toBe(3);
       expect(
         Object.fromEntries(
           selection.rows.map((row) => [row.title, [row.status, row.resultReady ?? false]]),

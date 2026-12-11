@@ -63,6 +63,7 @@ vi.mock(import("../captains/captainsDirectory"), async (original) => ({
 vi.mock(import("../captains/useCaptain"), async (original) => ({
   ...(await original()),
   useCaptain: (() => state.captain) as never,
+  useCaptains: (() => ({ data: { captains: [state.captain] } })) as never,
 }));
 vi.mock(import("./threadDetailsTab"), async (original) => ({
   ...(await original()),
@@ -110,6 +111,8 @@ vi.mock(import("../../state/entities"), () => ({
   useQuietThreadShell: ((ref: { environmentId: EnvironmentId; threadId: ThreadId } | null) =>
     ref ? (state.remoteShells.get(`${ref.environmentId}/${ref.threadId}`) ?? null) : null) as never,
   useQuietThreadShellsWhen: (() => state.quietShells) as never,
+  useQuietThreadShells: (() => state.quietShells) as never,
+  useServerConfigs: () => new Map(),
   useQuietThreadProjection: ((ref: unknown) =>
     ref === null ? null : { projection: state.projection }) as never,
   useThreadRelationshipShells: (() =>
@@ -158,6 +161,7 @@ import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPane
 import { makeThreadFixture, makeThreadProjectionFixture } from "../../test-fixtures";
 import { ScrollArea } from "../ui/scroll-area";
 import { ToastProvider } from "../ui/toast";
+import { DuetSoloHistory } from "../captains/DuetSoloHistory";
 import { ThreadDetailsDuetSolos, ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 
 const environmentId = EnvironmentId.make("environment");
@@ -1049,37 +1053,35 @@ it("lists only a Duet's live Solos and leaves finished ones to History", async (
     "finished-stale",
     "finished-stale-failure",
   ]);
-  state.projection = {
-    ...captainProjection,
-    subagents: captainProjection.subagents.filter(({ id }) => profileTasks.has(id)),
-  };
+  const profileSubagents = captainProjection.subagents.filter(({ id }) => profileTasks.has(id));
+  state.projection = { ...captainProjection, subagents: profileSubagents };
   const openHistory = vi.fn();
+  const renderSolos = () => (
+    <ThreadDetailsDuetSolos
+      environmentId={environmentId}
+      threadId={captainThreadId}
+      captain={{
+        id: CaptainId.make("duet"),
+        name: "Duet",
+        primaryThreadId: captainThreadId,
+        earlierThreadIds: [],
+        role: "",
+        instructions: "",
+        avatar: { preset: "circle", color: "blue" },
+        scopedProjectIds: [],
+        reportPolicy: "react",
+        coordinatorOnly: false,
+        kind: "duet",
+        createdAt: "2026-11-19T08:00:00.000Z",
+        updatedAt: "2026-11-24T08:00:00.000Z",
+        archivedAt: null,
+      }}
+      unavailable={false}
+      onOpenHistory={openHistory}
+    />
+  );
   {
-    await using profile = await render(
-      <ThreadDetailsDuetSolos
-        environmentId={environmentId}
-        threadId={captainThreadId}
-        captain={{
-          id: CaptainId.make("duet"),
-          name: "Duet",
-          primaryThreadId: captainThreadId,
-          earlierThreadIds: [],
-          role: "",
-          instructions: "",
-          avatar: { preset: "circle", color: "blue" },
-          scopedProjectIds: [],
-          reportPolicy: "react",
-          coordinatorOnly: false,
-          kind: "duet",
-          createdAt: "2026-11-19T08:00:00.000Z",
-          updatedAt: "2026-11-24T08:00:00.000Z",
-          archivedAt: null,
-        }}
-        unavailable={false}
-        onOpenHistory={openHistory}
-      />,
-      { router: "/environment/captain:duet:0" },
-    );
+    await using profile = await render(renderSolos(), { router: "/environment/captain:duet:0" });
     await expect
       .element(profile.getByRole("button", { name: /Old question, Needs you/ }))
       .toBeVisible();
@@ -1097,46 +1099,40 @@ it("lists only a Duet's live Solos and leaves finished ones to History", async (
     );
     expect(live).toEqual(["live", "live"]);
     await expect.element(profile.getByText("Newest success")).not.toBeInTheDocument();
-    await expect
-      .element(profile.getByRole("button", { name: /finished today/ }))
-      .not.toBeInTheDocument();
-    await profile.getByRole("button", { name: /^History/ }).click();
-    expect(openHistory).toHaveBeenCalledOnce();
-  }
-  // With nothing live, the section says so and still offers History.
-  state.projection = {
-    ...captainProjection,
-    subagents: captainProjection.subagents.filter(({ id }) => id.startsWith("finished-")),
-  };
-  {
-    await using profile = await render(
-      <ThreadDetailsDuetSolos
-        environmentId={environmentId}
-        threadId={captainThreadId}
-        captain={{
-          id: CaptainId.make("duet"),
-          name: "Duet",
-          primaryThreadId: captainThreadId,
-          earlierThreadIds: [],
-          role: "",
-          instructions: "",
-          avatar: { preset: "circle", color: "blue" },
-          scopedProjectIds: [],
-          reportPolicy: "react",
-          coordinatorOnly: false,
-          kind: "duet",
-          createdAt: "2026-11-19T08:00:00.000Z",
-          updatedAt: "2026-11-24T08:00:00.000Z",
-          archivedAt: null,
-        }}
-        unavailable={false}
-        onOpenHistory={openHistory}
-      />,
-      { router: "/environment/captain:duet:0" },
-    );
-    await expect.element(profile.getByRole("button", { name: /^History/ })).toBeVisible();
+    await expect.element(profile.getByText("Today", { exact: true })).not.toBeInTheDocument();
+    await expect.element(profile.getByText("Working 5d")).toBeVisible();
+    await expect.element(profile.getByRole("button", { name: /^History 5$/ })).toBeVisible();
+
+    const completedAt = at("2026-11-24T12:00:00.000Z");
+    state.projection = {
+      ...captainProjection,
+      subagents: profileSubagents.map((task) =>
+        task.completedAt === null
+          ? {
+              ...task,
+              status: "completed",
+              completedAt,
+              updatedAt: completedAt,
+              result: "Tests passed",
+            }
+          : task,
+      ),
+    };
+    await profile.rerender(renderSolos());
     await expect.element(profile.getByText("No Solos running")).toBeVisible();
-    expect(document.querySelectorAll("[data-duet-solo]")).toHaveLength(0);
+    await expect.element(profile.getByText("1 running")).not.toBeInTheDocument();
+    await expect.element(profile.getByText("Today", { exact: true })).not.toBeInTheDocument();
+    await expect.element(profile.getByText("Old active Solo")).not.toBeInTheDocument();
+    expect(profile.container.querySelectorAll("[data-duet-solo]")).toHaveLength(0);
+    await profile.getByRole("button", { name: /^History 5$/ }).click();
+    expect(openHistory).toHaveBeenCalledOnce();
+    await profile.rerender(
+      <DuetSoloHistory threadRef={{ environmentId, threadId: captainThreadId }} />,
+    );
+    await expect.element(profile.getByText("Today", { exact: true })).toBeVisible();
+    await expect
+      .element(profile.getByRole("button", { name: /Old active Solo.*Tests passed/ }))
+      .toBeVisible();
   }
   state.projection = captainProjection;
   const renderPanel = (targetEnvironment = environmentId) => (

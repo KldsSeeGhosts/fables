@@ -1,6 +1,18 @@
-import { CaptainId, EnvironmentId, ThreadId, type Captain } from "@t3tools/contracts";
+import { selectDuetSolos } from "@t3tools/client-runtime/state/captain-tasks";
+import {
+  CaptainId,
+  EnvironmentId,
+  NodeId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ThreadId,
+  type Captain,
+  type OrchestrationV2Subagent,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { ReactNode } from "react";
+import { act, type ReactNode } from "react";
 import { expect, it, vi } from "vite-plus/test";
 
 vi.mock("@react-navigation/native", () => ({
@@ -16,6 +28,9 @@ vi.mock("@react-navigation/native", () => ({
 const state = vi.hoisted(() => ({
   appearance: "light" as "light" | "dark",
   peerMessaging: false,
+  subagents: [] as OrchestrationV2Subagent[],
+  nowMs: Date.parse("2026-11-25T12:00:00.000Z"),
+  openThread: vi.fn(),
 }));
 
 vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
@@ -75,7 +90,20 @@ vi.mock("../../state/entities", () => ({
 }));
 vi.mock("../../state/server", () => ({ serverEnvironment: {} }));
 vi.mock("../../state/session", () => ({ useEnvironmentScope: () => true }));
-vi.mock("../../state/threads", () => ({ environmentThreadDetails: {} }));
+vi.mock("react-native-gesture-handler/ReanimatedSwipeable", () => ({
+  default: ({ children }: { children: ReactNode }) => children,
+}));
+vi.mock("@effect/atom-react", () => ({ useAtomValue: () => true }));
+vi.mock("../../lib/clock", () => ({ useNowMinuteMs: () => state.nowMs }));
+vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: { getNodes: () => new Map() } }));
+vi.mock("../../state/orchestration", () => ({
+  orchestrationEnvironment: { stopWorkflow: { permissionAtom: () => null } },
+}));
+vi.mock("../../state/threads", () => ({
+  environmentThreadDetails: {},
+  environmentThreads: { stateAtom: () => null },
+  threadEnvironment: { interruptTurn: {} },
+}));
 vi.mock("../../state/use-atom-command", () => ({
   useAtomCommand: () => [() => undefined, {}],
 }));
@@ -120,26 +148,34 @@ vi.mock("./SoloRowMeta", () => ({
 }));
 vi.mock("./captainAvatarLabels", () => ({ useCaptainAvatarLabels: () => ({ emblems: {} }) }));
 vi.mock("./captainSheetSupport", () => ({
-  useCaptainDelegations: () => [],
+  useCaptainDelegations: () => state.subagents,
   useCaptainFamilies: () => undefined,
-  useOpenThreadFromSheet: () => () => undefined,
+  useOpenThreadFromSheet: () => state.openThread,
 }));
-vi.mock("./useAssignmentThreadTargets", () => ({ useAssignmentThreadTargets: () => () => null }));
+vi.mock("./useAssignmentThreadTargets", () => ({
+  useAssignmentThreadTargets: () => (target: unknown) => target,
+}));
 vi.mock("./useCaptainScratchLineage", () => ({ useCaptainScratchLineage: () => [] }));
 vi.mock("./useCaptainsDirectory", () => ({
-  useCaptainAssignments: () => [],
+  useCaptainAssignments: () => null,
   useCaptainsDirectory: () => ({ shells: [] }),
   useCaptainEnvironments: () => [],
 }));
 vi.mock("./useDuetSolos", () => ({
   useCaptainArchivedShells: () => [],
-  useDuetSolos: () => ({ rows: [], visible: [], total: 0 }),
+  useDuetSolos: (environmentId: EnvironmentId, captain: Captain) =>
+    selectDuetSolos({
+      captain,
+      shells: [],
+      assignments: null,
+      lineage: { environmentId, threadId: captain.primaryThreadId, subagents: state.subagents },
+    }),
 }));
 vi.mock("./useDuetTokens", () => ({ useDuetTokens: () => ({}), useDuetDetailsSky: () => ({}) }));
-vi.mock("./DuetDetailsSolos", () => ({ DuetDetailsSolos: () => <div>solos marker</div> }));
 
 import { chorusSkyColors } from "./chorusSky";
-import { DuetBriefBody } from "./DuetBriefBody";
+import { DuetBriefBody, DuetProfileLineage } from "./DuetBriefBody";
+import { DuetDetailsSolos } from "./DuetDetailsSolos";
 
 const environmentId = EnvironmentId.make("duet-env");
 const captain: Captain = {
@@ -200,7 +236,7 @@ it("reads in desktop's order: meters, the Duet's own work, Solos, Scheduled, Lib
   const order = [
     "context row marker",
     "agent work marker",
-    "solos marker",
+    "No Solos running",
     "Scheduled",
     "Library",
     "Instructions",
@@ -219,7 +255,84 @@ it("reads in desktop's order: meters, the Duet's own work, Solos, Scheduled, Lib
 it("keeps Solos right after the meters when the Duet has no work thread of its own", () => {
   const text = renderBody(null);
   expect(text).not.toContain("agent work marker");
-  expect(text.indexOf("context row marker")).toBeLessThan(text.indexOf("solos marker"));
+  expect(text.indexOf("context row marker")).toBeLessThan(text.indexOf("No Solos running"));
+});
+
+it("moves a finished Solo directly to History and opens its result the same day", async () => {
+  const now = DateTime.makeUnsafe(state.nowMs);
+  const solo = (
+    title: string,
+    status: OrchestrationV2Subagent["status"],
+  ): OrchestrationV2Subagent => ({
+    id: NodeId.make(title),
+    threadId: captain.primaryThreadId,
+    runId: null,
+    parentNodeId: NodeId.make("parent"),
+    origin: "app_owned",
+    createdBy: "agent",
+    driver: ProviderDriverKind.make("codex"),
+    providerInstanceId: ProviderInstanceId.make("codex"),
+    providerThreadId: null,
+    childThreadId: ThreadId.make(title),
+    nativeTaskRef: null,
+    prompt: title,
+    title,
+    model: null,
+    status,
+    result: status === "completed" ? "Tests passed" : null,
+    startedAt: DateTime.makeUnsafe(state.nowMs - 240_000),
+    completedAt: status === "completed" ? now : null,
+    updatedAt: now,
+  });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const openHistory = () =>
+    root.render(
+      <DuetProfileLineage
+        environmentId={environmentId}
+        captain={captain}
+        hostAvailable
+        machine="Studio"
+        closeSheet={() => {}}
+      />,
+    );
+  const renderSolos = () =>
+    act(() =>
+      root.render(
+        <DuetDetailsSolos
+          environmentId={environmentId}
+          captain={captain}
+          hostAvailable
+          onOpenHistory={openHistory}
+        />,
+      ),
+    );
+  try {
+    state.subagents = [solo("Build", "running"), solo("Lint", "completed")];
+    await renderSolos();
+    expect(container.textContent).toContain("1 running");
+    expect(container.textContent).toContain("Build");
+    expect(container.textContent).toContain("Working 4m");
+    expect(container.textContent).not.toMatch(/Today|Lint/);
+    expect(container.querySelector('[aria-label="History, 2"]')).not.toBeNull();
+
+    state.subagents = [solo("Build", "completed"), solo("Lint", "completed")];
+    await renderSolos();
+    expect(container.textContent).toContain("No Solos running");
+    expect(container.textContent).not.toMatch(/Today|Build|Lint|1 running/);
+    await act(() =>
+      container.querySelector<HTMLButtonElement>('[aria-label="History, 2"]')!.click(),
+    );
+    expect(container.textContent).toContain("Finished Solos");
+    expect(container.textContent).toContain("Lint");
+    await act(() =>
+      container.querySelector<HTMLButtonElement>('[aria-label="Build, Tests passed"]')!.click(),
+    );
+    expect(state.openThread).toHaveBeenCalledWith(environmentId, ThreadId.make("Build"));
+  } finally {
+    state.subagents = [];
+    await act(() => root.unmount());
+  }
 });
 
 it("has no Handoffs row in the Now tab, even with peer messaging enabled", () => {
