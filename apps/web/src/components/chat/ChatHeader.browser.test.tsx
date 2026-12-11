@@ -694,6 +694,23 @@ it("keeps the activity pill centered and the same size through a step crossfade"
     const pillBox = button.getBoundingClientRect();
     const heroBox = hero.getBoundingClientRect();
     expect(pillBox.left + pillBox.width / 2).toBeCloseTo(heroBox.left + heroBox.width / 2, 0);
+    // Measures the glyphs, not the box, so start-aligned text fails; clipped glyphs don't count.
+    const textCenter = (element: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const glyphs = range.getBoundingClientRect();
+      const box = element.getBoundingClientRect();
+      const left = Math.max(glyphs.left, box.left);
+      const right = Math.min(glyphs.right, box.right);
+      return (left + right) / 2;
+    };
+    const assertTextCentered = () => {
+      const pillCenter = button.getBoundingClientRect().left + pillBox.width / 2;
+      expect(button.querySelectorAll("svg")).toHaveLength(2);
+      expect(textCenter(button.querySelector(".font-semibold")!)).toBeCloseTo(pillCenter, 0);
+      expect(textCenter(pill("current")!)).toBeCloseTo(pillCenter, 0);
+    };
+    assertTextCentered();
     const assertClearance = () => {
       const creature = hero.querySelector("[data-captain-avatar]")!.getBoundingClientRect();
       const status = button.getBoundingClientRect();
@@ -724,6 +741,7 @@ it("keeps the activity pill centered and the same size through a step crossfade"
     expect(outgoing?.textContent).toBe("Running a command");
     expect(current?.textContent).toBe("Reading a.ts");
     expect(button.getBoundingClientRect().width).toBe(pillBox.width);
+    expect(textCenter(outgoing!)).toBeCloseTo(textCenter(current!), 0);
 
     await act(() => vi.advanceTimersByTimeAsync(220));
 
@@ -732,6 +750,7 @@ it("keeps the activity pill centered and the same size through a step crossfade"
     expect(pill("current")?.textContent).toBe("Reading a.ts");
     expect(button.getBoundingClientRect().width).toBe(pillBox.width);
     expect(button.getBoundingClientRect().height).toBe(pillBox.height);
+    assertTextCentered();
   } finally {
     duetShell.enabled = false;
     captainState.enabled = false;

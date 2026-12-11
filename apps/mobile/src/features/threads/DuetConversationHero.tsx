@@ -156,23 +156,23 @@ export function DuetConversationHero({
               )}
             </View>
             <View className="min-w-0 flex-1">
-              <View className="flex-row items-center gap-0.5">
-                <AppText
-                  className="shrink text-[12px]/[14px] font-semibold"
-                  style={{ color: tokens.foreground }}
-                  numberOfLines={1}
-                >
-                  {captain.name}
-                </AppText>
-                <SymbolView name="chevron.right" size={9} tintColor={tokens.cardMuted} />
-              </View>
               <AppText
-                className="text-[12px]/[14px] opacity-80"
+                className="text-center text-[12px]/[14px] font-semibold"
+                style={{ color: tokens.foreground }}
+                numberOfLines={1}
+              >
+                {captain.name}
+              </AppText>
+              <AppText
+                className="text-center text-[12px]/[14px] opacity-80"
                 style={{ color: tokens.foreground }}
                 numberOfLines={1}
               >
                 {label}
               </AppText>
+            </View>
+            <View className="size-4 items-center justify-center">
+              <SymbolView name="chevron.right" size={9} tintColor={tokens.cardMuted} />
             </View>
           </View>
         )}

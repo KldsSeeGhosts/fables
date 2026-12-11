@@ -413,7 +413,7 @@ function CaptainHeaderLiveStatus({
           data-captain-hero-live={status.state}
           onClick={() => openThreadDetails(threadRef)}
           data-celebrating={status.celebrating || undefined}
-          className="pointer-events-auto absolute start-1/2 top-full mt-(--captain-hero-gap) flex h-(--captain-hero-status-height) w-[11.5rem] max-w-[calc(100cqi-1rem)] -translate-x-1/2 cursor-pointer items-center gap-2 overflow-hidden rounded-full px-3 text-start text-meta leading-3.5 whitespace-nowrap text-foreground shadow-(--duet-panel-shadow,var(--shadow-md)) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring rtl:translate-x-1/2"
+          className="pointer-events-auto absolute start-1/2 top-full mt-(--captain-hero-gap) grid h-(--captain-hero-status-height) w-[11.5rem] max-w-[calc(100cqi-1rem)] -translate-x-1/2 cursor-pointer grid-cols-[1rem_minmax(0,1fr)_1rem] items-center gap-2 overflow-hidden rounded-full px-3 text-center text-meta leading-3.5 whitespace-nowrap text-foreground shadow-(--duet-panel-shadow,var(--shadow-md)) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring rtl:translate-x-1/2"
         >
           {status.liveIcon === null ? (
             <EllipsisIcon aria-hidden className="size-4 shrink-0" />
@@ -423,13 +423,10 @@ function CaptainHeaderLiveStatus({
               className="size-4 shrink-0"
             />
           )}
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="flex items-center gap-0.5">
-              <Text variant="meta" emphasis truncate>
-                {name}
-              </Text>
-              <ChevronRightIcon aria-hidden className="size-3 shrink-0 opacity-65 rtl:rotate-180" />
-            </span>
+          <span className="flex min-w-0 flex-col">
+            <Text variant="meta" emphasis truncate>
+              {name}
+            </Text>
             <span className="grid grid-cols-1 opacity-80">
               {status.liveOutgoing !== null ? (
                 <CaptainHeroLiveStep
@@ -444,6 +441,9 @@ function CaptainHeaderLiveStatus({
                 label={status.liveLabel}
               />
             </span>
+          </span>
+          <span aria-hidden className="flex justify-center">
+            <ChevronRightIcon className="size-3 opacity-65 rtl:rotate-180" />
           </span>
         </button>
       ) : null}
