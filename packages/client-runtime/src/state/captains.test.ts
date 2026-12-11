@@ -25,6 +25,7 @@ import {
   captainAssignmentState,
   captainAssignmentStateLabel,
   captainOverviewAssignments,
+  captainOverviewSources,
   captainOverviewTaskState,
   captainOverviewWork,
   partitionCaptainOverview,
@@ -300,6 +301,43 @@ it("splits the overview by assignment state and falls back for servers without t
   ]);
   const overview = captainOverviewAssignments(index, home, duet, 3);
   expect(overview?.inFlight.map(({ title }) => title)).toEqual(["Remote"]);
+  const fromHost = captainOverviewSources([home], [], index);
+  expect(captainOverviewAssignments(fromHost.assignments, home, duet, 3)?.inFlight).toEqual(
+    overview?.inFlight,
+  );
+  const cached = {
+    environmentId: home,
+    connected: false,
+    page: {
+      assignments: [
+        remote,
+        {
+          ...base,
+          delivery: "source_queued" as const,
+          execution: "queued" as const,
+          settlement: "none" as const,
+        },
+      ],
+      nextCursor: null,
+    },
+  };
+  const offline = captainOverviewSources([], [], selectCaptainAssignments([cached]));
+  expect(captainOverviewAssignments(offline.assignments, home, duet, 3)).toBeNull();
+  const fromWorker = captainOverviewSources(
+    [remote.environmentId],
+    [],
+    selectCaptainAssignments([
+      cached,
+      {
+        environmentId: remote.environmentId,
+        connected: true,
+        page: { assignments: [{ ...remote, destinationProjection: true }], nextCursor: null },
+      },
+    ]),
+  );
+  expect(captainOverviewAssignments(fromWorker.assignments, home, duet, 3)?.inFlight).toMatchObject(
+    [{ title: "Remote", execution: "running", statusAvailable: true }],
+  );
   expect(overview?.finished.map(({ title }) => title)).toEqual(["Integrated"]);
   expect(captainAssignmentTaskStatus(captainAssignmentState(overview!.finished[0]!))).toBe("done");
   expect(captainOverviewAssignments(index, home, duet, 0)?.finished).toEqual([]);
@@ -1762,4 +1800,43 @@ it("counts a Duet working in its own conversation or background work without a S
   expect(queuedChild.waiting[0]).toMatchObject({ lane: "waiting" });
   expect(captainOverviewTaskState(queuedChild.waiting[0]!)).toBe("source_queued");
   expect(captainAssignmentStateLabel("source_queued")).toBe("Queued");
+});
+
+it("counts only connected overview shells, including a live Solo whose Duet is offline", () => {
+  const base = scopeThreadShell(environmentId, v2ThreadShell);
+  const primary = {
+    ...base,
+    id: maria.primaryThreadId,
+    runtime: { ...base.runtime!, status: "running" as const },
+    pendingBackgroundTasks: [{ taskId: "test", kind: "command" as const, description: "Tests" }],
+  };
+  const worker = {
+    ...scopeThreadShell(remoteId, v2ThreadShell),
+    id: ThreadId.make("linked-solo"),
+    delegatedFrom: { environmentId, threadId: maria.primaryThreadId, title: "Maria" },
+    runtime: primary.runtime,
+  };
+  const work = (ids: EnvironmentId[]) => {
+    const { shells } = captainOverviewSources(ids, [primary, worker], null);
+    const activity = captainThreadActivity(environmentId, maria, shells);
+    return captainOverviewWork({ ...activity, assignments: null, delegations: [] });
+  };
+  expect(work([])).toMatchObject({
+    conversationWorking: false,
+    background: [],
+    running: [],
+    working: false,
+  });
+  expect(work([environmentId])).toMatchObject({
+    conversationWorking: true,
+    background: ["Tests"],
+    running: [],
+    working: true,
+  });
+  expect(work([remoteId])).toMatchObject({
+    conversationWorking: false,
+    background: [],
+    running: [{ thread: worker }],
+    working: true,
+  });
 });

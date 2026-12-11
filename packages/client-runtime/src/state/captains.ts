@@ -175,7 +175,16 @@ export function indexCaptainAssignments(
       );
     }
   }
-  return { byEnvironment, needsYou, partial };
+  // The overview needs live reports only. Keep the original pages when a cached
+  // report was merged with them so it can use the same receipt matching rules.
+  return {
+    byEnvironment,
+    needsYou,
+    partial,
+    ...(pages.some((page) => !page.connected)
+      ? { livePages: pages.filter((page) => page.connected) }
+      : {}),
+  };
 }
 
 export const assignmentEvidenceAvailability = (evidence: { readonly content?: string }) =>
@@ -311,6 +320,27 @@ const OPEN_TASK_STATUSES: ReadonlySet<CaptainTaskStatus> = new Set([
   "scheduled",
   "unknown",
 ]);
+
+/** Shells belong to their own machine. Assignment pages can also report linked workers. */
+export function captainOverviewSources(
+  connectedIds: ReadonlyArray<EnvironmentId>,
+  shells: ReadonlyArray<EnvironmentThreadShell>,
+  assignments: CaptainAssignmentIndex | null,
+) {
+  const connected = new Set(connectedIds);
+  return {
+    connected,
+    shells: shells.filter(
+      (shell) =>
+        connected.has(shell.environmentId) &&
+        (shell.connectionPhase === undefined || shell.connectionPhase === "connected"),
+    ),
+    assignments:
+      assignments?.livePages === undefined
+        ? assignments
+        : selectCaptainAssignments(assignments.livePages),
+  };
+}
 
 /**
  * One Captain's assignments for the overview: open work, and its latest finished results newest
