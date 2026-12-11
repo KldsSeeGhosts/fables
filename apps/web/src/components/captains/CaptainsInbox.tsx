@@ -1,6 +1,7 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   withCaptainAssignmentInboxItems,
+  captainAssignmentStateLabel,
   captainResultsAwaitingReview,
   type CaptainActivity,
   type CaptainAssignmentCard,
@@ -263,19 +264,24 @@ function DuetWorkGroup({
   readonly onOpenThread: (threadRef: ScopedThreadRef) => void;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const { environmentId, captain, work } = row;
   const waiting = lane === "waiting";
   const state = useDuetOrbState(row, waiting);
   const parent = scopeThreadRef(environmentId, captain.primaryThreadId);
   const tasks = waiting ? work.waiting : [...work.running, ...work.open];
   const count = waiting
-    ? gt`${plural({ count: work.waiting.length }, { one: part`${{ count: work.waiting.length }} waiting to start`, other: part`${{ count: work.waiting.length }} waiting to start` })}`
+    ? work.waiting.length > 0
+      ? gt`${plural({ count: work.waiting.length }, { one: part`${{ count: work.waiting.length }} waiting to start`, other: part`${{ count: work.waiting.length }} waiting to start` })}`
+      : null
     : work.running.length > 0
       ? gt`${{ count: work.running.length }} running`
       : null;
   const background = work.background.filter((line): line is string => line !== null);
   const activity = waiting
-    ? null
+    ? work.conversationQueued
+      ? captainAssignmentStateLabel("source_queued", messages)
+      : null
     : work.conversationWorking
       ? gt`Working in conversation`
       : background.length > 0

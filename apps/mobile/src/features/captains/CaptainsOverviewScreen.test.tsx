@@ -374,3 +374,39 @@ it("shows Needs you first only when something waits, and a Duet working alone in
   expect(screen.container.textContent).toContain("No Duet is working right now.");
   expect(screen.entries()).toContain("idle");
 });
+
+it("shows a queued conversation in Waiting to start without counting it working or as a task", async () => {
+  const maria = duet("Maria");
+  fixture.environments = [
+    { environmentId: home, label: "Studio", status: "ready", captains: [maria] },
+  ];
+  fixture.fleet = null;
+  fixture.assignments = null;
+  fixture.subagents = new Map();
+  fixture.shells = [
+    makeThreadShellFixture({
+      environmentId: home,
+      id: maria.primaryThreadId,
+      title: "Maria",
+      runtime: {
+        status: "queued",
+        activeRunId: RunId.make("maria-queued-run"),
+        providerInstanceId: null,
+        providerName: null,
+        lastError: null,
+        updatedAt: "2026-11-25T09:00:00.000Z",
+      },
+    } as never),
+  ];
+  await using screen = await renderScreen();
+  expect(
+    screen.container.querySelector('[aria-label="0 Duets working, 0 tasks running, 0 need you"]'),
+  ).not.toBeNull();
+  expect(screen.button("Maria, Queued")).toBeDefined();
+  expect(screen.entries()).toContain("waiting");
+  expect(
+    screen.entries().filter((key) => key?.startsWith("waiting:") && !key.endsWith("]")),
+  ).toEqual([]);
+  expect(screen.entries().filter((key) => key?.startsWith("idle:"))).toEqual([]);
+  expect(screen.container.textContent).not.toContain("Working in conversation");
+});

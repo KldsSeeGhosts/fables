@@ -1088,7 +1088,7 @@ it.effect("reports missing search scopes as failed for scoped and cross-Duet sea
   );
 });
 
-it.effect("adds a verified decision source ahead of ordinary recall when opted in", () => {
+it.effect("adds a verified decision source after the first ordinary hits when opted in", () => {
   const primarySession = "conversation_captain_3amaria_3a0";
   const earlierSession = "conversation_captain_3amaria_3aold";
   const { layer, requests } = fixture({
@@ -1143,16 +1143,16 @@ it.effect("adds a verified decision source ahead of ordinary recall when opted i
       results: [
         {
           captainId: captain.id,
-          text: "Use pnpm for the app",
-          id: "decision-old",
-          createdAt: "2026-11-24T12:00:00.000Z",
+          text: "Ordinary recall fact",
+          id: "ordinary-1",
+          createdAt: "2026-11-20T12:00:00.000Z",
           speaker: "user",
         },
         {
           captainId: captain.id,
-          text: "Ordinary recall fact",
-          id: "ordinary-1",
-          createdAt: "2026-11-20T12:00:00.000Z",
+          text: "Use pnpm for the app",
+          id: "decision-old",
+          createdAt: "2026-11-24T12:00:00.000Z",
           speaker: "user",
         },
       ],
@@ -1324,12 +1324,15 @@ it.effect(
       const result = yield* service.search(captain, "deployment day decision", {
         includeDecisionSources: true,
       });
+      // The first three ordinary hits keep their order (the search copy of src-new wins
+      // its slot), then the two additional verified sources newest first fill the rest.
       assert.deepStrictEqual(
         result.results.map(({ id }) => id),
-        ["src-new", "src-old", "ord-1", "ord-2", "ord-3"],
+        ["src-new", "ord-1", "ord-2", "src-old", "src-extra-a"],
       );
-      assert.equal(result.results[0]?.text, "New decision: Fridays");
-      assert.equal(result.results[1]?.text, "Old decision: Tuesdays");
+      assert.equal(result.results[0]?.text, "New decision (search copy)");
+      assert.equal(result.results[3]?.text, "Old decision: Tuesdays");
+      assert.equal(result.results[4]?.text, "Extra A");
       const fetches = requests.filter(({ pathname }) => pathname.includes("/messages/"));
       assert.lengthOf(fetches, 4);
       assert.isFalse(fetches.some(({ pathname }) => pathname.endsWith("src-extra-c")));
@@ -1426,7 +1429,7 @@ it.effect("rejects foreign and mismatched conclusions before any source read", (
     });
     assert.deepStrictEqual(
       result.results.map(({ id }) => id),
-      ["ok-src", "ord-1"],
+      ["ord-1", "ok-src"],
     );
     const fetched = requests
       .filter(({ pathname }) => pathname.includes("/messages/"))
@@ -1557,6 +1560,129 @@ it.effect("keeps ordinary recall when decision lookup stalls past the shared dea
     }
   }),
 );
+
+it.effect("skips malformed decision sources and fills unused slots from ordinary hits", () => {
+  const primarySession = "conversation_captain_3amaria_3a0";
+  const longId = "x".repeat(122);
+  const fetchedSources: Record<string, { readonly content: string; readonly created_at: string }> =
+    {
+      "src-new": { content: "Newest source", created_at: "2026-12-01T12:00:00.000Z" },
+      "ord-2": { content: "Ordinary two (source copy)", created_at: "2026-11-01T12:00:00.000Z" },
+      [longId]: { content: "Overlong id source", created_at: "2026-10-01T12:00:00.000Z" },
+      "src-bad-date": { content: "Undated source", created_at: "not-a-date" },
+    };
+  const { layer, requests } = fixture({
+    response: (request) => {
+      const pathname = new URL(request.url).pathname;
+      if (pathname.endsWith("/search")) {
+        const hit = (id: string, content: string) => ({
+          id,
+          content,
+          session_id: primarySession,
+          peer_id: "user",
+          created_at: "2026-11-20T12:00:00.000Z",
+        });
+        return Effect.succeed(
+          Response.json([
+            hit("ord-1", "Ordinary 1"),
+            hit("ord-1", "Ordinary 1 duplicate"),
+            hit("ord-2", "Ordinary 2"),
+            hit("ord-3", "Ordinary 3"),
+            hit("ord-4", "Ordinary 4"),
+            hit("ord-5", "Ordinary 5"),
+          ]),
+        );
+      }
+      if (pathname.endsWith("/conclusions/query")) {
+        return Effect.succeed(
+          Response.json([
+            {
+              observer_id: "duet_maria",
+              observed_id: "user",
+              level: "explicit",
+              session_id: primarySession,
+              source_message_ids: ["src-new", "ord-2", "src-bad-date", longId],
+            },
+          ]),
+        );
+      }
+      const messageId = pathname.split("/").at(-1)!;
+      const source = fetchedSources[messageId]!;
+      return Effect.succeed(
+        Response.json({
+          id: messageId,
+          session_id: primarySession,
+          peer_id: "user",
+          content: source.content,
+          created_at: source.created_at,
+        }),
+      );
+    },
+  });
+  return Effect.gen(function* () {
+    const service = yield* CaptainHonchoMemory.CaptainHonchoMemory;
+    const result = yield* service.search(captain, "decision", {
+      includeDecisionSources: true,
+    });
+    assert.equal(result.status, "ok");
+    // Duplicate ordinary hits collapse, an already-used, undated, and overlong source
+    // are skipped, and the next ordinary hit fills the freed slot.
+    assert.deepStrictEqual(
+      result.results.map(({ id }) => id),
+      ["ord-1", "ord-2", "ord-3", "src-new", "ord-4"],
+    );
+    assert.equal(result.results[1]?.text, "Ordinary 2");
+    assert.lengthOf(
+      requests.filter(({ pathname }) => pathname.includes("/messages/")),
+      4,
+    );
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("returns verified decision sources when ordinary search fails", () => {
+  const primarySession = "conversation_captain_3amaria_3a0";
+  const { layer } = fixture({
+    response: (request) => {
+      const pathname = new URL(request.url).pathname;
+      if (pathname.endsWith("/search")) {
+        return Effect.succeed(Response.json([], { status: 500 }));
+      }
+      if (pathname.endsWith("/conclusions/query")) {
+        return Effect.succeed(
+          Response.json([
+            {
+              observer_id: "duet_maria",
+              observed_id: "user",
+              level: "explicit",
+              session_id: primarySession,
+              source_message_ids: ["src-only"],
+            },
+          ]),
+        );
+      }
+      return Effect.succeed(
+        Response.json({
+          id: "src-only",
+          session_id: primarySession,
+          peer_id: "user",
+          content: "Only decision source",
+          created_at: "2026-11-24T12:00:00.000Z",
+        }),
+      );
+    },
+  });
+  return Effect.gen(function* () {
+    const service = yield* CaptainHonchoMemory.CaptainHonchoMemory;
+    const result = yield* service.search(captain, "decision", {
+      includeDecisionSources: true,
+    });
+    assert.equal(result.status, "failed");
+    assert.deepStrictEqual(
+      result.results.map(({ id }) => id),
+      ["src-only"],
+    );
+  }).pipe(Effect.provide(layer));
+});
 
 const transportFailure = (request: Parameters<BuildResponse>[0], code: string) =>
   new HttpClientError.HttpClientError({

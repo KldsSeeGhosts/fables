@@ -540,7 +540,9 @@ export const layer = McpToolAccess.toLayer(
             }
             return {
               matches,
-              ...(recall.status === "failed" ? { note: HONCHO_RECALL_NOTE } : {}),
+              ...(recall.status === "failed" && recall.results.length === 0
+                ? { note: HONCHO_RECALL_NOTE }
+                : {}),
             };
           });
           if (
@@ -1113,7 +1115,9 @@ export const layer = McpToolAccess.toLayer(
                     updatedAt: hit.createdAt,
                   })),
                 ],
-                ...(recall.status === "failed" ? { note: HONCHO_RECALL_NOTE } : {}),
+                ...(recall.status === "failed" && recall.results.length === 0
+                  ? { note: HONCHO_RECALL_NOTE }
+                  : {}),
               };
             }),
           ),

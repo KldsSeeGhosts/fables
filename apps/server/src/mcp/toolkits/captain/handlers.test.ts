@@ -1777,6 +1777,42 @@ it.effect("forwards the decision-source opt-in only for explicit non-blank queri
   }).pipe(Effect.provide(layers(honcho)));
 });
 
+it.effect("does not claim local-only memories when recall failed but returned sources", () => {
+  const honcho = Layer.mock(CaptainHonchoMemory.CaptainHonchoMemory)({
+    enabled: true,
+    search: () =>
+      Effect.succeed({
+        status: "failed" as const,
+        results: [
+          {
+            captainId: captain.id,
+            id: "decision-only",
+            text: "Deploy on Fridays",
+            createdAt: "2026-11-24T12:00:00.000Z",
+            speaker: "user" as const,
+          },
+        ],
+      }),
+    searchAcrossDuets: () => Effect.succeed({ status: "ok" as const, results: [] }),
+    drain: Effect.void,
+  });
+  return Effect.gen(function* () {
+    const store = yield* CaptainStore.CaptainStore;
+    const mcp = yield* McpServer.McpServer;
+    yield* store.save(captain);
+    const call = callAs(mcp, createCaller(captain.primaryThreadId));
+    const search = yield* decodeMemorySearch(
+      (yield* call("captain_memory_search", { query: "deploy", includeDecisionSources: true }))
+        .structuredContent,
+    );
+    assert.deepStrictEqual(
+      search.memories.map(({ text }) => text),
+      ["Recalled: [User] Deploy on Fridays"],
+    );
+    assert.isFalse("note" in search);
+  }).pipe(Effect.provide(layers(honcho)));
+});
+
 it.effect("keeps decision sources out of Chorus fleet search", () => {
   let scopedCalls = 0;
   const crossCalls: Array<{ readonly query: string | undefined }> = [];

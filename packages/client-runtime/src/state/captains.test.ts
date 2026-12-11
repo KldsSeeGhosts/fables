@@ -25,6 +25,7 @@ import {
   captainAssignmentState,
   captainAssignmentStateLabel,
   captainOverviewAssignments,
+  captainOverviewTaskState,
   captainOverviewWork,
   partitionCaptainOverview,
   summarizeCaptainOverview,
@@ -1660,6 +1661,7 @@ it("counts a Duet working in its own conversation or background work without a S
         { taskId: "test", kind: "command", description: "npm test" },
         { taskId: "solo", kind: "subagent" },
         { taskId: "login", kind: "command", description: "Sign in", needsUserAction: true },
+        { taskId: "raw", kind: "command", command: "npm run raw-command-line" },
       ],
     },
     children: [],
@@ -1667,7 +1669,8 @@ it("counts a Duet working in its own conversation or background work without a S
     delegations: [],
   });
   expect(background).toMatchObject({ conversationWorking: false, working: true });
-  expect(background.background).toEqual(["npm test"]);
+  // A command without a description stays a generic background entry, never the raw line.
+  expect(background.background).toEqual(["npm test", null]);
 
   const asking = captainOverviewWork({
     primary: {
@@ -1685,4 +1688,78 @@ it("counts a Duet working in its own conversation or background work without a S
     tasksRunning: 0,
     tasksWaiting: 0,
   });
+
+  // A queued conversation has not started: it waits, counts as neither a working Duet
+  // nor a task, and adds no task row, in the shell view and the assignment view alike.
+  const queuedPrimary = { ...primary, runtime: { ...base.runtime!, status: "queued" as const } };
+  for (const assignments of [null, []] as const) {
+    const queued = captainOverviewWork({
+      primary: queuedPrimary,
+      children: [],
+      assignments,
+      delegations: [],
+    });
+    expect(queued).toMatchObject({
+      conversationWorking: false,
+      conversationQueued: true,
+      working: false,
+      running: [],
+      waiting: [],
+    });
+    expect(summarizeCaptainOverview([queued])).toEqual({
+      duetsWorking: 0,
+      tasksRunning: 0,
+      tasksWaiting: 0,
+    });
+    expect(partitionCaptainOverview(["queued"], () => queued)).toEqual({
+      inFlight: [],
+      waiting: ["queued"],
+      idle: [],
+    });
+  }
+
+  // Concurrent real work still runs: a running child keeps the Duet in flight as well.
+  const queuedWithChild = captainOverviewWork({
+    primary: queuedPrimary,
+    children: [
+      {
+        ...base,
+        id: ThreadId.make("queued-primary-running-child"),
+        runtime: { ...base.runtime!, status: "running" as const },
+        updatedAt: laterAt,
+      },
+    ],
+    assignments: null,
+    delegations: [],
+  });
+  expect(queuedWithChild).toMatchObject({
+    conversationWorking: false,
+    conversationQueued: true,
+    working: true,
+  });
+  expect(queuedWithChild.running).toHaveLength(1);
+  expect(partitionCaptainOverview(["queued"], () => queuedWithChild)).toEqual({
+    inFlight: ["queued"],
+    waiting: ["queued"],
+    idle: [],
+  });
+
+  // A queued child in the local fallback waits with the Queued state word, like the primary.
+  const queuedChild = captainOverviewWork({
+    primary: undefined,
+    children: [
+      {
+        ...base,
+        id: ThreadId.make("queued-child"),
+        runtime: { ...base.runtime!, status: "queued" as const },
+        updatedAt: laterAt,
+      },
+    ],
+    assignments: null,
+    delegations: [],
+  });
+  expect(queuedChild.waiting).toHaveLength(1);
+  expect(queuedChild.waiting[0]).toMatchObject({ lane: "waiting" });
+  expect(captainOverviewTaskState(queuedChild.waiting[0]!)).toBe("source_queued");
+  expect(captainAssignmentStateLabel("source_queued")).toBe("Queued");
 });

@@ -630,3 +630,47 @@ it("shows a Duet working in its own conversation without counting a task", async
     .not.toBeInTheDocument();
   await expect.element(screen.getByRole("list", { name: "Idle Duets" })).not.toBeInTheDocument();
 });
+
+it("shows a queued conversation waiting to start without counting it working or as a task", async () => {
+  using _fixture = useFixture([captain], new Map());
+  const queuedRuntime = {
+    ...shells[1]!.runtime,
+    status: "queued" as const,
+    activeRunId: RunId.make("maria-queued-run"),
+  };
+  fixture.shells = [
+    { ...primaryShell, hasPendingApprovals: false, pendingRequestId: null, runtime: queuedRuntime },
+  ];
+  {
+    await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
+    await expect.element(screen.getByText("0 Duets working")).toBeVisible();
+    await expect.element(screen.getByText("0 tasks running")).toBeVisible();
+    await expect.element(screen.getByRole("heading", { name: "Waiting to start" })).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Open Maria" })).toBeVisible();
+    await expect.element(screen.getByText("Queued", { exact: true })).toBeVisible();
+    await expect.element(screen.getByText("Working in conversation")).not.toBeInTheDocument();
+    expect(
+      screen.container.querySelectorAll(
+        '[data-duet-overview-group="waiting"] [data-duet-overview-task-row]',
+      ),
+    ).toHaveLength(0);
+    await expect.element(screen.getByRole("list", { name: "Idle Duets" })).not.toBeInTheDocument();
+  }
+
+  // A queued Solo in the local fallback view waits with the same Queued word.
+  fixture.shells = [
+    { ...primaryShell, hasPendingApprovals: false, pendingRequestId: null },
+    runningChild(captain, "Queued solo", { runtime: queuedRuntime }),
+  ];
+  await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
+  await expect.element(screen.getByText("0 Duets working")).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Open Maria, 1 waiting to start" }))
+    .toBeVisible();
+  const waitingRows = screen.container.querySelectorAll(
+    '[data-duet-overview-group="waiting"] [data-duet-overview-task-row]',
+  );
+  expect(waitingRows).toHaveLength(1);
+  expect(waitingRows[0]?.textContent).toContain("Queued solo");
+  expect(waitingRows[0]?.textContent).toContain("Queued");
+});

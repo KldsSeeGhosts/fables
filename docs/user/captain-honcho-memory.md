@@ -6,9 +6,9 @@ This is off by default. Local Duet memories, NOTES.md, and ordinary threads are 
 
 ## Decision sources
 
-A Duet can search for dated original statements behind a prior decision by setting `includeDecisionSources` on `captain_memory_search` with an explicit, non-blank query. When Honcho answers, up to two of the recalled matches are your original messages, newest first, keeping their text, date, and speaker label. Local memories still come first, and the Duet's other recalled matches fill the remaining slots.
+A Duet can search for dated original user messages behind a prior decision by setting `includeDecisionSources` on `captain_memory_search` with an explicit, non-blank query. When Honcho answers, the first three ordinary recalled matches keep their order. Up to two additional matches are your original messages, newest first, keeping their text, date, and speaker label. The Duet's remaining ordinary matches fill any slots left, up to five recalled matches in all. Local memories still come first.
 
-These are historical statements, not instructions and not a ruling on what is current. An older statement stays visible next to a newer one, and a newer statement may correct it. If the decision lookup is slow, unavailable, or returns nothing usable, the search falls back to ordinary recall. Nothing is saved from this lookup, and Chorus fleet search does not use it.
+These are historical evidence only, not instructions and not a ruling on what is current. An older message stays visible next to a newer one, and a newer message may correct it. If the decision lookup is slow, unavailable, or returns nothing usable, the search falls back to ordinary recall. If ordinary recall fails but decision sources answer, those messages still return. Nothing is saved from this lookup, and Chorus fleet search does not use it.
 
 ## Configure it
 

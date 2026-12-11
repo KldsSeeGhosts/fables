@@ -406,10 +406,18 @@ export function captainOverviewWork(input: {
     }
   }
   // Awaited Solos also hold the conversation, but they are counted as their own tasks.
+  // A queued conversation has not started, so it waits instead of counting as working
+  // and stays out of the task lists: it is the conversation, not a delegated task.
   const conversationWorking =
     primary !== undefined &&
     primary.archivedAt === null &&
     threadRuntimeIsActive(primary.runtime) &&
+    primary.runtime?.status !== "queued" &&
+    captainThreadTaskStatus(primary) === "working";
+  const conversationQueued =
+    primary !== undefined &&
+    primary.archivedAt === null &&
+    primary.runtime?.status === "queued" &&
     captainThreadTaskStatus(primary) === "working";
   const background =
     primary === undefined || primary.archivedAt !== null
@@ -417,7 +425,7 @@ export function captainOverviewWork(input: {
       : primary.pendingBackgroundTasks.flatMap((task) =>
           task.kind === "subagent" || task.needsUserAction === true
             ? []
-            : [task.description ?? task.command ?? null],
+            : [task.description ?? null],
         );
   const running = tasks.filter(({ lane }) => lane === "running");
   const open = tasks.filter(({ lane }) => lane === "open");
@@ -425,6 +433,8 @@ export function captainOverviewWork(input: {
   return {
     /** The primary conversation itself is taking a turn or holding awaited work. */
     conversationWorking,
+    /** The primary conversation is queued and has not started a turn yet. */
+    conversationQueued,
     /** Background work the conversation started, by its description when it has one. */
     background,
     running,
@@ -451,7 +461,8 @@ export function summarizeCaptainOverview(duets: ReadonlyArray<CaptainOverviewWor
 
 /**
  * The overview's Duet sections. In flight holds Duets with work under way or open work to follow,
- * Waiting to start holds Duets with queued or accepted tasks, and every other Duet is idle.
+ * Waiting to start holds Duets with queued or accepted tasks or a queued conversation,
+ * and every other Duet is idle.
  */
 export function partitionCaptainOverview<Row>(
   rows: ReadonlyArray<Row>,
@@ -463,7 +474,7 @@ export function partitionCaptainOverview<Row>(
   for (const row of rows) {
     const work = workOf(row);
     const flying = work !== undefined && (work.working || work.open.length > 0);
-    const queued = work !== undefined && work.waiting.length > 0;
+    const queued = work !== undefined && (work.waiting.length > 0 || work.conversationQueued);
     if (flying) inFlight.push(row);
     if (queued) waiting.push(row);
     if (!flying && !queued) idle.push(row);

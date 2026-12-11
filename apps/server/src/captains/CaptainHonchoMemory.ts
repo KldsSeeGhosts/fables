@@ -224,6 +224,47 @@ const newestFirst = (a: { readonly createdAt: string }, b: { readonly createdAt:
   return bTime - aTime;
 };
 
+// Recalled hits become CaptainMemory ids as `honcho-${id}`, capped at 128 characters.
+const fitsCaptainMemoryId = (id: string) => id.length > 0 && `honcho-${id}`.length <= 128;
+
+const hasValidDate = (value: string) => Number.isFinite(Date.parse(value));
+
+type HonchoMemoryHit = HonchoMemorySearch["results"][number];
+
+/**
+ * Ordinary relevance keeps its slots: the first three ordinary hits stay in order, up to two
+ * additional verified sources follow newest first, and the remaining ordinary hits fill
+ * whatever is left. Invalid dates and ids that cannot become CaptainMemory ids are skipped.
+ */
+const mergeDecisionSources = (
+  ordinary: ReadonlyArray<HonchoMemoryHit>,
+  sources: ReadonlyArray<HonchoMemoryHit>,
+): HonchoMemorySearch["results"] => {
+  const results: HonchoMemoryHit[] = [];
+  const used = new Set<string>();
+  const append = (hit: HonchoMemoryHit) => {
+    if (used.has(hit.id)) return false;
+    used.add(hit.id);
+    results.push(hit);
+    return true;
+  };
+  for (const hit of ordinary) {
+    if (results.length >= 3) break;
+    if (fitsCaptainMemoryId(hit.id)) append(hit);
+  }
+  let appendedSources = 0;
+  for (const source of sources) {
+    if (appendedSources >= DECISION_SOURCE_LIMIT) break;
+    if (!fitsCaptainMemoryId(source.id) || !hasValidDate(source.createdAt)) continue;
+    if (append(source)) appendedSources += 1;
+  }
+  for (const hit of ordinary) {
+    if (results.length >= 5) break;
+    if (fitsCaptainMemoryId(hit.id)) append(hit);
+  }
+  return results;
+};
+
 const trimHonchoMessage = (text: string) =>
   text.length <= HONCHO_MESSAGE_MAX_LENGTH
     ? text
@@ -693,6 +734,20 @@ const make = Effect.gen(function* () {
       MessageSearchResponse,
     );
 
+  // The one ordinary scoped search path, shared by plain and opt-in recall.
+  const ordinarySearch = (
+    captain: Captain,
+    query: string | undefined,
+    duetBySession: ReadonlyMap<string, CaptainId>,
+  ): Effect.Effect<HonchoMemorySearch> =>
+    searchMessages(captain, query).pipe(
+      Effect.map((messages): HonchoMemorySearch => ({
+        status: "ok",
+        results: honchoSearchResults(messages, duetBySession),
+      })),
+      catchSearchFailure("search duet long-term memory"),
+    );
+
   const search = Effect.fn("CaptainHonchoMemory.search")(function* (
     captain: Captain,
     query: string | undefined,
@@ -707,35 +762,9 @@ const make = Effect.gen(function* () {
         ? query
         : undefined;
     if (decisionQuery === undefined) {
-      return yield* searchMessages(captain, query).pipe(
-        Effect.map((messages): HonchoMemorySearch => ({
-          status: "ok",
-          results: honchoSearchResults(messages, duetBySession).slice(0, 5),
-        })),
-        catchSearchFailure("search duet long-term memory"),
-      );
+      const result = yield* ordinarySearch(captain, query, duetBySession);
+      return { status: result.status, results: result.results.slice(0, 5) };
     }
-
-    type OrdinarySearch = {
-      readonly status: HonchoMemorySearch["status"];
-      readonly hits: HonchoMemorySearch["results"];
-    };
-    const ordinary: Effect.Effect<OrdinarySearch> = searchMessages(captain, decisionQuery).pipe(
-      Effect.map((messages) => ({
-        status: "ok" as const,
-        hits: honchoSearchResults(messages, duetBySession),
-      })),
-      Effect.catch((error): Effect.Effect<OrdinarySearch> =>
-        error.reason === "unavailable"
-          ? Effect.succeed({ status: "disabled", hits: [] })
-          : searchFailed("search duet long-term memory").pipe(
-              Effect.map((failedSearch) => ({
-                status: failedSearch.status,
-                hits: failedSearch.results,
-              })),
-            ),
-      ),
-    );
     const fetchSource = (candidate: { readonly sessionId: string; readonly messageId: string }) =>
       requestJson(
         "fetch duet decision source",
@@ -768,7 +797,7 @@ const make = Effect.gen(function* () {
         Effect.orElseSucceed(() => undefined),
       );
     // Conclusion text never leaves this pipeline. Only verified source
-    // messages become results, merged ahead of ordinary hits in the same slots.
+    // messages become results, merged after the first ordinary hits.
     const decisionSources: Effect.Effect<HonchoMemorySearch["results"]> = Effect.gen(function* () {
       const allowedSessions = new Set(duetBySession.keys());
       const conclusions = yield* requestJson(
@@ -795,10 +824,7 @@ const make = Effect.gen(function* () {
       const fetched = yield* Effect.forEach(candidates, fetchSource, {
         concurrency: DECISION_FETCH_CONCURRENCY,
       });
-      return fetched
-        .flatMap((hit) => (hit === undefined ? [] : [hit]))
-        .sort(newestFirst)
-        .slice(0, DECISION_SOURCE_LIMIT);
+      return fetched.flatMap((hit) => (hit === undefined ? [] : [hit])).sort(newestFirst);
     }).pipe(
       Effect.catch(() =>
         searchFailed("query duet decision sources").pipe(
@@ -810,16 +836,13 @@ const make = Effect.gen(function* () {
         orElse: () => Effect.succeed([] as HonchoMemorySearch["results"]),
       }),
     );
-    const [ordinaryResult, sources] = yield* Effect.all([ordinary, decisionSources], {
-      concurrency: 2,
-    });
-    const sourceIds = new Set(sources.map((source) => source.id));
+    const [ordinaryResult, sources] = yield* Effect.all(
+      [ordinarySearch(captain, decisionQuery, duetBySession), decisionSources],
+      { concurrency: 2 },
+    );
     return {
       status: ordinaryResult.status,
-      results: [...sources, ...ordinaryResult.hits.filter((hit) => !sourceIds.has(hit.id))].slice(
-        0,
-        5,
-      ),
+      results: mergeDecisionSources(ordinaryResult.results, sources),
     } satisfies HonchoMemorySearch;
   });
 

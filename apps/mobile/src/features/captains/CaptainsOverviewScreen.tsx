@@ -4,6 +4,7 @@ import { StackActions, useIsFocused, useNavigation } from "@react-navigation/nat
 import {
   captainAssignmentAttention,
   captainAssignmentAttentionKey,
+  captainAssignmentStateLabel,
   captainInboxItems,
   captainResultsAwaitingReview,
   fleetChorusStateLabel,
@@ -72,19 +73,24 @@ function DuetWorkHeading(props: {
   readonly onOpen: () => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const { row, work, lane } = props;
   const connected = useAtomValue(connectedEnvironmentIdsAtom, (ids) =>
     ids.includes(row.environment.environmentId),
   );
   const waiting = lane === "waiting";
   const count = waiting
-    ? gt`${plural({ count: work.waiting.length }, { one: part`${{ count: work.waiting.length }} waiting to start`, other: part`${{ count: work.waiting.length }} waiting to start` })}`
+    ? work.waiting.length > 0
+      ? gt`${plural({ count: work.waiting.length }, { one: part`${{ count: work.waiting.length }} waiting to start`, other: part`${{ count: work.waiting.length }} waiting to start` })}`
+      : null
     : work.running.length > 0
       ? gt`${{ count: work.running.length }} running`
       : null;
   const background = work.background.filter((line): line is string => line !== null);
   const activity = waiting
-    ? null
+    ? work.conversationQueued
+      ? captainAssignmentStateLabel("source_queued", m)
+      : null
     : work.conversationWorking
       ? gt`Working in conversation`
       : background.length > 0
