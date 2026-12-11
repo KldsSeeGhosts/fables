@@ -2,35 +2,34 @@ import {
   captainAssignmentState,
   captainAssignmentStateLabel,
   captainAssignmentTaskStatus,
+  captainOverviewTaskState,
   captainRecentlyFinishedTasks,
   type CaptainAssignmentCard,
+  type CaptainOverviewTask,
 } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import {
-  isOrchestrationV2WorkActive,
-  type OrchestrationV2Subagent,
-  type ScopedThreadRef,
-  type ThreadId,
-} from "@t3tools/contracts";
+import type { OrchestrationV2Subagent, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
 import type { ReactNode } from "react";
 
 import { formatRelativeElapsed } from "../../timestampFormat";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { useQuietThreadProjection } from "../../state/entities";
+import { useEnvironment } from "../../state/environments";
 import { Badge } from "../ui/badge";
 import { ContentButton } from "../ui/button";
 import { useCaptainTaskStatusLabel } from "./CaptainTaskRing";
 import { SoloMoon, useProviderInstanceDriver } from "../chat/SoloMoon";
 import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import {
-  captainOverviewTaskIsInFlight,
   captainSubagentTaskStatus,
   captainTaskActivityMs,
   captainTaskDetail,
   captainThreadTaskStatus,
   type CaptainTaskStatus,
 } from "@t3tools/client-runtime/state/captain-tasks";
+
+const NO_SUBAGENTS: ReadonlyArray<OrchestrationV2Subagent> = [];
 
 const elapsedAt = (epochMs: number, nowMs: number, resolve: ReturnType<typeof useMessages>) =>
   formatRelativeElapsed(Math.max(0, nowMs - epochMs), resolve).value;
@@ -40,6 +39,7 @@ function OverviewTaskRow({
   driver,
   title,
   captainName,
+  machine,
   elapsed,
   detail,
   stateLabel,
@@ -50,11 +50,14 @@ function OverviewTaskRow({
   /** The Solo's provider driver; null draws the neutral moon. */
   readonly driver: string | null;
   readonly title: string;
-  readonly captainName: string;
+  /** The owning Duet, for flat lists that mix Duets; grouped rows leave it to their heading. */
+  readonly captainName?: string | undefined;
+  /** The linked machine the task runs on, when it is not the Duet's own. */
+  readonly machine?: string | null | undefined;
   readonly elapsed: string;
   readonly detail?: string | null;
   /** A durable assignment state, which says more than the task status. */
-  readonly stateLabel?: string;
+  readonly stateLabel?: string | undefined;
   readonly disabled?: boolean;
   readonly onOpen: () => void;
 }) {
@@ -66,24 +69,32 @@ function OverviewTaskRow({
         variant="inset-row-multiline"
         data-duet-overview-task-row=""
         disabled={disabled}
-        className="min-h-11 items-center"
+        className="min-h-10 items-start"
         onClick={onOpen}
       >
-        <SoloMoon driver={driver} state={soloMoonState(status)} disc size={28} className="size-7" />
-        <span className="sr-only">{statusLabel}</span>
+        <SoloMoon
+          driver={driver}
+          state={soloMoonState(status)}
+          disc
+          size={20}
+          className="mt-0.5 size-5"
+        />
         <span className="min-w-0 flex-1">
-          <span className="flex min-w-0 items-center gap-2">
-            <span className="min-w-0 flex-1 truncate text-label text-foreground">{title}</span>
-            <Badge size="sm" variant="secondary" className="max-w-28">
-              <span className="truncate">{captainName}</span>
-            </Badge>
-            <span className="shrink-0 text-meta tabular-nums text-muted-foreground">{elapsed}</span>
+          <span className="flex min-w-0 items-start gap-2">
+            <span className="min-w-0 flex-1 text-label break-words text-foreground">{title}</span>
+            {captainName === undefined ? null : (
+              <Badge size="sm" variant="secondary" className="max-w-28">
+                <span className="truncate">{captainName}</span>
+              </Badge>
+            )}
           </span>
-          <span className="mt-0.5 flex min-w-0 gap-2 text-meta text-muted-foreground">
-            <span data-duet-task-status={status} className="shrink-0 whitespace-nowrap">
+          <span className="mt-0.5 flex min-w-0 flex-wrap gap-x-2 text-meta text-muted-foreground">
+            <span data-duet-task-status={status} className="whitespace-nowrap">
               {statusLabel}
             </span>
-            {detail ? <span className="min-w-0 truncate">{detail}</span> : null}
+            <span className="whitespace-nowrap tabular-nums">{elapsed}</span>
+            {machine ? <span className="min-w-0 break-words">{machine}</span> : null}
+            {detail ? <span className="min-w-0 break-words">{detail}</span> : null}
           </span>
         </span>
       </ContentButton>
@@ -93,62 +104,50 @@ function OverviewTaskRow({
 
 function OverviewLocalTaskRow({
   thread,
+  ownerEnvironmentId,
+  stateLabel,
   captainName,
   nowMs,
   onOpen,
 }: {
   readonly thread: EnvironmentThreadShell;
-  readonly captainName: string;
+  readonly ownerEnvironmentId: ScopedThreadRef["environmentId"];
+  readonly stateLabel?: string | undefined;
+  readonly captainName?: string | undefined;
   readonly nowMs: number;
-  readonly onOpen: (threadId: ThreadId) => void;
+  readonly onOpen: (threadRef: ScopedThreadRef) => void;
 }) {
   const messages = useMessages();
   const status = captainThreadTaskStatus(thread);
   const driver = useProviderInstanceDriver(thread.environmentId, thread.providerInstanceId);
+  const remote = thread.environmentId !== ownerEnvironmentId;
+  const machine = useEnvironment(remote ? thread.environmentId : null)?.label;
   return (
     <OverviewTaskRow
       status={status}
       driver={driver}
       title={thread.title}
       captainName={captainName}
+      machine={machine}
+      stateLabel={stateLabel}
       elapsed={elapsedAt(captainTaskActivityMs({ status, thread }), nowMs, messages)}
       detail={captainTaskDetail({ status, thread })}
-      onOpen={() => onOpen(thread.id)}
+      onOpen={() => onOpen({ environmentId: thread.environmentId, threadId: thread.id })}
     />
   );
-}
-
-export function OverviewLocalTaskRows({
-  threads,
-  captainName,
-  nowMs,
-  onOpen,
-}: {
-  readonly threads: ReadonlyArray<EnvironmentThreadShell>;
-  readonly captainName: string;
-  readonly nowMs: number;
-  readonly onOpen: (threadId: ThreadId) => void;
-}) {
-  return threads.map((thread) => (
-    <OverviewLocalTaskRow
-      key={thread.id}
-      thread={thread}
-      captainName={captainName}
-      nowMs={nowMs}
-      onOpen={onOpen}
-    />
-  ));
 }
 
 function OverviewRemoteSubagentRow({
   parent,
   task,
+  stateLabel,
   captainName,
   nowMs,
 }: {
   readonly parent: ScopedThreadRef;
   readonly task: OrchestrationV2Subagent;
-  readonly captainName: string;
+  readonly stateLabel?: string | undefined;
+  readonly captainName?: string | undefined;
   readonly nowMs: number;
 }) {
   const gt = useGT();
@@ -164,8 +163,10 @@ function OverviewRemoteSubagentRow({
       driver={task.driver}
       title={title}
       captainName={captainName}
+      machine={child.label}
+      stateLabel={stateLabel}
       elapsed={elapsedAt(captainTaskActivityMs({ status, subagent: task }), nowMs, messages)}
-      detail={captainTaskDetail({ status, subagent: task }) ?? child.label ?? null}
+      detail={captainTaskDetail({ status, subagent: task })}
       disabled={opener === null}
       onOpen={() => opener?.open("primary")}
     />
@@ -204,63 +205,38 @@ function OverviewFinishedLocalRow({
 }
 
 const delegatedTasks = (subagents: ReadonlyArray<OrchestrationV2Subagent> | undefined) =>
-  (subagents ?? []).filter((task) => task.origin === "app_owned");
+  (subagents ?? NO_SUBAGENTS).filter((task) => task.origin === "app_owned");
 
-/** Running and waiting linked delegated-task counts for one Captain. */
-export function useOverviewRemoteTaskCounts(parent: ScopedThreadRef | null) {
-  const delegated = delegatedTasks(useQuietThreadProjection(parent)?.projection.subagents);
-  let running = 0;
-  let waiting = 0;
-  for (const task of delegated) {
-    if (!task.remoteChild || !isOrchestrationV2WorkActive(task.status)) continue;
-    if (task.status === "waiting") waiting += 1;
-    else running += 1;
-  }
-  return { running, waiting };
-}
-
-/** Active delegated tasks running in linked environments for one Captain. */
-export function OverviewRemoteActiveTaskRows({
-  parent,
-  captainName,
-  nowMs,
-}: {
-  readonly parent: ScopedThreadRef;
-  readonly captainName: string;
-  readonly nowMs: number;
-}) {
-  const delegated = delegatedTasks(useQuietThreadProjection(parent)?.projection.subagents);
-  return delegated.flatMap((task) =>
-    task.remoteChild && captainOverviewTaskIsInFlight(task)
-      ? [
-          <OverviewRemoteSubagentRow
-            key={task.id}
-            parent={parent}
-            task={task}
-            captainName={captainName}
-            nowMs={nowMs}
-          />,
-        ]
-      : [],
-  );
+/**
+ * The delegated tasks of up to three Duet conversations, read from their quiet projections.
+ * A fixed number of subscriptions keeps the page's cost bounded however many Duets there are.
+ */
+export function useOverviewDelegations(
+  parents: readonly [ScopedThreadRef | null, ScopedThreadRef | null, ScopedThreadRef | null],
+): ReadonlyArray<ReadonlyArray<OrchestrationV2Subagent>> {
+  const first = useQuietThreadProjection(parents[0])?.projection.subagents;
+  const second = useQuietThreadProjection(parents[1])?.projection.subagents;
+  const third = useQuietThreadProjection(parents[2])?.projection.subagents;
+  return [delegatedTasks(first), delegatedTasks(second), delegatedTasks(third)];
 }
 
 /** Recently finished delegated tasks for one Captain, local and linked. */
 export function OverviewFinishedTaskRows({
   parent,
+  delegations,
   captainName,
   nowMs,
   limit,
   onOpen,
 }: {
   readonly parent: ScopedThreadRef;
+  readonly delegations: ReadonlyArray<OrchestrationV2Subagent>;
   readonly captainName: string;
   readonly nowMs: number;
   readonly limit: number;
   readonly onOpen: (threadId: ThreadId) => void;
 }) {
-  const delegated = delegatedTasks(useQuietThreadProjection(parent)?.projection.subagents);
-  return captainRecentlyFinishedTasks(delegated, limit).map((task) =>
+  return captainRecentlyFinishedTasks(delegations, limit).map((task) =>
     task.remoteChild ? (
       <OverviewRemoteSubagentRow
         key={task.id}
@@ -290,7 +266,7 @@ function OverviewAssignmentRow({
 }: {
   readonly parent: ScopedThreadRef;
   readonly assignment: CaptainAssignmentCard;
-  readonly captainName: string;
+  readonly captainName?: string | undefined;
   readonly nowMs: number;
   readonly onOpen: (threadId: ThreadId) => void;
 }) {
@@ -304,6 +280,7 @@ function OverviewAssignmentRow({
       : { environmentId: assignment.environmentId, threadId, label: title },
     title,
   );
+  const machine = useEnvironment(local ? null : assignment.environmentId)?.label;
   const state = captainAssignmentState(assignment);
   return (
     <OverviewTaskRow
@@ -312,6 +289,7 @@ function OverviewAssignmentRow({
       stateLabel={captainAssignmentStateLabel(state, messages)}
       title={title}
       captainName={captainName}
+      machine={machine}
       elapsed={elapsedAt(Date.parse(assignment.updatedAt) || nowMs, nowMs, messages)}
       disabled={threadId === null || (!local && opener === null)}
       onOpen={() => {
@@ -347,6 +325,56 @@ export function OverviewAssignmentRows({
       onOpen={onOpen}
     />
   ));
+}
+
+export const overviewWorkKey = (task: CaptainOverviewTask) =>
+  "assignment" in task
+    ? `assignment:${task.assignment.cardKey}`
+    : "thread" in task
+      ? `thread:${task.thread.environmentId}:${task.thread.id}`
+      : `subagent:${task.subagent.id}`;
+
+/** One open task under its Duet's heading: a local shell, a linked delegation or an assignment. */
+export function OverviewWorkRow({
+  parent,
+  task,
+  nowMs,
+  onOpenThread,
+}: {
+  readonly parent: ScopedThreadRef;
+  readonly task: CaptainOverviewTask;
+  readonly nowMs: number;
+  readonly onOpenThread: (threadRef: ScopedThreadRef) => void;
+}) {
+  const messages = useMessages();
+  if ("assignment" in task) {
+    return (
+      <OverviewAssignmentRow
+        parent={parent}
+        assignment={task.assignment}
+        nowMs={nowMs}
+        onOpen={(threadId) => onOpenThread({ environmentId: parent.environmentId, threadId })}
+      />
+    );
+  }
+  const state = captainOverviewTaskState(task);
+  const stateLabel = state === null ? undefined : captainAssignmentStateLabel(state, messages);
+  return "thread" in task ? (
+    <OverviewLocalTaskRow
+      thread={task.thread}
+      ownerEnvironmentId={parent.environmentId}
+      stateLabel={stateLabel}
+      nowMs={nowMs}
+      onOpen={onOpenThread}
+    />
+  ) : (
+    <OverviewRemoteSubagentRow
+      parent={parent}
+      task={task.subagent}
+      stateLabel={stateLabel}
+      nowMs={nowMs}
+    />
+  );
 }
 
 /** A list whose quiet empty line appears only when none of its row components render. */

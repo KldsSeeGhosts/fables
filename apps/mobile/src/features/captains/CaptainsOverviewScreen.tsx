@@ -7,10 +7,13 @@ import {
   captainInboxItems,
   captainResultsAwaitingReview,
   fleetChorusStateLabel,
+  partitionCaptainOverview,
+  summarizeCaptainOverview,
   withCaptainAssignmentInboxItems,
+  type CaptainOverviewWork,
 } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { useGT, useLocale, useMessages } from "gt-react-native";
+import { plural, part, useGT, useLocale, useMessages } from "gt-react-native";
 import { Pressable, View } from "react-native";
 
 import { AppBar } from "../../components/ui/AppBar";
@@ -30,9 +33,11 @@ import { captainOverviewRows, type CaptainOverviewRow } from "./captainOverview"
 import { CaptainOverviewRecap } from "./CaptainOverviewRecap";
 import {
   CaptainOverviewTaskRow,
+  CaptainOverviewWorkRow,
   overviewTaskKey,
   useCaptainOverviewTasks,
   type OverviewTask,
+  type OverviewWorkTask,
 } from "./CaptainOverviewTasks";
 import { CaptainEnvironmentNotices } from "./captainSheetSupport";
 import { DuetCreature } from "./DuetCreature";
@@ -47,12 +52,89 @@ import {
 
 type OverviewEntry = (
   | { readonly kind: "heading"; readonly title: string; readonly empty?: string | undefined }
-  | { readonly kind: "duet" | "recap"; readonly row: CaptainOverviewRow }
+  | { readonly kind: "idle" | "recap"; readonly row: CaptainOverviewRow }
+  | {
+      readonly kind: "group";
+      readonly row: CaptainOverviewRow;
+      readonly work: CaptainOverviewWork;
+      readonly lane: "in-flight" | "waiting";
+    }
   | { readonly kind: "needs-you" }
   | { readonly kind: "task"; readonly task: OverviewTask }
+  | { readonly kind: "work"; readonly work: OverviewWorkTask }
 ) & { readonly key: string };
 
-function DuetRow(props: {
+/** One Duet's heading over its open work: its name opens the conversation. */
+function DuetWorkHeading(props: {
+  readonly row: CaptainOverviewRow;
+  readonly work: CaptainOverviewWork;
+  readonly lane: "in-flight" | "waiting";
+  readonly onOpen: () => void;
+}) {
+  const gt = useGT();
+  const { row, work, lane } = props;
+  const connected = useAtomValue(connectedEnvironmentIdsAtom, (ids) =>
+    ids.includes(row.environment.environmentId),
+  );
+  const waiting = lane === "waiting";
+  const count = waiting
+    ? gt`${plural({ count: work.waiting.length }, { one: part`${{ count: work.waiting.length }} waiting to start`, other: part`${{ count: work.waiting.length }} waiting to start` })}`
+    : work.running.length > 0
+      ? gt`${{ count: work.running.length }} running`
+      : null;
+  const background = work.background.filter((line): line is string => line !== null);
+  const activity = waiting
+    ? null
+    : work.conversationWorking
+      ? gt`Working in conversation`
+      : background.length > 0
+        ? gt`In the background: ${{ work: background.join(", ") }}`
+        : work.background.length > 0
+          ? gt`Background work running`
+          : null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[row.captain.name, count, activity].filter(Boolean).join(", ")}
+      onPress={props.onOpen}
+      className="mt-2 min-h-11 flex-row items-center gap-2.5 rounded-xl px-2 py-1.5 active:bg-subtle"
+    >
+      <DuetCreature
+        captain={row.captain}
+        size={26}
+        state={duetCreatureState({
+          offline: !connected,
+          kind:
+            row.activity.attention > 0 ? "input" : !waiting && work.working ? "working" : "quiet",
+          latestRun: row.activity.primary?.latestRun,
+        })}
+      />
+      <View className="min-w-0 flex-1">
+        <View className="flex-row flex-wrap items-baseline gap-x-2">
+          <Text className="font-t3-bold text-base text-foreground">{row.captain.name}</Text>
+          {count === null ? null : (
+            <Text
+              className={
+                waiting ? "text-xs text-foreground-muted" : "text-xs text-foreground-secondary"
+              }
+            >
+              {count}
+            </Text>
+          )}
+        </View>
+        {activity === null ? null : (
+          <Text className="text-xs text-foreground-muted" numberOfLines={2}>
+            {activity}
+          </Text>
+        )}
+      </View>
+      <SymbolView name="chevron.right" size={12} tintColorClassName="accent-icon-muted" />
+    </Pressable>
+  );
+}
+
+/** A Duet with nothing under way: a compact row in the low-priority roster. */
+function IdleDuetRow(props: {
   readonly row: CaptainOverviewRow;
   readonly showEnvironment: boolean;
   readonly remoteAttention: number;
@@ -103,18 +185,12 @@ function DuetRow(props: {
         .join(", ")}
       disabled={disabled}
       onPress={props.onOpen}
-      className="my-1 min-h-[68px] flex-row items-center gap-3 rounded-2xl border border-border-subtle bg-grouped-card px-3.5 py-2.5 active:bg-subtle"
+      className="min-h-11 flex-row items-center gap-2.5 rounded-xl px-2 py-1 active:bg-subtle"
     >
-      {fleetState === undefined ? null : (
-        <View className="absolute bottom-3 left-0 top-3 w-0.5 rounded-full bg-warning-foreground" />
-      )}
-      <DuetCreature captain={captain} size={35} state={creatureState} />
-      <View className="min-w-0 flex-1 gap-0.5">
+      <DuetCreature captain={captain} size={22} state={creatureState} />
+      <View className="min-w-0 flex-1">
         <View className="flex-row flex-wrap items-center gap-x-2 gap-y-0.5">
-          <Text
-            className="min-w-0 flex-1 font-t3-medium text-base text-foreground"
-            numberOfLines={1}
-          >
+          <Text className="min-w-0 flex-1 font-t3-medium text-sm text-foreground" numberOfLines={1}>
             {captain.name}
           </Text>
           {showsActivity ? (
@@ -125,16 +201,11 @@ function DuetRow(props: {
             )
           ) : null}
         </View>
-        {fleetState !== undefined || detail !== "" ? (
-          <Text className="text-sm text-foreground-muted" numberOfLines={2}>
-            {reachability ?? detail}
+        {fleetState !== undefined && reachability !== null && reachability !== status ? (
+          <Text className="text-xs text-warning-foreground" numberOfLines={2}>
+            {reachability}
           </Text>
         ) : null}
-        {activity.children[0] === undefined ? null : (
-          <Text className="text-xs text-foreground-muted" numberOfLines={1}>
-            {activity.children[0].title}
-          </Text>
-        )}
       </View>
       {disabled ? null : (
         <SymbolView name="chevron.right" size={13} tintColorClassName="accent-icon-muted" />
@@ -174,11 +245,38 @@ export function CaptainsOverviewScreen() {
     environments
       .find(({ environmentId }) => environmentId === entry.environmentId)
       ?.captains.find(({ id }) => id === entry.captainId)?.name;
-  const { inFlight, finished } = useCaptainOverviewTasks(active, assignments, visible);
+  const { works, finished } = useCaptainOverviewTasks(active, assignments, visible);
+  const summary = summarizeCaptainOverview([...works.values()]);
+  const sections = partitionCaptainOverview(roster, (row) => works.get(row));
+  const attentionCount = needsYou.length;
+  const showNeedsYou = attentionCount > 0 || partial.size > 0;
+  const machineLabel = (environmentId: EnvironmentId) =>
+    environments.find((environment) => environment.environmentId === environmentId)?.label;
   const settled = environments.every((environment) => environment.status === "ready");
   const now = new Date(nowMs);
   const hour = now.getHours();
   const greeting = hour < 12 ? gt`Good morning` : hour < 18 ? gt`Good afternoon` : gt`Good evening`;
+  const summaryLine = [
+    gt`${plural({ count: summary.duetsWorking }, { one: part`${{ count: summary.duetsWorking }} Duet working`, other: part`${{ count: summary.duetsWorking }} Duets working` })}`,
+    gt`${plural({ count: summary.tasksRunning }, { one: part`${{ count: summary.tasksRunning }} task running`, other: part`${{ count: summary.tasksRunning }} tasks running` })}`,
+    partial.size > 0
+      ? gt`${{ count: attentionCount }}+ need you`
+      : gt`${plural({ count: attentionCount }, { one: part`${{ count: attentionCount }} needs you`, other: part`${{ count: attentionCount }} need you` })}`,
+  ];
+  const workEntries = (rows: ReadonlyArray<CaptainOverviewRow>, lane: "in-flight" | "waiting") =>
+    rows.flatMap((row): OverviewEntry[] => {
+      const work = works.get(row);
+      if (work === undefined) return [];
+      const key = `${lane}:${captainKey(row.environment.environmentId, row.captain.id)}`;
+      const tasks = lane === "waiting" ? work.waiting : [...work.running, ...work.open];
+      return [
+        { kind: "group", key, row, work, lane },
+        ...tasks.map((task) => {
+          const entry = { captainRow: row, task };
+          return { kind: "work" as const, key: `${key}:${overviewTaskKey(entry)}`, work: entry };
+        }),
+      ];
+    });
   const date = new Intl.DateTimeFormat(locale, {
     weekday: "long",
     month: "long",
@@ -206,37 +304,64 @@ export function CaptainsOverviewScreen() {
   };
 
   const entries: OverviewEntry[] = [
-    {
-      kind: "heading",
-      key: "duets",
-      title: gt`Duets`,
-      empty: roster.length === 0 && settled ? gt`No Duets yet.` : undefined,
-    },
-    ...roster.map((row) => ({
-      kind: "duet" as const,
-      key: `duet:${captainKey(row.environment.environmentId, row.captain.id)}`,
-      row,
-    })),
-    {
-      kind: "heading",
-      key: "needs-you-heading",
-      title:
-        needsYou.length === 0
-          ? gt({ context: "heading for requests waiting on the user" })`Needs you`
-          : gt`Needs you · ${{ count: needsYou.length }}`,
-    },
-    { kind: "needs-you", key: "needs-you" },
-    {
-      kind: "heading",
-      key: "in-flight",
-      title: gt({ context: "heading for delegated work in progress" })`In flight`,
-      empty: inFlight.length === 0 && settled ? gt`No delegated work is running.` : undefined,
-    },
-    ...inFlight.map((task) => ({
-      kind: "task" as const,
-      key: `in-flight:${overviewTaskKey(task)}`,
-      task,
-    })),
+    ...(showNeedsYou
+      ? [
+          {
+            kind: "heading" as const,
+            key: "needs-you-heading",
+            title:
+              needsYou.length === 0
+                ? gt({ context: "heading for requests waiting on the user" })`Needs you`
+                : gt`Needs you · ${{ count: needsYou.length }}`,
+          },
+          { kind: "needs-you" as const, key: "needs-you" },
+        ]
+      : []),
+    ...(roster.length === 0
+      ? [
+          {
+            kind: "heading" as const,
+            key: "duets",
+            title: gt`Duets`,
+            empty: settled ? gt`No Duets yet.` : undefined,
+          },
+        ]
+      : [
+          {
+            kind: "heading" as const,
+            key: "in-flight",
+            title: gt({ context: "heading for delegated work in progress" })`In flight`,
+            empty:
+              sections.inFlight.length === 0 && settled
+                ? gt`No Duet is working right now.`
+                : undefined,
+          },
+          ...workEntries(sections.inFlight, "in-flight"),
+          ...(sections.waiting.length === 0
+            ? []
+            : [
+                {
+                  kind: "heading" as const,
+                  key: "waiting",
+                  title: gt`Waiting to start`,
+                },
+                ...workEntries(sections.waiting, "waiting"),
+              ]),
+          ...(sections.idle.length === 0
+            ? []
+            : [
+                {
+                  kind: "heading" as const,
+                  key: "idle",
+                  title: gt({ context: "heading for Duets with no work under way" })`Idle`,
+                },
+                ...sections.idle.map((row) => ({
+                  kind: "idle" as const,
+                  key: `idle:${captainKey(row.environment.environmentId, row.captain.id)}`,
+                  row,
+                })),
+              ]),
+        ]),
     {
       kind: "heading",
       key: "finished",
@@ -282,13 +407,19 @@ export function CaptainsOverviewScreen() {
             paddingBottom: bottomInset + 24,
           }}
           ListHeaderComponent={
-            <View className="gap-2 pt-4 pb-1">
+            <View className="gap-1.5 pt-3 pb-1">
               <Text className="font-t3-medium text-sm text-foreground-muted">{date}</Text>
               <Text
                 accessibilityRole="header"
-                className="font-t3-bold text-[32px] leading-[38px] text-foreground"
+                className="font-t3-bold text-[26px] leading-[32px] text-foreground"
               >
                 {greeting}
+              </Text>
+              <Text
+                accessibilityLabel={summaryLine.join(", ")}
+                className="text-sm text-foreground-muted"
+              >
+                {summaryLine.join(" · ")}
               </Text>
               {canCreate ? (
                 <Button
@@ -316,9 +447,27 @@ export function CaptainsOverviewScreen() {
                     )}
                   </View>
                 );
-              case "duet":
+              case "group":
                 return (
-                  <DuetRow
+                  <DuetWorkHeading
+                    row={item.row}
+                    work={item.work}
+                    lane={item.lane}
+                    onOpen={() => openDuet(item.row)}
+                  />
+                );
+              case "work":
+                return (
+                  <CaptainOverviewWorkRow
+                    work={item.work}
+                    machineLabel={machineLabel}
+                    nowMs={nowMs}
+                    visible={visible}
+                  />
+                );
+              case "idle":
+                return (
+                  <IdleDuetRow
                     row={item.row}
                     remoteAttention={
                       remoteAttention.get(

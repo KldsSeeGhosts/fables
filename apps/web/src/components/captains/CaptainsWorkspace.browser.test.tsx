@@ -124,6 +124,7 @@ const fixture = vi.hoisted(() => ({
   shells: null as ReadonlyArray<unknown> | null,
   assignments: null as CaptainAssignmentIndex | null,
   duetNavigation: false,
+  subagents: new Map<string, ReadonlyArray<unknown>>(),
 }));
 const openLinked = vi.hoisted(() => vi.fn());
 vi.mock(import("../../hooks/useDuetNavigation"), () => ({
@@ -162,7 +163,10 @@ vi.mock(import("./useCaptain"), async (importOriginal) => ({
 }));
 vi.mock(import("../../state/entities"), async (importOriginal) => ({
   ...(await importOriginal()),
-  useQuietThreadProjection: () => ({ projection: { subagents: [] } }) as never,
+  useQuietThreadProjection: (ref: { threadId: string } | null) =>
+    ({
+      projection: { subagents: ref === null ? [] : (fixture.subagents.get(ref.threadId) ?? []) },
+    }) as never,
 }));
 vi.mock(import("../../state/query"), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -195,6 +199,7 @@ function useFixture(captains: Captain[], snapshots: Map<string, CaptainSnapshot>
       fixture.shells = null;
       fixture.assignments = null;
       fixture.duetNavigation = false;
+      fixture.subagents = new Map();
       openLinked.mockClear();
     },
   };
@@ -216,15 +221,21 @@ it("lays out Duets, active work and a markdown brief, and opens cards in the con
   await expect
     .element(screen.getByRole("heading", { name: /^Good (morning|afternoon|evening)$/ }))
     .toBeVisible();
-  await expect.element(screen.getByText("1 Duet")).toBeVisible();
+  await expect.element(screen.getByText("1 Duet working")).toBeVisible();
+  await expect.element(screen.getByText("1 task running")).toBeVisible();
   await expect.element(screen.getByText("1 needs you")).toBeVisible();
-  await expect.element(screen.getByText("Review release").nth(1)).toBeVisible();
-  await expect.element(screen.getByText("Working").nth(1)).toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: "Needs you" })).toBeVisible();
+  await expect.element(screen.getByText("Review release")).toBeVisible();
+  await expect.element(screen.getByText("Working", { exact: true })).toBeVisible();
   await expect.element(screen.getByRole("heading", { name: "Today" })).toBeVisible();
   await expect.element(screen.getByText(/Shipped the release candidate\./)).toBeVisible();
 
-  await activate(screen.getByRole("button", { name: "Open Maria" }));
+  await activate(screen.getByRole("button", { name: "Open Maria, 1 running" }));
   expect(openThread).toHaveBeenLastCalledWith(threadRef);
+
+  openThread.mockClear();
+  await activate(screen.getByRole("button", { name: /^Review release/ }));
+  expect(openThread).toHaveBeenLastCalledWith({ environmentId, threadId: childThreadId });
 
   openThread.mockClear();
   await activate(screen.getByRole("button", { name: "Review" }));
@@ -357,7 +368,7 @@ it("labels machine and Duet groups in a Chorus recap", async () => {
   await expect.element(screen.getByText(/Machine unreachable: offline/)).toBeVisible();
 });
 
-it("marks a Duet card Done while its latest reply is unseen", async () => {
+it("marks an idle Duet Done while its latest reply is unseen", async () => {
   using _fixture = useFixture([captain], new Map([[captain.id, snapshot]]));
   fixture.shells = [
     {
@@ -378,7 +389,11 @@ it("marks a Duet card Done while its latest reply is unseen", async () => {
   const card = screen.getByRole("button", { name: "Open Maria, Done" });
   await expect.element(card).toBeVisible();
   await expect.element(card.getByText("Done", { exact: true })).toBeVisible();
-  await expect.element(screen.getByText("Finished a reply you haven't seen")).toBeVisible();
+  await expect
+    .element(screen.getByRole("list", { name: "Idle Duets" }))
+    .toContainElement(card.element() as HTMLElement);
+  await expect.element(screen.getByText("No Duet is working right now.")).toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: "Needs you" })).not.toBeInTheDocument();
 });
 
 const studio = EnvironmentId.make("studio");
@@ -427,4 +442,191 @@ it("opens a linked-only worker's request through the Duet host and marks a parti
   await activate(screen.getByRole("button", { name: "Review" }));
   expect(openLinked).toHaveBeenCalledWith("main");
   expect(openThread).not.toHaveBeenCalled();
+});
+
+const duet = (name: string, kind: Captain["kind"] = "duet") =>
+  ({
+    ...captain,
+    id: CaptainId.make(name.toLowerCase()),
+    primaryThreadId: ThreadId.make(`captain:${name.toLowerCase()}:0`),
+    name,
+    role: "",
+    kind,
+  }) satisfies Captain;
+const runningChild = (
+  owner: Captain,
+  id: string,
+  overrides: Partial<ReturnType<typeof makeThreadFixture>> = {},
+) => ({
+  ...makeThreadFixture({
+    environmentId,
+    id: ThreadId.make(id),
+    title: id,
+    lineage: {
+      rootThreadId: owner.primaryThreadId,
+      parentThreadId: owner.primaryThreadId,
+      relationshipToParent: "subagent",
+    },
+    updatedAt: "2026-11-25T09:00:00.000Z",
+  }),
+  runtime: {
+    status: "running" as const,
+    activeRunId: RunId.make(`${id}-run`),
+    providerInstanceId: primaryShell.providerInstanceId,
+    providerName: null,
+    lastError: null,
+    updatedAt: "2026-11-25T09:00:00.000Z",
+  },
+  ...overrides,
+});
+const workAssignment = (
+  owner: Captain,
+  id: string,
+  execution: "running" | "queued",
+  updatedAt = "2026-11-25T10:00:00.000Z",
+) => ({
+  ...assignment(id, "none"),
+  captainId: owner.id,
+  sourceThreadId: owner.primaryThreadId,
+  environmentId,
+  title: id,
+  execution,
+  pendingRequest: null,
+  updatedAt,
+});
+const linkedTask = (id: string, threadId: string) => ({
+  id,
+  origin: "app_owned",
+  status: "running",
+  title: id,
+  driver: "codex",
+  progress: undefined,
+  result: null,
+  childThreadId: null,
+  remoteChild: { environmentId: studio, threadId: ThreadId.make(threadId), label: "Windows box" },
+  startedAt: DateTime.makeUnsafe("2026-11-25T09:00:00.000Z"),
+  completedAt: null,
+  updatedAt: DateTime.makeUnsafe("2026-11-25T09:00:00.000Z"),
+});
+
+it("counts Duets working and tasks running once, keeps accepted work waiting and lists idle Duets", async () => {
+  const ye = duet("Ye");
+  const comfy = duet("Comfy");
+  const caelestia = duet("Caelestia");
+  const fleet = duet("Fleet", "chorus");
+  const zina = duet("Zina");
+  const windows = duet("Windows");
+  using _fixture = useFixture([ye, comfy, caelestia, fleet, zina, windows], new Map());
+  fixture.fleetStatus = {
+    state: "ready",
+    home: { environmentId, threadId: fleet.primaryThreadId, label: "Local" },
+    localHome: true,
+    conflictingHomes: [],
+    updatedAt: at,
+  };
+  const linkedShell = runningChild(caelestia, "Linked port", {
+    environmentId: studio,
+    lineage: {
+      rootThreadId: ThreadId.make("Linked port"),
+      parentThreadId: null,
+      relationshipToParent: null,
+    },
+    delegatedFrom: { environmentId, threadId: caelestia.primaryThreadId, title: "Caelestia" },
+  });
+  fixture.shells = [
+    runningChild(comfy, "Comfy one"),
+    runningChild(comfy, "Comfy two"),
+    runningChild(comfy, "Comfy three"),
+    runningChild(caelestia, "Caelestia local"),
+    linkedShell,
+  ];
+  // The linked Solo appears both as its own shell and as a delegation; it counts once.
+  fixture.subagents = new Map([
+    [
+      caelestia.primaryThreadId,
+      [linkedTask("Linked port", "Linked port"), linkedTask("Remote build", "remote-build")],
+    ],
+  ]);
+  fixture.assignments = selectCaptainAssignments([
+    {
+      environmentId,
+      connected: true,
+      page: {
+        assignments: [
+          workAssignment(ye, "Ye release", "running"),
+          workAssignment(fleet, "Fleet sync", "queued", "2026-11-18T10:00:00.000Z"),
+          workAssignment(fleet, "Fleet audit", "queued", "2026-11-18T10:00:00.000Z"),
+        ],
+        nextCursor: null,
+      },
+    },
+  ]);
+  await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
+
+  await expect.element(screen.getByText("3 Duets working")).toBeVisible();
+  await expect.element(screen.getByText("7 tasks running")).toBeVisible();
+  await expect.element(screen.getByText("0 need you")).toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: "Needs you" })).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: "Open Ye, 1 running" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Open Comfy, 3 running" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Open Caelestia, 3 running" }))
+    .toBeVisible();
+  expect(screen.container.querySelectorAll('[data-duet-overview-group="in-flight"]')).toHaveLength(
+    3,
+  );
+  expect(screen.getByText("Linked port").elements()).toHaveLength(1);
+
+  await expect.element(screen.getByRole("heading", { name: "Waiting to start" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Open Fleet, 2 waiting to start" }))
+    .toBeVisible();
+  const accepted = screen.container.querySelectorAll(
+    '[data-duet-overview-group="waiting"] [data-duet-overview-task-row]',
+  );
+  expect([...accepted].map((row) => row.textContent)).toEqual([
+    expect.stringContaining("Accepted"),
+    expect.stringContaining("Accepted"),
+  ]);
+
+  const idle = screen.getByRole("list", { name: "Idle Duets" });
+  await expect.element(idle.getByRole("button", { name: "Open Zina" })).toBeVisible();
+  await expect.element(idle.getByRole("button", { name: "Open Windows" })).toBeVisible();
+  await expect.element(idle.getByRole("button", { name: /^Open Fleet/ })).not.toBeInTheDocument();
+
+  await activate(screen.getByRole("button", { name: /^Ye release/ }));
+  expect(openThread).toHaveBeenLastCalledWith({
+    environmentId,
+    threadId: ThreadId.make("worker-Ye release"),
+  });
+  await activate(screen.getByRole("button", { name: /^Remote build/ }));
+  expect(openLinked).toHaveBeenLastCalledWith("primary");
+  await expect.element(screen.getByText("Windows box")).toBeVisible();
+  await activate(screen.getByRole("button", { name: "Open Comfy, 3 running" }));
+  expect(openThread).toHaveBeenLastCalledWith({
+    environmentId,
+    threadId: comfy.primaryThreadId,
+  });
+});
+
+it("shows a Duet working in its own conversation without counting a task", async () => {
+  using _fixture = useFixture([captain], new Map());
+  fixture.shells = [
+    {
+      ...primaryShell,
+      hasPendingApprovals: false,
+      pendingRequestId: null,
+      runtime: { ...shells[1]!.runtime, activeRunId: RunId.make("maria-run") },
+    },
+  ];
+  await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
+
+  await expect.element(screen.getByText("1 Duet working")).toBeVisible();
+  await expect.element(screen.getByText("0 tasks running")).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Open Maria" })).toBeVisible();
+  await expect.element(screen.getByText("Working in conversation")).toBeVisible();
+  await expect
+    .element(screen.getByRole("heading", { name: "Waiting to start" }))
+    .not.toBeInTheDocument();
+  await expect.element(screen.getByRole("list", { name: "Idle Duets" })).not.toBeInTheDocument();
 });

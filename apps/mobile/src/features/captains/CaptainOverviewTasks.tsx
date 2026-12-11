@@ -3,7 +3,6 @@ import { useViewabilityAmount } from "@legendapp/list/react-native";
 import { useState } from "react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
-  captainOverviewTaskIsInFlight,
   captainSubagentTaskStatus,
   captainTaskActivityMs,
   captainTaskDetail,
@@ -15,9 +14,13 @@ import {
   captainAssignmentStateLabel,
   captainAssignmentTaskStatus,
   captainOverviewAssignments,
+  captainOverviewTaskState,
+  captainOverviewWork,
   captainRecentlyFinishedTasks,
   type CaptainAssignmentCard,
   type CaptainAssignmentIndex,
+  type CaptainOverviewTask,
+  type CaptainOverviewWork,
 } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
@@ -106,38 +109,33 @@ export function useCaptainOverviewTasks(
       ),
     ),
   );
-  const inFlight: OverviewTask[] = [];
+  const works = new Map<CaptainOverviewRow, CaptainOverviewWork>();
   const finished: OverviewTask[] = [];
   for (const { captainRow, overview } of tracked) {
-    if (overview === null) {
-      for (const thread of [...captainRow.activity.children].sort((a, b) =>
-        b.updatedAt.localeCompare(a.updatedAt),
-      ))
-        inFlight.push({ captainRow, thread });
-    } else {
-      for (const assignment of overview.inFlight) inFlight.push({ captainRow, assignment });
-      for (const assignment of overview.finished) finished.push({ captainRow, assignment });
-    }
+    const detailIndex = detailed.indexOf(captainRow);
+    works.set(
+      captainRow,
+      captainOverviewWork({
+        primary: captainRow.activity.primary,
+        children: captainRow.activity.children,
+        assignments: overview?.inFlight ?? null,
+        delegations: detailIndex < 0 ? NO_SUBAGENTS : (delegations[detailIndex] ?? NO_SUBAGENTS),
+      }),
+    );
+    for (const assignment of overview?.finished ?? []) finished.push({ captainRow, assignment });
   }
   detailed.forEach((captainRow, index) => {
     const tasks = delegations[index] ?? NO_SUBAGENTS;
-    for (const subagent of tasks) {
-      if (
-        subagent.origin === "app_owned" &&
-        subagent.remoteChild !== undefined &&
-        captainOverviewTaskIsInFlight(subagent)
-      )
-        inFlight.push({ captainRow, subagent });
-    }
     for (const subagent of captainRecentlyFinishedTasks(tasks, FINISHED_PER_CAPTAIN)) {
       finished.push({ captainRow, subagent });
     }
   });
-  return { inFlight, finished };
+  return { works, finished };
 }
 
-export function overviewTaskKey(task: OverviewTask) {
+export function overviewTaskKey(task: OverviewTask | OverviewWorkTask) {
   const { environment, captain } = task.captainRow;
+  if ("task" in task) return overviewTaskKey({ captainRow: task.captainRow, ...task.task });
   return "thread" in task
     ? `${environment.environmentId}:${task.thread.id}`
     : "assignment" in task
@@ -146,13 +144,16 @@ export function overviewTaskKey(task: OverviewTask) {
 }
 
 function TaskRow(props: {
-  readonly name: string;
+  /** The owning Duet for flat lists; grouped rows leave it to their heading. */
+  readonly name: string | null;
   readonly title: string;
+  /** The linked machine the task runs on, when it is not the Duet's own. */
+  readonly machine?: string | null | undefined;
   readonly status: CaptainTaskStatus;
   /** The Solo's provider driver; null draws the neutral moon. */
   readonly driver: string | null | undefined;
   /** A durable assignment state, which says more than the task status. */
-  readonly stateLabel?: string;
+  readonly stateLabel?: string | undefined;
   readonly detail: string | null;
   readonly activityMs: number;
   readonly nowMs: number;
@@ -168,26 +169,30 @@ function TaskRow(props: {
     <Pressable
       accessible
       accessibilityRole={props.onOpen === null ? "text" : "button"}
-      accessibilityLabel={[props.title, props.name, status, props.detail]
+      accessibilityLabel={[props.title, props.name, status, elapsed, props.machine, props.detail]
         .filter(Boolean)
         .join(", ")}
       disabled={props.onOpen === null}
       onPress={props.onOpen ?? undefined}
-      className="min-h-14 flex-row items-center gap-3 rounded-xl px-2 py-2 active:bg-subtle"
+      className={
+        props.name === null
+          ? "ml-8 min-h-11 flex-row items-start gap-2.5 rounded-xl px-2 py-1.5 active:bg-subtle"
+          : "min-h-14 flex-row items-center gap-3 rounded-xl px-2 py-2 active:bg-subtle"
+      }
     >
       <SoloMoon
         driver={props.driver}
         state={soloMoonState(props.status)}
-        size={28}
+        size={props.name === null ? 20 : 28}
         disc
         active={props.visible && inViewport}
       />
       <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="font-t3-medium text-sm text-foreground" numberOfLines={2}>
+        <Text className="font-t3-medium text-sm text-foreground" numberOfLines={3}>
           {props.title}
         </Text>
         <Text className="text-xs text-foreground-muted" numberOfLines={2}>
-          {[props.name, status, props.detail].filter(Boolean).join(" · ")}
+          {[props.name, status, props.machine, props.detail].filter(Boolean).join(" · ")}
         </Text>
       </View>
       <Text className="text-xs text-foreground-muted">{elapsed}</Text>
@@ -195,12 +200,22 @@ function TaskRow(props: {
   );
 }
 
-function DelegationRow(props: {
-  readonly captainRow: CaptainOverviewRow;
-  readonly subagent: OrchestrationV2Subagent;
-  readonly nowMs: number;
-  readonly visible: boolean;
-}) {
+/** How a row reads: flat with its Duet's name, or grouped under its Duet with a machine. */
+interface RowPresentation {
+  readonly grouped?: boolean;
+  /** A state word that says more than the task status, such as Accepted. */
+  readonly stateLabel?: string | undefined;
+  readonly machineLabel?: ((environmentId: EnvironmentId) => string | undefined) | undefined;
+}
+
+function DelegationRow(
+  props: RowPresentation & {
+    readonly captainRow: CaptainOverviewRow;
+    readonly subagent: OrchestrationV2Subagent;
+    readonly nowMs: number;
+    readonly visible: boolean;
+  },
+) {
   const navigation = useNavigation();
   const gt = useGT();
   const openLinked = useOpenLinkedThreadRead();
@@ -215,13 +230,16 @@ function DelegationRow(props: {
   );
   const status = captainSubagentTaskStatus(subagent);
   const title = subagent.title ?? subagent.remoteChild?.title ?? gt`Subagent`;
+  const detail = captainTaskDetail({ status, subagent });
   return (
     <TaskRow
-      name={captain.name}
+      name={props.grouped ? null : captain.name}
       title={title}
       status={status}
       driver={subagent.driver}
-      detail={captainTaskDetail({ status, subagent }) ?? subagent.remoteChild?.label ?? null}
+      stateLabel={props.stateLabel}
+      machine={props.grouped ? subagent.remoteChild?.label : null}
+      detail={props.grouped ? detail : (detail ?? subagent.remoteChild?.label ?? null)}
       activityMs={captainTaskActivityMs({ status, subagent })}
       nowMs={props.nowMs}
       visible={props.visible}
@@ -243,12 +261,14 @@ function DelegationRow(props: {
   );
 }
 
-function AssignmentRow(props: {
-  readonly captainRow: CaptainOverviewRow;
-  readonly assignment: CaptainAssignmentCard;
-  readonly nowMs: number;
-  readonly visible: boolean;
-}) {
+function AssignmentRow(
+  props: RowPresentation & {
+    readonly captainRow: CaptainOverviewRow;
+    readonly assignment: CaptainAssignmentCard;
+    readonly nowMs: number;
+    readonly visible: boolean;
+  },
+) {
   const navigation = useNavigation();
   const m = useMessages();
   const openLinked = useOpenLinkedThreadRead();
@@ -260,13 +280,15 @@ function AssignmentRow(props: {
       : { environmentId: assignment.environmentId, threadId: assignment.threadId };
   const target = useAssignmentThreadTargets(environment.environmentId, [thread])(thread);
   const state = captainAssignmentState(assignment);
+  const remote = assignment.environmentId !== environment.environmentId;
   return (
     <TaskRow
-      name={captain.name}
+      name={props.grouped ? null : captain.name}
       title={assignment.title}
       status={captainAssignmentTaskStatus(state)}
       driver={null}
       stateLabel={captainAssignmentStateLabel(state, m)}
+      machine={remote ? props.machineLabel?.(assignment.environmentId) : null}
       detail={null}
       activityMs={Date.parse(assignment.updatedAt) || props.nowMs}
       nowMs={props.nowMs}
@@ -300,12 +322,43 @@ export function CaptainOverviewTaskRow(props: {
   return <ThreadTaskRow {...task} nowMs={nowMs} visible={visible} />;
 }
 
-function ThreadTaskRow(props: {
+/** One open task under its Duet's heading on the overview. */
+export type OverviewWorkTask = {
   readonly captainRow: CaptainOverviewRow;
-  readonly thread: EnvironmentThreadShell;
+  readonly task: CaptainOverviewTask;
+};
+
+export function CaptainOverviewWorkRow(props: {
+  readonly work: OverviewWorkTask;
+  readonly machineLabel: (environmentId: EnvironmentId) => string | undefined;
   readonly nowMs: number;
   readonly visible: boolean;
 }) {
+  const m = useMessages();
+  const { captainRow, task } = props.work;
+  const state = captainOverviewTaskState(task);
+  const presentation = {
+    grouped: true,
+    stateLabel: state === null ? undefined : captainAssignmentStateLabel(state, m),
+    machineLabel: props.machineLabel,
+    nowMs: props.nowMs,
+    visible: props.visible,
+  };
+  if ("subagent" in task)
+    return <DelegationRow captainRow={captainRow} subagent={task.subagent} {...presentation} />;
+  if ("assignment" in task)
+    return <AssignmentRow captainRow={captainRow} assignment={task.assignment} {...presentation} />;
+  return <ThreadTaskRow captainRow={captainRow} thread={task.thread} {...presentation} />;
+}
+
+function ThreadTaskRow(
+  props: RowPresentation & {
+    readonly captainRow: CaptainOverviewRow;
+    readonly thread: EnvironmentThreadShell;
+    readonly nowMs: number;
+    readonly visible: boolean;
+  },
+) {
   const navigation = useNavigation();
   const { thread, nowMs } = props;
   const status = captainThreadTaskStatus(thread);
@@ -313,12 +366,15 @@ function ThreadTaskRow(props: {
     useEnvironmentServerConfig(thread.environmentId)?.providers.find(
       (provider) => provider.instanceId === thread.providerInstanceId,
     )?.driver ?? thread.providerInstanceId;
+  const remote = thread.environmentId !== props.captainRow.environment.environmentId;
   return (
     <TaskRow
-      name={props.captainRow.captain.name}
+      name={props.grouped ? null : props.captainRow.captain.name}
       title={thread.title}
       status={status}
       driver={driver}
+      stateLabel={props.stateLabel}
+      machine={remote ? props.machineLabel?.(thread.environmentId) : null}
       detail={captainTaskDetail({ status, thread })}
       activityMs={captainTaskActivityMs({ status, thread })}
       nowMs={nowMs}

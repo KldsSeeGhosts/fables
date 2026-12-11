@@ -21,7 +21,12 @@ import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import { scopeThreadRef } from "../environment/scoped.ts";
-import { captainOverviewTaskIsInFlight, type CaptainTaskStatus } from "./captainTasks.ts";
+import {
+  captainOverviewTaskIsInFlight,
+  captainSubagentTaskStatus,
+  captainThreadTaskStatus,
+  type CaptainTaskStatus,
+} from "./captainTasks.ts";
 import { parseThreadKey, threadKey } from "./entities.ts";
 import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./models.ts";
 import { hasUnseenCompletion, hasUnseenRunFailure } from "./threadSettled.ts";
@@ -329,6 +334,141 @@ export function captainOverviewAssignments(
     }
   }
   return { inFlight, finished };
+}
+
+/**
+ * Where an open overview task sits. Only started work is `running`; queued or accepted work
+ * waits to start, and blocked, unknown or returned work stays `open` without counting as either.
+ */
+export type CaptainOverviewLane = "running" | "waiting" | "open";
+
+export type CaptainOverviewTask =
+  | { readonly lane: CaptainOverviewLane; readonly thread: EnvironmentThreadShell }
+  | { readonly lane: CaptainOverviewLane; readonly assignment: CaptainAssignmentCard }
+  | { readonly lane: CaptainOverviewLane; readonly subagent: OrchestrationV2Subagent };
+
+function captainAssignmentOverviewLane(state: CaptainAssignmentState): CaptainOverviewLane {
+  if (state === "running") return "running";
+  return state === "source_queued" || state === "destination_accepted" ? "waiting" : "open";
+}
+
+function captainThreadOverviewLane(thread: EnvironmentThreadShell): CaptainOverviewLane {
+  if (captainThreadTaskStatus(thread) !== "working") return "open";
+  return thread.runtime?.status === "queued" ? "waiting" : "running";
+}
+
+function captainSubagentOverviewLane(task: OrchestrationV2Subagent): CaptainOverviewLane {
+  if (task.status === "pending") return "waiting";
+  return captainSubagentTaskStatus(task) === "working" ? "running" : "open";
+}
+
+/** A task's state word on the overview when its task status alone would mislabel it. */
+export function captainOverviewTaskState(task: CaptainOverviewTask): CaptainAssignmentState | null {
+  if ("assignment" in task) return captainAssignmentState(task.assignment);
+  if (task.lane !== "waiting") return null;
+  return "thread" in task ? "source_queued" : "destination_accepted";
+}
+
+/**
+ * One Duet's open work for the overview. Assignment rows replace the shell view on servers that
+ * track them; otherwise local child shells come first and a linked delegation already shown by
+ * its own shell is skipped, so no task counts twice.
+ */
+export function captainOverviewWork(input: {
+  readonly primary: EnvironmentThreadShell | undefined;
+  readonly children: ReadonlyArray<EnvironmentThreadShell>;
+  /** The Duet's open assignments, or null when its server does not track them. */
+  readonly assignments: ReadonlyArray<CaptainAssignmentCard> | null;
+  /** The primary conversation's delegated tasks, when the page subscribed to them. */
+  readonly delegations: ReadonlyArray<OrchestrationV2Subagent>;
+}) {
+  const { primary } = input;
+  const tasks: CaptainOverviewTask[] = [];
+  if (input.assignments !== null) {
+    for (const assignment of input.assignments) {
+      const lane = captainAssignmentOverviewLane(captainAssignmentState(assignment));
+      tasks.push({ lane, assignment });
+    }
+  } else {
+    const shown = new Set<string>();
+    for (const thread of [...input.children].sort((a, b) =>
+      b.updatedAt.localeCompare(a.updatedAt),
+    )) {
+      shown.add(threadKey({ environmentId: thread.environmentId, threadId: thread.id }));
+      tasks.push({ lane: captainThreadOverviewLane(thread), thread });
+    }
+    for (const subagent of input.delegations) {
+      const child = subagent.remoteChild;
+      if (subagent.origin !== "app_owned" || child === undefined) continue;
+      if (!captainOverviewTaskIsInFlight(subagent) || shown.has(threadKey(child))) continue;
+      shown.add(threadKey(child));
+      tasks.push({ lane: captainSubagentOverviewLane(subagent), subagent });
+    }
+  }
+  // Awaited Solos also hold the conversation, but they are counted as their own tasks.
+  const conversationWorking =
+    primary !== undefined &&
+    primary.archivedAt === null &&
+    threadRuntimeIsActive(primary.runtime) &&
+    captainThreadTaskStatus(primary) === "working";
+  const background =
+    primary === undefined || primary.archivedAt !== null
+      ? []
+      : primary.pendingBackgroundTasks.flatMap((task) =>
+          task.kind === "subagent" || task.needsUserAction === true
+            ? []
+            : [task.description ?? task.command ?? null],
+        );
+  const running = tasks.filter(({ lane }) => lane === "running");
+  const open = tasks.filter(({ lane }) => lane === "open");
+  const waiting = tasks.filter(({ lane }) => lane === "waiting");
+  return {
+    /** The primary conversation itself is taking a turn or holding awaited work. */
+    conversationWorking,
+    /** Background work the conversation started, by its description when it has one. */
+    background,
+    running,
+    open,
+    waiting,
+    working: conversationWorking || background.length > 0 || running.length > 0,
+  };
+}
+
+export type CaptainOverviewWork = ReturnType<typeof captainOverviewWork>;
+
+/** The overview's headline counts: Duets with work under way and the tasks actually running. */
+export function summarizeCaptainOverview(duets: ReadonlyArray<CaptainOverviewWork>) {
+  let duetsWorking = 0;
+  let tasksRunning = 0;
+  let tasksWaiting = 0;
+  for (const duet of duets) {
+    if (duet.working) duetsWorking += 1;
+    tasksRunning += duet.running.length;
+    tasksWaiting += duet.waiting.length;
+  }
+  return { duetsWorking, tasksRunning, tasksWaiting };
+}
+
+/**
+ * The overview's Duet sections. In flight holds Duets with work under way or open work to follow,
+ * Waiting to start holds Duets with queued or accepted tasks, and every other Duet is idle.
+ */
+export function partitionCaptainOverview<Row>(
+  rows: ReadonlyArray<Row>,
+  workOf: (row: Row) => CaptainOverviewWork | undefined,
+) {
+  const inFlight: Row[] = [];
+  const waiting: Row[] = [];
+  const idle: Row[] = [];
+  for (const row of rows) {
+    const work = workOf(row);
+    const flying = work !== undefined && (work.working || work.open.length > 0);
+    const queued = work !== undefined && work.waiting.length > 0;
+    if (flying) inFlight.push(row);
+    if (queued) waiting.push(row);
+    if (!flying && !queued) idle.push(row);
+  }
+  return { inFlight, waiting, idle };
 }
 
 const assignmentRequests = (index: CaptainAssignmentIndex, includeLocal = false) =>

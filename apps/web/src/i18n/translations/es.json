@@ -10251,24 +10251,11 @@
   "5ae34d9052e6b46e": [["kind"], ": ", ["title"]],
   "53f0c065d497d51e": ["Delegated by ", ["name"]],
   "6f5e4f2f2c8d517c": "un Duet",
-  "cb971a107bbf65cd": "Hay una solicitud esperando en la conversación",
   "a3f711389cf58e59": "Trabajando en la conversación",
-  "da07ffe854e546fb": "Terminó una respuesta que aún no has visto",
-  "0db196ea43b5eb91": "Sin trabajo activo",
   "b46f60e74a0514c9": ["Abrir ", ["name"], ", ", ["status"]],
   "b7fc3c8b11777d62": ["Abrir ", ["name"]],
   "fcec2af28d2309e2": [["count"], " en curso"],
   "eea200a1bede92b3": [["count"], " en espera"],
-  "3b74def6405fe741": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Duet"],
-        "other": [["count"], " Duets"]
-      }
-    ]
-  ],
   "6cee2adb5fff44f1": [["count"], "+ need you"],
   "eb61a3b5f74c6a29": [
     [
@@ -10283,10 +10270,8 @@
   "775bebd9fcadbcde": "Show older results",
   "e39a57514be028e9": "Revisar",
   "1b7c524fccf06537": "Needs you",
-  "72aa52db6b4ca047": "Nothing is waiting on you.",
   "6382f568a7e0d0c0": "No Duets yet. Create one to delegate work and get recaps.",
   "3c8dfb45f2b672ca": "In flight",
-  "f8cddd46c4417743": "No delegated work is running.",
   "62bd1633d2f9441d": "Finalizados recientemente",
   "3a55040c055ab2b3": "No delegated tasks finished recently.",
   "ec278bb637f6aaf6": "Recaps",
@@ -25293,5 +25278,41 @@
   "cc1757e88a8e6d3a": "Has a question for you",
   "980dd1e10f0fba5c": ["Waiting on \"", ["title"], "\""],
   "be31687c4ab64b77": "Queued",
-  "ea22d10cd412cc33": "Result ready"
+  "ea22d10cd412cc33": "Result ready",
+  "2669b29bae7c8575": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " waiting to start"],
+        "other": [["count"], " waiting to start"]
+      }
+    ]
+  ],
+  "5bb7de2a0c5c3f3d": ["In the background: ", ["work"]],
+  "43f854691ff095d8": "Background work running",
+  "42d4ffeaab7a522e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Duet working"],
+        "other": [["count"], " Duets working"]
+      }
+    ]
+  ],
+  "41b0854544ece37e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " task running"],
+        "other": [["count"], " tasks running"]
+      }
+    ]
+  ],
+  "23e0d50bd6a67f83": "Idle Duets",
+  "e2342e69bdfc6cb9": "No Duet is working right now.",
+  "85d14ede1192ac1e": "Waiting to start",
+  "26ebf66d1cef18d6": "Idle"
 }

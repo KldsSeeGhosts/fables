@@ -1,0 +1,376 @@
+import { selectCaptainAssignments } from "@t3tools/client-runtime/state/captains";
+import {
+  CaptainId,
+  EnvironmentId,
+  NodeId,
+  RunId,
+  ThreadId,
+  type Captain,
+  type CaptainAssignmentSummary,
+  type FleetChorusStatus,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+import { act, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, it, vi } from "vite-plus/test";
+
+import { makeThreadShellFixture } from "../../test-fixtures";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const fixture = vi.hoisted(() => ({
+  environments: [] as unknown[],
+  shells: [] as unknown[],
+  assignments: null as unknown,
+  fleet: null as unknown,
+  subagents: new Map<string, unknown[]>(),
+  dispatch: vi.fn(),
+  openLinked: vi.fn(),
+}));
+
+vi.mock("react-native", () => ({
+  View: (props: { children?: ReactNode }) => <div>{props.children}</div>,
+  Pressable: (props: {
+    children?: ReactNode;
+    accessibilityLabel?: string;
+    disabled?: boolean;
+    onPress?: () => void;
+  }) => (
+    <button aria-label={props.accessibilityLabel} disabled={props.disabled} onClick={props.onPress}>
+      {props.children}
+    </button>
+  ),
+}));
+vi.mock("@legendapp/list/react-native", () => ({
+  LegendList: (props: {
+    data: ReadonlyArray<{ key: string }>;
+    ListHeaderComponent: ReactNode;
+    renderItem: (input: { item: unknown }) => ReactNode;
+  }) => (
+    <div>
+      {props.ListHeaderComponent}
+      {props.data.map((item) => (
+        <section key={item.key} data-entry={item.key}>
+          {props.renderItem({ item })}
+        </section>
+      ))}
+    </div>
+  ),
+  useViewabilityAmount: () => {},
+}));
+vi.mock("@react-navigation/native", () => ({
+  StackActions: { push: (name: string, params: unknown) => ({ name, params }) },
+  useIsFocused: () => true,
+  useNavigation: () => ({ dispatch: fixture.dispatch, navigate: vi.fn(), goBack: vi.fn() }),
+}));
+vi.mock("../../components/ui/AppBar", () => ({ AppBar: () => null }));
+vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
+vi.mock("../../components/ui/AppText", () => ({
+  AppText: (props: { children?: ReactNode; accessibilityLabel?: string }) => (
+    <span aria-label={props.accessibilityLabel}>{props.children}</span>
+  ),
+}));
+vi.mock("../../components/ui/Button", () => ({
+  Button: (props: { label: string }) => <button>{props.label}</button>,
+}));
+vi.mock("../../components/ui/ScreenContent", () => ({
+  ScreenContent: (props: { children?: ReactNode }) => <main>{props.children}</main>,
+}));
+vi.mock("../../components/ui/useBarInset", () => ({ useUnadjustedBottomInset: () => 0 }));
+vi.mock("../../lib/clock", () => ({
+  useNowMinuteMs: () => Date.parse("2026-11-25T10:00:00.000Z"),
+}));
+vi.mock("../../native/NativeScrollViewMarker", () => ({ NativeScrollView: () => null }));
+vi.mock("../../state/presentation", async () => {
+  const { Atom } = await import("effect/reactivity");
+  return { connectedEnvironmentIdsAtom: Atom.make(["home"]) };
+});
+vi.mock("../../state/entities", () => ({ useEnvironmentServerConfig: () => null }));
+vi.mock("../../state/linkedThread", () => ({
+  useLinkedThreadReach: () => ({ ownConnection: () => undefined, isLinked: () => true }),
+}));
+vi.mock("../../state/threads", async () => {
+  const { Atom } = await import("effect/reactivity");
+  return {
+    environmentThreadDetails: {
+      quietThreadAtom: (ref: { threadId: string }) =>
+        Atom.make({ projection: { subagents: fixture.subagents.get(ref.threadId) ?? [] } }),
+    },
+  };
+});
+vi.mock("../threads/thread-list-v2-items", () => ({
+  ThreadStatusPill: (props: { kind: string }) => <span>{props.kind}</span>,
+  threadStatusPillLabel: (kind: string) => kind,
+}));
+vi.mock("../threads/useOpenLinkedThread", () => ({
+  useOpenLinkedThreadRead: () => fixture.openLinked,
+}));
+vi.mock("./CaptainCreateSheet", () => ({ useCaptainCreateDestinations: () => [] }));
+vi.mock("./CaptainOverviewRecap", () => ({ CaptainOverviewRecap: () => null }));
+vi.mock("./captainSheetSupport", () => ({ CaptainEnvironmentNotices: () => null }));
+vi.mock("./DuetCreature", () => ({ DuetCreature: () => null }));
+vi.mock("./SoloMoon", () => ({ SoloMoon: () => null }));
+vi.mock("./DuetNeedsYouSection", () => ({
+  DuetNeedsYouSection: (props: { entries: ReadonlyArray<unknown> }) => (
+    <p>{`${props.entries.length} requests`}</p>
+  ),
+  LaterNeedsYou: () => <p>Later requests</p>,
+}));
+vi.mock("./useAssignmentThreadTargets", () => ({
+  useAssignmentThreadTargets: () => (thread: { environmentId: string; threadId: string } | null) =>
+    thread,
+}));
+vi.mock("./useCaptainsDirectory", () => ({
+  useCaptainsDirectory: () => ({
+    environments: fixture.environments,
+    shells: fixture.shells,
+    showsEnvironment: false,
+  }),
+  useFleetChorus: () => fixture.fleet,
+  useCaptainAssignments: () => fixture.assignments,
+}));
+
+import { CaptainsOverviewScreen } from "./CaptainsOverviewScreen";
+
+const home = EnvironmentId.make("home");
+const windowsBox = EnvironmentId.make("windows-box");
+const at = "2026-11-24T10:00:00.000Z";
+const duet = (name: string, kind: Captain["kind"] = "duet") =>
+  ({
+    id: CaptainId.make(name.toLowerCase()),
+    primaryThreadId: ThreadId.make(`captain:${name.toLowerCase()}:0`),
+    earlierThreadIds: [],
+    name,
+    role: "",
+    instructions: "",
+    avatar: { preset: "compass", color: "violet" },
+    scopedProjectIds: [],
+    reportPolicy: "context",
+    coordinatorOnly: false,
+    kind,
+    createdAt: at,
+    updatedAt: at,
+    archivedAt: null,
+  }) satisfies Captain;
+const running = (owner: Captain, title: string) =>
+  makeThreadShellFixture({
+    environmentId: home,
+    id: ThreadId.make(title),
+    title,
+    lineage: {
+      rootThreadId: owner.primaryThreadId,
+      parentThreadId: owner.primaryThreadId,
+      relationshipToParent: "subagent",
+    },
+    runtime: {
+      status: "running",
+      activeRunId: RunId.make(`${title}-run`),
+      providerInstanceId: null,
+      providerName: null,
+      lastError: null,
+      updatedAt: "2026-11-25T09:00:00.000Z",
+    },
+    updatedAt: "2026-11-25T09:00:00.000Z",
+  } as never);
+const assignment = (
+  owner: Captain,
+  title: string,
+  execution: CaptainAssignmentSummary["execution"],
+  updatedAt = "2026-11-25T09:30:00.000Z",
+) =>
+  ({
+    id: title,
+    captainId: owner.id,
+    ownerEnvironmentId: home,
+    sourceThreadId: owner.primaryThreadId,
+    receiptKey: null,
+    destinationProjection: false,
+    environmentId: home,
+    threadId: ThreadId.make(title),
+    runId: null,
+    title,
+    delivery: "destination_accepted",
+    execution,
+    settlement: "none",
+    statusAvailable: true,
+    pendingRequest: null,
+    updatedAt,
+  }) satisfies CaptainAssignmentSummary;
+const linkedTask = (title: string) => ({
+  id: NodeId.make(title),
+  origin: "app_owned",
+  status: "running",
+  title,
+  driver: "codex",
+  result: null,
+  childThreadId: null,
+  remoteChild: { environmentId: windowsBox, threadId: ThreadId.make(title), label: "Windows box" },
+  startedAt: DateTime.makeUnsafe("2026-11-25T09:00:00.000Z"),
+  completedAt: null,
+  updatedAt: DateTime.makeUnsafe("2026-11-25T09:00:00.000Z"),
+});
+
+async function renderScreen() {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => root.render(<CaptainsOverviewScreen />));
+  return {
+    container,
+    button: (name: string) =>
+      [...container.querySelectorAll("button")].find((button) =>
+        button.getAttribute("aria-label")?.startsWith(name),
+      ),
+    entries: () =>
+      [...container.querySelectorAll("[data-entry]")].map((entry) =>
+        entry.getAttribute("data-entry"),
+      ),
+    [Symbol.asyncDispose]: async () => {
+      await act(async () => root.unmount());
+      container.remove();
+      fixture.dispatch.mockClear();
+      fixture.openLinked.mockClear();
+    },
+  };
+}
+
+it("summarizes running work by Duet, keeps accepted Chorus work waiting and leaves idle Duets compact", async () => {
+  const ye = duet("Ye");
+  const comfy = duet("Comfy");
+  const caelestia = duet("Caelestia");
+  const zina = duet("Zina");
+  const windows = duet("Windows");
+  const fleet = duet("Fleet", "chorus");
+  fixture.environments = [
+    {
+      environmentId: home,
+      label: "Studio",
+      status: "ready",
+      captains: [ye, comfy, caelestia, zina, windows, fleet],
+    },
+  ];
+  fixture.fleet = {
+    viaEnvironmentId: home,
+    status: {
+      state: "ready",
+      home: { environmentId: home, label: "Studio", threadId: fleet.primaryThreadId },
+      localHome: true,
+      conflictingHomes: [],
+      updatedAt: at,
+    } satisfies FleetChorusStatus,
+  };
+  fixture.shells = [
+    running(comfy, "Comfy one"),
+    running(comfy, "Comfy two"),
+    running(comfy, "Comfy three"),
+    running(caelestia, "Caelestia local"),
+  ];
+  fixture.subagents = new Map([
+    [caelestia.primaryThreadId, [linkedTask("Port build"), linkedTask("Port tests")]],
+  ]);
+  fixture.assignments = selectCaptainAssignments([
+    {
+      environmentId: home,
+      connected: true,
+      page: {
+        assignments: [
+          assignment(ye, "Ye release", "running"),
+          assignment(fleet, "Fleet sync", "queued", "2026-11-18T10:00:00.000Z"),
+          assignment(fleet, "Fleet audit", "queued", "2026-11-18T10:00:00.000Z"),
+        ],
+        nextCursor: null,
+      },
+    },
+  ]);
+  await using screen = await renderScreen();
+
+  expect(
+    screen.container.querySelector('[aria-label="3 Duets working, 7 tasks running, 0 need you"]'),
+  ).not.toBeNull();
+  const entries = screen.entries();
+  expect(entries).not.toContain("needs-you");
+  const groups = (lane: string) =>
+    entries.filter((key) => key?.startsWith(`${lane}:`) && key.endsWith("]"));
+  expect(groups("in-flight").toSorted()).toEqual(
+    ['["home","caelestia"]', '["home","comfy"]', '["home","ye"]'].map((key) => `in-flight:${key}`),
+  );
+  expect(groups("waiting")).toEqual(['waiting:["home","fleet"]']);
+  // Each running task renders once under its Duet.
+  expect(entries.filter((key) => key?.startsWith("in-flight:") && !key.endsWith("]"))).toHaveLength(
+    7,
+  );
+  expect(screen.button("Ye, 1 running")).toBeDefined();
+  expect(screen.button("Comfy, 3 running")).toBeDefined();
+  expect(screen.button("Caelestia, 3 running")).toBeDefined();
+  expect(screen.button("Fleet, 2 waiting to start")).toBeDefined();
+  const fleetRows = ["Fleet sync", "Fleet audit"].map((title) => screen.button(title));
+  for (const row of fleetRows) expect(row?.getAttribute("aria-label")).toContain("Accepted");
+  expect(entries.indexOf("waiting")).toBeGreaterThan(entries.indexOf("in-flight"));
+  expect(entries.indexOf("idle")).toBeGreaterThan(entries.indexOf("waiting"));
+  expect(entries.filter((key) => key?.startsWith("idle:"))).toEqual([
+    expect.stringContaining('"zina"]'),
+    expect.stringContaining('"windows"]'),
+  ]);
+  expect(screen.button("Port build")?.getAttribute("aria-label")).toContain("Windows box");
+
+  await act(async () => screen.button("Ye release")?.click());
+  expect(fixture.dispatch).toHaveBeenLastCalledWith({
+    name: "Thread",
+    params: { environmentId: home, threadId: ThreadId.make("Ye release") },
+  });
+  await act(async () => screen.button("Port build")?.click());
+  expect(fixture.openLinked).toHaveBeenCalledTimes(1);
+  await act(async () => screen.button("Comfy, 3 running")?.click());
+  expect(fixture.dispatch).toHaveBeenLastCalledWith({
+    name: "Thread",
+    params: { environmentId: home, threadId: comfy.primaryThreadId },
+  });
+});
+
+it("shows Needs you first only when something waits, and a Duet working alone in its conversation", async () => {
+  const maria = duet("Maria");
+  fixture.environments = [
+    { environmentId: home, label: "Studio", status: "ready", captains: [maria] },
+  ];
+  fixture.fleet = null;
+  fixture.assignments = null;
+  fixture.subagents = new Map();
+  fixture.shells = [
+    makeThreadShellFixture({
+      environmentId: home,
+      id: maria.primaryThreadId,
+      title: "Maria",
+      runtime: {
+        status: "running",
+        activeRunId: RunId.make("maria-run"),
+        providerInstanceId: null,
+        providerName: null,
+        lastError: null,
+        updatedAt: "2026-11-25T09:00:00.000Z",
+      },
+    } as never),
+  ];
+  {
+    await using screen = await renderScreen();
+    expect(
+      screen.container.querySelector('[aria-label="1 Duet working, 0 tasks running, 0 need you"]'),
+    ).not.toBeNull();
+    expect(screen.button("Maria, Working in conversation")).toBeDefined();
+    expect(screen.entries()).not.toContain("needs-you");
+    expect(screen.entries()).not.toContain("idle");
+  }
+
+  fixture.shells = [
+    makeThreadShellFixture({
+      environmentId: home,
+      id: maria.primaryThreadId,
+      title: "Maria",
+      hasPendingUserInput: true,
+    } as never),
+  ];
+  await using screen = await renderScreen();
+  expect(screen.entries().slice(0, 2)).toEqual(["needs-you-heading", "needs-you"]);
+  expect(screen.container.textContent).toContain("1 requests");
+  expect(screen.container.textContent).toContain("No Duet is working right now.");
+  expect(screen.entries()).toContain("idle");
+});

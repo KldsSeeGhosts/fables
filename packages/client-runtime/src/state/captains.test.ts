@@ -25,6 +25,9 @@ import {
   captainAssignmentState,
   captainAssignmentStateLabel,
   captainOverviewAssignments,
+  captainOverviewWork,
+  partitionCaptainOverview,
+  summarizeCaptainOverview,
   captainResultsAwaitingReview,
   laterCaptainNeedsYou,
   nextCaptainAttentionCursor,
@@ -1510,4 +1513,176 @@ it("shows unseen failures separately and keeps stopped or unvisited completions 
   expect(duetRowStatus({ primary: { ...unvisited, lastVisitedAt: null }, ...quiet })).toBe("quiet");
   expect(duetRowStatus({ primary: { ...unvisited, latestRun: null }, ...quiet })).toBe("quiet");
   expect(duetRowStatus({ primary: undefined, ...quiet })).toBe("quiet");
+});
+
+it("counts running tasks apart from accepted ones and each task once across sources", () => {
+  const base = scopeThreadShell(environmentId, v2ThreadShell);
+  const running = (id: string, environment = environmentId) => ({
+    ...scopeThreadShell(environment, v2ThreadShell),
+    id: ThreadId.make(id),
+    runtime: { ...base.runtime!, status: "running" as const },
+    updatedAt: laterAt,
+  });
+  const assignment = (id: string, patch: Partial<CaptainAssignmentSummary>) =>
+    ({
+      id,
+      captainId: maria.id,
+      ownerEnvironmentId: environmentId,
+      sourceThreadId: maria.primaryThreadId,
+      receiptKey: null,
+      destinationProjection: false,
+      environmentId,
+      threadId: ThreadId.make(id),
+      runId: null,
+      title: id,
+      delivery: "destination_accepted",
+      execution: "running",
+      settlement: "none",
+      statusAvailable: true,
+      pendingRequest: null,
+      updatedAt: laterAt,
+      cardKey: id,
+      ...patch,
+    }) satisfies CaptainAssignmentSummary & { cardKey: string };
+  const linked = (id: string, status: OrchestrationV2Subagent["status"], threadId = id) =>
+    ({
+      ...task(id, status, null),
+      remoteChild: { environmentId: remoteId, threadId: ThreadId.make(threadId), label: "Windows" },
+    }) as OrchestrationV2Subagent;
+
+  // Ye: one running assignment plus open work that is neither running nor waiting.
+  const ye = captainOverviewWork({
+    primary: undefined,
+    children: [running("ignored-under-assignments")],
+    assignments: [
+      assignment("ye-running", {}),
+      assignment("ye-blocked", { execution: "blocked" }),
+      assignment("ye-offline", { statusAvailable: false }),
+      assignment("ye-changes", {
+        execution: "completed",
+        settlement: "result_produced",
+        changesRequested: true,
+      }),
+    ],
+    delegations: [],
+  });
+  // Comfy: three running local Solos from an older server without assignment rows.
+  const comfy = captainOverviewWork({
+    primary: undefined,
+    children: [running("comfy-1"), running("comfy-2"), running("comfy-3")],
+    assignments: null,
+    delegations: [],
+  });
+  // Caelestia: a linked Solo shown by its own shell and by the delegation counts once.
+  const caelestia = captainOverviewWork({
+    primary: undefined,
+    children: [running("cael-1"), running("cael-shared", remoteId)],
+    assignments: null,
+    delegations: [
+      linked("cael-shared", "running"),
+      linked("cael-remote", "running"),
+      linked("cael-pending", "pending"),
+      linked("cael-done", "completed"),
+    ],
+  });
+  // Fleet: two Accepted rows wait to start and never count as running.
+  const fleet = captainOverviewWork({
+    primary: undefined,
+    children: [],
+    assignments: [
+      assignment("fleet-1", { execution: "queued" }),
+      assignment("fleet-2", { delivery: "source_queued", execution: "queued" }),
+    ],
+    delegations: [],
+  });
+  const idle = captainOverviewWork({
+    primary: { ...base, id: maria.primaryThreadId },
+    children: [],
+    assignments: [],
+    delegations: [],
+  });
+
+  expect(ye.running.length).toBe(1);
+  expect(ye.open.map((row) => ("assignment" in row ? row.assignment.id : null))).toEqual([
+    "ye-blocked",
+    "ye-offline",
+    "ye-changes",
+  ]);
+  expect(comfy.running.length).toBe(3);
+  expect(
+    [...caelestia.running, ...caelestia.waiting].map((row) =>
+      "thread" in row ? row.thread.id : "subagent" in row ? row.subagent.id : null,
+    ),
+  ).toEqual(["cael-1", "cael-shared", "cael-remote", "cael-pending"]);
+  expect(fleet.running).toEqual([]);
+  expect(fleet.waiting.length).toBe(2);
+  expect(fleet.working).toBe(false);
+  expect(idle.working).toBe(false);
+  expect(summarizeCaptainOverview([ye, comfy, caelestia, fleet, idle])).toEqual({
+    duetsWorking: 3,
+    tasksRunning: 7,
+    tasksWaiting: 3,
+  });
+  const works = new Map(Object.entries({ ye, comfy, caelestia, fleet, idle }));
+  // A Duet with only blocked work stays in flight without counting as working.
+  const blocked = captainOverviewWork({
+    primary: undefined,
+    children: [],
+    assignments: [assignment("blocked-only", { execution: "blocked" })],
+    delegations: [],
+  });
+  works.set("blocked", blocked);
+  expect(blocked.working).toBe(false);
+  expect(
+    partitionCaptainOverview([...works.keys(), "unloaded"], (name) => works.get(name)),
+  ).toEqual({
+    inFlight: ["ye", "comfy", "caelestia", "blocked"],
+    waiting: ["caelestia", "fleet"],
+    idle: ["idle", "unloaded"],
+  });
+});
+
+it("counts a Duet working in its own conversation or background work without a Solo", () => {
+  const base = scopeThreadShell(environmentId, v2ThreadShell);
+  const primary = { ...base, id: maria.primaryThreadId };
+  const turn = captainOverviewWork({
+    primary: { ...primary, runtime: { ...base.runtime!, status: "running" } },
+    children: [],
+    assignments: [],
+    delegations: [],
+  });
+  expect(turn).toMatchObject({ conversationWorking: true, working: true, running: [] });
+
+  const background = captainOverviewWork({
+    primary: {
+      ...primary,
+      pendingBackgroundTasks: [
+        { taskId: "test", kind: "command", description: "npm test" },
+        { taskId: "solo", kind: "subagent" },
+        { taskId: "login", kind: "command", description: "Sign in", needsUserAction: true },
+      ],
+    },
+    children: [],
+    assignments: null,
+    delegations: [],
+  });
+  expect(background).toMatchObject({ conversationWorking: false, working: true });
+  expect(background.background).toEqual(["npm test"]);
+
+  const asking = captainOverviewWork({
+    primary: {
+      ...primary,
+      hasPendingUserInput: true,
+      runtime: { ...base.runtime!, status: "waiting" },
+    },
+    children: [],
+    assignments: [],
+    delegations: [],
+  });
+  expect(asking.working).toBe(false);
+  expect(summarizeCaptainOverview([turn, background, asking])).toEqual({
+    duetsWorking: 2,
+    tasksRunning: 0,
+    tasksWaiting: 0,
+  });
 });

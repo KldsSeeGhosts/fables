@@ -11508,7 +11508,6 @@
   "d3d80ee473c1997f": "Needs you",
   "70adbcda44286953": ["Needs you · ", ["count"]],
   "2024848001b6c68e": "In flight",
-  "0c68e690c63142a8": "No delegated work is running.",
   "d8bc148bb8109ed8": "Recently finished",
   "67115051044b65ca": "No delegated tasks finished recently.",
   "dddd031d3bc6022b": "Recaps",
@@ -14499,5 +14498,42 @@
   "980dd1e10f0fba5c": ["Waiting on \"", ["title"], "\""],
   "8a4d96d85305628a": ["Result ready ", ["time"]],
   "ea22d10cd412cc33": "Result ready",
-  "be31687c4ab64b77": "Queued"
+  "be31687c4ab64b77": "Queued",
+  "2669b29bae7c8575": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " waiting to start"],
+        "other": [["count"], " waiting to start"]
+      }
+    ]
+  ],
+  "a3f711389cf58e59": "Working in conversation",
+  "5bb7de2a0c5c3f3d": ["In the background: ", ["work"]],
+  "43f854691ff095d8": "Background work running",
+  "42d4ffeaab7a522e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Duet working"],
+        "other": [["count"], " Duets working"]
+      }
+    ]
+  ],
+  "41b0854544ece37e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " task running"],
+        "other": [["count"], " tasks running"]
+      }
+    ]
+  ],
+  "6cee2adb5fff44f1": [["count"], "+ need you"],
+  "cd5ac850fb8be022": "No Duet is working right now.",
+  "26690e6582440adc": "Waiting to start",
+  "ec0bfb9ed481c4b9": "Idle"
 }
