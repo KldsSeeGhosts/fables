@@ -1593,6 +1593,115 @@ it.effect("keeps a normal Duet on its scoped Honcho search", () => {
   }).pipe(Effect.provide(layers(honcho)));
 });
 
+it.effect(
+  "labels recalled hits by speaker in Duet and Chorus search and keeps unmatched hits neutral",
+  () => {
+    const jordan = {
+      ...captain,
+      id: CaptainId.make("jordan"),
+      primaryThreadId: ThreadId.make("captain:jordan:0"),
+      name: "Jordan",
+    } satisfies Captain;
+    const honcho = Layer.mock(CaptainHonchoMemory.CaptainHonchoMemory)({
+      enabled: true,
+      search: () =>
+        Effect.succeed({
+          status: "ok" as const,
+          results: [
+            {
+              captainId: captain.id,
+              id: "user-fact",
+              text: "Prefer dark mode",
+              createdAt: "2025-11-24T12:00:00.000Z",
+              speaker: "user" as const,
+            },
+            {
+              captainId: captain.id,
+              id: "duet-answer",
+              text: "Uses pnpm",
+              createdAt: "2025-11-24T12:00:00.000Z",
+              speaker: "duet" as const,
+            },
+            {
+              captainId: captain.id,
+              id: "neutral-fact",
+              text: "Unattributed fact",
+              createdAt: "2025-11-24T12:00:00.000Z",
+            },
+            {
+              captainId: captain.id,
+              id: "long-fact",
+              text: `${"a".repeat(3_982)}😀😀`,
+              createdAt: "2025-11-24T12:00:00.000Z",
+              speaker: "user" as const,
+            },
+          ],
+        }),
+      searchAcrossDuets: () =>
+        Effect.succeed({
+          status: "ok" as const,
+          results: [
+            {
+              captainId: captain.id,
+              id: "chorus-user",
+              text: "User staging rule",
+              createdAt: "2025-11-24T12:00:00.000Z",
+              speaker: "user" as const,
+            },
+            {
+              captainId: jordan.id,
+              id: "chorus-duet",
+              text: "Jordan shipped Cedar",
+              createdAt: "2025-11-24T12:00:00.000Z",
+              speaker: "duet" as const,
+            },
+            {
+              captainId: captain.id,
+              id: "chorus-neutral",
+              text: "Sets deploys on Tuesdays",
+              createdAt: "2025-11-24T12:00:00.000Z",
+            },
+          ],
+        }),
+      drain: Effect.void,
+    });
+    return Effect.gen(function* () {
+      const store = yield* CaptainStore.CaptainStore;
+      const mcp = yield* McpServer.McpServer;
+      yield* store.save(captain);
+      yield* store.save(chorus);
+      yield* store.save(jordan);
+      const own = yield* decodeMemorySearch(
+        (yield* callAs(mcp, createCaller(captain.primaryThreadId))("captain_memory_search", {
+          query: "fact",
+        })).structuredContent,
+      );
+      assert.deepStrictEqual(
+        own.memories.map(({ text }) => text),
+        [
+          "Recalled: [User] Prefer dark mode",
+          "Recalled: [Duet] Uses pnpm",
+          "Recalled: Unattributed fact",
+          `Recalled: [User] ${"a".repeat(3_982)}`,
+        ],
+      );
+      const fleet = yield* decodeDuetMemorySearch(
+        (yield* callAs(mcp, createCaller(chorus.primaryThreadId))("duet_memory_search", {
+          query: "fact",
+        })).structuredContent,
+      );
+      assert.deepStrictEqual(
+        fleet.matches.map(({ source, memory }) => [source, memory.text]),
+        [
+          ["honcho", "Recalled: [User] User staging rule"],
+          ["honcho", "Recalled: [Duet] Jordan shipped Cedar"],
+          ["honcho", "Recalled: Sets deploys on Tuesdays"],
+        ],
+      );
+    }).pipe(Effect.provide(layers(honcho)));
+  },
+);
+
 it.effect("keeps Chorus document writes and memory operations in its own rows", () =>
   Effect.gen(function* () {
     const store = yield* CaptainStore.CaptainStore;

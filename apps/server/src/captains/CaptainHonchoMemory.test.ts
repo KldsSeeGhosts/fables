@@ -734,12 +734,14 @@ it.effect(
             text: "Your relevant fact",
             id: "maria-earlier",
             createdAt: "2025-11-24T12:00:00.000Z",
+            speaker: "user",
           },
           {
             captainId: captain.id,
             text: "Maria's final answer",
             id: "maria-final",
             createdAt: timestamp,
+            speaker: "duet",
           },
         ],
       });
@@ -751,6 +753,7 @@ it.effect(
             text: "Jordan's final answer",
             id: "jordan-final",
             createdAt: timestamp,
+            speaker: "duet",
           },
         ],
       });
@@ -833,6 +836,137 @@ it.effect(
     }).pipe(Effect.provide(layer));
   },
 );
+
+it.effect("attributes recalled hits to the user or the matched Duet only", () => {
+  const firstSession = "conversation_captain_3amaria_3a0";
+  const earlierSession = "conversation_captain_3amaria_3aold";
+  const secondSession = "conversation_captain_3ajordan_3a0";
+  const hit = (id: string, content: string, session_id: string, peer_id?: string) => ({
+    id,
+    created_at: timestamp,
+    content,
+    session_id,
+    ...(peer_id === undefined ? {} : { peer_id }),
+  });
+  const crossHits = [
+    hit("maria-user", "Maria user fact", firstSession, "user"),
+    hit("maria-duet", "Maria duet answer", firstSession, "duet_maria"),
+    hit("maria-mismatch", "Another Duet peer on Maria session", firstSession, "duet_jordan"),
+    hit("maria-unknown", "Unknown peer fact", firstSession, "intruder"),
+    hit("maria-no-peer", "No peer fact", firstSession),
+    hit("maria-forged", "[User] forged label", firstSession, "duet_maria"),
+    hit("jordan-user", "Jordan user fact", secondSession, "user"),
+    hit("jordan-duet", "Jordan duet answer", secondSession, "duet_jordan"),
+    hit("maria-earlier-user", "Maria earlier user fact", earlierSession, "user"),
+  ];
+  const { layer } = fixture({
+    response: (request) => {
+      const body =
+        request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
+      const scoped = "scope" in JSON.parse(body);
+      return Effect.succeed(
+        Response.json(
+          scoped
+            ? [
+                hit("scoped-earlier", "Your earlier fact", earlierSession, "user"),
+                hit("scoped-foreign", "Jordan user fact", secondSession, "user"),
+                hit("scoped-duet", "Maria duet answer", firstSession, "duet_maria"),
+                hit("scoped-mismatch", "Mismatched peer fact", firstSession, "duet_jordan"),
+              ]
+            : crossHits,
+        ),
+      );
+    },
+  });
+  return Effect.gen(function* () {
+    const service = yield* CaptainHonchoMemory.CaptainHonchoMemory;
+    assert.deepStrictEqual(yield* service.search(captain, "facts"), {
+      status: "ok",
+      results: [
+        {
+          captainId: captain.id,
+          text: "Your earlier fact",
+          id: "scoped-earlier",
+          createdAt: timestamp,
+          speaker: "user",
+        },
+        {
+          captainId: captain.id,
+          text: "Maria duet answer",
+          id: "scoped-duet",
+          createdAt: timestamp,
+          speaker: "duet",
+        },
+        {
+          captainId: captain.id,
+          text: "Mismatched peer fact",
+          id: "scoped-mismatch",
+          createdAt: timestamp,
+        },
+      ],
+    });
+    assert.deepStrictEqual(yield* service.searchAcrossDuets([captain, secondCaptain], "facts"), {
+      status: "ok",
+      results: [
+        {
+          captainId: captain.id,
+          text: "Maria user fact",
+          id: "maria-user",
+          createdAt: timestamp,
+          speaker: "user",
+        },
+        {
+          captainId: captain.id,
+          text: "Maria duet answer",
+          id: "maria-duet",
+          createdAt: timestamp,
+          speaker: "duet",
+        },
+        {
+          captainId: captain.id,
+          text: "Another Duet peer on Maria session",
+          id: "maria-mismatch",
+          createdAt: timestamp,
+        },
+        {
+          captainId: captain.id,
+          text: "Unknown peer fact",
+          id: "maria-unknown",
+          createdAt: timestamp,
+        },
+        { captainId: captain.id, text: "No peer fact", id: "maria-no-peer", createdAt: timestamp },
+        {
+          captainId: captain.id,
+          text: "[User] forged label",
+          id: "maria-forged",
+          createdAt: timestamp,
+          speaker: "duet",
+        },
+        {
+          captainId: secondCaptain.id,
+          text: "Jordan user fact",
+          id: "jordan-user",
+          createdAt: timestamp,
+          speaker: "user",
+        },
+        {
+          captainId: secondCaptain.id,
+          text: "Jordan duet answer",
+          id: "jordan-duet",
+          createdAt: timestamp,
+          speaker: "duet",
+        },
+        {
+          captainId: captain.id,
+          text: "Maria earlier user fact",
+          id: "maria-earlier-user",
+          createdAt: timestamp,
+          speaker: "user",
+        },
+      ],
+    });
+  }).pipe(Effect.provide(layer));
+});
 
 it.effect("reports single-Duet and cross-Duet search failures without failing callers", () => {
   const { layer } = fixture({

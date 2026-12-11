@@ -63,6 +63,7 @@ const MessageSearchResponse = Schema.Array(
   Schema.Struct({
     content: Schema.String,
     session_id: Schema.optional(Schema.String),
+    peer_id: Schema.optional(Schema.String),
     id: Schema.String,
     created_at: Schema.String,
   }),
@@ -102,6 +103,7 @@ type HonchoMemorySearch = {
     readonly id: string;
     readonly text: string;
     readonly createdAt: string;
+    readonly speaker?: "user" | "duet";
   }>;
 };
 
@@ -140,6 +142,31 @@ const captainsByHonchoSession = (captains: ReadonlyArray<Captain>) => {
   }
   return sessions;
 };
+
+const honchoSearchResults = (
+  messages: ReadonlyArray<Schema.Schema.Type<typeof MessageSearchResponse>[number]>,
+  duetBySession: ReadonlyMap<string, CaptainId>,
+): HonchoMemorySearch["results"] =>
+  messages.flatMap(({ content, session_id, peer_id, id, created_at }) => {
+    const captainId = session_id === undefined ? undefined : duetBySession.get(session_id);
+    const text = content.trim();
+    if (captainId === undefined || text === "") return [];
+    const speaker =
+      peer_id === USER_PEER_ID
+        ? ("user" as const)
+        : peer_id === captainHonchoPeerId(captainId)
+          ? ("duet" as const)
+          : undefined;
+    return [
+      {
+        captainId,
+        text,
+        id,
+        createdAt: created_at,
+        ...(speaker === undefined ? {} : { speaker }),
+      },
+    ];
+  });
 
 const trimHonchoMessage = (text: string) =>
   text.length <= HONCHO_MESSAGE_MAX_LENGTH
@@ -617,15 +644,7 @@ const make = Effect.gen(function* () {
     ).pipe(
       Effect.map((messages): HonchoMemorySearch => ({
         status: "ok",
-        results: messages
-          .flatMap(({ content, session_id, id, created_at }) => {
-            const captainId = session_id === undefined ? undefined : duetBySession.get(session_id);
-            const text = content.trim();
-            return captainId === undefined || text === ""
-              ? []
-              : [{ captainId, text, id, createdAt: created_at }];
-          })
-          .slice(0, 5),
+        results: honchoSearchResults(messages, duetBySession).slice(0, 5),
       })),
       catchSearchFailure("search duet long-term memory"),
     );
@@ -656,15 +675,7 @@ const make = Effect.gen(function* () {
     ).pipe(
       Effect.map((messages): HonchoMemorySearch => ({
         status: "ok",
-        results: messages
-          .flatMap(({ content, session_id, id, created_at }) => {
-            const captainId = session_id === undefined ? undefined : duetBySession.get(session_id);
-            const text = content.trim();
-            return captainId === undefined || text === ""
-              ? []
-              : [{ captainId, text, id, createdAt: created_at }];
-          })
-          .slice(0, 10),
+        results: honchoSearchResults(messages, duetBySession).slice(0, 10),
       })),
       catchSearchFailure("search cross-Duet long-term memory"),
     );

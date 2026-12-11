@@ -87,6 +87,16 @@ const fleetReason = (error: unknown) =>
 
 const normalizeMemoryText = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
 
+const RECALL_TEXT_LIMIT = 4_000;
+
+const formatRecalledText = (text: string, speaker: "user" | "duet" | undefined) => {
+  const label = speaker === "user" ? "[User] " : speaker === "duet" ? "[Duet] " : "";
+  return `Recalled: ${label}${text}`
+    .slice(0, RECALL_TEXT_LIMIT)
+    .replace(/[\uD800-\uDBFF]$/u, "")
+    .trimEnd();
+};
+
 const capDuetReadContent = <Document extends { readonly content: string }>(document: Document) => {
   if (document.content.length <= DUET_READ_CONTENT_LIMIT) return { document, truncated: false };
   const bodyLength = DUET_READ_CONTENT_LIMIT - DUET_READ_TRUNCATION_MARKER.length;
@@ -511,10 +521,7 @@ export const layer = McpToolAccess.toLayer(
                       memory: {
                         id: CaptainMemoryId.make(`honcho-${hit.id}`),
                         captainId: captain.id,
-                        text: `Recalled: ${text}`
-                          .slice(0, 4_000)
-                          .replace(/[\uD800-\uDBFF]$/u, "")
-                          .trimEnd(),
+                        text: formatRecalledText(text, hit.speaker),
                         essential: false,
                         userControlled: false,
                         createdAt: hit.createdAt,
@@ -1093,7 +1100,7 @@ export const layer = McpToolAccess.toLayer(
                   ...recall.results.slice(0, Math.max(0, 20 - memories.length)).map((hit) => ({
                     id: CaptainMemoryId.make(`honcho-${hit.id}`),
                     captainId: captain.id,
-                    text: `Recalled: ${hit.text}`.slice(0, 4_000),
+                    text: formatRecalledText(hit.text, hit.speaker),
                     essential: false,
                     userControlled: false,
                     createdAt: hit.createdAt,
