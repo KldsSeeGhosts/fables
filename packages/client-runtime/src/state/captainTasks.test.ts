@@ -30,6 +30,7 @@ import {
   selectDuetSolos,
   selectEarlierWaitingSolos,
   selectTodaySolos,
+  summarizeDuetSolos,
   toggleExpandedDuetKey,
   withCaptainTaskAssignments,
 } from "./captainTasks.ts";
@@ -414,6 +415,42 @@ describe("selectTodaySolos", () => {
       "morning",
       "midnight",
     ]);
+  });
+
+  it("leaves delivered peer handoffs out of the Solo-only list", () => {
+    const assignment = (execution: string, runId: string | null) =>
+      ({
+        delivery: "destination_accepted",
+        execution,
+        settlement: "none",
+        statusAvailable: true,
+        receiptKey: "peer:handoff",
+        runId,
+      }) as unknown as CaptainTaskRow["assignment"];
+    const rows = [
+      {
+        ...row("delivered-handoff", "ready", at(10, 10)),
+        assignment: assignment("completed", null),
+      },
+      {
+        ...row("completed-handoff", "ready", at(10, 11)),
+        assignment: assignment("completed", "run-1"),
+      },
+      row("finished-solo", "done", at(10, 12)),
+    ];
+    expect(selectTodaySolos(rows, nowMs).map(({ key }) => key)).toEqual([
+      "finished-solo",
+      "completed-handoff",
+    ]);
+  });
+
+  it("counts only working Solos as running", () => {
+    expect(summarizeDuetSolos(["working", "scheduled", "needs-input", "ready", "done"])).toEqual({
+      total: 5,
+      active: 3,
+      working: 1,
+      needsInput: 1,
+    });
   });
 
   it("uses the actual finish time when activity was recorded later", () => {

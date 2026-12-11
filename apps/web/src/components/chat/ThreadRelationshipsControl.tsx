@@ -2039,6 +2039,7 @@ export function ThreadDetailsDuetSolos(props: {
     history.rows.filter((row) => !liveKeys.has(row.target ? threadKey(row.target) : row.key)),
     Date.parse(`${nowMinute}Z`),
   );
+  const workingSolos = solos?.working ?? 0;
   const solosStop = useSubagentStop(props.environmentId, true);
   const renderSolo = (row: DuetSoloListRow & { readonly finishedAtMs?: number }) => {
     const { key, target, thread, subagent, title, status } = row;
@@ -2113,8 +2114,8 @@ export function ThreadDetailsDuetSolos(props: {
       flat
       data-duet-solos
       summary={
-        rows.length > 0
-          ? gt`${plural({ count: rows.length }, { one: gtPart`${{ count: rows.length }} running`, other: gtPart`${{ count: rows.length }} running` })}`
+        workingSolos > 0
+          ? gt`${plural({ count: workingSolos }, { one: gtPart`${{ count: workingSolos }} running`, other: gtPart`${{ count: workingSolos }} running` })}`
           : undefined
       }
     >

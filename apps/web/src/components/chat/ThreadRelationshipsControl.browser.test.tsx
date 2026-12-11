@@ -1096,6 +1096,9 @@ it("lists only a Duet's live Solos and leaves finished ones to History", async (
     await expect
       .element(profile.getByRole("button", { name: /Old active Solo, Working/ }))
       .toBeVisible();
+    // The summary counts only the Solo actually working, not the one needing input beside it.
+    await expect.element(profile.getByText("1 running")).toBeVisible();
+    await expect.element(profile.getByText("2 running")).not.toBeInTheDocument();
     await expect.element(profile.getByText("Stale failure")).not.toBeInTheDocument();
     await expect.element(profile.getByText("Stale success")).not.toBeInTheDocument();
     // A Solo leaves the section as soon as it finishes; History keeps it.

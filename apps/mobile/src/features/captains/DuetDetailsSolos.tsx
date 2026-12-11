@@ -77,13 +77,14 @@ export function DuetDetailsSolos(props: {
   const { environmentId, captain } = props;
   const solos = useDuetSolos(environmentId, captain);
   const live = solos?.visible ?? [];
+  const workingSolos = solos?.working ?? 0;
   const today = selectTodaySolos(solos?.rows ?? [], nowMs);
   return (
     <Section
       title={gt`Solos`}
       detail={
-        live.length > 0
-          ? gt`${plural({ count: live.length }, { one: part`${{ count: live.length }} running`, other: part`${{ count: live.length }} running` })}`
+        workingSolos > 0
+          ? gt`${plural({ count: workingSolos }, { one: part`${{ count: workingSolos }} running`, other: part`${{ count: workingSolos }} running` })}`
           : undefined
       }
     >

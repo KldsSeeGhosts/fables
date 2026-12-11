@@ -625,13 +625,18 @@ const DUET_TODAY_LIMIT = 10;
 
 /** Today's finished Solos by local calendar day, newest first. */
 export function selectTodaySolos<
-  Row extends Pick<CaptainTaskRow, "status" | "updatedAtMs" | "thread" | "subagent">,
+  Row extends Pick<CaptainTaskRow, "status" | "updatedAtMs" | "thread" | "subagent"> &
+    Partial<Pick<CaptainTaskRow, "assignment">>,
 >(rows: ReadonlyArray<Row>, nowMs: number): ReadonlyArray<Row & { readonly finishedAtMs: number }> {
   const now = DateTime.makeZonedUnsafe(nowMs, { timeZone: DateTime.zoneMakeLocal() });
   const startMs = DateTime.toEpochMillis(DateTime.startOf(now, "day"));
   const endMs = DateTime.toEpochMillis(DateTime.startOf(DateTime.add(now, { days: 1 }), "day"));
   const finished = rows.flatMap((row) => {
     if (row.status === "unknown" || isActiveDuetSoloStatus(row.status)) return [];
+    // A delivered peer handoff is a delivery receipt, not a finished Solo. Tasks and History
+    // label it Delivered; the Solo-only Today list must not call it Done or Result ready.
+    if (row.assignment !== undefined && captainAssignmentState(row.assignment) === "delivered")
+      return [];
     const finishedAtMs = captainTaskFinishedMs(row) ?? row.updatedAtMs;
     // A remote receipt without a finish time has updatedAtMs 0.
     return finishedAtMs > 0 && finishedAtMs >= startMs && finishedAtMs < endMs
