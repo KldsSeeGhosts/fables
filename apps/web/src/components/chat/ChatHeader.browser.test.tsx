@@ -438,8 +438,21 @@ it("centers the animated Duet hero and keeps its title menu at the header start"
     const avatarBox = heroAvatar.getBoundingClientRect();
     const headerBox = screen.container.querySelector("header")!.getBoundingClientRect();
     const menuBox = menuButton.element().getBoundingClientRect();
-    expect(avatarBox.width).toBe(44);
+    const circle = hero.querySelector<HTMLElement>("[data-captain-hero-circle]")!;
+    const circleBox = circle.getBoundingClientRect();
+    expect(circleBox.width).toBe(44);
+    expect(circleBox.height).toBe(44);
+    expect(getComputedStyle(circle).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    expect(avatarBox.width).toBe(32);
     expect(avatarBox.left + avatarBox.width / 2).toBeCloseTo(
+      circleBox.left + circleBox.width / 2,
+      0,
+    );
+    expect(avatarBox.top + avatarBox.height / 2).toBeCloseTo(
+      circleBox.top + circleBox.height / 2,
+      0,
+    );
+    expect(circleBox.left + circleBox.width / 2).toBeCloseTo(
       headerBox.left + headerBox.width / 2,
       0,
     );
@@ -680,6 +693,7 @@ it("keeps the activity pill centered and the same size through a step crossfade"
   workingThreads.clear();
   workingThreads.add("captain:maria:0");
   readingThreads.clear();
+  document.documentElement.dataset.appShell = "duet";
   try {
     using _timers = fakeTimers();
     vi.setSystemTime(0);
@@ -711,12 +725,19 @@ it("keeps the activity pill centered and the same size through a step crossfade"
       expect(textCenter(pill("current")!)).toBeCloseTo(pillCenter, 0);
     };
     assertTextCentered();
+    const circle = hero.querySelector<HTMLElement>("[data-captain-hero-circle]")!;
+    // The circle wears the pill's surface, so transcript text never shows through either.
+    expect(getComputedStyle(circle).backgroundColor).toBe(getComputedStyle(button).backgroundColor);
+    expect(getComputedStyle(circle).borderTopColor).toBe(getComputedStyle(button).borderTopColor);
+    expect(getComputedStyle(circle).boxShadow).toBe(getComputedStyle(button).boxShadow);
     const assertClearance = () => {
-      const creature = hero.querySelector("[data-captain-avatar]")!.getBoundingClientRect();
+      const circleBox = circle.getBoundingClientRect();
       const status = button.getBoundingClientRect();
       const firstMessage = screen.getByText("First message").element().getBoundingClientRect();
-      expect(status.top).toBeGreaterThan(creature.bottom);
-      expect(firstMessage.top).toBeGreaterThan(status.bottom);
+      expect(status.top - circleBox.bottom).toBeGreaterThanOrEqual(6);
+      expect(status.top - circleBox.bottom).toBeLessThanOrEqual(8);
+      expect(circleBox.left + circleBox.width / 2).toBeCloseTo(status.left + status.width / 2, 0);
+      expect(firstMessage.top - status.bottom).toBeGreaterThanOrEqual(8);
       const viewport = screen.container
         .querySelector("[data-assistant-citation-viewport]")!
         .getBoundingClientRect();
@@ -752,6 +773,7 @@ it("keeps the activity pill centered and the same size through a step crossfade"
     expect(button.getBoundingClientRect().height).toBe(pillBox.height);
     assertTextCentered();
   } finally {
+    delete document.documentElement.dataset.appShell;
     duetShell.enabled = false;
     captainState.enabled = false;
     workingThreads.clear();

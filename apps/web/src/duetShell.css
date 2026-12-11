@@ -130,6 +130,7 @@ html:root[data-app-shell="duet"] {
   /* The pane's rows read as one family with the groups they sit in. Its head takes a band of
      the sidebar's deep dusk, a fixed Fables hue, so it reads the same in every theme. */
   [data-thread-details-pane],
+  [data-captain-hero-circle],
   [data-captain-hero-live] {
     --chorus-sky: #4f48b5;
 
@@ -161,6 +162,7 @@ html:root[data-app-shell="duet"] {
   }
 
   [data-details-meters],
+  [data-captain-hero-circle],
   [data-captain-hero-live] {
     border: 1px solid color-mix(in oklab, var(--chorus-sky) 16%, transparent);
     background: color-mix(in oklab, var(--chorus-sky) 6%, var(--background));

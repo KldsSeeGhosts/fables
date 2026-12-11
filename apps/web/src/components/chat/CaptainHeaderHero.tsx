@@ -479,13 +479,20 @@ export function CaptainHeaderHero({
   return (
     <div data-captain-header-hero="">
       <div className="relative flex items-center">
-        <CaptainAvatar
-          avatar={captain.avatar}
-          kind={captain.kind}
-          size="hero"
-          captainId={captain.id}
-          state={avatarState}
-        />
+        <span
+          data-captain-hero-circle=""
+          className="grid size-11 place-items-center rounded-full border border-border bg-background shadow-(--duet-panel-shadow,var(--shadow-md))"
+        >
+          {/* Keeps the hero motion policy in a smaller box; the tracks move in percentages. */}
+          <CaptainAvatar
+            avatar={captain.avatar}
+            kind={captain.kind}
+            size="hero"
+            captainId={captain.id}
+            state={avatarState}
+            className="size-8"
+          />
+        </span>
         <CaptainHeaderLiveStatus name={captain.name} status={status} threadRef={threadRef} />
       </div>
     </div>

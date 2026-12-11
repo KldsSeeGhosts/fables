@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused } from "@react-navigation/native";
 import type { Captain, ScopedThreadRef } from "@t3tools/contracts";
 import { use } from "react";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
 import { useGT, useMessages } from "gt-react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
@@ -14,7 +14,6 @@ import { DuetProfilePortrait } from "../captains/DuetCreature";
 import { DuetEmblemMotion } from "../captains/DuetEmblemMotion";
 import { useDuetStatusAppearance } from "../captains/DuetProfileChrome";
 import { useDuetDetailsSky, useDuetTokens } from "../captains/useDuetTokens";
-import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import {
   createDuetConversationActivityAtom,
   resolveDuetConversationStatus,
@@ -26,27 +25,14 @@ const duetConversationActivityAtom = createDuetConversationActivityAtom({
   quietThreadShellAtom: environmentThreadShells.quietThreadShellAtom,
 });
 
-// The circle matches the 44pt round header buttons; it backs the creature over any message.
+// The circle matches the 44pt round header buttons. It wears the status pill's opaque surface
+// so transcript text never shows through behind the creature.
 const CIRCLE_SIZE = 44;
 const CREATURE_SIZE = 32;
 const TOP_GAP = 2;
-const STATUS_GAP = 3;
+const STATUS_GAP = 7;
 const STATUS_SHADOW_ALLOWANCE = 4;
 const statusPillHeight = (fontScale: number) => Math.ceil(38 * fontScale);
-
-// The static disc keeps transcript text from showing through behind the creature.
-const CIRCLE_STYLE = {
-  light: {
-    backgroundColor: "rgba(238, 238, 237, 0.97)",
-    borderColor: "rgba(0, 0, 0, 0.16)",
-    shadowOpacity: 0.12,
-  },
-  dark: {
-    backgroundColor: "rgba(72, 72, 72, 0.96)",
-    borderColor: "rgba(255, 255, 255, 0.1)",
-    shadowOpacity: 0.5,
-  },
-} as const;
 
 export function useDuetConversationHeroHeight() {
   const { fontScale } = useWindowDimensions();
@@ -91,8 +77,6 @@ export function DuetConversationHero({
   const sky = useDuetDetailsSky();
   const { fontScale } = useWindowDimensions();
   const height = useDuetConversationHeroHeight();
-  const { themeAppearance } = useAppearancePreferences();
-  const circle = CIRCLE_STYLE[themeAppearance === "dark" ? "dark" : "light"];
   const focused = useIsFocused();
   const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
   return (
@@ -110,14 +94,13 @@ export function DuetConversationHero({
         <View
           className="items-center justify-center"
           style={{
-            ...circle,
             width: CIRCLE_SIZE,
             height: CIRCLE_SIZE,
             borderRadius: CIRCLE_SIZE / 2,
-            borderWidth: StyleSheet.hairlineWidth,
-            shadowColor: "#000000",
-            shadowRadius: 8,
-            shadowOffset: { width: 0, height: 4 },
+            borderWidth: 1,
+            backgroundColor: sky.meters,
+            borderColor: sky.metersRim,
+            boxShadow: tokens.panelShadow,
           }}
         >
           <DuetEmblemMotion
