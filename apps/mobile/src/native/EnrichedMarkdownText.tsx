@@ -1,3 +1,4 @@
+import { hideIncompleteTrailingLocalImageEmbed } from "@t3tools/client-runtime/markdown-images";
 import { decodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
 import { prepareNativeMarkdown } from "../lib/markdownDocument";
 import { useGT } from "gt-react-native";
@@ -346,8 +347,15 @@ export const MobileEnrichedMarkdownText = memo(function MobileEnrichedMarkdownTe
   // The library's built-in selection menu items default to English labels.
   const selectionMenuConfig = useMemo(() => translatedSelectionMenuConfig(gt), [gt]);
   const prepared = useMemo(
-    () => prepareNativeMarkdown(props.markdown, ENRICHED_INLINE_FILE_LINK_REGEX, fileEmbedLabel),
-    [props.markdown, fileEmbedLabel],
+    () =>
+      prepareNativeMarkdown(
+        props.hideIncompleteTrailingLocalImageEmbed
+          ? hideIncompleteTrailingLocalImageEmbed(props.markdown)
+          : props.markdown,
+        ENRICHED_INLINE_FILE_LINK_REGEX,
+        fileEmbedLabel,
+      ),
+    [props.markdown, fileEmbedLabel, props.hideIncompleteTrailingLocalImageEmbed],
   );
   const { markdown } = prepared;
   const fileHrefsKey = prepared.fileHrefs.size === 0 ? "" : [...prepared.fileHrefs].join("\0");

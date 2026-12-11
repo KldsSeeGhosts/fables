@@ -177,6 +177,7 @@ export function AssistantTimelineRow({
           >
             <ChatMarkdown
               text={messageText}
+              hideIncompleteTrailingLocalImageEmbed
               renderInsights
               previewMarkdownFences
               cwd={ctx.markdownCwd}
@@ -258,6 +259,7 @@ export function SentMessageTimelineRow({
       >
         <ChatMarkdown
           text={row.text}
+          hideIncompleteTrailingLocalImageEmbed
           previewMarkdownFences
           cwd={ctx.markdownCwd}
           threadRef={ctx.threadRef ?? undefined}

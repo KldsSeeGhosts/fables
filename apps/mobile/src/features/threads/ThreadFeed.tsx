@@ -1699,6 +1699,7 @@ function AssistantMarkdownBlocks(props: {
         markdown: renderCodexInlineDirectivesAsMarkdown(
           withReferenceDefinitions(segment.markdown, definitions),
         ),
+        hideIncompleteTrailingLocalImageEmbed: true,
         streaming: Boolean(props.streaming) && isLastBlock && isLastSegment,
         skills: props.skills,
         models: props.models,

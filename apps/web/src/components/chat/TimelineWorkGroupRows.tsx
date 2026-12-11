@@ -994,6 +994,7 @@ function WorkingWindowText({
       >
         <ChatMarkdown
           text={text}
+          hideIncompleteTrailingLocalImageEmbed
           cwd={ctx.markdownCwd}
           threadRef={ctx.threadRef ?? undefined}
           isStreaming={Boolean(item.message.streaming)}

@@ -682,6 +682,46 @@ describe("ChatMarkdown streaming", () => {
   });
 });
 
+describe("ChatMarkdown incomplete trailing image embed", () => {
+  const cutOff =
+    "Here is the redesigned quota panel.\n\n![Redesigned quota panel](C:/Users/example/.t3/userdata/brain/97d";
+
+  it("shows the alt text instead of the partial path, then the image when it completes", async () => {
+    setup();
+    const pixel =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+    const hostImageUrl = vi.fn((_path: string) => pixel);
+    const message = (text: string, isStreaming: boolean) => (
+      <HostImageUrlContext value={hostImageUrl}>
+        <ChatMarkdown
+          cwd="/tmp/project"
+          text={text}
+          isStreaming={isStreaming}
+          hideIncompleteTrailingLocalImageEmbed
+        />
+      </HostImageUrlContext>
+    );
+    await using screen = await render(message(cutOff, true));
+    await expect.element(screen.getByText("Redesigned quota panel")).toBeVisible();
+    expect(screen.container.textContent).not.toContain("97d");
+    expect(screen.container.textContent).not.toContain("C:/Users");
+
+    await screen.rerender(message(`${cutOff}/quota-panel.png)`, false));
+    await expect
+      .element(screen.getByAltText("Redesigned quota panel"))
+      .toHaveAttribute("src", pixel);
+  });
+
+  it("keeps a cut-off embed inside a code fence literal", async () => {
+    setup();
+    await using screen = await renderText(
+      "```md\n![Redesigned quota panel](C:/Users/example/.t3/userdata/brain/97d\n```",
+      { hideIncompleteTrailingLocalImageEmbed: true },
+    );
+    await vi.waitFor(() => expect(screen.container.textContent).toContain("97d"));
+  });
+});
+
 describe("ChatMarkdown workspace file opens", () => {
   const threadRef = {
     environmentId: EnvironmentId.make("workspace"),

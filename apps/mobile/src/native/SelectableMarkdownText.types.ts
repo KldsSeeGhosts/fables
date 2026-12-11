@@ -78,6 +78,8 @@ export interface SelectableMarkdownTextProps {
   readonly markdown: string;
   readonly streaming?: boolean;
   readonly userMessage?: boolean;
+  /** Show the alt text instead of a trailing local image embed cut off before its closing paren. */
+  readonly hideIncompleteTrailingLocalImageEmbed?: boolean;
   readonly textStyle: NativeMarkdownTextStyle;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
   readonly models?: ReadonlyArray<SelectableMarkdownModel>;

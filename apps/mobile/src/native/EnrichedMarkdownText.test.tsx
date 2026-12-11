@@ -394,6 +394,56 @@ describe("MobileEnrichedMarkdownText streaming and link commits", () => {
     });
   });
 
+  it("hides a cut-off trailing local image embed's partial path only when asked", () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    root = createRoot(document.createElement("div"));
+    const cutOff =
+      "Here is the redesigned quota panel.\n\n![Redesigned quota panel](C:/Users/example/.t3/userdata/brain/97d";
+
+    act(() => {
+      root!.render(<MobileEnrichedMarkdownText markdown={cutOff} textStyle={BASE_TEXT_STYLE} />);
+    });
+    expect(harness.commits.at(-1)?.markdown).toContain("97d");
+
+    act(() => {
+      root!.render(
+        <MobileEnrichedMarkdownText
+          markdown={cutOff}
+          textStyle={BASE_TEXT_STYLE}
+          hideIncompleteTrailingLocalImageEmbed
+        />,
+      );
+    });
+    const hidden = harness.commits.at(-1)!;
+    expect(hidden.markdown).toContain("Here is the redesigned quota panel.");
+    expect(hidden.markdown).toContain("Redesigned quota panel");
+    expect(hidden.markdown).not.toContain("97d");
+    expect(hidden.markdown).not.toContain("C:/Users");
+
+    act(() => {
+      root!.render(
+        <MobileEnrichedMarkdownText
+          markdown={`${cutOff}/quota-panel.png)`}
+          textStyle={BASE_TEXT_STYLE}
+          hideIncompleteTrailingLocalImageEmbed
+        />,
+      );
+    });
+    expect(harness.commits.at(-1)?.markdown).toContain("![Redesigned quota panel](");
+    expect(harness.commits.at(-1)?.markdown).toContain("quota-panel.png)");
+
+    act(() => {
+      root!.render(
+        <MobileEnrichedMarkdownText
+          markdown={"```md\n![Redesigned quota panel](C:/Users/example/.t3/userdata/brain/97d\n```"}
+          textStyle={BASE_TEXT_STYLE}
+          hideIncompleteTrailingLocalImageEmbed
+        />,
+      );
+    });
+    expect(harness.commits.at(-1)?.markdown).toContain("97d");
+  });
+
   it("updates the file label and link handler when the markdown itself is unchanged", () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     root = createRoot(document.createElement("div"));
