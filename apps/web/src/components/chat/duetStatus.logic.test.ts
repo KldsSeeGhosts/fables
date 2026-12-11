@@ -7,7 +7,7 @@ import {
   DUET_LIVE_HIDE_DELAY_MS,
   DUET_LIVE_LABEL_HOLD_MS,
   initialDuetLiveStatusMachine,
-  resolveDuetActivityLabel,
+  resolveDuetActivityStep,
   duetTurnFailed,
   resolveDuetOrbState,
   type DuetLiveStatusInput,
@@ -81,7 +81,9 @@ describe("resolveDuetOrbState", () => {
   });
 });
 
-describe("resolveDuetActivityLabel", () => {
+describe("resolveDuetActivityStep", () => {
+  const resolveDuetActivityLabel = (input: Parameters<typeof resolveDuetActivityStep>[0]) =>
+    resolveDuetActivityStep(input).label;
   const base = {
     state: "working",
     runtimePhase: "running",
@@ -209,6 +211,7 @@ describe("advanceDuetLiveStatus", () => {
     visible: true,
     retainOnHide: false,
     label: "Thinking",
+    icon: "brain",
     waiting: false,
     ...overrides,
   });
@@ -220,7 +223,8 @@ describe("advanceDuetLiveStatus", () => {
     expect(step.output).toEqual({
       visible: true,
       label: "Thinking",
-      outgoingLabel: null,
+      icon: "brain",
+      outgoing: null,
       celebrating: false,
     });
     expect(step.wakeAt).toBeNull();
@@ -228,8 +232,9 @@ describe("advanceDuetLiveStatus", () => {
 
   it("holds a young label instead of flashing a replacement", () => {
     const first = advance(initialDuetLiveStatusMachine, input(), 1_000);
-    const held = advance(first.machine, input({ label: "Reading a file" }), 1_999);
+    const held = advance(first.machine, input({ label: "Reading a file", icon: "eye" }), 1_999);
     expect(held.output.label).toBe("Thinking");
+    expect(held.output.icon).toBe("brain");
     expect(held.wakeAt).toBe(1_000 + DUET_LIVE_LABEL_HOLD_MS);
   });
 
@@ -237,25 +242,32 @@ describe("advanceDuetLiveStatus", () => {
     const first = advance(initialDuetLiveStatusMachine, input(), 1_000);
     const replaced = advance(
       first.machine,
-      input({ label: "Reading a file" }),
+      input({ label: "Reading a file", icon: "eye" }),
       1_000 + DUET_LIVE_LABEL_HOLD_MS,
     );
     expect(replaced.output.label).toBe("Reading a file");
-    expect(replaced.output.outgoingLabel).toBe("Thinking");
+    expect(replaced.output.icon).toBe("eye");
+    expect(replaced.output.outgoing).toMatchObject({ label: "Thinking", icon: "brain" });
     expect(replaced.wakeAt).toBe(2_000 + DUET_LIVE_FADE_MS);
 
     const settled = advance(
       replaced.machine,
-      input({ label: "Reading a file" }),
+      input({ label: "Reading a file", icon: "eye" }),
       2_000 + DUET_LIVE_FADE_MS,
     );
-    expect(settled.output.outgoingLabel).toBeNull();
+    expect(settled.output.outgoing).toBeNull();
     expect(settled.wakeAt).toBeNull();
   });
 
   it("waits before hiding after work finishes and celebrates once", () => {
     const working = advance(initialDuetLiveStatusMachine, input(), 1_000);
-    const idle = input({ visible: false, retainOnHide: true, label: "Idle", waiting: false });
+    const idle = input({
+      visible: false,
+      retainOnHide: true,
+      label: "Idle",
+      icon: null,
+      waiting: false,
+    });
     const held = advance(working.machine, idle, 2_000);
     expect(held.output.visible).toBe(true);
     expect(held.output.label).toBe("Thinking");
@@ -278,17 +290,23 @@ describe("advanceDuetLiveStatus", () => {
     let machine = initialDuetLiveStatusMachine;
     machine = advanceDuetLiveStatus(
       machine,
-      { visible: true, retainOnHide: false, label: "Waiting for you", waiting: true },
+      {
+        visible: true,
+        retainOnHide: false,
+        label: "Waiting for you",
+        icon: "message",
+        waiting: true,
+      },
       1_000,
     ).machine;
     machine = advanceDuetLiveStatus(
       machine,
-      { visible: false, retainOnHide: true, label: "Idle", waiting: false },
+      { visible: false, retainOnHide: true, label: "Idle", icon: null, waiting: false },
       1_100,
     ).machine;
     const later = advanceDuetLiveStatus(
       machine,
-      { visible: false, retainOnHide: true, label: "Idle", waiting: false },
+      { visible: false, retainOnHide: true, label: "Idle", icon: null, waiting: false },
       1_200,
     );
     expect(later.output.celebrating).toBe(false);

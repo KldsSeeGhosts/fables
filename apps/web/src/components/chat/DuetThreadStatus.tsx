@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   createDuetReasoningHeadingAtom,
   selectDuetActivity,
+  type DuetActivityIcon,
 } from "@t3tools/client-runtime/state/duet-activity";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
 import { isOrchestrationV2WorkActive, type ScopedThreadRef } from "@t3tools/contracts";
@@ -16,7 +17,7 @@ import { environmentThreadDetails } from "~/state/threads";
 import {
   advanceDuetLiveStatus,
   initialDuetLiveStatusMachine,
-  resolveDuetActivityLabel,
+  resolveDuetActivityStep,
   duetTurnFailed,
   resolveDuetOrbState,
   type DuetLiveStatusInput,
@@ -30,7 +31,8 @@ const emptyHeadingAtom = Atom.make<string | null>(null);
 const hiddenLiveOutput: DuetLiveStatusOutput = {
   visible: false,
   label: "",
-  outgoingLabel: null,
+  icon: null,
+  outgoing: null,
   celebrating: false,
 };
 
@@ -86,6 +88,7 @@ function useDuetLiveStatus(
   visible: boolean,
   retainOnHide: boolean,
   label: string,
+  icon: DuetActivityIcon | null,
   waiting: boolean,
 ): DuetLiveStatusOutput {
   const [owned, setOwned] = useState<{ key: string; store: DuetLiveStatusStore }>(() => ({
@@ -96,8 +99,8 @@ function useDuetLiveStatus(
   const { store } = owned;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the timer-backed label machine in step with the thread's status input while mounted
   useEffect(() => {
-    store.update({ visible, retainOnHide, label, waiting });
-  }, [store, visible, retainOnHide, label, waiting]);
+    store.update({ visible, retainOnHide, label, icon, waiting });
+  }, [store, visible, retainOnHide, label, icon, waiting]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the label machine's timer when the header status unmounts
   useEffect(() => () => store.dispose(), [store]);
   return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
@@ -151,7 +154,7 @@ export function useDuetThreadStatus(threadRef: ScopedThreadRef) {
       ? reasoningHeadingAtom(threadRef, runId)
       : emptyHeadingAtom,
   );
-  const label = resolveDuetActivityLabel(
+  const { label, icon } = resolveDuetActivityStep(
     {
       state,
       runtimePhase,
@@ -167,6 +170,7 @@ export function useDuetThreadStatus(threadRef: ScopedThreadRef) {
     state === "working" || state === "waiting",
     state === "idle",
     label,
+    icon,
     state === "waiting",
   );
 
@@ -174,7 +178,8 @@ export function useDuetThreadStatus(threadRef: ScopedThreadRef) {
     state,
     liveLabel: live.label,
     liveVisible: live.visible,
-    liveOutgoingLabel: live.outgoingLabel,
+    liveIcon: live.icon,
+    liveOutgoing: live.outgoing,
     celebrating: live.celebrating,
   };
 }

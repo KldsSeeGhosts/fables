@@ -1,6 +1,7 @@
 /* oxlint-disable t3code/no-styled-raw-controls -- The Duet hero orb and title menu are bespoke header controls outside shared button variants. */
 import "./DuetHeaderChrome.css";
 
+import type { DuetActivityIcon } from "@t3tools/client-runtime/state/duet-activity";
 import { useAtomValue } from "@effect/atom-react";
 import type { Captain, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
@@ -24,7 +25,6 @@ import {
   Settings2Icon,
   StickyNoteIcon,
   Trash2Icon,
-  WrenchIcon,
   XIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -77,8 +77,22 @@ import {
 } from "../ui/menu";
 import { toastManager } from "../ui/toast";
 import { useDuetThreadStatus } from "./DuetThreadStatus";
+import { WorkEntryIcon, type WorkEntryIconName } from "./TimelineToolActivityIcon";
 import type { DuetOrbState } from "./duetStatus.logic";
 import { openThreadDetails } from "./threadDetailsTab";
+
+const DUET_ACTIVITY_ICONS = {
+  agent: "bot",
+  brain: "brain",
+  browser: "browser",
+  command: "terminal",
+  edit: "square-pen",
+  eye: "eye",
+  lock: "message-circle",
+  message: "message-circle",
+  search: "search",
+  zap: "zap",
+} satisfies Record<DuetActivityIcon, WorkEntryIconName>;
 
 const LAYOUT_MENU_ICONS: Record<string, LucideIcon> = {
   pin: PinIcon,
@@ -427,14 +441,20 @@ function CaptainHeaderLiveStatus({
             <ChevronRightIcon aria-hidden className="size-3 shrink-0 rtl:rotate-180" />
           </span>
           <span className="grid max-w-full items-center justify-items-center">
-            {status.liveOutgoingLabel !== null ? (
+            {status.liveOutgoing !== null ? (
               <CaptainHeroLiveStep
-                key={`outgoing-${status.liveOutgoingLabel}`}
+                key={`outgoing-${status.liveOutgoing.label}`}
                 layer="outgoing"
-                label={status.liveOutgoingLabel}
+                label={status.liveOutgoing.label}
+                icon={status.liveOutgoing.icon}
               />
             ) : null}
-            <CaptainHeroLiveStep key={status.liveLabel} layer="current" label={status.liveLabel} />
+            <CaptainHeroLiveStep
+              key={status.liveLabel}
+              layer="current"
+              label={status.liveLabel}
+              icon={status.liveIcon}
+            />
           </span>
         </button>
       ) : null}
@@ -445,14 +465,24 @@ function CaptainHeaderLiveStatus({
   );
 }
 
-function CaptainHeroLiveStep({ layer, label }: { layer: "current" | "outgoing"; label: string }) {
+function CaptainHeroLiveStep({
+  layer,
+  label,
+  icon,
+}: {
+  layer: "current" | "outgoing";
+  label: string;
+  icon: DuetActivityIcon | null;
+}) {
   return (
     <span
       aria-hidden={layer === "outgoing" ? true : undefined}
       data-captain-hero-live-label={layer}
       className="col-start-1 row-start-1 flex min-w-0 max-w-full items-center gap-1"
     >
-      <WrenchIcon aria-hidden className="size-3 shrink-0" />
+      {icon === null ? null : (
+        <WorkEntryIcon name={DUET_ACTIVITY_ICONS[icon]} className="size-3 shrink-0" />
+      )}
       <span className="truncate">{label}</span>
     </span>
   );

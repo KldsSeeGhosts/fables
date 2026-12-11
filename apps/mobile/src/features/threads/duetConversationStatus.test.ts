@@ -67,7 +67,7 @@ function setup() {
       solosNeedingInput: 0,
       ...overrides,
     });
-    return { kind, label: activity === null ? null : m(activity) };
+    return { kind, label: activity === null ? null : m(activity.message) };
   };
   return {
     read,

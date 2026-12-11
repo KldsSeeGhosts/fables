@@ -1,9 +1,9 @@
 import { mFallback } from "gt-i18n";
 import { describe, expect, it } from "vite-plus/test";
 
-import { duetActivityMessage, duetReasoningHeading, type DuetActivity } from "./duetActivity.ts";
+import { presentDuetActivity, duetReasoningHeading, type DuetActivity } from "./duetActivity.ts";
 
-describe("duetActivityMessage", () => {
+describe("presentDuetActivity", () => {
   const current = {
     runtimePhase: "running",
     activeTurnItem: {
@@ -16,31 +16,42 @@ describe("duetActivityMessage", () => {
     reasoningHeading: "Tracing the History navigation",
   } satisfies DuetActivity;
 
-  const label = (activity: Partial<DuetActivity>) =>
-    mFallback(duetActivityMessage({ ...current, ...activity }));
+  const step = (activity: Partial<DuetActivity>) => {
+    const { message, icon } = presentDuetActivity({ ...current, ...activity });
+    return [mFallback(message), icon];
+  };
 
   it("chooses a pending approval, question, Solo wait, tool, heading, and fallback in order", () => {
     const wait = { waitingOnSolo: { title: "Review History" } };
     const question = { ...wait, pendingQuestion: true };
-    expect(label({ ...question, pendingApproval: { kind: "command" } })).toBe(
+    expect(step({ ...question, pendingApproval: { kind: "command" } })).toEqual([
       "Needs your approval to run a command",
-    );
-    expect(label(question)).toBe("Has a question for you");
-    expect(label(wait)).toBe('Waiting on "Review History"');
-    expect(label({})).toBe("Reading duetActivity.ts");
-    expect(label({ activeTurnItem: null })).toBe("Tracing the History navigation");
-    expect(label({ activeTurnItem: null, reasoningHeading: null })).toBe("Working on 2 tasks");
+      "lock",
+    ]);
+    expect(step(question)).toEqual(["Has a question for you", "message"]);
+    expect(step(wait)).toEqual(['Waiting on "Review History"', "agent"]);
+    expect(step({})).toEqual(["Reading duetActivity.ts", "eye"]);
+    expect(step({ activeTurnItem: null })).toEqual(["Tracing the History navigation", "brain"]);
+    expect(step({ activeTurnItem: null, reasoningHeading: null })).toEqual([
+      "Working on 2 tasks",
+      "agent",
+    ]);
   });
 
   it.each([
-    [{ type: "file_change", fileName: "src\\features\\History.tsx" }, "Editing History.tsx"],
-    [{ type: "file_search", pattern: "History" }, 'Searching for "History"'],
+    [
+      { type: "file_change", fileName: "src\\features\\History.tsx" },
+      "Editing History.tsx",
+      "edit",
+    ],
+    [{ type: "file_search", pattern: "History" }, 'Searching for "History"', "search"],
     [
       {
         type: "command_execution",
         input: "/bin/zsh -lc 'vp test run " + "path/".repeat(15) + "test.ts'",
       },
       "Running vp test run path/path/path/path/path/path…",
+      "command",
     ],
     [
       {
@@ -49,9 +60,11 @@ describe("duetActivityMessage", () => {
         input: { title: "Review History" },
       },
       'Delegating "Review History"',
+      "agent",
     ],
-  ] as const)("summarizes action %j", (activeTurnItem, expected) => {
-    expect(label({ activeTurnItem })).toBe(expected);
+    [{ type: "dynamic_tool", toolName: "custom_tool" }, "Using custom_tool", null],
+  ] as const)("summarizes action %j", (activeTurnItem, label, icon) => {
+    expect(step({ activeTurnItem })).toEqual([label, icon]);
   });
 });
 

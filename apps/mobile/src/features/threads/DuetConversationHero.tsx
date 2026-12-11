@@ -19,6 +19,7 @@ import {
   createDuetConversationActivityAtom,
   resolveDuetConversationStatus,
 } from "./duetConversationStatus";
+import { workLogSymbols } from "./work-log-symbols";
 
 const duetConversationActivityAtom = createDuetConversationActivityAtom({
   ...environmentThreadDetails,
@@ -74,14 +75,15 @@ export function DuetConversationHero({
     ids.includes(thread.environmentId),
   );
   const activity = useAtomValue(duetConversationActivityAtom(thread));
-  const { kind, activity: workingMessage } = resolveDuetConversationStatus({
+  const { kind, activity: step } = resolveDuetConversationStatus({
     thread: activity,
     connected,
     captainArchived: captain.archivedAt !== null,
     workingSolos,
     solosNeedingInput,
   });
-  const activityLabel = workingMessage === null ? null : messages(workingMessage);
+  const activityLabel = step === null ? null : messages(step.message);
+  const icon = step?.icon ?? (kind === "approval" ? "lock" : kind === "input" ? "message" : null);
   const status = useDuetStatusAppearance(kind, activityLabel);
   const label = activityLabel ?? status.label;
   const tokens = useDuetTokens();
@@ -160,11 +162,9 @@ export function DuetConversationHero({
               <SymbolView name="chevron.right" size={8} tintColor={tokens.foreground} />
             </View>
             <View className="max-w-full flex-row items-center gap-1">
-              <SymbolView
-                name={{ ios: "wrench", android: "build" }}
-                size={9}
-                tintColor={tokens.foreground}
-              />
+              {icon === null ? null : (
+                <SymbolView name={workLogSymbols[icon]} size={9} tintColor={tokens.foreground} />
+              )}
               <AppText
                 className="shrink text-center text-[11px]/[12px]"
                 style={{ color: tokens.foreground }}

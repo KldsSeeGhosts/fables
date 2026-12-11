@@ -61,14 +61,40 @@ function searchLabel(query: string | undefined, web: boolean): string | Msg {
   return web ? msg("Searching the web") : msg("Searching the codebase");
 }
 
-function dynamicToolStatus(item: DuetStatusTurnItem): string | Msg {
+export type DuetActivityIcon =
+  | "agent"
+  | "brain"
+  | "browser"
+  | "command"
+  | "edit"
+  | "eye"
+  | "lock"
+  | "message"
+  | "search"
+  | "zap";
+
+export interface DuetActivityPresentation {
+  readonly message: string | Msg;
+  readonly icon: DuetActivityIcon | null;
+}
+
+function activity(message: string | Msg, icon: DuetActivityIcon | null): DuetActivityPresentation {
+  return { message, icon };
+}
+
+function dynamicToolStatus(item: DuetStatusTurnItem): DuetActivityPresentation {
   const definition = resolveT3McpToolDefinition(item.toolName, item.input);
   if (definition?.summaryAction === "delegate") {
     const title = toolText(toolInput(item.input).title);
-    return title ? msg`Delegating "${{ title }}"` : msg("Delegating a task");
+    return activity(title ? msg`Delegating "${{ title }}"` : msg("Delegating a task"), "agent");
   }
   const sentence = definition && t3ToolSentence(definition.labels);
-  if (sentence) return sentence.detail({ status: "inProgress" });
+  if (sentence) {
+    return activity(
+      sentence.detail({ status: "inProgress" }),
+      definition.icon === "browser" ? "browser" : null,
+    );
+  }
 
   const data = { toolName: item.toolName, rawInput: item.input };
   const action = classifyToolActivity({
@@ -80,21 +106,27 @@ function dynamicToolStatus(item: DuetStatusTurnItem): string | Msg {
   const file = basename(paths[0]);
   switch (action) {
     case "command":
-      return commandLabel(
-        deriveToolActivityPresentation({ itemType: "dynamic_tool_call", title: item.title, data })
-          .detail,
+      return activity(
+        commandLabel(
+          deriveToolActivityPresentation({ itemType: "dynamic_tool_call", title: item.title, data })
+            .detail,
+        ),
+        "command",
       );
     case "read":
-      return file
-        ? msg`Reading ${{ file }}`
-        : paths.length > 1
-          ? msg("Reading files")
-          : msg("Reading a file");
+      return activity(
+        file
+          ? msg`Reading ${{ file }}`
+          : paths.length > 1
+            ? msg("Reading files")
+            : msg("Reading a file"),
+        "eye",
+      );
     case "file_change":
-      return file ? msg`Editing ${{ file }}` : msg("Editing files");
+      return activity(file ? msg`Editing ${{ file }}` : msg("Editing files"), "edit");
     case "search": {
       const { query, glob } = searchToolLabelParts(data);
-      return searchLabel(query ?? glob, false);
+      return activity(searchLabel(query ?? glob, false), "search");
     }
     case "other":
       if (
@@ -102,40 +134,43 @@ function dynamicToolStatus(item: DuetStatusTurnItem): string | Msg {
         item.toolSurface === "computer" ||
         dynamicToolSurface(item.toolName, item.input) === "computer"
       ) {
-        return msg("Browsing");
+        return activity(msg("Browsing"), "browser");
       }
       if (file && /^(?:edit|write|multiedit|apply_patch)$/iu.test(item.toolName ?? "")) {
-        return msg`Editing ${{ file }}`;
+        return activity(msg`Editing ${{ file }}`, "edit");
       }
       const tool = shortText(item.title) ?? shortText(item.toolName);
-      return tool ? msg`Using ${{ tool }}` : msg("Thinking");
+      return tool ? activity(msg`Using ${{ tool }}`, null) : activity(msg("Thinking"), "brain");
   }
 }
 
-function turnItemStatus(item: DuetStatusTurnItem): string | Msg {
+function turnItemStatus(item: DuetStatusTurnItem): DuetActivityPresentation {
   switch (item.type) {
     case "assistant_message":
-      return msg("Writing a response");
+      return activity(msg("Writing a response"), "message");
     case "file_change": {
       const file = basename(item.fileName);
-      return file ? msg`Editing ${{ file }}` : msg("Editing files");
+      return activity(file ? msg`Editing ${{ file }}` : msg("Editing files"), "edit");
     }
     case "command_execution":
-      return commandLabel(typeof item.input === "string" ? item.input : undefined);
+      return activity(
+        commandLabel(typeof item.input === "string" ? item.input : undefined),
+        "command",
+      );
     case "file_search":
-      return searchLabel(item.pattern, false);
+      return activity(searchLabel(item.pattern, false), "search");
     case "web_search":
-      return searchLabel(item.patterns?.[0], true);
+      return activity(searchLabel(item.patterns?.[0], true), "search");
     case "subagent": {
       const title = shortText(item.title);
-      return title ? msg`Delegating "${{ title }}"` : msg("Delegating a task");
+      return activity(title ? msg`Delegating "${{ title }}"` : msg("Delegating a task"), "agent");
     }
     case "compaction":
-      return msg("Compacting context");
+      return activity(msg("Compacting context"), "zap");
     case "dynamic_tool":
       return dynamicToolStatus(item);
     default:
-      return msg("Thinking");
+      return activity(msg("Thinking"), "brain");
   }
 }
 
@@ -153,45 +188,50 @@ export interface DuetActivity {
   readonly reasoningHeading?: string | null;
 }
 
-export function duetActivityMessage(input: DuetActivity): string | Msg {
-  if (input.pendingApproval) {
-    switch (input.pendingApproval.kind) {
-      case "command":
-        return msg("Needs your approval to run a command");
-      case "file-read":
-        return msg("Needs your approval to read files");
-      case "file-change":
-        return msg("Needs your approval to edit files");
-      case "dynamic_tool_call":
-        return msg("Needs your approval to use a tool");
-      default:
-        return msg("Needs your approval to continue");
-    }
+function approvalMessage(kind: string | undefined) {
+  switch (kind) {
+    case "command":
+      return msg("Needs your approval to run a command");
+    case "file-read":
+      return msg("Needs your approval to read files");
+    case "file-change":
+      return msg("Needs your approval to edit files");
+    case "dynamic_tool_call":
+      return msg("Needs your approval to use a tool");
+    default:
+      return msg("Needs your approval to continue");
   }
-  if (input.pendingQuestion) return msg("Has a question for you");
+}
+
+export function presentDuetActivity(input: DuetActivity): DuetActivityPresentation {
+  if (input.pendingApproval) return activity(approvalMessage(input.pendingApproval.kind), "lock");
+  if (input.pendingQuestion) return activity(msg("Has a question for you"), "message");
   if (input.waitingOnSolo) {
     const title = shortText(input.waitingOnSolo.title);
-    return title ? msg`Waiting on "${{ title }}"` : msg("Waiting on a Solo");
+    return activity(title ? msg`Waiting on "${{ title }}"` : msg("Waiting on a Solo"), "agent");
   }
   if (input.activeTurnItem !== null && input.activeTurnItem.type !== "reasoning") {
     return turnItemStatus(input.activeTurnItem);
   }
-  if (input.reasoningHeading) return input.reasoningHeading;
-  if (input.activeChildren === 1) return msg("Delegating a task");
+  if (input.reasoningHeading) return activity(input.reasoningHeading, "brain");
+  if (input.activeChildren === 1) return activity(msg("Delegating a task"), "agent");
   if (input.activeChildren > 1) {
-    return msg`${plural({ count: input.activeChildren }, { one: part`Working on ${{ count: input.activeChildren }} task`, other: part`Working on ${{ count: input.activeChildren }} tasks` })}`;
+    return activity(
+      msg`${plural({ count: input.activeChildren }, { one: part`Working on ${{ count: input.activeChildren }} task`, other: part`Working on ${{ count: input.activeChildren }} tasks` })}`,
+      "agent",
+    );
   }
 
   const backgroundTask = input.backgroundTasks[0];
-  if (backgroundTask?.kind === "subagent") return msg("Delegating a task");
+  if (backgroundTask?.kind === "subagent") return activity(msg("Delegating a task"), "agent");
   if (backgroundTask?.kind === "command" || backgroundTask?.kind === "monitor") {
-    return commandLabel(backgroundTask.command);
+    return activity(commandLabel(backgroundTask.command), "command");
   }
 
-  if (input.runtimePhase === "queued") return msg("Queued");
+  if (input.runtimePhase === "queued") return activity(msg("Queued"), null);
   if (input.runtimePhase === "starting" || input.runtimePhase === "preparing")
-    return msg("Starting");
-  return msg("Thinking");
+    return activity(msg("Starting"), null);
+  return activity(msg("Thinking"), "brain");
 }
 
 const TOOL_ITEM_TYPES = new Set([

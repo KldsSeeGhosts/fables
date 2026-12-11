@@ -1,8 +1,9 @@
 import { duetRowStatus, type DuetRowStatus } from "@t3tools/client-runtime/state/captains";
 import {
   createDuetReasoningHeadingAtom,
-  duetActivityMessage,
+  presentDuetActivity,
   selectDuetActivity,
+  type DuetActivityPresentation,
 } from "@t3tools/client-runtime/state/duet-activity";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import {
@@ -20,13 +21,17 @@ import { isOrchestrationV2WorkActive, type RunId, type ScopedThreadRef } from "@
 import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import { Atom } from "effect/reactivity";
-import { mFallback, msg, plural, part, type Msg } from "gt-react-native";
+import { mFallback, msg, plural, part } from "gt-react-native";
 
 export type DuetConversationStatusKind = DuetRowStatus | "archived" | "offline";
 
-type ConversationActivity = {
+type ConversationStatus = {
+  readonly kind: DuetConversationStatusKind;
+  readonly activity: DuetActivityPresentation | null;
+};
+
+type ConversationActivity = ConversationStatus & {
   readonly kind: Exclude<DuetConversationStatusKind, "offline">;
-  readonly activity: string | Msg | null;
 };
 
 function conversationActivity(
@@ -110,7 +115,7 @@ function conversationActivity(
   }
   return {
     kind,
-    activity: duetActivityMessage({
+    activity: presentDuetActivity({
       ...activity,
       reasoningHeading:
         kind === "working" &&
@@ -149,7 +154,8 @@ export function createDuetConversationActivityAtom(input: {
           (previous.activity === next.activity ||
             (previous.activity !== null &&
               next.activity !== null &&
-              mFallback(previous.activity) === mFallback(next.activity))),
+              previous.activity.icon === next.activity.icon &&
+              mFallback(previous.activity.message) === mFallback(next.activity.message))),
       ),
     );
   });
@@ -162,7 +168,7 @@ export function resolveDuetConversationStatus(input: {
   readonly captainArchived: boolean;
   readonly workingSolos: number;
   readonly solosNeedingInput: number;
-}): { readonly kind: DuetConversationStatusKind; readonly activity: string | Msg | null } {
+}): ConversationStatus {
   if (!input.connected) return { kind: "offline", activity: null };
   if (input.captainArchived || input.thread.kind === "archived")
     return { kind: "archived", activity: null };
@@ -173,7 +179,10 @@ export function resolveDuetConversationStatus(input: {
   if (workingSolos > 0 && thread.kind !== "working") {
     return {
       kind: "working",
-      activity: msg`${plural({ count: workingSolos }, { one: part`Working on ${{ count: workingSolos }} Solo`, other: part`Working on ${{ count: workingSolos }} Solos` })}`,
+      activity: {
+        message: msg`${plural({ count: workingSolos }, { one: part`Working on ${{ count: workingSolos }} Solo`, other: part`Working on ${{ count: workingSolos }} Solos` })}`,
+        icon: "agent",
+      },
     };
   }
   return thread;

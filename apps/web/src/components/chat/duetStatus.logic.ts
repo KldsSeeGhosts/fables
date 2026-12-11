@@ -1,6 +1,7 @@
 import { msg } from "gt-react";
 import {
-  duetActivityMessage,
+  presentDuetActivity,
+  type DuetActivityIcon,
   type DuetActivity,
 } from "@t3tools/client-runtime/state/duet-activity";
 
@@ -33,16 +34,24 @@ export function resolveDuetOrbState(input: {
   return input.failed === true ? "failed" : "idle";
 }
 
-export function resolveDuetActivityLabel(
+interface DuetLiveStep {
+  readonly label: string;
+  readonly icon: DuetActivityIcon | null;
+}
+
+export function resolveDuetActivityStep(
   input: DuetActivity & { readonly state: DuetOrbState },
   resolve: MessageResolver = m,
-): string {
-  if (input.state === "offline") return resolve(msg("Offline"));
+): DuetLiveStep {
+  if (input.state === "offline") return { label: resolve(msg("Offline")), icon: null };
   if (input.state === "waiting" && !input.pendingApproval && !input.pendingQuestion) {
-    return resolve(msg("Waiting for you"));
+    return { label: resolve(msg("Waiting for you")), icon: "message" };
   }
-  if (input.state === "idle" || input.state === "failed") return resolve(msg("Idle"));
-  return resolve(duetActivityMessage(input));
+  if (input.state === "idle" || input.state === "failed") {
+    return { label: resolve(msg("Idle")), icon: null };
+  }
+  const { message, icon } = presentDuetActivity(input);
+  return { label: resolve(message), icon };
 }
 
 export const DUET_LIVE_LABEL_HOLD_MS = 1_000;
@@ -50,22 +59,19 @@ export const DUET_LIVE_HIDE_DELAY_MS = 1_500;
 export const DUET_LIVE_FADE_MS = 220;
 export const DUET_LIVE_CELEBRATE_MS = 620;
 
-export interface DuetLiveStatusInput {
+export interface DuetLiveStatusInput extends DuetLiveStep {
   readonly visible: boolean;
   /** Idle uses a hold so the pill does not flash out and back between runs. */
   readonly retainOnHide: boolean;
-  readonly label: string;
   readonly waiting: boolean;
 }
 
-interface LiveSnapshot {
-  readonly label: string;
+interface LiveSnapshot extends DuetLiveStep {
   readonly waiting: boolean;
   readonly shownAt: number;
 }
 
-interface OutgoingSnapshot {
-  readonly label: string;
+interface OutgoingSnapshot extends DuetLiveStep {
   readonly until: number;
 }
 
@@ -83,10 +89,9 @@ export const initialDuetLiveStatusMachine: DuetLiveStatusMachine = {
   celebrateUntil: null,
 };
 
-export interface DuetLiveStatusOutput {
+export interface DuetLiveStatusOutput extends DuetLiveStep {
   readonly visible: boolean;
-  readonly label: string;
-  readonly outgoingLabel: string | null;
+  readonly outgoing: DuetLiveStep | null;
   readonly celebrating: boolean;
 }
 
@@ -117,14 +122,24 @@ export function advanceDuetLiveStatus(
     hideRequestedAt = null;
     celebrateUntil = null;
     if (current === null) {
-      current = { label: desired.label, waiting: desired.waiting, shownAt: now };
+      current = {
+        label: desired.label,
+        icon: desired.icon,
+        waiting: desired.waiting,
+        shownAt: now,
+      };
     } else if (current.label === desired.label) {
-      if (current.waiting !== desired.waiting) {
-        current = { ...current, waiting: desired.waiting };
+      if (current.waiting !== desired.waiting || current.icon !== desired.icon) {
+        current = { ...current, waiting: desired.waiting, icon: desired.icon };
       }
     } else if (now - current.shownAt >= DUET_LIVE_LABEL_HOLD_MS) {
-      outgoing = { label: current.label, until: now + DUET_LIVE_FADE_MS };
-      current = { label: desired.label, waiting: desired.waiting, shownAt: now };
+      outgoing = { label: current.label, icon: current.icon, until: now + DUET_LIVE_FADE_MS };
+      current = {
+        label: desired.label,
+        icon: desired.icon,
+        waiting: desired.waiting,
+        shownAt: now,
+      };
     }
   } else if (current !== null) {
     if (!desired.retainOnHide) {
@@ -163,7 +178,8 @@ export function advanceDuetLiveStatus(
     output: {
       visible,
       label: current?.label ?? desired.label,
-      outgoingLabel: visible ? (outgoing?.label ?? null) : null,
+      icon: current === null ? desired.icon : current.icon,
+      outgoing: visible ? outgoing : null,
       celebrating: celebrateUntil !== null,
     },
     wakeAt,
