@@ -967,7 +967,11 @@ const makeLaptop = (
   kept?: Context.Context<Layer.Success<ReturnType<typeof layerLinkingEnvironment>>>,
   /** Runs as each follow attempt here starts, on its follower's fiber. */
   beforeFollow: Effect.Effect<void, Orchestrator.OrchestratorV2Error> = Effect.void,
-  auto?: { readonly baseRevision: string; readonly cpu: Ref.Ref<number> },
+  auto?: {
+    readonly baseRevision: string;
+    readonly cpu: Ref.Ref<number>;
+    readonly loadAgeMs?: Ref.Ref<number>;
+  },
 ) =>
   Effect.gen(function* () {
     const linking = kept ?? (yield* layerLinkingEnvironment(laptop).pipe(Layer.build));
@@ -1045,7 +1049,12 @@ const makeLaptop = (
           Layer.provide(DuetSoloJournal.layer.pipe(Layer.provide(layerDatabase))),
           Layer.provide(mockProjects),
           Layer.provide(
-            placementResources(auto === undefined ? Effect.succeed(0) : Ref.get(auto.cpu)),
+            placementResources(
+              auto === undefined ? Effect.succeed(0) : Ref.get(auto.cpu),
+              auto === undefined || auto.loadAgeMs === undefined
+                ? Effect.succeed(0)
+                : Ref.get(auto.loadAgeMs),
+            ),
           ),
           Layer.provide(
             Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
@@ -1152,6 +1161,7 @@ const seedParent = (
   laptopEnv: Effect.Success<ReturnType<typeof makeLaptop>>,
   parentModelSelection: ModelSelection = modelSelection,
   threadId = parentThreadId,
+  projectId: ProjectId = laptopProject,
 ) =>
   Effect.gen(function* () {
     const now = yield* DateTime.now;
@@ -1162,7 +1172,7 @@ const seedParent = (
       creationSource: "web",
       commandId: CommandId.make("command:create:laptop-parent"),
       threadId,
-      projectId: laptopProject,
+      projectId,
       title: "Laptop parent",
       modelSelection: parentModelSelection,
       runtimeMode: "full-access",
@@ -1262,6 +1272,7 @@ const duetScope = {
 
 const seedScopedDuet = Effect.fnUntraced(function* (
   source: Effect.Success<ReturnType<typeof makeLaptop>>,
+  parentProjectId: ProjectId = laptopProject,
 ) {
   const profile = {
     id: CaptainId.make("source-duet"),
@@ -1282,7 +1293,7 @@ const seedScopedDuet = Effect.fnUntraced(function* (
   } satisfies Captain;
   yield* source.captains.save(profile);
   yield* seedFleetCheckout(source.sql, duetProject, "/home/me/duet");
-  yield* seedParent(source, modelSelection, duetThread);
+  yield* seedParent(source, modelSelection, duetThread, parentProjectId);
   return profile;
 });
 
@@ -1508,9 +1519,15 @@ const makeSoloLaptop = Effect.fnUntraced(function* (
   intercept: (
     peer: PeerMcpClient.PeerMcpClient["Service"],
   ) => PeerMcpClient.PeerMcpClient["Service"] = (peer) => peer,
-  auto?: { readonly baseRevision: string; readonly cpu: Ref.Ref<number> },
+  auto?: {
+    readonly baseRevision: string;
+    readonly cpu: Ref.Ref<number>;
+    readonly loadAgeMs?: Ref.Ref<number>;
+  },
+  here: ExecutionEnvironmentDescriptor = laptop,
+  parentProjectId: ProjectId = laptopProject,
 ) {
-  const linking = yield* Layer.build(layerLinkingEnvironment(laptop));
+  const linking = yield* Layer.build(layerLinkingEnvironment(here));
   const peer = Context.get(linking, PeerMcpClient.PeerMcpClient);
   const linked = Context.add(linking, PeerMcpClient.PeerMcpClient, intercept(peer));
   const database = yield* Layer.build(SqlitePersistence.layerMemory);
@@ -1518,7 +1535,7 @@ const makeSoloLaptop = Effect.fnUntraced(function* (
     ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
   >([]);
   const source = yield* makeLaptop(database, offers, linked, Effect.void, auto);
-  const profile = yield* seedScopedDuet(source);
+  const profile = yield* seedScopedDuet(source, parentProjectId);
   return { source, peer, profile, database, offers, linking: linked };
 });
 
@@ -1707,6 +1724,51 @@ it.live(
         expect(yield* Ref.get(destination.launchCount)).toBe(0);
       }),
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live("routes a multi-project Duet's linked project to its matching source, on replay too", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const { source, profile } = yield* makeSoloLaptop(
+        undefined,
+        undefined,
+        laptop,
+        ProjectId.make("project:another-source"),
+      );
+      yield* source.captains.save({
+        ...profile,
+        scopedProjectIds: [duetProject, ProjectId.make("project:another-source")],
+      });
+      yield* linkTo(source.links, destination.peer, "auto");
+      yield* destination.advanceHead;
+      const target = {
+        environmentId: box.environmentId,
+        projectId: boxProject,
+        providerInstanceId: boxClaude.instanceId,
+        model: "claude-sonnet-4-6",
+      };
+      const task = soloTask(
+        yield* scopedSolo(source, { target, clientRequestId: "multi-linked-b" }),
+      );
+      const child = yield* awaitSoloWorktree(destination, task.remoteChild!.threadId);
+      expect(child.thread.projectId).toBe(boxProject);
+      expect(yield* destination.head(child.thread.worktreePath!)).toBe(soloSourceRevision);
+      yield* destination.captains.save({ ...profile, scopedProjectIds: [boxProject] });
+      yield* source.captains.save({
+        ...profile,
+        scopedProjectIds: [
+          ProjectId.make("project:another-source"),
+          ProjectId.make("project:third-source"),
+        ],
+      });
+      const replayed = soloTask(
+        yield* scopedSolo(source, { target, clientRequestId: "multi-linked-b" }),
+      );
+      expect(replayed.taskId).toBe(task.taskId);
+      expect(yield* Ref.get(destination.launchCount)).toBe(1);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
 it.live("refuses a competing Duet on either side of a matched replica", () =>
@@ -1922,6 +1984,81 @@ it.live("recovers automatic placement after restart without resending an ambiguo
       expect(
         (yield* after.threads.getThreadRecords(duetThread, ["subagents"])).subagents,
       ).toHaveLength(1);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live(
+  "places automatic work on a fresh peer when local load is stale, and locally when both are stale",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const destination = yield* serveSoloBox;
+        const cpu = yield* Ref.make(0);
+        const loadAgeMs = yield* Ref.make(30_000);
+        const baseRevision = yield* destination.head(destination.workspace);
+        const { source } = yield* makeSoloLaptop(undefined, { baseRevision, cpu, loadAgeMs });
+        yield* linkTo(source.links, destination.peer, "auto");
+        const placed = soloTask(yield* automaticSolo(source, "stale-local"));
+        expect(placed.remoteChild?.environmentId).toBe(box.environmentId);
+        expect(placed.childThreadId).toBeNull();
+        yield* Ref.set(destination.loadAgeMs, 30_000);
+        const fallback = soloTask(yield* automaticSolo(source, "stale-both"));
+        expect(fallback.childThreadId).not.toBeNull();
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live(
+  "prefers an always-on local host over a higher-scored intermittent peer, unless it is the only positive one",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const destination = yield* serveSoloBoxOn({ ...box, alwaysOn: false });
+        const cpu = yield* Ref.make(0.6);
+        const loadAgeMs = yield* Ref.make(0);
+        const baseRevision = yield* destination.head(destination.workspace);
+        const { source } = yield* makeSoloLaptop(undefined, { baseRevision, cpu, loadAgeMs });
+        yield* linkTo(source.links, destination.peer, "auto");
+        const local = soloTask(yield* automaticSolo(source, "intermittent-peer"));
+        expect(local.childThreadId).not.toBeNull();
+        yield* Ref.set(loadAgeMs, 30_000);
+        const placed = soloTask(yield* automaticSolo(source, "only-intermittent-peer"));
+        expect(placed.remoteChild?.environmentId).toBe(box.environmentId);
+        expect(placed.childThreadId).toBeNull();
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live("prefers an always-on peer over a higher-scored intermittent local host", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const cpu = yield* Ref.make(0.1);
+      const baseRevision = yield* destination.head(destination.workspace);
+      const { source } = yield* makeSoloLaptop(
+        undefined,
+        { baseRevision, cpu },
+        { ...laptop, alwaysOn: false },
+      );
+      yield* linkTo(source.links, destination.peer, "auto");
+      const placed = soloTask(yield* automaticSolo(source, "intermittent-local"));
+      expect(placed.remoteChild?.environmentId).toBe(box.environmentId);
+      expect(placed.childThreadId).toBeNull();
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live("keeps automatic work local on an equal score in the same tier", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const cpu = yield* Ref.make(0.25);
+      const baseRevision = yield* destination.head(destination.workspace);
+      const { source } = yield* makeSoloLaptop(undefined, { baseRevision, cpu });
+      yield* linkTo(source.links, destination.peer, "auto");
+      const placed = soloTask(yield* automaticSolo(source, "equal-score"));
+      expect(placed.childThreadId).not.toBeNull();
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

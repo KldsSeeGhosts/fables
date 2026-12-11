@@ -285,9 +285,8 @@ const make = Effect.gen(function* () {
   const repositoryIdentities = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
   const path = yield* Path.Path;
   const random = yield* SecureRandom.SecureRandom;
-  const hereId = yield* ServerEnvironment.ServerEnvironment.pipe(
-    Effect.flatMap((environment) => environment.getEnvironmentId),
-  );
+  const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
+  const hereId = yield* serverEnvironment.getEnvironmentId;
   // Followers live as long as this service, so shutting down stops them.
   const followers = yield* Scope.Scope;
   const reservations = new Map<CommandId, { environmentId: EnvironmentId; expiresAt: number }>();
@@ -372,8 +371,20 @@ const make = Effect.gen(function* () {
         currentProjectId,
         requestedProjectId: localProjectId,
       }).pipe(Effect.result);
-      if (selected._tag === "Success") return selected.success;
-      if (target.projectId === undefined) return yield* selected.failure;
+      // A multi-project Duet whose parent sits in one scoped project must not
+      // silently keep that project when the caller named a linked project
+      // outside the local scope: journal recovery and the probe below find
+      // the scoped source that matches the linked checkout.
+      const implicitlyCurrent =
+        selected._tag === "Success" &&
+        localProjectId === undefined &&
+        target.projectId !== undefined &&
+        captain.scopedProjectIds.length > 1;
+      if (selected._tag === "Success") {
+        if (!implicitlyCurrent) return selected.success;
+      } else if (target.projectId === undefined) {
+        return yield* selected.failure;
+      }
 
       if (clientRequestId !== undefined) {
         const existing = yield* soloJournal.findIntent(captain.id, clientRequestId);
@@ -969,7 +980,7 @@ const make = Effect.gen(function* () {
           interactionMode: remote.interactionMode,
         };
         const probeStartedAt = yield* Clock.currentTimeMillis;
-        const [localLoad, peers] = yield* restore(
+        const [localLoad, peers, localAlwaysOn] = yield* restore(
           Effect.all(
             [
               !localEligible || Option.isNone(hostResources)
@@ -985,7 +996,7 @@ const make = Effect.gen(function* () {
                   Effect.gen(function* () {
                     if (environmentId === hereId) return null;
                     const {
-                      descriptor: { platform },
+                      descriptor: { platform, alwaysOn },
                       link,
                     } = yield* links.resolve(environmentId);
                     const neededAccess = AuthMcpClientAccess.literals.indexOf(
@@ -1010,7 +1021,7 @@ const make = Effect.gen(function* () {
                       environmentId,
                       preflight,
                     );
-                    return { environmentId, load };
+                    return { environmentId, load, alwaysOn };
                   }).pipe(
                     Effect.timeout("5 seconds"),
                     Effect.catch((error) =>
@@ -1021,6 +1032,11 @@ const make = Effect.gen(function* () {
                     ),
                   ),
                 { concurrency: "unbounded" },
+              ),
+              serverEnvironment.getDescriptor.pipe(
+                Effect.timeout("5 seconds"),
+                Effect.orElseSucceed(() => undefined),
+                Effect.map((descriptor) => descriptor?.alwaysOn),
               ),
             ],
             { concurrency: "unbounded" },
@@ -1037,20 +1053,34 @@ const make = Effect.gen(function* () {
         const score = (environmentId: EnvironmentId, load: Omit<SoloPreflight, "projectId">) =>
           placementScore(load, now - probeStartedAt, counts.get(environmentId) ?? 0);
         const localScore = localLoad === null ? null : score(hereId, localLoad);
-        const winner =
-          localEligible && localScore === null
-            ? undefined
-            : peers
-                .flatMap((candidate) => {
-                  if (candidate === null) return [];
-                  const value = score(candidate.environmentId, candidate.load);
-                  return value === null || value <= (localScore ?? 0)
-                    ? []
-                    : [{ ...candidate, value }];
-                })
-                .toSorted(
-                  (a, b) => b.value - a.value || a.environmentId.localeCompare(b.environmentId),
-                )[0];
+        // As in the draft balancer, a host that stays online (alwaysOn !== false)
+        // beats a higher score from one that often leaves; within a tier the
+        // higher score wins and a tie keeps local. No positive local score
+        // (absent, stale or saturated) leaves the best positive peer to win.
+        const localPositive =
+          localEligible && localScore !== null && localScore > 0 ? localScore : null;
+        const localStays = localAlwaysOn !== false;
+        const peerCandidates = peers.flatMap((candidate) => {
+          if (candidate === null) return [];
+          const value = score(candidate.environmentId, candidate.load);
+          return value === null || value <= 0
+            ? []
+            : [{ ...candidate, value, stays: candidate.alwaysOn !== false }];
+        });
+        const beating =
+          localPositive === null
+            ? peerCandidates
+            : peerCandidates.filter(
+                (candidate) =>
+                  (candidate.stays && !localStays) ||
+                  (candidate.stays === localStays && candidate.value > localPositive),
+              );
+        const winner = beating.toSorted(
+          (a, b) =>
+            Number(b.stays) - Number(a.stays) ||
+            b.value - a.value ||
+            a.environmentId.localeCompare(b.environmentId),
+        )[0];
         const environmentId = winner?.environmentId ?? hereId;
         const commandId =
           winner === undefined
