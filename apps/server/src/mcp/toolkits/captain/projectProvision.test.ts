@@ -110,7 +110,6 @@ const withFixtures = <A, E>(
         loseForgeReply: false,
         forgeCalls: [] as Array<{ readonly recoverOnly: boolean; readonly id: string }>,
         linkedAccess: "full-access" as "full-access" | "read-only",
-        linkedEnabled: true,
         linkedRevision: 1,
         linkedRegistered: true,
         linkedRepository: remoteRepositoryKey,
@@ -191,7 +190,7 @@ const withFixtures = <A, E>(
         ),
         Layer.provideMerge(
           Layer.mock(PeerLinks.PeerLinks)({
-            enabled: Effect.sync(() => state.linkedEnabled),
+            disabled: undefined,
             resolve: () =>
               Effect.sync(() => ({
                 link: {
@@ -268,7 +267,6 @@ const fixture = Effect.fn("ProjectProvisionTest.fixture")(function* (
     loseForgeReply: boolean;
     forgeCalls: Array<{ readonly recoverOnly: boolean; readonly id: string }>;
     linkedAccess: "full-access" | "read-only";
-    linkedEnabled: boolean;
     linkedRevision: number;
     linkedRegistered: boolean;
     linkedRepository: string;
@@ -417,7 +415,7 @@ it.effect("requires the app's exact approval before registering and scoping a ch
         operation: { type: "register_checkout", title: "Sample", workspaceRoot },
       } as const;
       const unverified = yield* prepare(input);
-      expect(unverified.message).toContain(workspaceRoot);
+      expect(unverified.message).toContain(JSON.stringify(workspaceRoot));
       expect(unverified.message).toContain(remoteRepositoryKey);
       expect(yield* reply(unverified, "accept", false)).toMatchObject({ isError: true });
       assert.isTrue(Option.isNone(yield* projects.getByWorkspaceRoot(workspaceRoot)));

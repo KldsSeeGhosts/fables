@@ -1749,7 +1749,7 @@ it.effect(
           }),
       });
       const links = Layer.mock(PeerLinks.PeerLinks)({
-        enabled: Effect.succeed(true),
+        disabled: undefined,
         names: () => Effect.succeed([]),
       });
       const reopened = Layer.mergeAll(sender, forwarding, peer, links);

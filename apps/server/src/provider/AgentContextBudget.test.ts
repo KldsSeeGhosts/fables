@@ -89,7 +89,7 @@ const toolHandlerServices = Layer.mergeAll(
   Layer.mock(DuetSoloJournal)({}),
   Layer.mock(PeerForwarding)({}),
   Layer.mock(PeerLinkRequests)({}),
-  Layer.mock(PeerLinks)({}),
+  Layer.mock(PeerLinks)({ disabled: undefined }),
   Layer.mock(PreviewAutomationBroker)({}),
   Layer.mock(PreviewBrowser)({}),
   Layer.mock(PreviewManager)({}),

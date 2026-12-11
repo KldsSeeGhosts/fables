@@ -34,6 +34,8 @@ Download builds from [GitHub Releases](https://github.com/KldsSeeGhosts/fables/r
 - **Windows x64.** Unsigned NSIS `.exe` installer, with the Linux CLI archive embedded for WSL.
 - **CLI (`t3`).** `t3-*.tar.gz` archives with `SHA256SUMS` for macOS arm64, Linux x64, and Windows x64.
 
+If you haven't added the Extras bucket, run `scoop bucket add extras` before installing with Scoop.
+
 ### Mobile
 
 The iOS app is distributed as a self-signed IPA rather than through the App Store; install it by sideloading or building locally. Android and iOS source build instructions live in [apps/mobile/README.md](./apps/mobile/README.md).

@@ -224,7 +224,6 @@ index 0ae9e1126e1dc136977914ef1bfd46709fc9db1b..e6fb0b8aafda6ae0797d3127b5aa661b
          request.on("redirect", (statusCode, method, redirectUrl) => {
              // no way to modify request options, abort old and make a new one
 diff --git a/out/providers/GitHubProvider.js b/out/providers/GitHubProvider.js
-index e768d24e7a..bc20fb0717 100644
 --- a/out/providers/GitHubProvider.js
 +++ b/out/providers/GitHubProvider.js
 @@ -33,8 +33,15 @@ class GitHubProvider extends BaseGitHubProvider {
@@ -309,7 +308,19 @@ index e768d24e7a..bc20fb0717 100644
          if (tag == null) {
              throw (0, builder_util_runtime_1.newError)(`No published versions on GitHub`, "ERR_UPDATER_NO_PUBLISHED_VERSIONS");
          }
-@@ -144,6 +200,17 @@ class GitHubProvider extends BaseGitHubProvider {
+@@ -135,8 +191,9 @@ class GitHubProvider extends BaseGitHubProvider {
+             rawData = await fetchData(channel);
+         }
+         catch (e) {
+-            if (this.updater.allowPrerelease) {
+-                // Allow fallback to `latest.yml`
++            // Only a release without this channel's file may fall back to `latest.yml`. After a timeout
++            // or a server error, that fallback's 404 would replace the error that explains the failure.
++            if (this.updater.allowPrerelease && (e === null || e === void 0 ? void 0 : e.code) === "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND") {
+                 rawData = await fetchData(this.getDefaultChannelName());
+             }
+             else {
+@@ -144,6 +201,17 @@ class GitHubProvider extends BaseGitHubProvider {
              }
          }
          const result = (0, Provider_1.parseUpdateInfo)(rawData, channelFile, channelFileUrl);
@@ -327,7 +338,7 @@ index e768d24e7a..bc20fb0717 100644
          if (result.releaseName == null) {
              result.releaseName = latestRelease.elementValueOrEmpty("title");
          }
-@@ -155,6 +222,42 @@ class GitHubProvider extends BaseGitHubProvider {
+@@ -155,6 +223,42 @@ class GitHubProvider extends BaseGitHubProvider {
              ...result,
          };
      }

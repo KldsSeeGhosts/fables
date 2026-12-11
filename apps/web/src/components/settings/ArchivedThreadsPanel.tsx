@@ -316,14 +316,20 @@ export function ArchivedThreadsPanel() {
               label={
                 <>
                   <T>
-                    Created <RelativeTime timestamp={thread.createdAt} />
+                    Created{" "}
+                    <Var>
+                      <RelativeTime timestamp={thread.createdAt} />
+                    </Var>
                   </T>
                 </>
               }
               side="top"
             >
               <T>
-                Archived <RelativeTime timestamp={thread.archivedAt ?? thread.createdAt} />
+                Archived{" "}
+                <Var>
+                  <RelativeTime timestamp={thread.archivedAt ?? thread.createdAt} />
+                </Var>
               </T>
             </SharedTooltipTrigger>
             {thread.messageCount === undefined ? null : (

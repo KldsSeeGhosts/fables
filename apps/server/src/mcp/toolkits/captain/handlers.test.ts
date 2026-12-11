@@ -172,6 +172,7 @@ const fleetState = {
 
 const fleetLayers = Layer.mergeAll(
   Layer.mock(PeerLinks.PeerLinks)({
+    disabled: undefined,
     names: () => Effect.succeed(fleetState.names),
   }),
   Layer.mock(PeerForwarding.PeerForwarding)({

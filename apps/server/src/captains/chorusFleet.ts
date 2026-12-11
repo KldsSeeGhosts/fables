@@ -52,7 +52,7 @@ export const makeReadChorusFleet = Effect.gen(function* () {
     readonly limit?: number;
     readonly sender?: OrchestrationV2LinkedSender;
   }) {
-    if (Option.isNone(links) || Option.isNone(peers) || !(yield* links.value.enabled)) {
+    if (Option.isNone(links) || Option.isNone(peers) || links.value.disabled !== undefined) {
       return { machines: [], omitted: false };
     }
     const client = peers.value;

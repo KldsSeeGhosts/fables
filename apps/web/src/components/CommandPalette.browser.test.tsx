@@ -393,4 +393,46 @@ describe("CommandPalette open intents", () => {
     await userEvent.keyboard("{Escape}");
     await expect.element(palette).not.toBeInTheDocument();
   });
+
+  it("lets Shift+Home and Shift+End select text in the search input", async () => {
+    setup({ projects: [makeProject("server"), makeProject("lima")] });
+    await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+
+    openCommandPalette({ query: "lima" });
+    const input = page.getByRole("combobox");
+    await expect.element(input).toHaveValue("lima");
+    await expect.element(page.getByRole("option", { name: /lima/ }).first()).toBeVisible();
+    const element = input.element() as HTMLInputElement;
+    element.setSelectionRange(4, 4);
+
+    await userEvent.keyboard("{Shift>}{Home}{/Shift}");
+    expect([element.selectionStart, element.selectionEnd]).toEqual([0, 4]);
+
+    element.setSelectionRange(0, 0);
+    await userEvent.keyboard("{Shift>}{End}{/Shift}");
+    expect([element.selectionStart, element.selectionEnd]).toEqual([0, 4]);
+  });
+
+  it("shows the environment label on scratch threads without a project", async () => {
+    const environmentId = EnvironmentId.make("remote");
+    setup({
+      projects: [],
+      threads: [
+        makeThreadFixture({
+          id: ThreadId.make("scratch-thread"),
+          environmentId,
+          projectId: ProjectId.make("missing-scratch-project"),
+          title: "Scratchpad investigation",
+          branch: null,
+        }),
+      ],
+    });
+    await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+
+    openCommandPalette({ query: "Scratchpad" });
+
+    const option = page.getByRole("option", { name: /Scratchpad investigation/ });
+    await expect.element(option).toBeVisible();
+    await expect.element(option.getByText("Remote")).toBeVisible();
+  });
 });

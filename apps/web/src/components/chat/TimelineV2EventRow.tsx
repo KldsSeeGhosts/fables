@@ -23,13 +23,13 @@ export function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
     if (duet) {
       return (
         <div className="flex flex-col gap-1 pt-1 pb-1.5">
-          <V2SubagentGroup key={row.id} row={row} />
+          <V2SubagentGroup key={`${ctx.routeThreadKey}:${row.id}`} row={row} />
         </div>
       );
     }
     return (
       <WorkLogBlock continues={row.continuesWorkLog} precedesPrompt={row.precedesPrompt}>
-        <V2SubagentGroup key={row.id} row={row} />
+        <V2SubagentGroup key={`${ctx.routeThreadKey}:${row.id}`} row={row} />
       </WorkLogBlock>
     );
   }

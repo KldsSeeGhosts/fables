@@ -93,7 +93,9 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { StatusDot } from "../ui/status-dot";
 import { AuthOrchestrationOperateScope, clampManagedRuntimeMode } from "@t3tools/contracts";
-
+import { markdownProseDirection } from "~/textDirection";
+import { WorktreeBaseBranchPicker } from "../WorktreeBaseBranchPicker";
+import { resolvePastedPath } from "@t3tools/shared/path";
 import { useManagedPolicy } from "~/state/managedPolicy";
 import { ManagedNotice } from "../ManagedPolicy";
 import { readEnvironmentScope } from "~/state/session";
@@ -2011,6 +2013,7 @@ function ScheduledTaskEditorForm({
               id="scheduled-task-prompt"
               className="max-h-40 overflow-y-auto"
               placeholder={gt`What should the agent do each time this runs?`}
+              dir={markdownProseDirection(draft.prompt)}
               value={draft.prompt}
               onChange={(event) =>
                 setDraft((current) => ({ ...current, prompt: event.target.value }))
@@ -2136,6 +2139,42 @@ function ScheduledTaskEditorForm({
               </Toggle>
             </ToggleGroup>
           </Field>
+
+          {draft.workspaceMode === "worktree" ? (
+            <Field label={gt`Base branch`} htmlFor="scheduled-task-base-ref">
+              <WorktreeBaseBranchPicker
+                key={`${environmentId}:${selectedProjectId}`}
+                id="scheduled-task-base-ref"
+                environmentId={environmentId}
+                cwd={selectedProject?.workspaceRoot ?? null}
+                value={automaticBaseRefLoading ? "" : worktreeBaseRef}
+                onValueChange={(baseRef) => setDraft((current) => ({ ...current, baseRef }))}
+                startFromOrigin={draft.startFromOrigin}
+                onStartFromOriginChange={(startFromOrigin) =>
+                  setDraft((current) => ({ ...current, startFromOrigin }))
+                }
+                disabled={saving || !connected}
+              />
+            </Field>
+          ) : null}
+          {draft.workspaceMode === "existing_worktree" ? (
+            <Field label={gt`Checkout path`} htmlFor="scheduled-task-checkout">
+              <Input
+                id="scheduled-task-checkout"
+                value={draft.existingWorktreePath}
+                placeholder="/path/to/checkout"
+                onChange={(event) =>
+                  setDraft((current) => ({
+                    ...current,
+                    existingWorktreePath: resolvePastedPath(
+                      current.existingWorktreePath,
+                      event.target.value,
+                    ),
+                  }))
+                }
+              />
+            </Field>
+          ) : null}
 
           <Field label={gt`Model`}>
             {briefSelection !== null ? (
@@ -2442,7 +2481,10 @@ function ScheduledTaskEditorForm({
                 ) : null}
               </div>
             ) : draft.scheduleMode === "once" ? (
-              <Field label={gt`Run on`} htmlFor="scheduled-task-run-at">
+              <Field
+                label={gt({ context: "a date and time" })`Run on`}
+                htmlFor="scheduled-task-run-at"
+              >
                 <Input
                   type="datetime-local"
                   id="scheduled-task-run-at"

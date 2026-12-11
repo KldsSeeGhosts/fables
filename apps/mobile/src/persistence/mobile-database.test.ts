@@ -275,6 +275,44 @@ describe("offline pull request cache", () => {
         expect(countRow.count).toBe(256);
       }),
   );
+
+  it.effect("skips schema migration on reopen once user_version is current", () =>
+    Effect.gen(function* () {
+      const { DatabaseSync } = yield* Effect.promise(() => import("node:sqlite"));
+      const sqlite = new DatabaseSync(":memory:");
+      sqlite.exec("PRAGMA user_version = 1");
+      const withExclusiveTransactionAsync = vi.fn(
+        async (run: (transaction: unknown) => Promise<void>) => {
+          await run(database);
+        },
+      );
+      const database = {
+        execAsync: async (sql: string) => {
+          sqlite.exec(sql);
+        },
+        runAsync: async (sql: string, ...args: Array<string | number>) =>
+          sqlite.prepare(sql).run(...args),
+        getFirstAsync: async (sql: string, ...args: Array<string | number>) =>
+          sqlite.prepare(sql).get(...args),
+        getAllAsync: async (sql: string, ...args: Array<string | number>) =>
+          sqlite.prepare(sql).all(...args),
+        withExclusiveTransactionAsync,
+        closeAsync: async () => undefined,
+      };
+      openDatabaseAsync.mockResolvedValueOnce(database).mockResolvedValueOnce(database);
+
+      const first = yield* MobileDatabase.make;
+      yield* first.savePreferencesJson('{"ok":true}', 100);
+      expect(withExclusiveTransactionAsync).toHaveBeenCalledTimes(1);
+
+      const reopened = yield* MobileDatabase.make;
+      expect(withExclusiveTransactionAsync).toHaveBeenCalledTimes(1);
+      expect(yield* reopened.loadPreferencesJson).toEqual(
+        Option.some({ payload: '{"ok":true}', updatedAt: 100 }),
+      );
+      sqlite.close();
+    }),
+  );
 });
 
 describe("mobile thread cache budget", () => {
@@ -526,7 +564,7 @@ describe("mobile thread cache budget", () => {
         .run(environmentId, "thread", "legacy-thread", 6, "legacy-payload", 1_234);
       const database = yield* MobileDatabase.make;
 
-      expect(sqlite.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 2 });
+      expect(sqlite.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 3 });
       expect(
         sqlite
           .prepare(
@@ -548,6 +586,103 @@ describe("mobile thread cache budget", () => {
         )
         .run(environmentId);
       expect((yield* database.inspectCaches)[0]?.payloadBytes).toBe(2);
+    }),
+  );
+
+  it.effect("adds the extended cache schema to an upstream v2 cache", () =>
+    Effect.gen(function* () {
+      const sqlite = yield* Effect.promise(() => sqliteDatabase(createVersion1Schema));
+      sqlite.exec("PRAGMA user_version = 2");
+      sqlite
+        .prepare(
+          `INSERT INTO client_cache
+             (environment_id, kind, cache_key, schema_version, payload, updated_at)
+           VALUES (?, 'thread', 'upstream-thread', 6, 'upstream-payload', 1_234)`,
+        )
+        .run(environmentId);
+
+      const database = yield* MobileDatabase.make;
+
+      expect(sqlite.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 3 });
+      expect(
+        sqlite
+          .prepare(
+            `SELECT payload_bytes, recency_key
+             FROM client_cache
+             WHERE kind = 'thread' AND cache_key = 'upstream-thread'`,
+          )
+          .get(),
+      ).toMatchObject({ payload_bytes: 16, recency_key: 0 });
+      expect(yield* database.sweepThreadCache).toEqual([]);
+    }),
+  );
+
+  it.effect("keeps pins, recency and preferences from the shipped Fables v2 schema", () =>
+    Effect.gen(function* () {
+      const sqlite = yield* Effect.promise(() =>
+        sqliteDatabase((database) => {
+          createVersion1Schema(database);
+          database.exec(`
+            PRAGMA user_version = 2;
+            ALTER TABLE client_cache ADD COLUMN payload_bytes INTEGER
+              GENERATED ALWAYS AS (octet_length(payload)) VIRTUAL;
+            ALTER TABLE client_cache ADD COLUMN recency_key INTEGER NOT NULL DEFAULT 0;
+            CREATE INDEX client_cache_thread_recency
+              ON client_cache (MAX(recency_key, updated_at) DESC, environment_id, cache_key, payload_bytes)
+              WHERE kind = 'thread';
+            CREATE TABLE client_thread_cache_pins (
+              environment_id TEXT NOT NULL,
+              thread_id TEXT NOT NULL,
+              observed_at INTEGER NOT NULL,
+              pinned INTEGER NOT NULL,
+              detail_indexed INTEGER NOT NULL DEFAULT 0,
+              PRIMARY KEY (environment_id, thread_id)
+            ) WITHOUT ROWID;
+            CREATE TRIGGER client_cache_thread_legacy_update
+            AFTER UPDATE OF payload ON client_cache
+            WHEN NEW.kind = 'thread' AND NEW.recency_key = OLD.recency_key
+            BEGIN
+              UPDATE client_thread_cache_pins SET detail_indexed = 0
+                WHERE environment_id = NEW.environment_id AND thread_id = NEW.cache_key;
+            END;
+          `);
+        }),
+      );
+      sqlite
+        .prepare(
+          `INSERT INTO client_cache
+           (environment_id, kind, cache_key, schema_version, payload, updated_at, recency_key)
+         VALUES (?, 'thread', 'pinned-v2', 6, 'ksg-payload', 1000, 1400)`,
+        )
+        .run(environmentId);
+      sqlite
+        .prepare("INSERT INTO client_thread_cache_pins VALUES (?, 'pinned-v2', 1250, 1, 1)")
+        .run(environmentId);
+      sqlite.exec("INSERT INTO client_preferences VALUES (1, '{}', 900)");
+
+      const database = yield* MobileDatabase.makeWithOptions(
+        threadCacheOptions({ budgetBytes: 0 }),
+      );
+      expect(sqlite.prepare("PRAGMA user_version").get()).toEqual({ user_version: 3 });
+      expect(yield* database.sweepThreadCache).toEqual([]);
+      expect(yield* database.loadPreferencesJson).toEqual(
+        Option.some({ payload: "{}", updatedAt: 900 }),
+      );
+      expect(
+        sqlite
+          .prepare(
+            `SELECT payload_bytes, recency_key, observed_at, pinned, detail_indexed
+           FROM client_cache JOIN client_thread_cache_pins USING (environment_id)
+           WHERE cache_key = 'pinned-v2' AND thread_id = cache_key`,
+          )
+          .get(),
+      ).toMatchObject({
+        payload_bytes: 11,
+        recency_key: 1400,
+        observed_at: 1250,
+        pinned: 1,
+        detail_indexed: 1,
+      });
     }),
   );
 

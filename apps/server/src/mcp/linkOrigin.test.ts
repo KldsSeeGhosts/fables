@@ -194,7 +194,7 @@ const layerTools = Layer.mergeAll(
       ),
     ),
   ),
-  Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
+  Layer.provide(Layer.mock(PeerLinks.PeerLinks)({ disabled: undefined })),
   Layer.provide(Layer.mock(ThreadSearch.ThreadSearch)({})),
   Layer.provide(Layer.mock(RemoteDelegation.RemoteDelegation)({})),
   Layer.provide(

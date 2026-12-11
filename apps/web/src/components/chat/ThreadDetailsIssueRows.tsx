@@ -6,7 +6,7 @@ import { useState, type MouseEvent } from "react";
 
 import { cn } from "~/lib/utils";
 import { useRightPanelStore } from "~/rightPanelStore";
-import { useServerConfigs } from "~/state/entities";
+import { useQuietThreadShell, useServerConfigs } from "~/state/entities";
 import { useLinkedIssueDetail } from "~/state/issues";
 
 import {
@@ -255,4 +255,9 @@ export function ThreadDetailsIssueRows({
       ) : null}
     </>
   );
+}
+
+export function ThreadDetailsThreadIssueRows({ threadRef }: { threadRef: ScopedThreadRef }) {
+  const links = useQuietThreadShell(threadRef)?.issues ?? [];
+  return <ThreadDetailsIssueRows links={links} threadRef={threadRef} />;
 }

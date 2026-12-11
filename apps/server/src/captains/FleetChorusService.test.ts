@@ -112,7 +112,7 @@ function fixture(input: {
         Effect.sync(() => (storedChorus?.archivedAt === null ? storedChorus : undefined)),
     }),
     Layer.mock(PeerLinks.PeerLinks)({
-      enabled: Effect.succeed(input.linksEnabled ?? false),
+      disabled: input.linksEnabled ? undefined : "Linked environments are disabled by policy.",
       names: () =>
         Effect.succeed(
           input.linksEnabled === true

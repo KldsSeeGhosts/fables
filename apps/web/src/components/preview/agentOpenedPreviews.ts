@@ -63,6 +63,7 @@ export function revealServerTabs(
     );
     if (surface && force) {
       useRightPanelStore.getState().revealSurface(threadRef, surface.id);
+      dockFloatingPreviewInPanel(threadRef);
     } else if (!surface || !panel?.isOpen) {
       usePreviewMiniPlayerStore.getState().open(threadRef, browserMiniPlayerSource(session.tabId));
     }
@@ -123,10 +124,11 @@ export function followPreviewSessions(
   }
   const miniPlayer = usePreviewMiniPlayerStore.getState();
   const source = miniPlayer.byThreadKey[scopedThreadKey(threadRef)]?.source;
-  if (source?.kind !== "browser" || state.sessions[source.tabId]) return;
-  const openerId = survivingOpener(source.tabId);
+  const moving = source?.kind === "browser" && !state.sessions[source.tabId];
+  const openerId = moving && source?.kind === "browser" ? survivingOpener(source.tabId) : undefined;
   if (openerId) miniPlayer.open(threadRef, browserMiniPlayerSource(openerId));
-  else miniPlayer.close(threadRef);
+  else if (moving) miniPlayer.close(threadRef);
+  dockFloatingPreviewInPanel(threadRef);
 }
 
 /**

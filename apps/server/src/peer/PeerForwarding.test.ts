@@ -8,6 +8,7 @@ import {
   CommandId,
   ProviderDriverKind,
   EnvironmentId,
+  managedPolicyDeniedMessage,
   EventId,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadShell,
@@ -39,6 +40,7 @@ import * as Ref from "effect/Ref";
 import * as TestClock from "effect/testing/TestClock";
 import { McpSchema, McpServer } from "effect/ai";
 
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as CaptainStore from "../captains/CaptainStore.ts";
 import * as ScratchLineage from "../captains/ScratchLineage.ts";
@@ -329,7 +331,7 @@ const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
           ),
         ),
       ),
-      Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
+      Layer.provide(Layer.mock(PeerLinks.PeerLinks)({ disabled: undefined })),
     ),
   );
 
@@ -623,6 +625,74 @@ it.effect("an agent here works on a linked environment's threads within its own 
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
+it.effect(
+  "a policy turning links off stops existing ones from reading threads or probing peers",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const seen = yield* Ref.make<Seen>(nothingSeen);
+        const linkSession = yield* Ref.make("");
+        const b = yield* serveBox(seen, linkSession);
+        const linking = yield* Layer.build(layerLinkingEnvironment(laptop));
+        yield* linkTo(Context.get(linking, PeerLinks.PeerLinks), b);
+        yield* Ref.set(linkSession, (yield* b.linkedSessions)[0]!.sessionId);
+
+        const readThread = Effect.gen(function* () {
+          const forwarding = yield* PeerForwarding.PeerForwarding;
+          return yield* forwarding.readThread(
+            {
+              environmentId: laptop.environmentId,
+              requestNamespace: "client:test",
+              thread: undefined,
+              client: { sessionId: "test", label: "Test", access: "full-access" },
+              capabilities: new Set(["orchestration"]),
+              issuedAt: 1,
+            },
+            box.environmentId,
+            { threadId: boxThread },
+          );
+        }).pipe(
+          Effect.provide(
+            PeerForwarding.layer.pipe(
+              Layer.provide(Layer.mock(ThreadManagement.ThreadManagementService)({})),
+            ),
+          ),
+        );
+        yield* readThread.pipe(Effect.provideContext(linking));
+
+        const policy = {
+          organization: "Example Corp",
+          lockedSettings: [],
+          limits: { linkedEnvironments: false },
+        };
+        const locked = yield* Layer.build(
+          layerLinkingEnvironment(
+            laptop,
+            Layer.succeed(
+              ServerSecretStore.ServerSecretStore,
+              Context.get(linking, ServerSecretStore.ServerSecretStore),
+            ),
+            Layer.succeed(SqlClient.SqlClient, Context.get(linking, SqlClient.SqlClient)),
+            ServerSettings.layerTest({}, policy),
+          ),
+        );
+        yield* Ref.set(b.probes, 0);
+        yield* Ref.set(b.bearers, []);
+        const read = yield* readThread.pipe(Effect.provideContext(locked), Effect.result);
+        const links = yield* Context.get(locked, PeerLinks.PeerLinks).list;
+        const message = managedPolicyDeniedMessage(policy.organization, "linked environments");
+        expect.soft(read).toMatchObject({ _tag: "Failure", failure: { message } });
+        expect
+          .soft(links)
+          .toMatchObject([
+            { environmentId: box.environmentId, status: "unreachable", lastError: message },
+          ]);
+        expect.soft(yield* Ref.get(b.probes)).toBe(0);
+        expect(yield* Ref.get(b.bearers)).toHaveLength(0);
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
 it.effect("keeps a forwarded wait short and its retries scoped to the caller", () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -826,7 +896,7 @@ const serveScratchBox = Effect.gen(function* () {
     ensureScratchProject: Effect.succeed({ projectId: boxScratch }),
     isScratchProject: (id) => Effect.succeed(id === boxScratch),
     folderForThread: ({ threadId }) => {
-      const folder = path.join(workspace, threadId);
+      const folder = path.join(workspace, threadId.replace(/[^a-z0-9]/gi, ""));
       return fs
         .makeDirectory(folder, { recursive: true })
         .pipe(Effect.orDie, Effect.as(Option.some(folder)));
@@ -874,7 +944,7 @@ const serveScratchBox = Effect.gen(function* () {
     Layer.provide(layerDatabase),
     Layer.provide(NodeCrypto.layer),
     Layer.provide(Layer.mock(PeerMcpClient.PeerMcpClient)({})),
-    Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
+    Layer.provide(Layer.mock(PeerLinks.PeerLinks)({ disabled: undefined })),
   );
   const services = yield* Layer.build(
     Layer.mergeAll(

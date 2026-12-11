@@ -646,7 +646,6 @@ await Effect.runPromise(
     const credentialFile = NodePath.join(source.home, "chorus-credential.json");
     yield* sourceRpc[WS_METHODS.serverUpdateSettings]({
       patch: {
-        linkedEnvironmentsEnabled: true,
         chorusHome: true,
         defaultModelSelection: sourceModel,
       },
@@ -665,7 +664,7 @@ await Effect.runPromise(
       },
     });
     yield* destinationRpc[WS_METHODS.serverUpdateSettings]({
-      patch: { linkedEnvironmentsEnabled: true, defaultModelSelection: modelSelection },
+      patch: { defaultModelSelection: modelSelection },
     });
     const home = yield* sourceRpc[WS_METHODS.captainsFleetChorus]({}).pipe(
       Stream.filter((status) => status.state === "ready"),

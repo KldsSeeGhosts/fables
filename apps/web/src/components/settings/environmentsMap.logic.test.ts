@@ -751,6 +751,11 @@ describe("selecting and finding machines", () => {
     expect(fleetSearch(graph, "this browser")).toEqual([]);
   });
 
+  it("matches names when the query leaves out accents", () => {
+    expect(fleetNameMatches("Büro-Mac", "buro")).toBe(true);
+    expect(fleetNameMatches("Büro-Mac", "kitchen")).toBe(false);
+  });
+
   it("finds accented names whether the query or the name uses decomposed accents", () => {
     const graph = build([environment("Pr\u00e9prod"), environment("Pre\u0301view")]);
     expect(fleetSearch(graph, "Pre\u0301prod")).toEqual([node("Pr\u00e9prod")]);

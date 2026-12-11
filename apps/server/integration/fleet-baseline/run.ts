@@ -170,7 +170,6 @@ const start = Effect.fn("FleetBaseline.start")(function* (input: {
   yield* fs.writeFileString(
     path.join(state, "settings.json"),
     encode({
-      linkedEnvironmentsEnabled: true,
       chorusHome: input.peer,
       textGenerationModelSelection: replay,
       providerInstances: {

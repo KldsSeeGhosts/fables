@@ -26,7 +26,7 @@ it.effect("keeps reconciling an unconfirmed Scratch launch after fifteen minutes
       ),
       Layer.provide(
         Layer.mock(PeerLinks.PeerLinks)({
-          enabled: Effect.succeed(true),
+          disabled: undefined,
           get: () => Effect.succeedNone,
         }),
       ),

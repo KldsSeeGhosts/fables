@@ -206,21 +206,22 @@ const make = Effect.gen(function* () {
 
   const checkPeer = Effect.fn("ScratchLineage.checkPeer")(function* (row: Outgoing) {
     const checkedAt = yield* timestamp;
-    const receipt = (yield* links.enabled)
-      ? yield* peer
-          .call({
-            ...peerArguments(row),
-            tool: receiptTool,
-            arguments: { requestId: row.requestId },
-            limits: { runtimeMode: "approval-required", interactionMode: "default" },
-            success: ScratchReceiptResult,
-          })
-          .pipe(
-            Effect.flatMap(({ receipt }) => checkedReceipt(row, receipt)),
-            Effect.timeout("5 seconds"),
-            Effect.orElseSucceed(() => null),
-          )
-      : null;
+    const receipt =
+      links.disabled === undefined
+        ? yield* peer
+            .call({
+              ...peerArguments(row),
+              tool: receiptTool,
+              arguments: { requestId: row.requestId },
+              limits: { runtimeMode: "approval-required", interactionMode: "default" },
+              success: ScratchReceiptResult,
+            })
+            .pipe(
+              Effect.flatMap(({ receipt }) => checkedReceipt(row, receipt)),
+              Effect.timeout("5 seconds"),
+              Effect.orElseSucceed(() => null),
+            )
+        : null;
     const link =
       receipt === null
         ? Option.none()

@@ -1631,7 +1631,7 @@ const layerUnusedRpcServices = Layer.mergeAll(
   Layer.mock(Orchestrator.OrchestratorV2)({}),
   Layer.mock(OtlpEndpointCheck.OtlpEndpointCheck)({}),
   Layer.mock(PairingGrantStore.PairingGrantStore)({}),
-  Layer.mock(PeerLinks.PeerLinks)({}),
+  Layer.mock(PeerLinks.PeerLinks)({ disabled: undefined }),
   Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
   Layer.mock(PeerThreadRelay.PeerThreadRelay)({}),
   Layer.mock(PeerClientPairing.PeerClientPairing)({}),
@@ -1767,7 +1767,7 @@ const buildWebSocketRoute = Effect.fnUntraced(function* (
         Layer.provide(
           ScratchLineage.layer.pipe(
             Layer.provide(Layer.mock(PeerMcpClient.PeerMcpClient)({})),
-            Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
+            Layer.provide(Layer.mock(PeerLinks.PeerLinks)({ disabled: undefined })),
           ),
         ),
       ),

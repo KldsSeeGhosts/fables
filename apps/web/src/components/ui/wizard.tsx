@@ -168,7 +168,7 @@ export function WizardPanel({
         className,
       )}
     >
-      <ScrollArea>
+      <ScrollArea observeContent>
         <div className={cn("px-6 py-5", className)}>
           <AnimatedHeight holdHeight={holdHeight}>{children}</AnimatedHeight>
         </div>

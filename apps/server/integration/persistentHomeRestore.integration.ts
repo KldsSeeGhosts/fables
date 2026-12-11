@@ -137,6 +137,7 @@ async function start(root: string, name: string, resources: AsyncDisposableStack
   );
   const exited = new Promise<void>((resolve) => child.once("close", () => resolve()));
   const stop = async () => {
+    if (child.exitCode !== null || child.signalCode !== null) return;
     const deadline = AbortSignal.timeout(5_000);
     const force = () => child.kill("SIGKILL");
     deadline.addEventListener("abort", force);
@@ -227,13 +228,12 @@ await Effect.runPromise(
     const destinationRpc = yield* connect(destination);
     yield* originalRpc[WS_METHODS.serverUpdateSettings]({
       patch: {
-        linkedEnvironmentsEnabled: true,
         chorusHome: true,
         defaultModelSelection: modelSelection,
       },
     });
     yield* destinationRpc[WS_METHODS.serverUpdateSettings]({
-      patch: { linkedEnvironmentsEnabled: true, defaultModelSelection: modelSelection },
+      patch: { defaultModelSelection: modelSelection },
     });
     const home = yield* firstHomeStatus(originalRpc);
     NodeAssert.equal(home.state, "ready");
@@ -287,10 +287,8 @@ await Effect.runPromise(
     const hash = (parts: string[]) =>
       NodeCrypto.createHash("sha256").update(JSON.stringify(parts)).digest("hex");
     const fingerprint = hash([destination.descriptor.environmentId, duetId, "queue", message]);
-    // Keep the original sender from receiving the acknowledgement or checking the receipt.
-    yield* originalRpc[WS_METHODS.serverUpdateSettings]({
-      patch: { linkedEnvironmentsEnabled: false },
-    });
+    // Stop the original before recording the uncertain send so only the restored server can reconcile it.
+    yield* Effect.promise(original.stop);
     const sentAt = DateTime.formatIso(yield* DateTime.now);
     {
       using db = new NodeSqlite.DatabaseSync(original.dbPath, { timeout: 5_000 });
@@ -332,6 +330,7 @@ await Effect.runPromise(
           ),
           Layer.provide(
             Layer.mock(PeerLinks.PeerLinks)({
+              disabled: undefined,
               resolve: () =>
                 Effect.succeed({
                   link: linked,
@@ -373,9 +372,6 @@ await Effect.runPromise(
     NodeAssert.equal((yield* firstHomeStatus(restoredRpc)).state, "unconfigured");
     NodeAssert.ok(captain(restored)?.archived_at);
     NodeAssert.equal(captain(original)?.archived_at, null);
-    yield* restoredRpc[WS_METHODS.serverUpdateSettings]({
-      patch: { linkedEnvironmentsEnabled: true },
-    });
     yield* link(restoredRpc, "read-only");
     const confirmed = yield* Effect.promise(() =>
       watchValue(
@@ -399,13 +395,9 @@ await Effect.runPromise(
       "PASS: The archived standby reconciled the original receipt without another attempt or destination dispatch.",
     );
 
-    yield* originalRpc[WS_METHODS.serverUpdateSettings]({ patch: { chorusHome: false } });
-    NodeAssert.equal((yield* firstHomeStatus(originalRpc)).state, "unconfigured");
-    NodeAssert.ok(captain(original)?.archived_at);
     NodeAssert.ok(captain(restored)?.archived_at);
-    yield* Effect.promise(original.stop);
     yield* Console.log(
-      "PASS: Only the original was eligible to dispatch before it was disabled and stopped.",
+      "PASS: The original server is stopped and the restored Chorus is still archived.",
     );
 
     yield* restoredRpc[WS_METHODS.serverUpdateSettings]({ patch: { chorusHome: true } });

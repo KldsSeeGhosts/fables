@@ -166,7 +166,7 @@ async function startServer(
   await NodeFSP.rm(stateFile, { force: true });
   await NodeFSP.writeFile(
     NodePath.join(directory, "settings.json"),
-    JSON.stringify({ linkedEnvironmentsEnabled: true, chorusHome: false }),
+    JSON.stringify({ chorusHome: false }),
   );
   await NodeFSP.writeFile(NodePath.join(directory, "environment-id"), environmentId);
   const reservation = NodeNet.createServer();

@@ -159,7 +159,7 @@ const make = Effect.gen(function* () {
         target.environmentId === environmentId ||
         Option.isNone(links) ||
         Option.isNone(peers) ||
-        !(yield* links.value.enabled)
+        links.value.disabled !== undefined
       )
         return yield* denied;
       const resolved = yield* links.value

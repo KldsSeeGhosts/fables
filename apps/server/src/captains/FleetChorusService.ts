@@ -156,7 +156,7 @@ const make = Effect.gen(function* () {
       });
     }
 
-    if (yield* links.enabled.pipe(Effect.orElseSucceed(() => false))) {
+    if (links.disabled === undefined) {
       const [names, learned] = yield* Effect.all([links.names(), links.chorusHomeRecords], {
         concurrency: 2,
       }).pipe(Effect.orElseSucceed(() => [[], []] as const));

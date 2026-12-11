@@ -35,7 +35,14 @@ import {
   type ThreadPullRequestBadge,
 } from "@t3tools/client-runtime/thread-pull-requests";
 import { useRender } from "@base-ui/react/use-render";
-import { type AnimationEvent, type MouseEvent, type PointerEvent, type ReactElement } from "react";
+import {
+  type AnimationEvent,
+  type ComponentType,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { cn } from "../lib/utils";
 import {
   preloadIssueDetailPanel,
@@ -75,6 +82,10 @@ import {
   type PullRequestGlyphIcon,
 } from "./pullRequest/pullRequestIcons";
 import { resolvePullRequestState } from "./pullRequest/pullRequestPresentation";
+import { ThreadDetailsIssueRows } from "./chat/ThreadDetailsIssueRows";
+import { IssueGlyph, issueStatePresentation } from "./issue/issuePresentation";
+import { useSidebarLinkedIssueState } from "../state/issues";
+import type { ThreadIssueLink } from "@t3tools/contracts";
 
 export interface PrStatusIndicator {
   label: string;
@@ -640,35 +651,68 @@ function PullRequestBadge({
     },
   });
   return (
-    <SharedTooltipTrigger
+    <ThreadLinkBadge
       key={opensList ? "list" : "link"}
+      control={control}
+      Icon={presentation.Icon}
+      toneClassName={presentation.toneClassName}
+      text={presentation.text}
+      appearance={appearance}
+      side={side}
+    >
+      {visibleThreadPullRequests(pullRequests).length > 0 ? (
+        <ThreadPullRequestsMiniList
+          environmentId={environmentId}
+          projectId={projectId}
+          pullRequests={pullRequests}
+          onOpenPullRequest={onOpenPullRequest}
+          onPressPullRequest={onPressPullRequest}
+          onShowAll={onOpenList}
+        />
+      ) : number !== undefined && url !== undefined ? (
+        <ul className="flex flex-col gap-1">
+          <ThreadPullRequestMiniListItem
+            number={number}
+            url={url}
+            title={status?.tooltipTitle ?? presentation.label}
+            presentation={presentation}
+            onOpenPullRequest={onOpenPullRequest}
+            onPressPullRequest={onPressPullRequest}
+          />
+        </ul>
+      ) : null}
+    </ThreadLinkBadge>
+  );
+}
+
+function ThreadLinkBadge({
+  control,
+  Icon,
+  toneClassName,
+  text,
+  appearance = "glyph",
+  capText = true,
+  side = "top",
+  children,
+}: {
+  control: ReactElement;
+  Icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  toneClassName: string;
+  text: string | number;
+  appearance?: ThreadPullRequestBadgeAppearance;
+  /** Issue keys show in full; they are what tells neighbouring issues apart. */
+  capText?: boolean | undefined;
+  side?: ThreadLinkBadgeSide | undefined;
+  children: ReactNode;
+}) {
+  return (
+    // The shared popup renders at the app root, so a right-click in it never reaches the row.
+    <SharedTooltipTrigger
       render={control}
       label={
-        <>
-          <div className="-mx-1 max-h-[calc(var(--available-height)-0.5rem-2px)] overflow-y-auto overscroll-contain">
-            {visibleThreadPullRequests(pullRequests).length > 0 ? (
-              <ThreadPullRequestsMiniList
-                environmentId={environmentId}
-                projectId={projectId}
-                pullRequests={pullRequests}
-                onOpenPullRequest={onOpenPullRequest}
-                onPressPullRequest={onPressPullRequest}
-                onShowAll={onOpenList}
-              />
-            ) : number !== undefined && url !== undefined ? (
-              <ul className="flex flex-col gap-1">
-                <ThreadPullRequestMiniListItem
-                  number={number}
-                  url={url}
-                  title={status?.tooltipTitle ?? presentation.label}
-                  presentation={presentation}
-                  onOpenPullRequest={onOpenPullRequest}
-                  onPressPullRequest={onPressPullRequest}
-                />
-              </ul>
-            ) : null}
-          </div>
-        </>
+        <div className="-mx-1 max-h-[calc(var(--available-height)-0.5rem-2px)] overflow-y-auto overscroll-contain">
+          {children}
+        </div>
       }
       side={side}
       align={side === "right" ? "start" : "center"}
@@ -680,29 +724,32 @@ function PullRequestBadge({
         className={cn(
           "contents tabular-nums",
           appearance === "number" ? "text-meta" : "font-normal text-xs",
-          presentation.toneClassName,
+          toneClassName,
         )}
       >
-        <presentation.Icon aria-hidden className="size-3 shrink-0" />
+        <Icon aria-hidden className="size-3 shrink-0" />
         {/* The draft tone is dimmer here than main's draft gray, so a draft number keeps the label color. */}
         <span
-          className={
+          className={cn(
+            "truncate",
+            capText && "max-w-16",
             appearance === "number" &&
-            presentation.toneClassName === PULL_REQUEST_STATE_PRESENTATION.draft.toneClassName
-              ? "text-secondary-label"
-              : undefined
-          }
+              toneClassName === PULL_REQUEST_STATE_PRESENTATION.draft.toneClassName &&
+              "text-secondary-label",
+          )}
         >
-          {presentation.text}
+          {text}
         </span>
       </span>
     </SharedTooltipTrigger>
   );
 }
 
-export const LINKED_ITEMS_PREVIEW_LIMIT = 8;
+// Hover previews stay short: rendering hundreds of rows froze the page and
+// filled the screen. The full list lives in the Linked items tab.
+const LINKED_ITEMS_PREVIEW_LIMIT = 8;
 
-export function LinkedItemsOverflow({
+function LinkedItemsOverflow({
   hidden,
   onShowAll,
 }: {
@@ -737,6 +784,94 @@ export function LinkedItemsOverflow({
         +<Var>{hidden}</Var> more in Linked items
       </T>
     </Button>
+  );
+}
+
+export function ThreadLinkedIssueBadgeControl({
+  render,
+  environmentId,
+  threadRef,
+  issues,
+  liveStatus = true,
+  onOpenList,
+  onActivate,
+  openWith,
+  side,
+}: {
+  render: ReactElement<{ render?: useRender.RenderProp }>;
+  environmentId: EnvironmentId;
+  threadRef: ScopedThreadRef;
+  issues: ReadonlyArray<ThreadIssueLink>;
+  /** When false, the badge renders from `issues` without the live state lookup. */
+  liveStatus?: boolean | undefined;
+  onOpenList: () => void;
+  /** Runs after a row click already opened the issue panel; the sidebar activates its thread then. */
+  onActivate?: (() => void) | undefined;
+  /** Runs the open itself, for a caller that must show the thread first. */
+  openWith?: ((open: () => void) => void) | undefined;
+  side?: ThreadLinkBadgeSide | undefined;
+}) {
+  const gt = useGT();
+  const firstIssue = issues[0];
+  const issueCount = issues.length;
+  const issueState = useSidebarLinkedIssueState(environmentId, liveStatus ? issues : undefined);
+  const issueStatus = issueState === null ? null : issueStatePresentation(issueState);
+  const issueLabel =
+    issueCount === 1 && firstIssue
+      ? issueStatus
+        ? gt`Issue ${{ key: firstIssue.displayKey }}: ${{ title: firstIssue.title }}, ${{ state: issueStatus.label }}`
+        : gt`Issue ${{ key: firstIssue.displayKey }}: ${{ title: firstIssue.title }}`
+      : gt`${plural(
+          { count: issueCount },
+          {
+            one: part`${{ count: issueCount }} linked issue`,
+            other: part`${{ count: issueCount }} linked issues`,
+          },
+        )}`;
+  const control = useRender({
+    render,
+    props: {
+      "aria-label": issueLabel,
+      onPointerEnter: preloadThreadPullRequestsPanel,
+      onFocus: preloadThreadPullRequestsPanel,
+      onPointerDown: (event: MouseEvent<HTMLElement>) => event.stopPropagation(),
+      onClick: (event: MouseEvent<HTMLElement>) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onOpenList();
+      },
+    },
+  });
+  if (firstIssue === undefined) return null;
+  const rowsOpenWith =
+    openWith ??
+    (onActivate
+      ? (open: () => void) => {
+          open();
+          onActivate();
+        }
+      : undefined);
+  return (
+    <ThreadLinkBadge
+      control={control}
+      Icon={issueStatus?.Icon ?? IssueGlyph.issue}
+      toneClassName={issueStatus?.toneClassName ?? "text-muted-foreground"}
+      text={issueCount === 1 ? firstIssue.displayKey.replace(/^#/, "") : `+${issueCount}`}
+      capText={false}
+      side={side}
+    >
+      <ThreadDetailsIssueRows
+        links={issues.slice(0, LINKED_ITEMS_PREVIEW_LIMIT)}
+        threadRef={threadRef}
+        variant="mini"
+        mountScope="sidebar-tooltip"
+        {...(rowsOpenWith ? { openWith: rowsOpenWith } : {})}
+      />
+      <LinkedItemsOverflow
+        hidden={issueCount - LINKED_ITEMS_PREVIEW_LIMIT}
+        onShowAll={onOpenList}
+      />
+    </ThreadLinkBadge>
   );
 }
 

@@ -267,7 +267,7 @@ it.effect("builds a Chorus recap from every active Duet without writing their do
         getEnvironmentId: Effect.succeed(origin),
       }),
       Layer.mock(PeerLinks.PeerLinks)({
-        enabled: Effect.succeed(true),
+        disabled: undefined,
         names: () =>
           Effect.sync(() =>
             peersLinked

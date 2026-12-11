@@ -63,6 +63,7 @@ const probeThrough = Effect.fn(function* (
           Layer.succeed(HttpClient.HttpClient, http),
           layerHere,
           Layer.mock(PeerLinks.PeerLinks)({
+            disabled: undefined,
             resolve: () =>
               Effect.succeed({
                 link: {
@@ -388,6 +389,7 @@ it.effect("renews a missing peer session once and reuses its replacement", () =>
             Layer.succeed(HttpClient.HttpClient, http),
             layerHere,
             Layer.mock(PeerLinks.PeerLinks)({
+              disabled: undefined,
               resolve: () =>
                 Effect.succeed({
                   link: {

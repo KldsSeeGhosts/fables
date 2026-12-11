@@ -1,11 +1,13 @@
+import { RegistryContext } from "@effect/atom-react";
 import { resolveLinkedThreadOpen } from "@t3tools/client-runtime/linked-thread";
 import { findCaptainMentionContact } from "@t3tools/client-runtime/composerThreadItems";
 import type { CaptainId, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { Alert } from "react-native";
+import { useContext } from "react";
 
-import { useEnvironments } from "../../state/environments";
 import { useLinkedEnvironments } from "../../state/peerLinks";
+import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import { useOpenLinkedThread, useOpenLinkedThreadRead } from "./useOpenLinkedThread";
@@ -16,23 +18,23 @@ import { useOpenLinkedThread, useOpenLinkedThreadRead } from "./useOpenLinkedThr
  */
 export function useOpenThreadLink(viaEnvironmentId: EnvironmentId | null) {
   const gt = useGT();
+  const registry = useContext(RegistryContext);
   const openThread = useOpenLinkedThread();
   const openLinkedRead = useOpenLinkedThreadRead();
   const linkedEnvironments = useLinkedEnvironments(viaEnvironmentId);
-  const { presentationById } = useEnvironments();
   const lookupCaptain = useAtomQueryRunner(serverEnvironment.captainPeerDirectory, {
     refresh: true,
   });
   const open = (thread: ScopedThreadRef, title: string | null) => {
     const label = linkedEnvironments.get(thread.environmentId);
-    const own = presentationById.get(thread.environmentId);
+    const own = registry.get(environmentPresentations.presentationAtom(thread.environmentId));
     if (
       viaEnvironmentId !== null &&
       label !== undefined &&
       resolveLinkedThreadOpen({
         environmentId: thread.environmentId,
         viaEnvironmentId,
-        own: own && { connected: own.connection.phase === "connected" },
+        own: own ? { connected: own.connection.phase === "connected" } : undefined,
         linked: true,
       }) === "linked"
     ) {
@@ -50,7 +52,8 @@ export function useOpenThreadLink(viaEnvironmentId: EnvironmentId | null) {
       return;
     }
     const via =
-      presentationById.get(thread.environmentId)?.connection.phase !== "connected" &&
+      registry.get(environmentPresentations.presentationAtom(thread.environmentId))?.connection
+        .phase !== "connected" &&
       viaEnvironmentId !== null &&
       linkedEnvironments.has(thread.environmentId)
         ? viaEnvironmentId

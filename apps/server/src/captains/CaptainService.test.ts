@@ -1959,6 +1959,7 @@ it.effect("builds a bounded Chorus roster from local state and sends it only whe
         Layer.merge(
           layer,
           Layer.mock(PeerLinks.PeerLinks)({
+            disabled: undefined,
             names: () =>
               Effect.succeed([
                 { environmentId: EnvironmentId.make("build-mac"), label: "Build Mac" },

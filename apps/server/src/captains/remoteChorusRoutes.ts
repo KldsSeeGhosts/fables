@@ -406,7 +406,7 @@ const refreshLegacy = Effect.fn("RemoteChorusRoutes.refreshLegacy")(function* ()
   const peers = yield* PeerMcpClient.PeerMcpClient;
   const links = yield* PeerLinks.PeerLinks;
   const store = yield* CaptainStore.CaptainStore;
-  if (!(yield* links.enabled)) return;
+  if (links.disabled !== undefined) return;
   const legacy = yield* store.pendingRemoteChorusRoutes(32);
   const check = Effect.fn("RemoteChorusRoutes.checkLegacy")(function* (
     route: (typeof legacy)[number],
@@ -447,7 +447,7 @@ export const refresh = Effect.fn("RemoteChorusRoutes.refresh")(function* (
     yield* store.maintainChorusDeliveries();
     poller.nextMaintenanceAt = now + maintenanceIntervalMs;
   }
-  if (!(yield* links.enabled)) return;
+  if (links.disabled !== undefined) return;
   const slots = peerConcurrency - inFlight.size;
   if (slots === 0) return;
   const skipped = [...inFlight];
