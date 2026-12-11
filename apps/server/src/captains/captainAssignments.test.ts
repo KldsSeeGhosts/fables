@@ -969,18 +969,65 @@ it.effect("titles sender handoffs by recipient and a bounded plain first line", 
       status: "delivered",
       text: "Review the docs\nwith details",
     });
+    yield* seedPeerHandoff({
+      id: "titled-cr",
+      status: "sent",
+      text: "Review docs\rSECRET second line",
+    });
+    yield* seedPeerHandoff({
+      id: "titled-u2028",
+      status: "sent",
+      text: "Review docs\u2028SECRET second line",
+    });
+    yield* seedPeerHandoff({
+      id: "titled-crlf",
+      status: "sent",
+      text: "Review docs\r\nSECRET second line",
+    });
+    yield* seedPeerHandoff({
+      id: "titled-ident",
+      status: "sent",
+      text: "foo__bar deploy",
+    });
+    yield* seedPeerHandoff({
+      id: "titled-emoji",
+      status: "sent",
+      text: "🚀".repeat(90),
+    });
+    yield* seedPeerHandoff({
+      id: "titled-remote",
+      status: "sent",
+      sourceEnvironment: worker,
+      recipientEnvironment: home,
+      text: "Remote topic\nSECRET second line",
+    });
     const assignments = yield* makeCaptainAssignments;
     const page = yield* assignments.page(home, {}, CaptainId.make("duet"));
     const byId = new Map(page.assignments.map((assignment) => [assignment.id, assignment]));
     // Distinct receipts to the same recipient keep distinct, topic-bearing titles.
-    assert.equal(byId.size, 3);
+    assert.equal(byId.size, 8);
     const longTitle = byId.get("peer:titled-long")?.title ?? "";
     assert.equal(longTitle, `To Release · ${longTopic.slice(0, 80)}`);
     assert.isFalse(longTitle.includes("SECRET"));
     assert.isFalse(longTitle.includes("\n"));
     assert.equal(byId.get("peer:titled-second")?.title, "To Release · Review the docs");
+    // CR, CRLF and the Unicode line separator end the first line just like LF does.
+    for (const id of ["titled-cr", "titled-u2028", "titled-crlf"]) {
+      const title = byId.get(`peer:${id}`)?.title ?? "";
+      assert.equal(title, "To Release · Review docs", id);
+      assert.isFalse(title.includes("SECRET"), id);
+    }
+    // Identifiers keep their underscores, and clipping counts code points, not UTF-16 units.
+    assert.equal(byId.get("peer:titled-ident")?.title, "To Release · foo__bar deploy");
+    assert.equal(byId.get("peer:titled-emoji")?.title, `To Release · ${"🚀".repeat(80)}`);
     // No usable first line keeps the legacy recipient-name title.
     assert.equal(byId.get("peer:titled-blank")?.title, "Release");
+    // The recipient projection keeps its own title and never carries the sender's first line.
+    const homePage = yield* assignments.page(home, {});
+    const incoming = homePage.assignments.find(({ id }) => id === "incoming-peer:titled-remote");
+    assert.equal(incoming?.title, "Release");
+    assert.isFalse((incoming?.title ?? "").includes("Remote topic"));
+    assert.isFalse(JSON.stringify(incoming ?? {}).includes("SECRET"));
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );
 

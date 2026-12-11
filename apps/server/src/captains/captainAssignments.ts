@@ -130,6 +130,29 @@ function executionState(status: string | null): CaptainAssignmentSummary["execut
   }
 }
 
+// Sender handoff preview: the message's plain first line, bounded to 80 code points. Markdown
+// emphasis markers come off, but identifiers stay intact (`foo__bar` keeps its underscores).
+function senderPreviewLine(text: string): string {
+  const firstLine = text.split(/[\r\n\u2028\u2029\u0085]/u)[0] ?? "";
+  const plain = firstLine
+    .replace(/^[\t #>+\-*]+/u, "")
+    .replace(/`/gu, "")
+    .replace(/\*\*/gu, "")
+    .replace(/(^|[\s.,;:!?(\["'])__([^_]+)__(?=$|[\s.,;:!?)\]"'])/gu, "$1$2")
+    .replace(/^__+/u, "")
+    .replace(/__+$/u, "")
+    .trim();
+  return [...plain].slice(0, 80).join("").trimEnd();
+}
+
+function senderHandoffTitle(recipientTitle: string, text: string | null): string {
+  if (text === null) return recipientTitle;
+  const preview = senderPreviewLine(text);
+  if (preview === "") return recipientTitle;
+  const recipient = [...recipientTitle].slice(0, 64).join("");
+  return `To ${recipient} · ${preview}`;
+}
+
 export const makeCaptainAssignments = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const invalidate = yield* AssignmentChanges.makeInvalidator(sql);
@@ -328,27 +351,11 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         UNION ALL
         SELECT 'peer:' || peer.id, conversation.captain_id, peer.source_thread_id,
           peer.recipient_environment_id, peer.recipient_thread_id, prompt.run_id,
-          -- Sender-side title only: recipient plus the handoff's bounded plain first line, so
-          -- same-recipient handoffs stay distinguishable. The recipient projection below keeps
-          -- its legacy title and never carries the sender's first line.
-          CASE WHEN trim(substr(
-                ltrim(replace(replace(replace(
-                  substr(COALESCE(json_extract(peer.message_json, '$.text'), ''), 1,
-                    instr(COALESCE(json_extract(peer.message_json, '$.text'), '') || char(10), char(10)) - 1),
-                  '**', ''), '__', ''), char(96), ''),
-                  '#>+-* ' || char(9)),
-                1, 80),
-                char(32) || char(9) || char(13) || char(10)) <> ''
-            THEN 'To ' || substr(COALESCE(duet.name, json_extract(peer.message_json, '$.recipientName'), peer.recipient_captain_id), 1, 64)
-              || ' · ' || trim(substr(
-                ltrim(replace(replace(replace(
-                  substr(COALESCE(json_extract(peer.message_json, '$.text'), ''), 1,
-                    instr(COALESCE(json_extract(peer.message_json, '$.text'), '') || char(10), char(10)) - 1),
-                  '**', ''), '__', ''), char(96), ''),
-                  '#>+-* ' || char(9)),
-                1, 80),
-                char(32) || char(9) || char(13) || char(10))
-            ELSE COALESCE(duet.name, json_extract(peer.message_json, '$.recipientName'), peer.recipient_captain_id) END,
+          -- Sender title is the recipient name here. The handoff's plain first line joins it in
+          -- TypeScript per paged row (senderHandoffTitle), so same-recipient handoffs stay
+          -- distinguishable without carrying message text through this query. The recipient
+          -- projection below keeps this title and never carries the sender's first line.
+          COALESCE(duet.name, json_extract(peer.message_json, '$.recipientName'), peer.recipient_captain_id),
           CASE WHEN peer.status = 'failed' THEN 'rejected'
             WHEN peer.status = 'sent' THEN 'source_queued' ELSE 'destination_accepted' END,
           -- A remote run is only live on its own machine. Once accepted there, the sender's
@@ -547,6 +554,21 @@ export const makeCaptainAssignments = Effect.gen(function* () {
     const first = rows.filter(({ extra }) => extra === 0);
     const extra = rows.filter(({ extra }) => extra === 1);
     const visibleRows = [...first.slice(0, pageSize), ...extra.slice(0, pageSize)];
+    // Sender-only preview texts for this page alone. They exist only to title each sender row
+    // and never reach the returned page.
+    const senderPeerIds = visibleRows.flatMap(({ id, destinationProjection }) =>
+      destinationProjection === 0 && id.startsWith("peer:") ? [id.slice("peer:".length)] : [],
+    );
+    const previewByPeerId = new Map<string, string>();
+    if (senderPeerIds.length > 0) {
+      const previewRows = yield* sql<{ readonly id: string; readonly text: string | null }>`
+        SELECT id, json_extract(message_json, '$.text') AS text FROM captain_peer_messages
+        WHERE id IN ${sql.in(senderPeerIds)} AND source_environment_id = ${environmentId}
+      `;
+      for (const { id, text } of previewRows) {
+        if (text !== null) previewByPeerId.set(id, text);
+      }
+    }
     const assignments = yield* Effect.forEach(
       visibleRows,
       Effect.fnUntraced(function* ({
@@ -556,8 +578,16 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         linkedResultJson,
         ...row
       }) {
+        const peerId =
+          row.destinationProjection === 0 && row.id.startsWith("peer:")
+            ? row.id.slice("peer:".length)
+            : null;
         return yield* decodeAssignment({
           ...row,
+          title: senderHandoffTitle(
+            row.title,
+            peerId === null ? null : (previewByPeerId.get(peerId) ?? null),
+          ),
           ...(changesRequested === 1 ? { changesRequested: true } : {}),
           ...(assignmentId === null
             ? {}
