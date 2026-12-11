@@ -411,9 +411,10 @@ export const CaptainToolkit = Toolkit.make(
   Tool.make("captain_memory_search", {
     ...options,
     description:
-      "Search your Duet's memories by text, or omit query to list recent memories. When long-term memory is enabled, recalled matches follow local memories and start with 'Recalled:'.",
+      "Search your Duet's memories by text, or omit query to list recent memories. When long-term memory is enabled, recalled matches follow local memories and start with 'Recalled:'. With includeDecisionSources and a non-blank query, up to two recalled matches may instead be dated statements you made about prior decisions, newest first. They show what was said then. They do not decide what is current, and a later statement may correct an earlier one.",
     parameters: Schema.Struct({
       query: Schema.optional(Schema.String.check(Schema.isMaxLength(500))),
+      includeDecisionSources: Schema.optional(Schema.Boolean),
     }),
     success: Schema.Struct({
       memories: Schema.Array(CaptainMemory),

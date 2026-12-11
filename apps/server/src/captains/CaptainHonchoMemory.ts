@@ -45,6 +45,9 @@ const MIRRORED_ITEM_LIMIT = 4096;
 const MIRROR_TIMEOUT = "1500 millis";
 const MEMORY_TIMEOUT = "2 seconds";
 const USER_PEER_ID = "user";
+const DECISION_SOURCE_LIMIT = 2;
+const DECISION_LOOKUP_LIMIT = 4;
+const DECISION_FETCH_CONCURRENCY = 2;
 
 const HonchoConfig = Schema.Struct({
   baseUrl: Schema.NonEmptyString,
@@ -59,15 +62,19 @@ const decodeTurnItem = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2TurnItemJson),
 );
 
-const MessageSearchResponse = Schema.Array(
-  Schema.Struct({
-    content: Schema.String,
-    session_id: Schema.optional(Schema.String),
-    peer_id: Schema.optional(Schema.String),
-    id: Schema.String,
-    created_at: Schema.String,
-  }),
-);
+const MessageSearchHit = Schema.Struct({
+  content: Schema.String,
+  session_id: Schema.optional(Schema.String),
+  peer_id: Schema.optional(Schema.String),
+  id: Schema.String,
+  created_at: Schema.String,
+});
+
+const MessageSearchResponse = Schema.Array(MessageSearchHit);
+
+// Conclusions are an index only. Entries stay unknown until local validation
+// confirms observer, observed peer, level, and session before any source read.
+const ConclusionIndexResponse = Schema.Array(Schema.Unknown);
 
 class HonchoRequestError extends Schema.TaggedError<HonchoRequestError>()("HonchoRequestError", {
   operation: Schema.String,
@@ -168,6 +175,55 @@ const honchoSearchResults = (
     ];
   });
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isSafeHonchoId = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length <= HONCHO_ID_MAX_LENGTH &&
+  HONCHO_ID_PATTERN.test(value);
+
+// A conclusion may index source messages only when every ownership field
+// matches the calling Duet locally. Anything else is skipped before any read.
+const decisionSourceCandidates = (
+  conclusions: ReadonlyArray<unknown>,
+  observerId: string,
+  allowedSessions: ReadonlySet<string>,
+) => {
+  const seen = new Set<string>();
+  const candidates: Array<{ readonly sessionId: string; readonly messageId: string }> = [];
+  for (const conclusion of conclusions) {
+    if (!isRecord(conclusion)) continue;
+    if (conclusion.observer_id !== observerId) continue;
+    if (conclusion.observed_id !== USER_PEER_ID) continue;
+    if (conclusion.level !== "explicit") continue;
+    const sessionId = conclusion.session_id;
+    if (!isSafeHonchoId(sessionId) || !allowedSessions.has(sessionId)) continue;
+    const sourceIds = conclusion.source_message_ids;
+    if (!Array.isArray(sourceIds)) continue;
+    for (const messageId of sourceIds) {
+      if (!isSafeHonchoId(messageId)) continue;
+      const key = `${sessionId}:${messageId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      candidates.push({ sessionId, messageId });
+      if (candidates.length >= DECISION_LOOKUP_LIMIT) return candidates;
+    }
+  }
+  return candidates;
+};
+
+const newestFirst = (a: { readonly createdAt: string }, b: { readonly createdAt: string }) => {
+  const aTime = Date.parse(a.createdAt);
+  const bTime = Date.parse(b.createdAt);
+  if (Number.isNaN(aTime) && Number.isNaN(bTime)) {
+    return a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0;
+  }
+  if (Number.isNaN(aTime)) return 1;
+  if (Number.isNaN(bTime)) return -1;
+  return bTime - aTime;
+};
+
 const trimHonchoMessage = (text: string) =>
   text.length <= HONCHO_MESSAGE_MAX_LENGTH
     ? text
@@ -256,6 +312,7 @@ export class CaptainHonchoMemory extends Context.Service<
     readonly search: (
       captain: Captain,
       query: string | undefined,
+      options?: { readonly includeDecisionSources?: boolean },
     ) => Effect.Effect<HonchoMemorySearch>;
     readonly searchAcrossDuets: (
       captains: ReadonlyArray<Captain>,
@@ -623,15 +680,8 @@ const make = Effect.gen(function* () {
         }),
       );
 
-  const search = Effect.fn("CaptainHonchoMemory.search")(function* (
-    captain: Captain,
-    query: string | undefined,
-  ): Effect.fn.Return<HonchoMemorySearch> {
-    if (!enabled()) {
-      return { status: "disabled", results: [] } satisfies HonchoMemorySearch;
-    }
-    const duetBySession = captainsByHonchoSession([captain]);
-    return yield* requestJson(
+  const searchMessages = (captain: Captain, query: string | undefined) =>
+    requestJson(
       "search duet long-term memory",
       HttpClientRequest.post(endpoint("/search")).pipe(
         HttpClientRequest.bodyJsonUnsafe({
@@ -641,13 +691,136 @@ const make = Effect.gen(function* () {
         }),
       ),
       MessageSearchResponse,
-    ).pipe(
-      Effect.map((messages): HonchoMemorySearch => ({
-        status: "ok",
-        results: honchoSearchResults(messages, duetBySession).slice(0, 5),
-      })),
-      catchSearchFailure("search duet long-term memory"),
     );
+
+  const search = Effect.fn("CaptainHonchoMemory.search")(function* (
+    captain: Captain,
+    query: string | undefined,
+    options?: { readonly includeDecisionSources?: boolean },
+  ): Effect.fn.Return<HonchoMemorySearch> {
+    if (!enabled()) {
+      return { status: "disabled", results: [] } satisfies HonchoMemorySearch;
+    }
+    const duetBySession = captainsByHonchoSession([captain]);
+    const decisionQuery =
+      options?.includeDecisionSources === true && query !== undefined && query.trim() !== ""
+        ? query
+        : undefined;
+    if (decisionQuery === undefined) {
+      return yield* searchMessages(captain, query).pipe(
+        Effect.map((messages): HonchoMemorySearch => ({
+          status: "ok",
+          results: honchoSearchResults(messages, duetBySession).slice(0, 5),
+        })),
+        catchSearchFailure("search duet long-term memory"),
+      );
+    }
+
+    type OrdinarySearch = {
+      readonly status: HonchoMemorySearch["status"];
+      readonly hits: HonchoMemorySearch["results"];
+    };
+    const ordinary: Effect.Effect<OrdinarySearch> = searchMessages(captain, decisionQuery).pipe(
+      Effect.map((messages) => ({
+        status: "ok" as const,
+        hits: honchoSearchResults(messages, duetBySession),
+      })),
+      Effect.catch((error): Effect.Effect<OrdinarySearch> =>
+        error.reason === "unavailable"
+          ? Effect.succeed({ status: "disabled", hits: [] })
+          : searchFailed("search duet long-term memory").pipe(
+              Effect.map((failedSearch) => ({
+                status: failedSearch.status,
+                hits: failedSearch.results,
+              })),
+            ),
+      ),
+    );
+    const fetchSource = (candidate: { readonly sessionId: string; readonly messageId: string }) =>
+      requestJson(
+        "fetch duet decision source",
+        HttpClientRequest.get(
+          endpoint(
+            `/sessions/${encodeURIComponent(candidate.sessionId)}/messages/${encodeURIComponent(candidate.messageId)}`,
+          ),
+        ),
+        MessageSearchHit,
+      ).pipe(
+        Effect.map((message) => {
+          const text = message.content.trim();
+          if (
+            message.id !== candidate.messageId ||
+            message.session_id !== candidate.sessionId ||
+            message.peer_id !== USER_PEER_ID ||
+            text === "" ||
+            duetBySession.get(candidate.sessionId) !== captain.id
+          ) {
+            return undefined;
+          }
+          return {
+            captainId: captain.id,
+            id: message.id,
+            text,
+            createdAt: message.created_at,
+            speaker: "user" as const,
+          };
+        }),
+        Effect.orElseSucceed(() => undefined),
+      );
+    // Conclusion text never leaves this pipeline. Only verified source
+    // messages become results, merged ahead of ordinary hits in the same slots.
+    const decisionSources: Effect.Effect<HonchoMemorySearch["results"]> = Effect.gen(function* () {
+      const allowedSessions = new Set(duetBySession.keys());
+      const conclusions = yield* requestJson(
+        "query duet decision sources",
+        HttpClientRequest.post(endpoint("/conclusions/query")).pipe(
+          HttpClientRequest.bodyJsonUnsafe({
+            query: decisionQuery,
+            top_k: 5,
+            filters: {
+              observer_id: captainHonchoPeerId(captain.id),
+              observed_id: USER_PEER_ID,
+              level: "explicit",
+              session_id: { in: [...allowedSessions] },
+            },
+          }),
+        ),
+        ConclusionIndexResponse,
+      );
+      const candidates = decisionSourceCandidates(
+        conclusions,
+        captainHonchoPeerId(captain.id),
+        allowedSessions,
+      );
+      const fetched = yield* Effect.forEach(candidates, fetchSource, {
+        concurrency: DECISION_FETCH_CONCURRENCY,
+      });
+      return fetched
+        .flatMap((hit) => (hit === undefined ? [] : [hit]))
+        .sort(newestFirst)
+        .slice(0, DECISION_SOURCE_LIMIT);
+    }).pipe(
+      Effect.catch(() =>
+        searchFailed("query duet decision sources").pipe(
+          Effect.as([] as HonchoMemorySearch["results"]),
+        ),
+      ),
+      Effect.timeoutOrElse({
+        duration: MEMORY_TIMEOUT,
+        orElse: () => Effect.succeed([] as HonchoMemorySearch["results"]),
+      }),
+    );
+    const [ordinaryResult, sources] = yield* Effect.all([ordinary, decisionSources], {
+      concurrency: 2,
+    });
+    const sourceIds = new Set(sources.map((source) => source.id));
+    return {
+      status: ordinaryResult.status,
+      results: [...sources, ...ordinaryResult.hits.filter((hit) => !sourceIds.has(hit.id))].slice(
+        0,
+        5,
+      ),
+    } satisfies HonchoMemorySearch;
   });
 
   const searchAcrossDuets = Effect.fn("CaptainHonchoMemory.searchAcrossDuets")(function* (

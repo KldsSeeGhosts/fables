@@ -1088,6 +1088,476 @@ it.effect("reports missing search scopes as failed for scoped and cross-Duet sea
   );
 });
 
+it.effect("adds a verified decision source ahead of ordinary recall when opted in", () => {
+  const primarySession = "conversation_captain_3amaria_3a0";
+  const earlierSession = "conversation_captain_3amaria_3aold";
+  const { layer, requests } = fixture({
+    response: (request) => {
+      const pathname = new URL(request.url).pathname;
+      if (pathname.endsWith("/search")) {
+        return Effect.succeed(
+          Response.json([
+            {
+              id: "ordinary-1",
+              content: "Ordinary recall fact",
+              session_id: primarySession,
+              peer_id: "user",
+              created_at: "2026-11-20T12:00:00.000Z",
+            },
+          ]),
+        );
+      }
+      if (pathname.endsWith("/conclusions/query")) {
+        return Effect.succeed(
+          Response.json([
+            {
+              observer_id: "duet_maria",
+              observed_id: "user",
+              level: "explicit",
+              session_id: earlierSession,
+              source_message_ids: ["decision-old"],
+              content: "CONCLUSION-SENTINEL",
+              created_at: "2026-11-21T12:00:00.000Z",
+            },
+          ]),
+        );
+      }
+      return Effect.succeed(
+        Response.json({
+          id: "decision-old",
+          session_id: earlierSession,
+          peer_id: "user",
+          content: "Use pnpm for the app",
+          created_at: "2026-11-24T12:00:00.000Z",
+        }),
+      );
+    },
+  });
+  return Effect.gen(function* () {
+    const service = yield* CaptainHonchoMemory.CaptainHonchoMemory;
+    const result = yield* service.search(captain, "package manager decision", {
+      includeDecisionSources: true,
+    });
+    assert.deepStrictEqual(result, {
+      status: "ok",
+      results: [
+        {
+          captainId: captain.id,
+          text: "Use pnpm for the app",
+          id: "decision-old",
+          createdAt: "2026-11-24T12:00:00.000Z",
+          speaker: "user",
+        },
+        {
+          captainId: captain.id,
+          text: "Ordinary recall fact",
+          id: "ordinary-1",
+          createdAt: "2026-11-20T12:00:00.000Z",
+          speaker: "user",
+        },
+      ],
+    });
+    assert.notInclude(JSON.stringify(result), "CONCLUSION-SENTINEL");
+    const conclusionsRequest = requests.find(({ pathname }) =>
+      pathname.endsWith("/conclusions/query"),
+    );
+    assert.deepStrictEqual(JSON.parse(conclusionsRequest!.body), {
+      query: "package manager decision",
+      top_k: 5,
+      filters: {
+        observer_id: "duet_maria",
+        observed_id: "user",
+        level: "explicit",
+        session_id: { in: [primarySession, earlierSession] },
+      },
+    });
+    assert.isTrue(
+      requests.some(({ pathname }) =>
+        pathname.endsWith(`/sessions/${earlierSession}/messages/decision-old`),
+      ),
+    );
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("keeps decision sources off by default and for blank or omitted queries", () => {
+  const primarySession = "conversation_captain_3amaria_3a0";
+  const ordinary = {
+    status: "ok" as const,
+    results: [
+      {
+        captainId: captain.id,
+        text: "Ordinary recall fact",
+        id: "ordinary-1",
+        createdAt: "2026-11-20T12:00:00.000Z",
+        speaker: "user" as const,
+      },
+    ],
+  };
+  const { layer, requests } = fixture({
+    response: (request) => {
+      const pathname = new URL(request.url).pathname;
+      if (pathname.endsWith("/search")) {
+        return Effect.succeed(
+          Response.json([
+            {
+              id: "ordinary-1",
+              content: "Ordinary recall fact",
+              session_id: primarySession,
+              peer_id: "user",
+              created_at: "2026-11-20T12:00:00.000Z",
+            },
+          ]),
+        );
+      }
+      return Effect.succeed(Response.json([]));
+    },
+  });
+  return Effect.gen(function* () {
+    const service = yield* CaptainHonchoMemory.CaptainHonchoMemory;
+    assert.deepStrictEqual(yield* service.search(captain, "facts"), ordinary);
+    assert.deepStrictEqual(
+      yield* service.search(captain, "facts", { includeDecisionSources: false }),
+      ordinary,
+    );
+    assert.deepStrictEqual(
+      yield* service.search(captain, undefined, { includeDecisionSources: true }),
+      ordinary,
+    );
+    assert.deepStrictEqual(
+      yield* service.search(captain, "   ", { includeDecisionSources: true }),
+      ordinary,
+    );
+    assert.lengthOf(
+      requests.filter(({ pathname }) => pathname.endsWith("/search")),
+      4,
+    );
+    assert.isFalse(requests.some(({ pathname }) => pathname.includes("conclusions")));
+    assert.isFalse(requests.some(({ pathname }) => pathname.includes("/messages/")));
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect(
+  "orders conflicting decision sources newest first, dedupes hits, and bounds lookups",
+  () => {
+    const primarySession = "conversation_captain_3amaria_3a0";
+    const earlierSession = "conversation_captain_3amaria_3aold";
+    const sources: Record<string, { content: string; session_id: string; created_at: string }> = {
+      "src-old": {
+        content: "Old decision: Tuesdays",
+        session_id: earlierSession,
+        created_at: "2025-11-24T12:00:00.000Z",
+      },
+      "src-new": {
+        content: "New decision: Fridays",
+        session_id: earlierSession,
+        created_at: "2026-11-24T12:00:00.000Z",
+      },
+      "src-extra-a": {
+        content: "Extra A",
+        session_id: primarySession,
+        created_at: "2024-06-01T12:00:00.000Z",
+      },
+      "src-extra-b": {
+        content: "Extra B",
+        session_id: primarySession,
+        created_at: "2024-01-01T12:00:00.000Z",
+      },
+    };
+    const { layer, requests } = fixture({
+      response: (request) => {
+        const pathname = new URL(request.url).pathname;
+        if (pathname.endsWith("/search")) {
+          return Effect.succeed(
+            Response.json([
+              {
+                id: "src-new",
+                content: "New decision (search copy)",
+                session_id: earlierSession,
+                peer_id: "user",
+                created_at: "2026-11-24T12:00:00.000Z",
+              },
+              ...[1, 2, 3, 4].map((index) => ({
+                id: `ord-${index}`,
+                content: `Ordinary ${index}`,
+                session_id: primarySession,
+                peer_id: "user",
+                created_at: "2026-11-20T12:00:00.000Z",
+              })),
+            ]),
+          );
+        }
+        if (pathname.endsWith("/conclusions/query")) {
+          return Effect.succeed(
+            Response.json([
+              {
+                observer_id: "duet_maria",
+                observed_id: "user",
+                level: "explicit",
+                session_id: earlierSession,
+                source_message_ids: ["src-old", "src-new"],
+              },
+              {
+                observer_id: "duet_maria",
+                observed_id: "user",
+                level: "explicit",
+                session_id: primarySession,
+                source_message_ids: ["src-new", "src-extra-a", "src-extra-b", "src-extra-c"],
+              },
+            ]),
+          );
+        }
+        const messageId = pathname.split("/").at(-1)!;
+        const source = sources[messageId]!;
+        return Effect.succeed(
+          Response.json({
+            id: messageId,
+            session_id: source.session_id,
+            peer_id: "user",
+            content: source.content,
+            created_at: source.created_at,
+          }),
+        );
+      },
+    });
+    return Effect.gen(function* () {
+      const service = yield* CaptainHonchoMemory.CaptainHonchoMemory;
+      const result = yield* service.search(captain, "deployment day decision", {
+        includeDecisionSources: true,
+      });
+      assert.deepStrictEqual(
+        result.results.map(({ id }) => id),
+        ["src-new", "src-old", "ord-1", "ord-2", "ord-3"],
+      );
+      assert.equal(result.results[0]?.text, "New decision: Fridays");
+      assert.equal(result.results[1]?.text, "Old decision: Tuesdays");
+      const fetches = requests.filter(({ pathname }) => pathname.includes("/messages/"));
+      assert.lengthOf(fetches, 4);
+      assert.isFalse(fetches.some(({ pathname }) => pathname.endsWith("src-extra-c")));
+    }).pipe(Effect.provide(layer));
+  },
+);
+
+it.effect("rejects foreign and mismatched conclusions before any source read", () => {
+  const primarySession = "conversation_captain_3amaria_3a0";
+  const conclusion = (extra: Record<string, unknown>) => ({
+    observer_id: "duet_maria",
+    observed_id: "user",
+    level: "explicit",
+    session_id: primarySession,
+    ...extra,
+  });
+  const { layer, requests } = fixture({
+    response: (request) => {
+      const pathname = new URL(request.url).pathname;
+      if (pathname.endsWith("/search")) {
+        return Effect.succeed(
+          Response.json([
+            {
+              id: "ord-1",
+              content: "Ordinary fact",
+              session_id: primarySession,
+              peer_id: "user",
+              created_at: "2026-11-20T12:00:00.000Z",
+            },
+          ]),
+        );
+      }
+      if (pathname.endsWith("/conclusions/query")) {
+        return Effect.succeed(
+          Response.json([
+            conclusion({ observer_id: "duet_jordan", source_message_ids: ["bad-observer"] }),
+            conclusion({ observed_id: "duet_maria", source_message_ids: ["bad-observed"] }),
+            conclusion({ level: "implicit", source_message_ids: ["bad-level"] }),
+            {
+              observed_id: "user",
+              level: "explicit",
+              session_id: primarySession,
+              source_message_ids: ["bad-missing"],
+            },
+            conclusion({
+              session_id: "conversation_captain_3aforeign_3a0",
+              source_message_ids: ["foreign-src"],
+            }),
+            conclusion({ source_message_ids: ["../evil", "a/b", "", "ok-src"] }),
+            conclusion({ source_message_ids: ["peer-mismatch-src", "wrong-id-src"] }),
+            "not-an-object",
+            conclusion({ source_message_ids: "not-an-array" }),
+          ]),
+        );
+      }
+      const messageId = pathname.split("/").at(-1)!;
+      if (messageId === "peer-mismatch-src") {
+        return Effect.succeed(
+          Response.json({
+            id: messageId,
+            session_id: primarySession,
+            peer_id: "duet_maria",
+            content: "Duet words, not user words",
+            created_at: "2026-11-24T12:00:00.000Z",
+          }),
+        );
+      }
+      if (messageId === "wrong-id-src") {
+        return Effect.succeed(
+          Response.json({
+            id: "someone-else",
+            session_id: primarySession,
+            peer_id: "user",
+            content: "Wrong message",
+            created_at: "2026-11-24T12:00:00.000Z",
+          }),
+        );
+      }
+      return Effect.succeed(
+        Response.json({
+          id: messageId,
+          session_id: primarySession,
+          peer_id: "user",
+          content: "Kept decision source",
+          created_at: "2026-11-24T12:00:00.000Z",
+        }),
+      );
+    },
+  });
+  return Effect.gen(function* () {
+    const service = yield* CaptainHonchoMemory.CaptainHonchoMemory;
+    const result = yield* service.search(captain, "decision", {
+      includeDecisionSources: true,
+    });
+    assert.deepStrictEqual(
+      result.results.map(({ id }) => id),
+      ["ok-src", "ord-1"],
+    );
+    const fetched = requests
+      .filter(({ pathname }) => pathname.includes("/messages/"))
+      .map(({ pathname }) => pathname.split("/").at(-1)!)
+      .sort();
+    assert.deepStrictEqual(fetched, ["ok-src", "peer-mismatch-src", "wrong-id-src"]);
+    const joined = requests.map(({ pathname }) => pathname).join(" ");
+    for (const rejected of [
+      "foreign-src",
+      "bad-observer",
+      "bad-observed",
+      "bad-level",
+      "bad-missing",
+      "evil",
+    ]) {
+      assert.notInclude(joined, rejected);
+    }
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("falls back to ordinary recall when the conclusions endpoint fails or is malformed", () =>
+  Effect.gen(function* () {
+    const primarySession = "conversation_captain_3amaria_3a0";
+    const ordinaryHit = {
+      id: "ord-1",
+      content: "Ordinary fact",
+      session_id: primarySession,
+      peer_id: "user",
+      created_at: "2026-11-20T12:00:00.000Z",
+    };
+    for (const mode of ["http500", "malformed", "not-an-array"] as const) {
+      const { layer, requests } = fixture({
+        response: (request) => {
+          const pathname = new URL(request.url).pathname;
+          if (pathname.endsWith("/search")) return Effect.succeed(Response.json([ordinaryHit]));
+          if (mode === "http500") return Effect.succeed(Response.json([], { status: 500 }));
+          if (mode === "malformed") {
+            return Effect.succeed(
+              new Response("not json", { headers: { "content-type": "application/json" } }),
+            );
+          }
+          return Effect.succeed(Response.json({ conclusions: [] }));
+        },
+      });
+      yield* Effect.gen(function* () {
+        const service = yield* CaptainHonchoMemory.CaptainHonchoMemory;
+        const result = yield* service.search(captain, "decision", {
+          includeDecisionSources: true,
+        });
+        assert.equal(result.status, "ok", mode);
+        assert.deepStrictEqual(
+          result.results.map(({ id }) => id),
+          ["ord-1"],
+          mode,
+        );
+        assert.isFalse(
+          requests.some(({ pathname }) => pathname.includes("/messages/")),
+          mode,
+        );
+      }).pipe(Effect.provide(layer));
+    }
+  }),
+);
+
+it.effect("keeps ordinary recall when decision lookup stalls past the shared deadline", () =>
+  Effect.gen(function* () {
+    const primarySession = "conversation_captain_3amaria_3a0";
+    for (const mode of ["conclusions-stall", "source-stall"] as const) {
+      const started = yield* Deferred.make<void>();
+      const { layer, requests } = fixture({
+        response: (request) => {
+          const pathname = new URL(request.url).pathname;
+          if (pathname.endsWith("/search")) {
+            return Effect.succeed(
+              Response.json([
+                {
+                  id: "ord-1",
+                  content: "Ordinary fact",
+                  session_id: primarySession,
+                  peer_id: "user",
+                  created_at: "2026-11-20T12:00:00.000Z",
+                },
+              ]),
+            );
+          }
+          if (pathname.endsWith("/conclusions/query")) {
+            if (mode === "conclusions-stall") {
+              Deferred.doneUnsafe(started, Effect.void);
+              return Effect.never;
+            }
+            return Effect.succeed(
+              Response.json([
+                {
+                  observer_id: "duet_maria",
+                  observed_id: "user",
+                  level: "explicit",
+                  session_id: primarySession,
+                  source_message_ids: ["src-slow"],
+                },
+              ]),
+            );
+          }
+          Deferred.doneUnsafe(started, Effect.void);
+          return Effect.never;
+        },
+      });
+      yield* Effect.gen(function* () {
+        const service = yield* CaptainHonchoMemory.CaptainHonchoMemory;
+        const fiber = yield* Effect.forkChild(
+          service.search(captain, "decision", { includeDecisionSources: true }),
+        );
+        yield* Deferred.await(started);
+        yield* TestClock.adjust("2 seconds");
+        const result = yield* Fiber.join(fiber);
+        assert.equal(result.status, "ok", mode);
+        assert.deepStrictEqual(
+          result.results.map(({ id }) => id),
+          ["ord-1"],
+          mode,
+        );
+        if (mode === "source-stall") {
+          assert.isTrue(
+            requests.some(({ pathname }) => pathname.endsWith("/messages/src-slow")),
+            mode,
+          );
+        }
+      }).pipe(Effect.provide(layer));
+    }
+  }),
+);
+
 const transportFailure = (request: Parameters<BuildResponse>[0], code: string) =>
   new HttpClientError.HttpClientError({
     reason: new HttpClientError.TransportError({

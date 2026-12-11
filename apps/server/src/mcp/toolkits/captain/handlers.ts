@@ -1083,7 +1083,7 @@ export const layer = McpToolAccess.toLayer(
           ),
         ),
       ),
-      captain_memory_search: McpToolAccess.readsAsCaller(({ query }) =>
+      captain_memory_search: McpToolAccess.readsAsCaller(({ query, includeDecisionSources }) =>
         owner.pipe(
           Effect.flatMap(
             Effect.fnUntraced(function* ({ captain, store }) {
@@ -1092,7 +1092,13 @@ export const layer = McpToolAccess.toLayer(
                 .pipe(Effect.mapError(failed));
               const recall =
                 Option.isSome(honcho) && honcho.value.enabled
-                  ? yield* honcho.value.search(captain, query)
+                  ? yield* honcho.value.search(
+                      captain,
+                      query,
+                      includeDecisionSources === true && query !== undefined && query.trim() !== ""
+                        ? { includeDecisionSources: true }
+                        : undefined,
+                    )
                   : { status: "disabled" as const, results: [] };
               return {
                 memories: [

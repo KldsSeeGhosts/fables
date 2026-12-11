@@ -1702,6 +1702,139 @@ it.effect(
   },
 );
 
+it.effect("forwards the decision-source opt-in only for explicit non-blank queries", () => {
+  const searches: Array<{
+    readonly duetId: CaptainId;
+    readonly query: string | undefined;
+    readonly includeDecisionSources: boolean | undefined;
+  }> = [];
+  const honcho = Layer.mock(CaptainHonchoMemory.CaptainHonchoMemory)({
+    enabled: true,
+    search: (duet, query, options) =>
+      Effect.sync(() => {
+        searches.push({
+          duetId: duet.id,
+          query,
+          includeDecisionSources: options?.includeDecisionSources,
+        });
+        return {
+          status: "ok" as const,
+          results: [
+            {
+              captainId: captain.id,
+              id: "decision-1",
+              text: "Deploy on Fridays",
+              createdAt: "2026-11-24T12:00:00.000Z",
+              speaker: "user" as const,
+            },
+            {
+              captainId: captain.id,
+              id: "ordinary-1",
+              text: "Uses pnpm",
+              createdAt: "2025-11-24T12:00:00.000Z",
+              speaker: "duet" as const,
+            },
+          ],
+        };
+      }),
+    searchAcrossDuets: () => Effect.succeed({ status: "ok" as const, results: [] }),
+    drain: Effect.void,
+  });
+  return Effect.gen(function* () {
+    const store = yield* CaptainStore.CaptainStore;
+    const mcp = yield* McpServer.McpServer;
+    yield* store.save(captain);
+    yield* store.upsertMemory({
+      captainId: captain.id,
+      id: CaptainMemoryId.make("local-deploy"),
+      text: "Local deployment rule",
+      essential: false,
+    });
+    const call = callAs(mcp, createCaller(captain.primaryThreadId));
+    const optedIn = yield* decodeMemorySearch(
+      (yield* call("captain_memory_search", { query: "deploy", includeDecisionSources: true }))
+        .structuredContent,
+    );
+    assert.deepStrictEqual(
+      optedIn.memories.map(({ text }) => text),
+      ["Local deployment rule", "Recalled: [User] Deploy on Fridays", "Recalled: [Duet] Uses pnpm"],
+    );
+    assert.equal(optedIn.memories[1]?.id, "honcho-decision-1");
+    assert.equal(optedIn.memories[1]?.createdAt, "2026-11-24T12:00:00.000Z");
+    assert.deepStrictEqual(searches[0], {
+      duetId: captain.id,
+      query: "deploy",
+      includeDecisionSources: true,
+    });
+    yield* call("captain_memory_search", { query: "deploy" });
+    assert.equal(searches[1]?.includeDecisionSources, undefined);
+    const blank = yield* call("captain_memory_search", {
+      query: "   ",
+      includeDecisionSources: true,
+    });
+    assert.isFalse(blank.isError);
+    assert.equal(searches[2]?.includeDecisionSources, undefined);
+  }).pipe(Effect.provide(layers(honcho)));
+});
+
+it.effect("keeps decision sources out of Chorus fleet search", () => {
+  let scopedCalls = 0;
+  const crossCalls: Array<{ readonly query: string | undefined }> = [];
+  const honcho = Layer.mock(CaptainHonchoMemory.CaptainHonchoMemory)({
+    enabled: true,
+    search: () =>
+      Effect.sync(() => {
+        scopedCalls++;
+        return { status: "ok" as const, results: [] };
+      }),
+    searchAcrossDuets: (_captains, query) =>
+      Effect.sync(() => {
+        crossCalls.push({ query });
+        return {
+          status: "ok" as const,
+          results: [
+            {
+              captainId: captain.id,
+              id: "fleet-1",
+              text: "Fleet fact",
+              createdAt: "2026-11-24T12:00:00.000Z",
+              speaker: "user" as const,
+            },
+          ],
+        };
+      }),
+    drain: Effect.void,
+  });
+  return Effect.gen(function* () {
+    assert.isTrue(
+      "includeDecisionSources" in
+        CaptainToolkit.tools.captain_memory_search.parametersSchema.fields,
+    );
+    assert.isFalse(
+      "includeDecisionSources" in CaptainToolkit.tools.duet_memory_search.parametersSchema.fields,
+    );
+    const store = yield* CaptainStore.CaptainStore;
+    const mcp = yield* McpServer.McpServer;
+    yield* store.save(captain);
+    yield* store.save(chorus);
+    const call = callAs(mcp, createCaller(chorus.primaryThreadId));
+    const attempted = yield* call("duet_memory_search", {
+      query: "fact",
+      includeDecisionSources: true,
+    }).pipe(Effect.flip);
+    assert.include(attempted.message, "includeDecisionSources");
+    const fleet = yield* decodeDuetMemorySearch(
+      (yield* call("duet_memory_search", { query: "fact" })).structuredContent,
+    );
+    assert.deepStrictEqual(
+      fleet.matches.map(({ memory }) => memory.text),
+      ["Recalled: [User] Fleet fact"],
+    );
+    assert.equal(scopedCalls, 0);
+    assert.deepStrictEqual(crossCalls, [{ query: "fact" }]);
+  }).pipe(Effect.provide(layers(honcho)));
+});
+
 it.effect("keeps Chorus document writes and memory operations in its own rows", () =>
   Effect.gen(function* () {
     const store = yield* CaptainStore.CaptainStore;
