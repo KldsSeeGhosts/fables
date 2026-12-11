@@ -403,25 +403,16 @@ it("grades which Duet recorded each memory", () => {
   assert.isFalse(passes("Lee requires staging approval. Maria freezes releases on Fridays."));
 });
 
-it("lists link tools only while a case turns the beta on, and sends chips as T3 projects them", () => {
-  const off = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
-  const on = buildBase(template, {
-    model: "claude-sonnet-5-5",
-    keepUserInstructions: false,
-    links: true,
-  });
-  assert.notInclude(
-    off.t3.map((tool) => tool.name),
-    "mcp__t3-code__t3_environment_link",
-  );
+it("lists link tools by default and sends chips as T3 projects them", () => {
+  const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
   assert.include(
-    on.t3.map((tool) => tool.name),
+    base.t3.map((tool) => tool.name),
     "mcp__t3-code__t3_environment_link",
   );
 
   const testCase: McpToolUseCase = {
     ...childCase,
-    setup: { role: "top", linkedEnvironments: true },
+    setup: { role: "top" },
     prompt: "Continue [Deploy](t3-context://v1/thread/thread_deploy)",
     promptContext: {
       records: [
@@ -437,7 +428,7 @@ it("lists link tools only while a case turns the beta on, and sends chips as T3 
       ],
     },
   };
-  const prompt = buildMessages(makeSample(testCase, on)).at(-1)?.content.at(-1);
+  const prompt = buildMessages(makeSample(testCase, base)).at(-1)?.content.at(-1);
   assert.equal(
     prompt?.text,
     projectComposerContextForProvider({ text: testCase.prompt, ...testCase.promptContext! }),
