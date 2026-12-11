@@ -129,6 +129,7 @@ const seedPeerHandoff = Effect.fnUntraced(function* (input: {
   readonly sourceEnvironment?: EnvironmentId;
   readonly recipientEnvironment?: EnvironmentId;
   readonly linkSessionId?: string;
+  readonly text?: string;
 }) {
   const sql = yield* SqlClient.SqlClient;
   const sourceEnvironment = input.sourceEnvironment ?? home;
@@ -146,7 +147,7 @@ const seedPeerHandoff = Effect.fnUntraced(function* (input: {
     recipientCaptainId: "release",
     recipientName: "Release",
     intent: input.intent ?? "handoff",
-    text: "Ship the rollout.",
+    text: input.text ?? "Ship the rollout.",
     createdAt: at,
   };
   yield* sql`
@@ -902,7 +903,7 @@ it.effect(
         receiptKey: "peer:handoff-1",
         destinationProjection: false,
         sourceThreadId: ThreadId.make("captain:duet:1"),
-        title: "Release",
+        title: "To Release · Ship the rollout.",
         delivery: "source_queued",
         execution: "queued",
         runId: null,
@@ -944,6 +945,43 @@ it.effect(
       SET status = 'completed' WHERE run_id = 'active-run'`;
       assert.deepInclude(yield* card, { execution: "completed" });
     }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
+it.effect("titles sender handoffs by recipient and a bounded plain first line", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* seedCaptain("duet", "captain:duet:1");
+    yield* seedCaptain("release", "captain:release:1");
+    yield* sql`UPDATE captains SET name = 'Release' WHERE id = 'release'`;
+    const longTopic = `Plan the ${"x".repeat(200)}`;
+    yield* seedPeerHandoff({
+      id: "titled-long",
+      status: "sent",
+      text: `# **${longTopic}** trailing words here\nSECRET second line stays out`,
+    });
+    yield* seedPeerHandoff({
+      id: "titled-blank",
+      status: "sent",
+      text: "\nShip it eventually",
+    });
+    yield* seedPeerHandoff({
+      id: "titled-second",
+      status: "delivered",
+      text: "Review the docs\nwith details",
+    });
+    const assignments = yield* makeCaptainAssignments;
+    const page = yield* assignments.page(home, {}, CaptainId.make("duet"));
+    const byId = new Map(page.assignments.map((assignment) => [assignment.id, assignment]));
+    // Distinct receipts to the same recipient keep distinct, topic-bearing titles.
+    assert.equal(byId.size, 3);
+    const longTitle = byId.get("peer:titled-long")?.title ?? "";
+    assert.equal(longTitle, `To Release · ${longTopic.slice(0, 80)}`);
+    assert.isFalse(longTitle.includes("SECRET"));
+    assert.isFalse(longTitle.includes("\n"));
+    assert.equal(byId.get("peer:titled-second")?.title, "To Release · Review the docs");
+    // No usable first line keeps the legacy recipient-name title.
+    assert.equal(byId.get("peer:titled-blank")?.title, "Release");
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
 );
 
 it.effect("stops a handoff whose queued run the recipient removed", () =>
@@ -1045,6 +1083,9 @@ it.effect("cross-environment handoff shows incoming-peer with the sender's capta
       sourceThreadId: ThreadId.make("captain:duet:1"),
       destinationProjection: true,
       receiptKey: "peer:remote-handoff",
+      // The recipient projection keeps its legacy title; the sender's first line stays on the
+      // sender projection only.
+      title: "Release",
     });
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );
@@ -1082,6 +1123,7 @@ it.effect("settles a delivered cross-machine handoff on the sender's machine", (
     assert.deepInclude(byId.get("peer:remote-delivered"), {
       delivery: "destination_accepted",
       execution: "completed",
+      title: "To Release · Ship the rollout.",
     });
     assert.deepInclude(byId.get("peer:remote-read"), {
       delivery: "destination_accepted",

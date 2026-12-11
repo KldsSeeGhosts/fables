@@ -1,12 +1,13 @@
 import {
   CaptainId,
   EnvironmentId,
+  RunId,
   ThreadId,
   type Captain,
   type CaptainAssignmentSummary,
   type OrchestrationV2Subagent,
 } from "@t3tools/contracts";
-import { indexCaptainAssignments } from "./captains.ts";
+import { captainAssignmentsOf, indexCaptainAssignments } from "./captains.ts";
 import type { CaptainTaskRow } from "./captainTasks.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import * as DateTime from "effect/DateTime";
@@ -30,6 +31,7 @@ import {
   selectEarlierWaitingSolos,
   selectTodaySolos,
   toggleExpandedDuetKey,
+  withCaptainTaskAssignments,
 } from "./captainTasks.ts";
 
 const idle = {
@@ -649,5 +651,243 @@ describe("Duet expansion preferences", () => {
     expect(toggleExpandedDuetKey(normalized, "env:new")).toEqual([...keys.slice(-99), "env:new"]);
     expect(toggleExpandedDuetKey(normalized, keys[299]!)).toEqual(keys.slice(-100, -1));
     expect(duetFinishedExpansionKey("a:b", "c")).not.toBe(duetFinishedExpansionKey("a", "b:c"));
+  });
+});
+
+describe("withCaptainTaskAssignments direct peer handoffs", () => {
+  const home = EnvironmentId.make("peer-home");
+  const remote = EnvironmentId.make("peer-remote");
+  const duet = CaptainId.make("peer-duet");
+  const sourceThread = ThreadId.make("captain:peer-duet:1");
+  const recipientThread = ThreadId.make("captain:release:1");
+  const queuedAt = "2026-12-08T08:00:00.000Z";
+  const deliveredAt = "2026-12-08T09:00:00.000Z";
+
+  const peerCard = (input: {
+    readonly id: string;
+    readonly title: string;
+    readonly delivery: CaptainAssignmentSummary["delivery"];
+    readonly execution: CaptainAssignmentSummary["execution"];
+    readonly runId: CaptainAssignmentSummary["runId"];
+    readonly updatedAt: string;
+    readonly destinationProjection?: boolean;
+  }): CaptainAssignmentSummary => ({
+    id: input.id,
+    captainId: duet,
+    ownerEnvironmentId: home,
+    sourceThreadId: sourceThread,
+    receiptKey: `peer:${input.id.replace(/^(?:peer|incoming-peer):/, "")}`,
+    destinationProjection: input.destinationProjection ?? false,
+    environmentId: remote,
+    threadId: recipientThread,
+    runId: input.runId,
+    title: input.title,
+    delivery: input.delivery,
+    execution: input.execution,
+    settlement: "none",
+    statusAvailable: true,
+    pendingRequest: null,
+    updatedAt: input.updatedAt,
+  });
+
+  const queuedHandoff = peerCard({
+    id: "peer:queued-handoff",
+    title: "To Release · Review the rollout",
+    delivery: "source_queued",
+    execution: "queued",
+    runId: null,
+    updatedAt: queuedAt,
+  });
+  const deliveredHandoff = peerCard({
+    id: "peer:delivered-handoff",
+    title: "To Release · Ship the fixes",
+    delivery: "destination_accepted",
+    execution: "completed",
+    runId: null,
+    updatedAt: deliveredAt,
+  });
+
+  const recipientShell = (extra: Record<string, unknown> = {}) =>
+    ({
+      environmentId: remote,
+      id: recipientThread,
+      title: "Release latest unrelated work",
+      branch: "release/unrelated",
+      createdAt: "2026-12-01T08:00:00.000Z",
+      updatedAt: "2026-12-11T08:00:00.000Z",
+      archivedAt: null,
+      deletedAt: null,
+      settledAt: "2026-12-11T07:00:00.000Z",
+      hasPendingUserInput: false,
+      hasPendingApprovals: false,
+      pendingSubagentRequest: null,
+      connectionPhase: "connected",
+      delegatedFrom: null,
+      runtime: { status: "idle", activeRunId: null },
+      latestRun: {
+        status: "completed",
+        requestedAt: "2026-12-11T06:00:00.000Z",
+        startedAt: "2026-12-11T06:00:00.000Z",
+        completedAt: "2026-12-11T07:00:00.000Z",
+      },
+      pendingBackgroundTasks: [],
+      lineage: {
+        rootThreadId: recipientThread,
+        parentThreadId: null,
+        relationshipToParent: null,
+      },
+      ...extra,
+    }) as unknown as EnvironmentThreadShell;
+
+  const cardsOf = (
+    pages: ReadonlyArray<{
+      readonly environmentId: EnvironmentId;
+      readonly assignments: ReadonlyArray<CaptainAssignmentSummary>;
+    }>,
+  ) =>
+    captainAssignmentsOf(
+      indexCaptainAssignments(
+        pages.map(({ environmentId, assignments }) => ({
+          environmentId,
+          page: { assignments: [...assignments], nextCursor: null },
+          connected: true,
+        })),
+      ),
+      home,
+      duet,
+    ) ?? [];
+
+  const byReceipt = (rows: ReadonlyArray<CaptainTaskRow>) =>
+    new Map(
+      rows.flatMap((row) =>
+        row.assignment?.receiptKey === undefined || row.assignment.receiptKey === null
+          ? []
+          : [[row.assignment.receiptKey, row] as const],
+      ),
+    );
+
+  it("keeps a distinct row per peer receipt to the same thread, without a recipient shell", () => {
+    const rows = withCaptainTaskAssignments(
+      [],
+      cardsOf([{ environmentId: home, assignments: [queuedHandoff, deliveredHandoff] }]),
+      undefined,
+      new Map(),
+      false,
+    );
+    expect(rows).toHaveLength(2);
+    const byId = byReceipt(rows);
+    expect(byId.get("peer:queued-handoff")).toMatchObject({
+      title: "To Release · Review the rollout",
+      thread: null,
+      detail: null,
+      target: { environmentId: remote, threadId: recipientThread },
+      status: "scheduled",
+      updatedAtMs: Date.parse(queuedAt),
+    });
+    // Delivered is the sender's receipt state, not a finished recipient run.
+    expect(byId.get("peer:delivered-handoff")).toMatchObject({
+      title: "To Release · Ship the fixes",
+      thread: null,
+      detail: null,
+      target: { environmentId: remote, threadId: recipientThread },
+      status: "ready",
+      updatedAtMs: Date.parse(deliveredAt),
+    });
+  });
+
+  it("does not substitute the recipient shell's title, state or time for a handoff", () => {
+    const shell = recipientShell();
+    const rows = withCaptainTaskAssignments(
+      [],
+      cardsOf([{ environmentId: home, assignments: [queuedHandoff, deliveredHandoff] }]),
+      undefined,
+      new Map([[`${remote}\0${recipientThread}`, shell]]),
+      false,
+    );
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.thread).toBeNull();
+      expect(row.title).not.toBe(shell.title);
+      expect(row.updatedAtMs).not.toBe(Date.parse("2026-12-11T07:00:00.000Z"));
+      expect(row.updatedAtMs).not.toBe(Date.parse(shell.updatedAt));
+    }
+    expect(byReceipt(rows).get("peer:queued-handoff")?.status).toBe("scheduled");
+    expect(byReceipt(rows).get("peer:delivered-handoff")?.status).toBe("ready");
+  });
+
+  it("keeps one row for a paired sender and recipient receipt", () => {
+    const destination = peerCard({
+      id: "incoming-peer:delivered-handoff",
+      title: "Release",
+      delivery: "destination_accepted",
+      execution: "running",
+      runId: RunId.make("release-run"),
+      updatedAt: "2026-12-08T10:00:00.000Z",
+      destinationProjection: true,
+    });
+    const rows = withCaptainTaskAssignments(
+      [],
+      cardsOf([
+        { environmentId: home, assignments: [queuedHandoff, deliveredHandoff] },
+        { environmentId: remote, assignments: [destination] },
+      ]),
+      undefined,
+      new Map(),
+      false,
+    );
+    expect(rows).toHaveLength(2);
+    const delivered = rows.find((row) => row.assignment?.receiptKey === "peer:delivered-handoff");
+    // The index merge takes execution from the destination receipt and keeps the sender
+    // card's updatedAt while neither side has a settlement.
+    expect(delivered).toMatchObject({
+      title: "To Release · Ship the fixes",
+      status: "working",
+      updatedAtMs: Date.parse(deliveredAt),
+    });
+  });
+
+  it("still hides peer rows for a deleted recipient and archived ones outside history", () => {
+    const cards = cardsOf([
+      { environmentId: home, assignments: [queuedHandoff, deliveredHandoff] },
+    ]);
+    const key = `${remote}\0${recipientThread}`;
+    expect(
+      withCaptainTaskAssignments(
+        [],
+        cards,
+        undefined,
+        new Map([[key, recipientShell({ deletedAt: "2026-12-11T08:00:00.000Z" })]]),
+        true,
+      ),
+    ).toEqual([]);
+    const archived = new Map([[key, recipientShell({ archivedAt: "2026-12-11T08:00:00.000Z" })]]);
+    expect(withCaptainTaskAssignments([], cards, undefined, archived, false)).toEqual([]);
+    expect(withCaptainTaskAssignments([], cards, undefined, archived, true)).toHaveLength(2);
+  });
+
+  it("still collapses non-peer assignments by destination thread", () => {
+    const route = (suffix: string, updatedAt: string): CaptainAssignmentSummary => ({
+      ...queuedHandoff,
+      id: `route:${suffix}`,
+      receiptKey: `route:${suffix}`,
+      title: `Route ${suffix}`,
+      delivery: "destination_accepted",
+      execution: "completed",
+      updatedAt,
+    });
+    const rows = withCaptainTaskAssignments(
+      [],
+      cardsOf([
+        {
+          environmentId: home,
+          assignments: [route("older", queuedAt), route("newer", deliveredAt)],
+        },
+      ]),
+      undefined,
+      new Map(),
+      false,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.assignment?.receiptKey).toBe("route:newer");
   });
 });

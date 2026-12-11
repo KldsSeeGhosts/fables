@@ -643,8 +643,15 @@ export function withCaptainTaskAssignments(
   includeArchived: boolean,
 ): CaptainTaskRow[] {
   if (assignments === null) return [...rows];
+  // A direct peer handoff is one receipt per message, so several can target the same Duet
+  // thread. They keep their own rows instead of collapsing by destination thread.
+  const isDirectPeer = (assignment: CaptainAssignmentCard) =>
+    assignment.receiptKey?.startsWith("peer:") === true ||
+    assignment.id.startsWith("peer:") ||
+    assignment.id.startsWith("incoming-peer:");
   const byThread = new Map<string, CaptainAssignmentCard>();
   for (const assignment of assignments) {
+    if (isDirectPeer(assignment)) continue;
     if (assignment.threadId !== null) {
       const key = threadKey({
         environmentId: assignment.environmentId,
@@ -688,10 +695,27 @@ export function withCaptainTaskAssignments(
       assignment.threadId === null
         ? null
         : { environmentId: assignment.environmentId, threadId: assignment.threadId };
-    if (target !== null && byThread.get(threadKey(target)) !== assignment) continue;
+    const directPeer = isDirectPeer(assignment);
+    if (!directPeer && target !== null && byThread.get(threadKey(target)) !== assignment) continue;
     const shell = target === null ? undefined : shellsByRef.get(threadKey(target));
     if (shell && (shell.deletedAt !== null || (shell.archivedAt !== null && !includeArchived)))
       continue;
+    if (directPeer) {
+      // The recipient shell's latest run says nothing about this receipt, so the row keeps the
+      // assignment's own title, state and time. Navigation still uses the target.
+      const state = captainAssignmentState(assignment);
+      enriched.push({
+        key: assignment.cardKey,
+        title: assignment.title,
+        thread: null,
+        target,
+        assignment,
+        status: captainAssignmentTaskStatus(state),
+        detail: null,
+        updatedAtMs: Date.parse(assignment.updatedAt) || 0,
+      });
+      continue;
+    }
     const state = captainAssignmentState(assignment);
     const assignmentStatus = captainAssignmentTaskStatus(state);
     const known = shell?.connectionPhase === "connected" && shell.deletedAt === null ? shell : null;

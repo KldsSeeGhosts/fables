@@ -328,7 +328,27 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         UNION ALL
         SELECT 'peer:' || peer.id, conversation.captain_id, peer.source_thread_id,
           peer.recipient_environment_id, peer.recipient_thread_id, prompt.run_id,
-          COALESCE(duet.name, json_extract(peer.message_json, '$.recipientName'), peer.recipient_captain_id),
+          -- Sender-side title only: recipient plus the handoff's bounded plain first line, so
+          -- same-recipient handoffs stay distinguishable. The recipient projection below keeps
+          -- its legacy title and never carries the sender's first line.
+          CASE WHEN trim(substr(
+                ltrim(replace(replace(replace(
+                  substr(COALESCE(json_extract(peer.message_json, '$.text'), ''), 1,
+                    instr(COALESCE(json_extract(peer.message_json, '$.text'), '') || char(10), char(10)) - 1),
+                  '**', ''), '__', ''), char(96), ''),
+                  '#>+-* ' || char(9)),
+                1, 80),
+                char(32) || char(9) || char(13) || char(10)) <> ''
+            THEN 'To ' || substr(COALESCE(duet.name, json_extract(peer.message_json, '$.recipientName'), peer.recipient_captain_id), 1, 64)
+              || ' · ' || trim(substr(
+                ltrim(replace(replace(replace(
+                  substr(COALESCE(json_extract(peer.message_json, '$.text'), ''), 1,
+                    instr(COALESCE(json_extract(peer.message_json, '$.text'), '') || char(10), char(10)) - 1),
+                  '**', ''), '__', ''), char(96), ''),
+                  '#>+-* ' || char(9)),
+                1, 80),
+                char(32) || char(9) || char(13) || char(10))
+            ELSE COALESCE(duet.name, json_extract(peer.message_json, '$.recipientName'), peer.recipient_captain_id) END,
           CASE WHEN peer.status = 'failed' THEN 'rejected'
             WHEN peer.status = 'sent' THEN 'source_queued' ELSE 'destination_accepted' END,
           -- A remote run is only live on its own machine. Once accepted there, the sender's
