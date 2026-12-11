@@ -128,8 +128,7 @@ function remoteTaskRow(
 
 /**
  * Every piece of work a Duet delegated, newest first: archived Solos, handoffs and the durable
- * assignments that date remote work by when it finished. Solo history and the details' Today
- * group read the same rows.
+ * assignments that date remote work by when it finished.
  */
 export function useDuetSoloHistoryRows(threadRef: ScopedThreadRef) {
   const gt = useGT();

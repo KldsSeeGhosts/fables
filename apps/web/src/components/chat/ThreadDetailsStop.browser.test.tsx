@@ -124,7 +124,7 @@ function SoloStop() {
       status="working"
       model="Opus 5.5"
       tokens={182_000}
-      time={{ status: "working", activityAtMs: null, finishedAtMs: null }}
+      elapsed={null}
       stop={
         target === null
           ? null

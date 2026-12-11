@@ -29,7 +29,6 @@ import {
   pageCaptainWorkingTasks,
   selectDuetSolos,
   selectEarlierWaitingSolos,
-  selectTodaySolos,
   summarizeDuetSolos,
   toggleExpandedDuetKey,
   withCaptainTaskAssignments,
@@ -378,72 +377,7 @@ describe("foldCaptainFinishedTasks", () => {
   });
 });
 
-describe("selectTodaySolos", () => {
-  const zone = DateTime.zoneMakeLocal();
-  const at = (day: number, hour: number, minute = 0) =>
-    DateTime.toEpochMillis(
-      DateTime.makeZonedUnsafe(
-        { year: 2026, month: 12, day, hour, minute },
-        { timeZone: zone, adjustForTimeZone: true },
-      ),
-    );
-  const nowMs = at(10, 18);
-  const row = (key: string, status: CaptainTaskRow["status"], updatedAtMs: number) => ({
-    key,
-    status,
-    updatedAtMs,
-    thread: null,
-  });
-
-  it("lists only today's finished Solos, newest first", () => {
-    const rows = [
-      row("morning", "done", at(10, 9)),
-      row("yesterday", "done", at(9, 23, 59)),
-      row("afternoon", "failed", at(10, 15)),
-      row("working", "working", at(10, 16)),
-      row("waiting", "needs-input", at(10, 17)),
-      row("scheduled", "scheduled", at(10, 17)),
-      row("ready", "ready", at(10, 12)),
-      row("midnight", "stopped", at(10, 0)),
-      row("tomorrow", "done", at(11, 0)),
-      row("loading", "unknown", at(10, 12)),
-      row("unchecked-remote", "done", 0),
-    ];
-    expect(selectTodaySolos(rows, nowMs).map(({ key }) => key)).toEqual([
-      "afternoon",
-      "ready",
-      "morning",
-      "midnight",
-    ]);
-  });
-
-  it("leaves delivered peer handoffs out of the Solo-only list", () => {
-    const assignment = (execution: string, runId: string | null) =>
-      ({
-        delivery: "destination_accepted",
-        execution,
-        settlement: "none",
-        statusAvailable: true,
-        receiptKey: "peer:handoff",
-        runId,
-      }) as unknown as CaptainTaskRow["assignment"];
-    const rows = [
-      {
-        ...row("delivered-handoff", "ready", at(10, 10)),
-        assignment: assignment("completed", null),
-      },
-      {
-        ...row("completed-handoff", "ready", at(10, 11)),
-        assignment: assignment("completed", "run-1"),
-      },
-      row("finished-solo", "done", at(10, 12)),
-    ];
-    expect(selectTodaySolos(rows, nowMs).map(({ key }) => key)).toEqual([
-      "finished-solo",
-      "completed-handoff",
-    ]);
-  });
-
+describe("summarizeDuetSolos", () => {
   it("counts only working Solos as running", () => {
     expect(summarizeDuetSolos(["working", "scheduled", "needs-input", "ready", "done"])).toEqual({
       total: 5,
@@ -451,39 +385,6 @@ describe("selectTodaySolos", () => {
       working: 1,
       needsInput: 1,
     });
-  });
-
-  it("uses the actual finish time when activity was recorded later", () => {
-    const iso = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms));
-    const startedAt = iso(at(9, 20));
-    const finishedAtMs = at(10, 8);
-    const rows = [
-      {
-        ...row("settled-today", "done", at(10, 16)),
-        subagent: delegation("completed", startedAt, iso(at(9, 23))),
-      },
-      {
-        ...row("finished-this-morning", "done", at(10, 16)),
-        subagent: delegation("completed", startedAt, iso(finishedAtMs)),
-      },
-      row("finished-this-afternoon", "done", at(10, 14)),
-    ];
-    expect(
-      selectTodaySolos(rows, nowMs).map(({ key, finishedAtMs }) => ({ key, finishedAtMs })),
-    ).toEqual([
-      { key: "finished-this-afternoon", finishedAtMs: at(10, 14) },
-      { key: "finished-this-morning", finishedAtMs },
-    ]);
-  });
-
-  it("keeps the ten newest", () => {
-    const rows = Array.from({ length: 14 }, (_, index) =>
-      row(`solo-${index}`, "done", at(10, 1, index)),
-    );
-    const today = selectTodaySolos(rows, nowMs);
-    expect(today).toHaveLength(10);
-    expect(today[0]?.key).toBe("solo-13");
-    expect(today.at(-1)?.key).toBe("solo-4");
   });
 });
 

@@ -22,7 +22,6 @@ import {
   duetFinishedExpansionKey,
   foldCaptainFinishedTasks,
   normalizeExpandedDuetKeys,
-  selectTodaySolos,
   toggleExpandedDuetKey,
   type CaptainTaskRow,
   type CaptainTaskStatus,
@@ -69,6 +68,7 @@ import {
 } from "@t3tools/contracts";
 import { deriveSubagentElapsedMs } from "@t3tools/shared/orchestrationTiming";
 import {
+  formatSoloDuration,
   modelSelectionSpeed,
   soloSectionFor,
   type SoloTimeInput,
@@ -88,14 +88,7 @@ import {
   UnplugIcon,
 } from "lucide-react";
 import { msg, T, useGT, useMessages, Var, plural, part as gtPart } from "gt-react";
-import {
-  useId,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ComponentProps,
-  type ReactNode,
-} from "react";
+import { useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import type { MessageResolver } from "~/i18n/messages";
 import { flushSync } from "react-dom";
 
@@ -147,13 +140,10 @@ import { useCaptain } from "../captains/useCaptain";
 import { useCaptainScratchLineage } from "../captains/useCaptainScratchLineage";
 import { useDuetThreadTrigger } from "../captains/useDuetThreadTrigger";
 import { useDuetSolos } from "../captains/useDuetSolos";
-import { useDuetSoloHistoryRows } from "../captains/useDuetSoloHistoryRows";
-import { minuteTick } from "@t3tools/client-runtime/clock";
-import { useClientSettings } from "../../hooks/useSettings";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
-import { duetDetailsSoloStatusText, duetSoloTokens } from "./duetDetailsSolo.logic";
+import { duetSoloTokens } from "./duetDetailsSolo.logic";
 import { ThreadDetailsStopButton } from "./ThreadDetailsStopButton";
 import { useSubagentStop } from "./useSubagentStop";
 import { formatRelativeElapsed } from "../../timestampFormat";
@@ -2005,18 +1995,6 @@ export function ThreadRelationshipsPanel(props: {
   );
 }
 
-/** Rows that finished today show below the live Solos in a list about five rows tall. */
-const DUET_TODAY_LIST_CLASS = "flex max-h-[18.5rem] flex-col gap-1 overflow-y-auto";
-
-type DuetSoloListRow = Pick<
-  CaptainTaskRow,
-  "key" | "target" | "thread" | "subagent" | "title" | "status" | "resultReady" | "updatedAtMs"
->;
-
-/**
- * A Duet's live Solos: the ones working and the ones that need the user. A finished Solo moves to
- * Today until midnight; History keeps everything the Duet delegated.
- */
 export function ThreadDetailsDuetSolos(props: {
   environmentId: EnvironmentId;
   threadId: ThreadId;
@@ -2025,6 +2003,7 @@ export function ThreadDetailsDuetSolos(props: {
   onOpenHistory: () => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const lineage = useThreadLineage({
     environmentId: props.environmentId,
     threadId: props.threadId,
@@ -2032,16 +2011,9 @@ export function ThreadDetailsDuetSolos(props: {
   });
   const { solos } = lineage;
   const rows = solos?.visible ?? [];
-  const history = useDuetSoloHistoryRows(lineage.ref);
-  const nowMinute = useNowMinute();
-  const liveKeys = new Set(rows.map((row) => (row.target ? threadKey(row.target) : row.key)));
-  const today = selectTodaySolos(
-    history.rows.filter((row) => !liveKeys.has(row.target ? threadKey(row.target) : row.key)),
-    Date.parse(`${nowMinute}Z`),
-  );
   const workingSolos = solos?.working ?? 0;
   const solosStop = useSubagentStop(props.environmentId, true);
-  const renderSolo = (row: DuetSoloListRow & { readonly finishedAtMs?: number }) => {
+  const renderSolo = (row: CaptainTaskRow) => {
     const { key, target, thread, subagent, title, status } = row;
     const selection = thread?.modelSelection ?? subagent?.modelSelection;
     const providers =
@@ -2059,17 +2031,15 @@ export function ThreadDetailsDuetSolos(props: {
         ? (resolveSelectableModel(provider.driver, savedModel, provider.models) ?? savedModel)
         : savedModel;
     const local = target !== null && target.environmentId === lineage.ref.environmentId;
-    const stopTarget =
-      row.finishedAtMs !== undefined
-        ? null
-        : resolvePanelSubagentStopTarget({
-            subagent: subagent ?? null,
-            childThreadId: local ? target.threadId : null,
-            childThread: local ? (thread?.source ?? null) : null,
-            active: isActiveDuetSoloStatus(status),
-            canOperate: solosStop.canOperate,
-            canOperateWorkflow: solosStop.canOperateWorkflow,
-          });
+    const activityMs = status === "working" ? captainTaskActivityMs(row) : 0;
+    const stopTarget = resolvePanelSubagentStopTarget({
+      subagent: subagent ?? null,
+      childThreadId: local ? target.threadId : null,
+      childThread: local ? (thread?.source ?? null) : null,
+      active: isActiveDuetSoloStatus(status),
+      canOperate: solosStop.canOperate,
+      canOperateWorkflow: solosStop.canOperateWorkflow,
+    });
     return (
       <DuetDetailsSolo
         key={key}
@@ -2082,19 +2052,10 @@ export function ThreadDetailsDuetSolos(props: {
         }
         driver={provider?.driver ?? subagent?.driver}
         status={status}
-        resultReady={row.resultReady === true}
         machineLabel={subagent?.remoteChild?.label}
         model={modelSlug ? soloModelLabel(modelSlug, provider) : null}
         tokens={duetSoloTokens({ thread, subagent })}
-        time={
-          status === "unknown"
-            ? undefined
-            : {
-                status,
-                activityAtMs: captainTaskActivityMs({ status, thread, subagent }),
-                finishedAtMs: row.finishedAtMs ?? captainTaskFinishedMs({ thread, subagent }),
-              }
-        }
+        elapsed={activityMs > 0 ? formatSoloDuration(lineage.nowMs - activityMs, m) : null}
         stop={
           stopTarget === null
             ? null
@@ -2138,17 +2099,6 @@ export function ThreadDetailsDuetSolos(props: {
       ) : (
         <div className="flex flex-col gap-1">{rows.map(renderSolo)}</div>
       )}
-      {today.length > 0 ? (
-        <div data-duet-solos-today>
-          <div className="flex items-center px-2.5 pt-2.5 pb-1 text-caption text-muted-foreground">
-            <span className="min-w-0 flex-1">
-              {gt({ context: "Solos that finished today" })`Today`}
-            </span>
-            <span className="tabular-nums">{today.length}</span>
-          </div>
-          <div className={DUET_TODAY_LIST_CLASS}>{today.map(renderSolo)}</div>
-        </div>
-      ) : null}
       <span aria-hidden className="mx-2.5 my-1 h-px bg-(--details-group-line,var(--border))" />
       <ThreadDetailsControl
         part="choice"
@@ -2168,42 +2118,16 @@ export function ThreadDetailsDuetSolos(props: {
   );
 }
 
-/** "Working 4m" or "Done 2:14 PM", redrawn on the shared minute tick. */
-function DuetSoloStatusText({
-  time,
-  resultReady,
-}: {
-  time: SoloTimeInput & { status: SoloRowStatus };
-  resultReady: boolean;
-}) {
-  const m = useMessages();
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const minute = useSyncExternalStore(minuteTick.subscribe, minuteTick.getSnapshot);
-  return (
-    <span
-      className={cn(
-        "truncate text-caption leading-5 [--text-caption--font-weight:500] tabular-nums",
-        soloStatusTextClass(time.status),
-      )}
-    >
-      {duetDetailsSoloStatusText(time, Date.parse(`${minute}Z`), timestampFormat, m, resultReady)}
-    </span>
-  );
-}
-
-type SoloRowStatus = Exclude<CaptainTaskStatus, "unknown">;
-
 export function DuetDetailsSolo({
   panelRef,
   target,
   title,
   driver,
   status,
-  resultReady = false,
   machineLabel,
   model,
   tokens,
-  time,
+  elapsed,
   stop,
   unavailable,
 }: {
@@ -2212,12 +2136,11 @@ export function DuetDetailsSolo({
   title: string;
   driver: OrchestrationV2Subagent["driver"] | undefined;
   status: CaptainTaskStatus;
-  resultReady?: boolean;
   /** The Duet host's name for a remote Solo's machine, which this client may not reach. */
   machineLabel?: string | undefined;
   model: string | null;
   tokens: number | null;
-  time: SoloTimeInput | undefined;
+  elapsed: string | null;
   stop: { stopping: boolean; disabled: boolean; onStop: () => void } | null;
   unavailable: boolean;
 }) {
@@ -2238,7 +2161,7 @@ export function DuetDetailsSolo({
     remote === null ? (target?.threadId ?? null) : null,
     remote === null ? undefined : linked,
   );
-  const label = status === "unknown" ? gt`Loading Solo` : soloStatusLabel(status, m, resultReady);
+  const label = status === "unknown" ? gt`Loading Solo` : soloStatusLabel(status, m);
   // Hover or keyboard focus swaps the status for the stop square.
   const swap = stop !== null && !stop.stopping;
   return (
@@ -2272,7 +2195,7 @@ export function DuetDetailsSolo({
             <SoloMetaParts model={model} effort={null} speed={null} />
           </span>
         </span>
-        {status === "unknown" || time === undefined ? null : (
+        {status === "unknown" ? null : (
           <span
             className={cn(
               // Two rows like the title and model, so the status stays on the title's line.
@@ -2284,7 +2207,14 @@ export function DuetDetailsSolo({
             {stop?.stopping ? (
               <span className="text-caption leading-5 text-muted-foreground">{gt`Stopping…`}</span>
             ) : (
-              <DuetSoloStatusText time={{ ...time, status }} resultReady={resultReady} />
+              <span
+                className={cn(
+                  "truncate text-caption leading-5 [--text-caption--font-weight:500] tabular-nums",
+                  soloStatusTextClass(status),
+                )}
+              >
+                {elapsed === null ? label : `${label} ${elapsed}`}
+              </span>
             )}
             {tokens === null ? null : (
               <span className="text-caption leading-4 text-muted-foreground tabular-nums">

@@ -2,7 +2,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { formatSoloDuration } from "@t3tools/client-runtime/soloRowMeta";
 import {
   captainTaskActivityMs,
-  selectTodaySolos,
   type CaptainTaskRow,
 } from "@t3tools/client-runtime/state/captain-tasks";
 import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
@@ -38,7 +37,6 @@ import {
   threadEnvironment,
 } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { useMessageTimeFormatter } from "../threads/useMessageTimeFormatter";
 import { useOpenDuetSolo } from "../threads/useOpenDuetSolo";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
 import { useOpenThreadFromSheet } from "./captainSheetSupport";
@@ -61,10 +59,6 @@ const SwipeTapGuard = createContext<{
   readonly consume: () => boolean;
 } | null>(null);
 
-/**
- * A Duet's Solos as desktop's details list them: the live ones, the ones that finished today, and
- * History for everything else.
- */
 export function DuetDetailsSolos(props: {
   readonly environmentId: EnvironmentId;
   readonly captain: Captain;
@@ -73,12 +67,10 @@ export function DuetDetailsSolos(props: {
 }) {
   const gt = useGT();
   const tokens = useDuetTokens();
-  const nowMs = useNowMinuteMs();
   const { environmentId, captain } = props;
   const solos = useDuetSolos(environmentId, captain);
   const live = solos?.visible ?? [];
   const workingSolos = solos?.working ?? 0;
-  const today = selectTodaySolos(solos?.rows ?? [], nowMs);
   return (
     <Section
       title={gt`Solos`}
@@ -108,27 +100,8 @@ export function DuetDetailsSolos(props: {
             environmentId={environmentId}
             rows={live}
             hostAvailable={props.hostAvailable}
-            nowMs={nowMs}
           />
         )}
-        {today.length > 0 ? (
-          <>
-            <View
-              className="px-3 pb-1 pt-3"
-              style={{ borderTopWidth: 1, borderColor: tokens.hairline }}
-            >
-              <Text accessibilityRole="header" style={{ fontSize: 12.5, color: tokens.cardMuted }}>
-                {gt({ context: "Solos that finished today" })`Today`}
-              </Text>
-            </View>
-            <DuetDetailsSoloRows
-              environmentId={environmentId}
-              rows={today}
-              hostAvailable={props.hostAvailable}
-              nowMs={nowMs}
-            />
-          </>
-        ) : null}
         <ProfileRow
           icon="clock"
           label={gt({ context: "Duet profile link to every Solo it delegated" })`History`}
@@ -144,11 +117,11 @@ export function DuetDetailsSolos(props: {
 
 function DuetDetailsSoloRows(props: {
   readonly environmentId: EnvironmentId;
-  readonly rows: ReadonlyArray<CaptainTaskRow & { readonly finishedAtMs?: number }>;
+  readonly rows: ReadonlyArray<CaptainTaskRow>;
   readonly hostAvailable: boolean;
-  readonly nowMs: number;
 }) {
   const { rows, environmentId } = props;
+  const nowMs = useNowMinuteMs();
   const resolveTarget = useAssignmentThreadTargets(
     environmentId,
     rows.map((row) => row.target),
@@ -159,12 +132,9 @@ function DuetDetailsSoloRows(props: {
   const openDuetSolo = useOpenDuetSolo();
   return rows.map((row) => {
     const target = resolveTarget(row.target);
-    const live =
-      row.status === "working" || row.status === "needs-input" || row.status === "scheduled";
-    const stopTarget = live && props.hostAvailable ? soloStopTarget(row) : null;
+    const stopTarget = props.hostAvailable ? soloStopTarget(row) : null;
     const content = (
       <DuetDetailsSoloRow
-        environmentId={environmentId}
         row={row}
         machineLabel={
           row.target === null || row.target.environmentId === environmentId
@@ -175,7 +145,7 @@ function DuetDetailsSoloRows(props: {
               null)
         }
         hostAvailable={props.hostAvailable}
-        nowMs={props.nowMs}
+        nowMs={nowMs}
         onPress={
           target === null
             ? undefined
@@ -218,8 +188,7 @@ function soloStopTarget(row: CaptainTaskRow): OverviewSubagentStopTarget | null 
 }
 
 function DuetDetailsSoloRow(props: {
-  readonly environmentId: EnvironmentId;
-  readonly row: CaptainTaskRow & { readonly finishedAtMs?: number };
+  readonly row: CaptainTaskRow;
   /** The Duet host's name for a remote Solo's machine, which this app may not reach. */
   readonly machineLabel: string | null;
   readonly hostAvailable: boolean;
@@ -229,7 +198,6 @@ function DuetDetailsSoloRow(props: {
   const gt = useGT();
   const m = useMessages();
   const tokens = useDuetTokens();
-  const formatTime = useMessageTimeFormatter();
   const guard = use(SwipeTapGuard);
   const { row } = props;
   const selection = row.thread?.modelSelection ?? row.subagent?.modelSelection;
@@ -239,16 +207,7 @@ function DuetDetailsSoloRow(props: {
       ? formatModelSlugName(row.subagent.model)
       : null;
   const status = props.hostAvailable ? row.status : "offline";
-  const since = (atMs: number) => formatSoloDuration(props.nowMs - atMs, m);
-  const finishedAt =
-    row.finishedAtMs === undefined
-      ? null
-      : formatTime(new Date(row.finishedAtMs).toISOString(), props.nowMs);
-  const activityMs = captainTaskActivityMs({
-    status: row.status,
-    thread: row.thread,
-    subagent: row.subagent,
-  });
+  const activityMs = status === "working" ? captainTaskActivityMs(row) : 0;
   const appearance =
     status === "working"
       ? {
@@ -257,58 +216,17 @@ function DuetDetailsSoloRow(props: {
             activityMs > 0
               ? gt({
                   context: "Solo status with how long it has worked",
-                })`Working ${{ time: since(activityMs) }}`
+                })`Working ${{ time: formatSoloDuration(props.nowMs - activityMs, m) }}`
               : gt({ context: "Solo row status" })`Working`,
         }
       : status === "needs-input"
         ? { color: tokens.needsInputText, label: gt({ context: "Solo row status" })`Needs you` }
-        : status === "failed"
-          ? {
-              color: tokens.failedText,
-              label: finishedAt
-                ? gt({
-                    context: "Solo status with its finish time",
-                  })`Failed ${{ time: finishedAt }}`
-                : gt({ context: "Solo row status" })`Failed`,
-            }
-          : status === "stopped"
-            ? {
-                color: tokens.cardMuted,
-                label: finishedAt
-                  ? gt({
-                      context: "Solo status with its finish time",
-                    })`Stopped ${{ time: finishedAt }}`
-                  : gt({ context: "Solo row status" })`Stopped`,
-              }
-            : status === "offline"
-              ? { color: tokens.cardMuted, label: gt({ context: "Solo row status" })`Offline` }
-              : (status === "done" || status === "ready") && row.resultReady === true
-                ? {
-                    color: tokens.readyText,
-                    label: finishedAt
-                      ? gt({
-                          context: "Solo status with its finish time, a result waits for review",
-                        })`Result ready ${{ time: finishedAt }}`
-                      : gt({ context: "Solo row status, a result waits for review" })`Result ready`,
-                  }
-                : status === "done" || status === "ready"
-                  ? {
-                      color: tokens.readyText,
-                      label: finishedAt
-                        ? gt({
-                            context: "Solo status with its finish time",
-                          })`Done ${{ time: finishedAt }}`
-                        : gt({ context: "Solo row status" })`Done`,
-                    }
-                  : status === "scheduled"
-                    ? {
-                        color: tokens.cardMuted,
-                        label: gt({ context: "Solo row status, accepted but not started" })`Queued`,
-                      }
-                    : {
-                        color: tokens.cardMuted,
-                        label: gt({ context: "Solo row status" })`Pending`,
-                      };
+        : status === "offline"
+          ? { color: tokens.cardMuted, label: gt({ context: "Solo row status" })`Offline` }
+          : {
+              color: tokens.cardMuted,
+              label: gt({ context: "Solo row status, accepted but not started" })`Queued`,
+            };
   const usedTokens = cachedSoloTokens(row.target);
   const tokenLabel =
     usedTokens === null ? null : gt`${{ count: formatTokenCount(usedTokens) }} tokens`;

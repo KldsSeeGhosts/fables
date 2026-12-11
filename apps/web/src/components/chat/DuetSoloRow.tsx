@@ -40,17 +40,10 @@ const STATUS = {
   },
 };
 
-const RESULT_READY = msg({ context: "Solo row status, a result waits for review" })`Result ready`;
-
 type SoloStatus = keyof typeof STATUS;
 
-/** "Result ready" needs a recorded, unreviewed result; finished work alone reads "Done". */
-export function soloStatusLabel(
-  status: SoloStatus,
-  m: ReturnType<typeof useMessages>,
-  resultReady = false,
-): string {
-  return m(resultReady && STATUS[status] === DONE ? RESULT_READY : STATUS[status].label);
+export function soloStatusLabel(status: SoloStatus, m: ReturnType<typeof useMessages>): string {
+  return m(STATUS[status].label);
 }
 
 /** The status word's color, the same one the sidebar's Duet rows use. */
