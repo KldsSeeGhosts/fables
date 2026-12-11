@@ -238,6 +238,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
       readonly assignmentId: ThreadId | null;
       readonly attemptsJson: string;
       readonly id: string;
+      readonly title: string;
       readonly updatedAt: string;
       readonly kind: string;
       readonly status: string | null;
