@@ -201,10 +201,6 @@ export function ThreadSubagentGroup(props: {
             environmentId={props.environmentId}
             subagent={agent}
             duetLayout
-            offline={
-              agent.remoteChild !== undefined &&
-              reach.ownConnection(agent.remoteChild.environmentId)?.connected !== true
-            }
             onOpen={open}
             elapsed={null}
           />

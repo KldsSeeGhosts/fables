@@ -8,6 +8,7 @@ import {
   isCaptainActivityThread,
   type CaptainAssignmentCard,
   type CaptainAssignmentIndex,
+  type CaptainAssignmentState,
 } from "./captains.ts";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { threadKey } from "./entities.ts";
@@ -117,6 +118,8 @@ export function captainSubagentTaskStatus(
   task: Pick<OrchestrationV2Subagent, "status" | "remoteChild">,
 ): CaptainTaskStatus {
   if (task.status === "waiting") return "needs-input";
+  // Accepted but not started, such as a Solo its machine has not begun yet.
+  if (task.status === "pending") return "scheduled";
   if (isOrchestrationV2WorkActive(task.status)) return "working";
   switch (task.status) {
     case "completed":
@@ -298,7 +301,11 @@ export const captainTaskIsRecent = (
   status: CaptainTaskStatus,
   updatedAtMs: number,
   cutoffMs: number,
-) => status === "needs-input" || status === "working" || updatedAtMs >= cutoffMs;
+) =>
+  status === "needs-input" ||
+  status === "working" ||
+  status === "scheduled" ||
+  updatedAtMs >= cutoffMs;
 
 /** Newest activity first; status decides whether a task is recent, not where it sorts. */
 export const compareCaptainTasks = (
@@ -316,11 +323,13 @@ export function foldCaptainFinishedTasks<Row>(
 function captainProfileTasks(rows: ReadonlyArray<CaptainTaskRow>): ReadonlyArray<CaptainTaskRow> {
   const needsInput: CaptainTaskRow[] = [];
   const working: CaptainTaskRow[] = [];
+  const queued: CaptainTaskRow[] = [];
   for (const row of rows) {
     if (row.status === "needs-input") needsInput.push(row);
     else if (row.status === "working") working.push(row);
+    else if (row.status === "scheduled") queued.push(row);
   }
-  return [...needsInput, ...working];
+  return [...needsInput, ...working, ...queued];
 }
 
 /** Working Solos shown before "Show more"; one leftover row is shown rather than hidden. */
@@ -377,6 +386,8 @@ export interface CaptainTaskRow {
   readonly assignment?: CaptainAssignmentCard | undefined;
   readonly subagent?: OrchestrationV2Subagent | null;
   readonly status: CaptainTaskStatus;
+  /** Its assignment recorded a result the user has not reviewed; a finished status alone is not one. */
+  readonly resultReady?: true;
   readonly detail: string | null;
   readonly updatedAtMs: number;
 }
@@ -663,7 +674,7 @@ export function withCaptainTaskAssignments(
     }
   }
   const matched = new Set<string>();
-  const enriched = rows.map((row) => {
+  const enriched = rows.map((row): CaptainTaskRow => {
     const assignment = row.target === null ? undefined : byThread.get(threadKey(row.target));
     if (assignment === undefined) return row;
     matched.add(assignment.cardKey);
@@ -682,12 +693,11 @@ export function withCaptainTaskAssignments(
         row.thread?.lineage.parentThreadId === lineageThreadId &&
         (row.thread.latestRun !== null || row.thread.settledAt !== null || row.status !== "done"))
     )
-      return row;
-    return {
-      ...row,
-      assignment,
-      status: captainAssignmentTaskStatus(state),
-    };
+      return withResultReady(row, state);
+    return withResultReady(
+      { ...row, assignment, status: captainAssignmentTaskStatus(state) },
+      state,
+    );
   });
   for (const assignment of assignments) {
     if (matched.has(assignment.cardKey)) continue;
@@ -736,22 +746,32 @@ export function withCaptainTaskAssignments(
     // A remote receipt's updatedAt is its machine's last status answer, not when the work ended.
     const remoteCheckOnly =
       thread === null && finished && assignment.environmentId !== assignment.ownerEnvironmentId;
-    enriched.push({
-      key: assignment.cardKey,
-      title: thread?.title ?? assignment.title,
-      thread,
-      target,
-      assignment,
-      status,
-      detail: captainTaskDetail({ status, thread }),
-      updatedAtMs:
-        thread !== null
-          ? ((finished ? captainTaskFinishedMs({ thread }) : null) ??
-            captainTaskActivityMs({ status, thread }))
-          : remoteCheckOnly
-            ? 0
-            : Date.parse(assignment.updatedAt) || 0,
-    });
+    enriched.push(
+      withResultReady(
+        {
+          key: assignment.cardKey,
+          title: thread?.title ?? assignment.title,
+          thread,
+          target,
+          assignment,
+          status,
+          detail: captainTaskDetail({ status, thread }),
+          updatedAtMs:
+            thread !== null
+              ? ((finished ? captainTaskFinishedMs({ thread }) : null) ??
+                captainTaskActivityMs({ status, thread }))
+              : remoteCheckOnly
+                ? 0
+                : Date.parse(assignment.updatedAt) || 0,
+        },
+        state,
+      ),
+    );
   }
   return enriched;
 }
+
+const withResultReady = (row: CaptainTaskRow, state: CaptainAssignmentState): CaptainTaskRow =>
+  state === "result_produced" && (row.status === "ready" || row.status === "done")
+    ? { ...row, resultReady: true }
+    : row;

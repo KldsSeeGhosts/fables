@@ -104,7 +104,11 @@ export type SoloSection = "needs-you" | "working" | "finished";
 
 /** The section a Duet's Lineage files a Solo under. */
 export const soloSectionFor = (status: CaptainTaskStatus | undefined): SoloSection =>
-  status === "needs-input" ? "needs-you" : status === "working" ? "working" : "finished";
+  status === "needs-input"
+    ? "needs-you"
+    : status === "working" || status === "scheduled"
+      ? "working"
+      : "finished";
 
 /**
  * Whether the row's section heading already names its status, so the row shows its time in place

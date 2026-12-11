@@ -82,13 +82,12 @@ import { DuetSoloRow } from "./DuetSoloRow";
 import { SoloMoon } from "./SoloMoon";
 import { turnItemMoonState } from "@t3tools/client-runtime/state/night-sky";
 import { DuetStreamContext } from "./DuetTaskContextHeader";
-import {
-  captainLocalTaskStatus,
-  captainSubagentTaskStatus,
-} from "@t3tools/client-runtime/state/captain-tasks";
-import { useEnvironment } from "../../state/environments";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
-import { soloPanelSelected, subagentResumedSince } from "./V2LifecycleRow.logic";
+import {
+  duetTimelineSoloStatus,
+  soloPanelSelected,
+  subagentResumedSince,
+} from "./V2LifecycleRow.logic";
 import { Button, InlineButton } from "../ui/button";
 import { T3Wordmark } from "../T3Wordmark";
 
@@ -820,20 +819,18 @@ function DuetSubagentTimelineRow({
   const shell = useQuietThreadShell(
     threadId === null ? null : scopeThreadRef(parentRef.environmentId, threadId),
   );
-  const environment = useEnvironment(remote?.environmentId ?? null);
   const trigger = useSideThreadTrigger();
-  const task = { ...agent, status, remoteChild: remote };
-  const taskStatus =
-    remote !== undefined || historical
-      ? captainSubagentTaskStatus(task)
-      : threadId !== null && !shell
-        ? "unknown"
-        : captainLocalTaskStatus(shell, task);
   return (
     <DuetSoloRow
       tooltipProps={tooltipProps}
       title={title}
-      status={remote && environment?.connection.phase !== "connected" ? "offline" : taskStatus}
+      status={duetTimelineSoloStatus({
+        task: { ...agent, status },
+        remote: remote !== undefined,
+        historical,
+        threadId,
+        shell,
+      })}
       {...(remote ? { remoteLabel: remote.label } : {})}
       {...(open ? { trigger: trigger(open, { panel }) } : {})}
       driver={driver}

@@ -17,6 +17,27 @@ describe("duetDetailsSoloStatusText", () => {
     ).toBe("Working 4m");
   });
 
+  it("names queued work without counting time it has not worked", () => {
+    expect(
+      duetDetailsSoloStatusText(
+        { status: "scheduled", activityAtMs: nowMs - 4 * 60_000, finishedAtMs: null },
+        nowMs,
+        "12-hour",
+        m,
+      ),
+    ).toBe("Queued");
+  });
+
+  it("says Result ready only for a recorded result that waits for review", () => {
+    const finishedAtMs = new Date(2026, 11, 10, 14, 5).getTime();
+    const time = { status: "ready", activityAtMs: finishedAtMs, finishedAtMs } as const;
+    expect(duetDetailsSoloStatusText(time, nowMs, "12-hour", m, true)).toBe("Result ready 2:05 PM");
+    expect(duetDetailsSoloStatusText(time, nowMs, "12-hour", m)).toBe("Done 2:05 PM");
+    expect(
+      duetDetailsSoloStatusText({ ...time, status: "failed" }, nowMs, "12-hour", m, true),
+    ).toBe("Failed 2:05 PM");
+  });
+
   it("leaves a Solo that needs the user without a time", () => {
     expect(
       duetDetailsSoloStatusText(

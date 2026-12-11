@@ -67,7 +67,6 @@ export function SubagentRow(props: {
   readonly subagent: SubagentRowSubagent;
   readonly elapsed: ReactNode;
   readonly duetLayout?: boolean;
-  readonly offline?: boolean | undefined;
   readonly onOpen?: (() => void) | undefined;
   /** The task runs in a linked environment this app is connected to. */
   readonly canOpenRemote?: boolean;
@@ -142,25 +141,17 @@ export function SubagentRow(props: {
 }
 
 export function DuetSoloStatus(props: {
-  readonly status: CaptainTaskStatus | "offline";
+  readonly status: CaptainTaskStatus;
   readonly variant?: "text";
   /** Replaces the status word, such as with the model when a section heading names the status. */
   readonly label?: string | undefined;
   /** The Solo card shows its moon, so the status is the word alone. */
   readonly plain?: boolean;
 }) {
-  const tokens = useDuetTokens();
   const { label, dot, text } = useDuetSoloStatus(props.status);
   return (
     <View className="shrink-0 flex-row items-center gap-1.5">
-      {props.plain && props.status !== "offline" ? null : props.status === "offline" ? (
-        <SymbolView
-          accessibilityElementsHidden
-          name="wifi.slash"
-          size={12}
-          tintColor={tokens.icon}
-        />
-      ) : (
+      {props.plain ? null : (
         <View className="size-[6px] rounded-full" style={{ backgroundColor: dot }} />
       )}
       {props.variant === "text" ? (
@@ -178,7 +169,7 @@ export function DuetSoloStatus(props: {
   );
 }
 
-function useDuetSoloStatus(status: CaptainTaskStatus | "offline") {
+function useDuetSoloStatus(status: CaptainTaskStatus) {
   const gt = useGT();
   const tokens = useDuetTokens();
   switch (status) {
@@ -207,12 +198,6 @@ function useDuetSoloStatus(status: CaptainTaskStatus | "offline") {
         dot: tokens.failed,
         text: tokens.failed,
       };
-    case "offline":
-      return {
-        label: gt({ context: "Solo row status" })`Offline`,
-        dot: tokens.icon,
-        text: tokens.cardMuted,
-      };
     case "stopped":
       return {
         label: gt({ context: "Solo row status" })`Stopped`,
@@ -220,6 +205,11 @@ function useDuetSoloStatus(status: CaptainTaskStatus | "offline") {
         text: tokens.cardMuted,
       };
     case "scheduled":
+      return {
+        label: gt({ context: "Solo row status, accepted but not started" })`Queued`,
+        dot: tokens.icon,
+        text: tokens.cardMuted,
+      };
     case "unknown":
       return {
         label: gt({ context: "Solo row status" })`Pending`,
@@ -233,7 +223,6 @@ function DuetSoloRow(props: {
   readonly title: string;
   readonly environmentId: EnvironmentId;
   readonly subagent: SubagentRowSubagent;
-  readonly offline?: boolean | undefined;
   readonly onOpen?: (() => void) | undefined;
 }) {
   const gt = useGT();
@@ -254,11 +243,10 @@ function DuetSoloRow(props: {
   const child = useQuietThreadShell(
     subagent.childThreadId === null ? null : scopeThreadRef(environmentId, subagent.childThreadId),
   );
-  const status = props.offline
-    ? "offline"
-    : child
-      ? captainLocalTaskStatus(child, subagent)
-      : captainSubagentTaskStatus(subagent);
+  // The Duet host's record, whether or not this app also reaches a remote Solo's machine.
+  const status = child
+    ? captainLocalTaskStatus(child, subagent)
+    : captainSubagentTaskStatus(subagent);
   const { label: statusLabel, text: statusColor } = useDuetSoloStatus(status);
   const messages = useMessages();
   const nowMs = useVisibleSecondClock(isActiveSubagentStatus(subagent.status));
@@ -274,12 +262,12 @@ function DuetSoloRow(props: {
     messages,
   );
   const providerName = driver === undefined ? undefined : PROVIDER_DISPLAY_NAMES[driver];
+  // A remote Solo's machine leads, so truncation drops the model before it.
   const meta = [
-    gt({ context: "Solo card meta" })`Solo`,
+    remote === undefined ? gt({ context: "Solo card meta" })`Solo` : remote.label,
     providerName,
     modelLabel,
     elapsed,
-    remote === undefined ? null : gt`on ${{ environment: remote.label }}`,
   ]
     .filter((part) => !!part)
     .join(" · ");

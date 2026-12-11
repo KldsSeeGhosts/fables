@@ -164,6 +164,7 @@ describe("captainSubagentTaskStatus", () => {
   });
 
   it("maps linked task outcomes to the same vocabulary", () => {
+    expect(captainSubagentTaskStatus({ status: "pending" })).toBe("scheduled");
     expect(captainSubagentTaskStatus({ status: "running" })).toBe("working");
     expect(captainSubagentTaskStatus({ status: "waiting" })).toBe("needs-input");
     expect(captainSubagentTaskStatus({ status: "completed" })).toBe("ready");
@@ -296,6 +297,7 @@ describe("captainTaskIsRecent and compareCaptainTasks", () => {
   it("keeps open work whatever its age and drops old outcomes", () => {
     expect(captainTaskIsRecent("needs-input", 0, 100)).toBe(true);
     expect(captainTaskIsRecent("working", 0, 100)).toBe(true);
+    expect(captainTaskIsRecent("scheduled", 0, 100)).toBe(true);
     expect(captainTaskIsRecent("failed", 0, 100)).toBe(false);
     expect(captainTaskIsRecent("failed", 200, 100)).toBe(true);
   });
@@ -586,6 +588,8 @@ describe("selectDuetSolos", () => {
     });
     expect(known.rows).toHaveLength(1);
     expect(known.rows[0]?.status).toBe("ready");
+    // A finished run with no recorded result is not a result waiting for review.
+    expect(known.rows[0]?.resultReady).toBeUndefined();
     expect(known.rows[0]?.thread?.id).toBe(scratchThreadId);
     expect(known.rows[0]?.updatedAtMs).toBe(Date.parse("2026-12-02T06:30:00.000Z"));
     expect(known.active).toBe(0);
@@ -593,6 +597,121 @@ describe("selectDuetSolos", () => {
     const unseen = selectDuetSolos({ captain: duetCaptain, shells: [], assignments, lineage });
     expect(unseen.rows[0]?.thread).toBeNull();
     expect(unseen.rows[0]?.updatedAtMs).toBe(0);
+  });
+
+  describe("remote Solos the viewer has no shell for", () => {
+    const forge = EnvironmentId.make("forge");
+    const remoteSolo = (id: string, status: OrchestrationV2Subagent["status"]) =>
+      ({
+        id,
+        threadId: duetCaptain.primaryThreadId,
+        origin: "app_owned",
+        childThreadId: null,
+        remoteChild: {
+          environmentId: forge,
+          threadId: ThreadId.make(`forge-${id}`),
+          label: "Forge",
+        },
+        status,
+        title: id,
+        startedAt: status === "pending" ? null : DateTime.makeUnsafe("2026-12-10T10:00:00.000Z"),
+        completedAt:
+          status === "completed" || status === "failed"
+            ? DateTime.makeUnsafe("2026-12-10T10:30:00.000Z")
+            : null,
+        updatedAt: DateTime.makeUnsafe("2026-12-10T10:30:00.000Z"),
+      }) as unknown as OrchestrationV2Subagent;
+    const lineageOf = (subagents: ReadonlyArray<OrchestrationV2Subagent>) => ({
+      environmentId,
+      threadId: duetCaptain.primaryThreadId,
+      subagents,
+    });
+
+    it("keeps the host's status, with pending work queued and outcomes kept", () => {
+      const selection = selectDuetSolos({
+        captain: duetCaptain,
+        // This client has no connection to Forge, so no shell for any of them.
+        shells: [],
+        assignments: null,
+        lineage: lineageOf([
+          remoteSolo("queued", "pending"),
+          remoteSolo("running", "running"),
+          remoteSolo("waiting", "waiting"),
+          remoteSolo("finished", "completed"),
+          remoteSolo("broken", "failed"),
+          remoteSolo("halted", "cancelled"),
+        ]),
+      });
+      const statusOf = new Map(selection.rows.map((row) => [row.title, row.status]));
+      expect(Object.fromEntries(statusOf)).toEqual({
+        queued: "scheduled",
+        running: "working",
+        waiting: "needs-input",
+        finished: "ready",
+        broken: "failed",
+        halted: "stopped",
+      });
+      expect(selection.visible.map(({ title }) => title)).toEqual(["waiting", "running", "queued"]);
+      expect(selection.working).toBe(1);
+      expect(selection.active).toBe(3);
+    });
+
+    it("marks a result ready only when its assignment recorded one nobody reviewed", () => {
+      const assignment = (
+        id: string,
+        settlement: CaptainAssignmentSummary["settlement"],
+      ): CaptainAssignmentSummary => ({
+        id: `task:${id}`,
+        captainId: duetCaptain.id,
+        ownerEnvironmentId: environmentId,
+        sourceThreadId: duetCaptain.primaryThreadId,
+        receiptKey: null,
+        destinationProjection: false,
+        environmentId: forge,
+        threadId: ThreadId.make(`forge-${id}`),
+        runId: null,
+        title: id,
+        delivery: "destination_accepted",
+        execution: "completed",
+        settlement,
+        statusAvailable: true,
+        pendingRequest: null,
+        updatedAt: "2026-12-10T10:30:00.000Z",
+      });
+      const assignments = indexCaptainAssignments([
+        {
+          environmentId,
+          page: {
+            assignments: [
+              assignment("unreviewed", "result_produced"),
+              assignment("reviewed", "reviewed"),
+              assignment("plain", "none"),
+            ],
+            nextCursor: null,
+          },
+          connected: true,
+        },
+      ]);
+      const selection = selectDuetSolos({
+        captain: duetCaptain,
+        shells: [],
+        assignments,
+        lineage: lineageOf([
+          remoteSolo("unreviewed", "completed"),
+          remoteSolo("reviewed", "completed"),
+          remoteSolo("plain", "completed"),
+        ]),
+      });
+      expect(
+        Object.fromEntries(
+          selection.rows.map((row) => [row.title, [row.status, row.resultReady ?? false]]),
+        ),
+      ).toEqual({
+        unreviewed: ["ready", true],
+        reviewed: ["ready", false],
+        plain: ["ready", false],
+      });
+    });
   });
 
   it("lists an earlier conversation's Solo that still needs the user", () => {

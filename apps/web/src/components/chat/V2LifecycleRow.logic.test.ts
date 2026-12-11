@@ -3,7 +3,11 @@ import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import { linkedThreadSurface } from "../../linkedThreadSurface";
-import { soloPanelSelected, subagentResumedSince } from "./V2LifecycleRow.logic";
+import {
+  duetTimelineSoloStatus,
+  soloPanelSelected,
+  subagentResumedSince,
+} from "./V2LifecycleRow.logic";
 
 const failedAt = "2026-10-09T12:21:00.000Z";
 const beforeFailure = DateTime.makeUnsafe("2026-10-09T12:05:00.000Z");
@@ -58,5 +62,41 @@ describe("soloPanelSelected", () => {
     expect(soloPanelSelected(linkedTab(remote.threadId), null, remote)).toBe(true);
     expect(soloPanelSelected(linkedTab(ThreadId.make("other")), null, remote)).toBe(false);
     expect(soloPanelSelected(null, null, remote)).toBe(false);
+  });
+});
+
+describe("duetTimelineSoloStatus", () => {
+  const remote = (status: "pending" | "running" | "waiting" | "completed" | "failed") =>
+    duetTimelineSoloStatus({
+      task: { status },
+      remote: true,
+      historical: false,
+      threadId: null,
+      // A client connected only to the Duet's host has no shell for the Solo on its machine.
+      shell: null,
+    });
+
+  it("shows a remote Solo's host-reported state to a client that cannot reach its machine", () => {
+    // This was "Offline" while the client had no connection of its own to the Solo's machine.
+    expect(remote("running")).toBe("working");
+    expect(remote("waiting")).toBe("needs-input");
+  });
+
+  it("reads pending work as queued and keeps terminal outcomes", () => {
+    expect(remote("pending")).toBe("scheduled");
+    expect(remote("completed")).toBe("ready");
+    expect(remote("failed")).toBe("failed");
+  });
+
+  it("waits for a local Solo's own thread before naming its state", () => {
+    expect(
+      duetTimelineSoloStatus({
+        task: { status: "running" },
+        remote: false,
+        historical: false,
+        threadId: ThreadId.make("solo"),
+        shell: null,
+      }),
+    ).toBe("unknown");
   });
 });

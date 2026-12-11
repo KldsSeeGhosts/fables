@@ -10,20 +10,22 @@ type Resolve = ReturnType<typeof useMessages>;
 
 /**
  * The details pane's Solo status, as the sidebar reads it: "Working 4m" counts from when the work
- * started, "Needs you" stands alone, and a finished Solo gives the clock time it finished.
+ * started, "Queued" and "Needs you" stand alone, and a finished Solo gives the clock time it finished.
  */
 export function duetDetailsSoloStatusText(
   time: SoloTimeInput & { readonly status: Exclude<CaptainTaskStatus, "unknown"> },
   nowMs: number,
   timestampFormat: TimestampFormat,
   resolve: Resolve,
+  resultReady = false,
 ): string {
-  const label = soloStatusLabel(time.status, resolve);
-  if (time.status === "working" || time.status === "scheduled") {
+  const label = soloStatusLabel(time.status, resolve, resultReady);
+  if (time.status === "working") {
     const elapsed = formatSoloTime(time, nowMs, resolve);
     return elapsed === null ? label : `${label} ${elapsed}`;
   }
-  if (time.status === "needs-input" || time.finishedAtMs === null) return label;
+  if (time.status === "needs-input" || time.status === "scheduled" || time.finishedAtMs === null)
+    return label;
   return `${label} ${formatShortTimestamp(new Date(time.finishedAtMs).toISOString(), timestampFormat)}`;
 }
 

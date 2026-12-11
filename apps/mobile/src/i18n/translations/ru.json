@@ -14524,7 +14524,6 @@
   "3c7d6219554ab7dc": "Слишком много вложений.",
   "7a107d22578ec4fd": ["Ссылка ", ["label"], " в ", ["source"]],
   "d4878a71907a1c38": "Solo",
-  "1e18736c5a0b0c8f": ["на ", ["environment"]],
   "b37d89e938083a50": [["title"], " on ", ["machine"]],
   "719f205ae8d6b991": [["title"], ", ", ["status"], ". Open Solo"],
   "346e42415ac6d374": "Более ранний вывод не показан",
@@ -15591,5 +15590,8 @@
   "40edefa591aac8df": "Needs your approval to use a tool",
   "a7d9ba24105b26d6": "Needs your approval to continue",
   "cc1757e88a8e6d3a": "Has a question for you",
-  "980dd1e10f0fba5c": ["Waiting on \"", ["title"], "\""]
+  "980dd1e10f0fba5c": ["Waiting on \"", ["title"], "\""],
+  "8a4d96d85305628a": ["Result ready ", ["time"]],
+  "ea22d10cd412cc33": "Result ready",
+  "be31687c4ab64b77": "Queued"
 }

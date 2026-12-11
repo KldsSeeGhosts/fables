@@ -4,7 +4,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { render } from "../../../test/render";
 import { DuetSoloRow } from "./DuetSoloRow";
 
-it("names each Solo state and keeps offline Solos openable by keyboard", async () => {
+it("names each Solo state and keeps queued Solos openable by keyboard", async () => {
   const open = vi.fn();
   const states = [
     ["working", "Working"],
@@ -12,7 +12,7 @@ it("names each Solo state and keeps offline Solos openable by keyboard", async (
     ["ready", "Done"],
     ["failed", "Failed"],
     ["stopped", "Stopped"],
-    ["offline", "Offline"],
+    ["scheduled", "Queued"],
   ] as const;
 
   await using screen = await render(
@@ -38,7 +38,7 @@ it("names each Solo state and keeps offline Solos openable by keyboard", async (
   }
   (
     screen
-      .getByRole("button", { name: "Offline release, Offline. Open Solo" })
+      .getByRole("button", { name: "Queued release, Queued. Open Solo" })
       .element() as HTMLElement
   ).focus();
   await userEvent.keyboard("{Enter}");
@@ -77,7 +77,7 @@ it("draws each Solo as a provider-toned moon whose phase follows its state", asy
   expect(moons.every((moon) => moon.getAttribute("aria-hidden") === "true")).toBe(true);
 });
 
-it("lays a Solo card out as a title over its Solo, provider, model and time", async () => {
+it("lays a Solo card out as a title over its Solo or machine, provider, model and time", async () => {
   await using screen = await render(
     <>
       <DuetSoloRow
@@ -90,6 +90,14 @@ it("lays a Solo card out as a title over its Solo, provider, model and time", as
         selected
       />
       <DuetSoloRow title="Build installers" status="working" driver="claudeAgent" trigger={{}} />
+      <DuetSoloRow
+        title="Fix flaky checkout test"
+        status="working"
+        driver="codex"
+        model="GPT 6 Sol"
+        remoteLabel="Forge"
+        trigger={{}}
+      />
     </>,
   );
   const done = screen.getByRole("button", { name: "Inspect the nightly, Done. Open Solo" });
@@ -111,4 +119,13 @@ it("lays a Solo card out as a title over its Solo, provider, model and time", as
       (part) => part.textContent,
     ),
   ).toEqual(["Solo", "Claude"]);
+  // A remote Solo's machine leads in place of "Solo", so truncation drops the model first.
+  const remote = screen.getByRole("button", {
+    name: "Fix flaky checkout test, Working. Open Solo",
+  });
+  expect(
+    [...(remote.element().querySelectorAll(":scope > span.grid > span")[1]?.children ?? [])].map(
+      (part) => part.textContent,
+    ),
+  ).toEqual(["Forge", "Codex", "GPT 6 Sol"]);
 });

@@ -1,7 +1,7 @@
-/* oxlint-disable shadcn/no-arbitrary-values, t3code/no-styled-raw-controls, t3code/no-outset-state-indicators, t3code/no-raw-type-classes, t3code/no-dot-separated-text -- Solo cards follow the night-sky spec: its geometry, a 600-weight title and the "Solo · provider · model · time" meta line. */
+/* oxlint-disable shadcn/no-arbitrary-values, t3code/no-styled-raw-controls, t3code/no-outset-state-indicators, t3code/no-raw-type-classes, t3code/no-dot-separated-text -- Solo cards follow the night-sky spec: its geometry, a 600-weight title and the "Solo · provider · model · time" meta line, with a remote Solo's machine in place of "Solo". */
 import { mergeProps } from "@base-ui/react/merge-props";
 import { msg, useGT, useMessages } from "gt-react";
-import { ChevronRightIcon, WifiOffIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 import type { ComponentPropsWithRef, ReactNode } from "react";
 import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import { PROVIDER_DISPLAY_NAMES, type ProviderDriverKind } from "@t3tools/contracts";
@@ -17,9 +17,13 @@ const DONE = {
   label: msg({ context: "Solo row status" })`Done`,
   text: "text-(--duet-ready-text,var(--success-foreground))",
 };
+const MUTED_TEXT = "text-muted-foreground";
 const STATUS = {
   working: WORKING,
-  scheduled: WORKING,
+  scheduled: {
+    label: msg({ context: "Solo row status, accepted but not started" })`Queued`,
+    text: MUTED_TEXT,
+  },
   "needs-input": {
     label: msg({ context: "Solo row status" })`Needs you`,
     text: "text-(--duet-needs-input-text,var(--warning-foreground))",
@@ -32,18 +36,21 @@ const STATUS = {
   },
   stopped: {
     label: msg({ context: "Solo row status" })`Stopped`,
-    text: "text-muted-foreground",
-  },
-  offline: {
-    label: msg({ context: "Solo row status" })`Offline`,
-    text: "text-muted-foreground",
+    text: MUTED_TEXT,
   },
 };
 
+const RESULT_READY = msg({ context: "Solo row status, a result waits for review" })`Result ready`;
+
 type SoloStatus = keyof typeof STATUS;
 
-export function soloStatusLabel(status: SoloStatus, m: ReturnType<typeof useMessages>): string {
-  return m(STATUS[status].label);
+/** "Result ready" needs a recorded, unreviewed result; finished work alone reads "Done". */
+export function soloStatusLabel(
+  status: SoloStatus,
+  m: ReturnType<typeof useMessages>,
+  resultReady = false,
+): string {
+  return m(resultReady && STATUS[status] === DONE ? RESULT_READY : STATUS[status].label);
 }
 
 /** The status word's color, the same one the sidebar's Duet rows use. */
@@ -61,7 +68,6 @@ function SoloStatusChip({ status }: { readonly status: SoloStatus }) {
         visual === DONE && "rounded-full bg-(--duet-ready,var(--success))/12 px-2 py-0.5",
       )}
     >
-      {status === "offline" ? <WifiOffIcon aria-hidden className="size-3" /> : null}
       {m(visual.label)}
     </span>
   );
@@ -84,6 +90,7 @@ export function DuetSoloRow({
   readonly driver: string | null | undefined;
   readonly model?: ReactNode;
   readonly elapsed?: ReactNode;
+  /** The machine a remote Solo runs on, which leads its meta line so truncation keeps it. */
   readonly remoteLabel?: string;
   /** The Solo is the one open beside the Duet. */
   readonly selected?: boolean;
@@ -122,11 +129,14 @@ export function DuetSoloRow({
             <span className="truncate text-label font-semibold text-foreground">{title}</span>
             {/* Parts that render nothing, such as an unstarted timer, drop their separator. */}
             <span className="flex min-w-0 items-center overflow-hidden text-meta whitespace-nowrap text-muted-foreground *:shrink-0 *:last:min-w-0 *:last:shrink *:last:truncate *:not-first:before:px-1 *:not-first:before:content-['·']">
-              <span>{gt({ context: "Solo card meta" })`Solo`}</span>
+              {remoteLabel ? (
+                <span className="font-medium text-foreground">{remoteLabel}</span>
+              ) : (
+                <span>{gt({ context: "Solo card meta" })`Solo`}</span>
+              )}
               {provider ? <span>{provider}</span> : null}
               {model ? <span>{model}</span> : null}
               {elapsed}
-              {remoteLabel ? <span>{gt`on ${{ environment: remoteLabel }}`}</span> : null}
             </span>
           </span>
           {status === "unknown" ? null : <SoloStatusChip status={status} />}

@@ -4,6 +4,11 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import {
+  captainLocalTaskStatus,
+  captainSubagentTaskStatus,
+  type CaptainTaskStatus,
+} from "@t3tools/client-runtime/state/captain-tasks";
 
 import type { RightPanelSurface } from "../../rightPanelStore";
 
@@ -39,4 +44,21 @@ export function soloPanelSelected(
     surface.environmentId === remote.environmentId &&
     surface.threadId === remote.threadId
   );
+}
+
+/**
+ * A Duet timeline Solo's status as the Duet's host records it. Whether this client also reaches
+ * a remote Solo's machine does not change the work there, so it never reads as offline.
+ */
+export function duetTimelineSoloStatus(input: {
+  readonly task: Pick<OrchestrationV2Subagent, "status"> &
+    Partial<Pick<OrchestrationV2Subagent, "startedAt" | "completedAt" | "updatedAt">>;
+  readonly remote: boolean;
+  readonly historical: boolean;
+  readonly threadId: ThreadId | null;
+  readonly shell: Parameters<typeof captainLocalTaskStatus>[0];
+}): CaptainTaskStatus {
+  if (input.remote || input.historical) return captainSubagentTaskStatus(input.task);
+  if (input.threadId !== null && !input.shell) return "unknown";
+  return captainLocalTaskStatus(input.shell, input.task);
 }

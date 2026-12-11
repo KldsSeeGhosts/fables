@@ -29,6 +29,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
 import { useNowMinuteMs } from "../../lib/clock";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { useEnvironments } from "../../state/environments";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentScope } from "../../state/session";
 import {
@@ -151,17 +152,27 @@ function DuetDetailsSoloRows(props: {
     environmentId,
     rows.map((row) => row.target),
   );
+  const { presentationById } = useEnvironments();
   const openThread = useOpenThreadFromSheet();
   const openLinkedRead = useOpenLinkedThreadRead();
   const openDuetSolo = useOpenDuetSolo();
   return rows.map((row) => {
     const target = resolveTarget(row.target);
-    const live = row.status === "working" || row.status === "needs-input";
+    const live =
+      row.status === "working" || row.status === "needs-input" || row.status === "scheduled";
     const stopTarget = live && props.hostAvailable ? soloStopTarget(row) : null;
     const content = (
       <DuetDetailsSoloRow
         environmentId={environmentId}
         row={row}
+        machineLabel={
+          row.target === null || row.target.environmentId === environmentId
+            ? null
+            : (row.subagent?.remoteChild?.label ??
+              target?.linked?.label ??
+              presentationById.get(row.target.environmentId)?.entry.target.label ??
+              null)
+        }
         hostAvailable={props.hostAvailable}
         nowMs={props.nowMs}
         onPress={
@@ -208,6 +219,8 @@ function soloStopTarget(row: CaptainTaskRow): OverviewSubagentStopTarget | null 
 function DuetDetailsSoloRow(props: {
   readonly environmentId: EnvironmentId;
   readonly row: CaptainTaskRow & { readonly finishedAtMs?: number };
+  /** The Duet host's name for a remote Solo's machine, which this app may not reach. */
+  readonly machineLabel: string | null;
   readonly hostAvailable: boolean;
   readonly nowMs: number;
   readonly onPress: (() => void) | undefined;
@@ -268,16 +281,33 @@ function DuetDetailsSoloRow(props: {
               }
             : status === "offline"
               ? { color: tokens.cardMuted, label: gt({ context: "Solo row status" })`Offline` }
-              : status === "done" || status === "ready"
+              : (status === "done" || status === "ready") && row.resultReady === true
                 ? {
                     color: tokens.readyText,
                     label: finishedAt
                       ? gt({
-                          context: "Solo status with its finish time",
-                        })`Done ${{ time: finishedAt }}`
-                      : gt({ context: "Solo row status" })`Done`,
+                          context: "Solo status with its finish time, a result waits for review",
+                        })`Result ready ${{ time: finishedAt }}`
+                      : gt({ context: "Solo row status, a result waits for review" })`Result ready`,
                   }
-                : { color: tokens.cardMuted, label: gt({ context: "Solo row status" })`Pending` };
+                : status === "done" || status === "ready"
+                  ? {
+                      color: tokens.readyText,
+                      label: finishedAt
+                        ? gt({
+                            context: "Solo status with its finish time",
+                          })`Done ${{ time: finishedAt }}`
+                        : gt({ context: "Solo row status" })`Done`,
+                    }
+                  : status === "scheduled"
+                    ? {
+                        color: tokens.cardMuted,
+                        label: gt({ context: "Solo row status, accepted but not started" })`Queued`,
+                      }
+                    : {
+                        color: tokens.cardMuted,
+                        label: gt({ context: "Solo row status" })`Pending`,
+                      };
   const usedTokens = cachedSoloTokens(row.target);
   const tokenLabel =
     usedTokens === null ? null : gt`${{ count: formatTokenCount(usedTokens) }} tokens`;
@@ -317,16 +347,16 @@ function DuetDetailsSoloRow(props: {
         <Text numberOfLines={1} className="font-t3-semibold" style={{ fontSize: 15 }}>
           {row.title}
         </Text>
-        {model ? (
+        {model || props.machineLabel ? (
           <View className="flex-row items-center gap-1">
             <Text
               numberOfLines={1}
               className="shrink"
               style={{ fontSize: 13, color: tokens.cardMuted }}
             >
-              {model}
+              {[props.machineLabel, model].filter(Boolean).join(" · ")}
             </Text>
-            <SoloSpeedBolt row={row} tint={tokens.cardMuted} />
+            {model ? <SoloSpeedBolt row={row} tint={tokens.cardMuted} /> : null}
           </View>
         ) : null}
       </View>
