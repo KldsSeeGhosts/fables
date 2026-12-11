@@ -13,7 +13,7 @@ import { environmentThreadDetails, environmentThreadShells } from "../../state/t
 import { DuetProfilePortrait } from "../captains/DuetCreature";
 import { DuetEmblemMotion } from "../captains/DuetEmblemMotion";
 import { useDuetStatusAppearance } from "../captains/DuetProfileChrome";
-import { useDuetTokens } from "../captains/useDuetTokens";
+import { useDuetDetailsSky, useDuetTokens } from "../captains/useDuetTokens";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import {
   createDuetConversationActivityAtom,
@@ -32,7 +32,7 @@ const CREATURE_SIZE = 32;
 const TOP_GAP = 2;
 const STATUS_GAP = 3;
 const STATUS_SHADOW_ALLOWANCE = 4;
-const statusPillHeight = (fontScale: number) => Math.ceil(28 * fontScale);
+const statusPillHeight = (fontScale: number) => Math.ceil(38 * fontScale);
 
 // The static disc keeps transcript text from showing through behind the creature.
 const CIRCLE_STYLE = {
@@ -85,8 +85,10 @@ export function DuetConversationHero({
   const activityLabel = step === null ? null : messages(step.message);
   const icon = step?.icon ?? (kind === "approval" ? "lock" : kind === "input" ? "message" : null);
   const status = useDuetStatusAppearance(kind, activityLabel);
+  const symbol = icon === null ? status.badge : workLogSymbols[icon];
   const label = activityLabel ?? status.label;
   const tokens = useDuetTokens();
+  const sky = useDuetDetailsSky();
   const { fontScale } = useWindowDimensions();
   const height = useDuetConversationHeroHeight();
   const { themeAppearance } = useAppearancePreferences();
@@ -138,35 +140,34 @@ export function DuetConversationHero({
         </View>
         {kind === "quiet" ? null : (
           <View
-            className="max-w-full items-center justify-center rounded-full border px-5"
+            className="max-w-full flex-row items-center gap-2 rounded-full border px-3"
             style={{
               marginTop: STATUS_GAP,
+              width: 184 * fontScale,
               height: statusPillHeight(fontScale),
-              backgroundColor: tokens.panelFill,
-              borderColor: tokens.panelBorder,
+              backgroundColor: sky.meters,
+              borderColor: sky.metersRim,
               boxShadow: tokens.panelShadow,
             }}
           >
-            <View
-              className="absolute start-2 size-[6px] rounded-full"
-              style={{ backgroundColor: status.dot }}
-            />
-            <View className="max-w-full flex-row items-center gap-0.5">
-              <AppText
-                className="shrink text-center text-[11px]/[12px] font-medium"
-                style={{ color: tokens.foreground }}
-                numberOfLines={1}
-              >
-                {captain.name}
-              </AppText>
-              <SymbolView name="chevron.right" size={8} tintColor={tokens.foreground} />
-            </View>
-            <View className="max-w-full flex-row items-center gap-1">
-              {icon === null ? null : (
-                <SymbolView name={workLogSymbols[icon]} size={9} tintColor={tokens.foreground} />
+            <View className="size-4 items-center justify-center">
+              {symbol === null ? null : (
+                <SymbolView name={symbol} size={16} tintColor={status.color} />
               )}
+            </View>
+            <View className="min-w-0 flex-1">
+              <View className="flex-row items-center gap-0.5">
+                <AppText
+                  className="shrink text-[12px]/[14px] font-semibold"
+                  style={{ color: tokens.foreground }}
+                  numberOfLines={1}
+                >
+                  {captain.name}
+                </AppText>
+                <SymbolView name="chevron.right" size={9} tintColor={tokens.cardMuted} />
+              </View>
               <AppText
-                className="shrink text-center text-[11px]/[12px]"
+                className="text-[12px]/[14px] opacity-80"
                 style={{ color: tokens.foreground }}
                 numberOfLines={1}
               >
