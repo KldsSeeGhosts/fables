@@ -129,10 +129,18 @@ html:root[data-app-shell="duet"] {
 
   /* The pane's rows read as one family with the groups they sit in. Its head takes a band of
      the sidebar's deep dusk, a fixed Fables hue, so it reads the same in every theme. */
+  [data-thread-details-pane],
+  [data-captain-hero-live] {
+    --chorus-sky: #4f48b5;
+
+    @variant dark {
+      --chorus-sky: #aaa4f6;
+    }
+  }
+
   [data-thread-details-pane] {
     --muted-foreground: var(--duet-details-popover-muted);
     --dim-foreground: var(--duet-details-popover-muted);
-    --chorus-sky: #4f48b5;
     --details-sky-band: color-mix(in oklab, var(--chorus-sky) 15%, var(--background));
     --details-identity-ring: var(--details-sky-band);
     --details-chip-fill: color-mix(in oklab, var(--chorus-sky) 9%, var(--duet-card));
@@ -146,16 +154,20 @@ html:root[data-app-shell="duet"] {
       var(--background);
 
     @variant dark {
-      --chorus-sky: #aaa4f6;
       --details-sky-band: color-mix(in oklab, var(--chorus-sky) 12%, var(--background));
       --details-chip-fill: color-mix(in oklab, var(--chorus-sky) 10%, var(--duet-card));
       --details-chip-hover: color-mix(in oklab, var(--chorus-sky) 16%, var(--duet-card));
     }
   }
 
-  [data-details-meters] {
+  [data-details-meters],
+  [data-captain-hero-live] {
     border: 1px solid color-mix(in oklab, var(--chorus-sky) 16%, transparent);
     background: color-mix(in oklab, var(--chorus-sky) 6%, var(--background));
+  }
+
+  [data-captain-hero-live]:hover {
+    background: color-mix(in oklab, var(--chorus-sky) 12%, var(--background));
   }
 
   /* A Solo waiting on the user keeps a warm wash in the list, as its chip does. */

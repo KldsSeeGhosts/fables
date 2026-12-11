@@ -127,7 +127,7 @@
 [data-chat-header]:has(> [data-captain-header-root]) + * {
   --captain-hero-top: max(8px, calc((var(--workspace-topbar-height) - 2.75rem) / 2));
   --captain-hero-gap: 0.5rem;
-  --captain-hero-status-height: 2rem;
+  --captain-hero-status-height: 2.375rem;
 }
 
 @container captain-chat (width < 40rem) {
@@ -156,6 +156,18 @@
   left: calc(50% + var(--chat-header-lane-center-offset, 0px));
   pointer-events: none;
   transform: translateX(-50%);
+}
+
+[data-captain-hero-live] > svg {
+  color: var(--duet-working-text);
+}
+
+[data-captain-hero-live="waiting"] > svg {
+  color: var(--duet-needs-input-text);
+}
+
+[data-captain-hero-live][data-celebrating] > svg {
+  color: var(--duet-ready-text);
 }
 
 @keyframes captain-hero-live-in {

@@ -673,7 +673,7 @@ it("leaves Close out of the title menu when the Duet's only neighbor is its own 
   }
 });
 
-it("centers the activity pill and cross-fades its step labels at their own widths", async () => {
+it("keeps the activity pill centered and the same size through a step crossfade", async () => {
   await using _viewport = await desktopViewport();
   duetShell.enabled = true;
   captainState.enabled = true;
@@ -691,9 +691,6 @@ it("centers the activity pill and cross-fades its step labels at their own width
     expect(pill("outgoing")).toBeNull();
     expect(pill("current")?.textContent).toBe("Running a command");
     const button = screen.getByRole("button", { name: "Maria Running a command" }).element();
-    expect(button.querySelector("[data-captain-hero-live-dot]")?.className).toContain(
-      "--duet-working",
-    );
     const pillBox = button.getBoundingClientRect();
     const heroBox = hero.getBoundingClientRect();
     expect(pillBox.left + pillBox.width / 2).toBeCloseTo(heroBox.left + heroBox.width / 2, 0);
@@ -726,15 +723,15 @@ it("centers the activity pill and cross-fades its step labels at their own width
     expect(hero.querySelectorAll("[data-captain-hero-live-label]")).toHaveLength(2);
     expect(outgoing?.textContent).toBe("Running a command");
     expect(current?.textContent).toBe("Reading a.ts");
-    expect(outgoing?.getBoundingClientRect().width).toBeGreaterThan(
-      current?.getBoundingClientRect().width ?? 0,
-    );
+    expect(button.getBoundingClientRect().width).toBe(pillBox.width);
 
     await act(() => vi.advanceTimersByTimeAsync(220));
 
     expect(hero.querySelectorAll("[data-captain-hero-live-label]")).toHaveLength(1);
     expect(pill("outgoing")).toBeNull();
     expect(pill("current")?.textContent).toBe("Reading a.ts");
+    expect(button.getBoundingClientRect().width).toBe(pillBox.width);
+    expect(button.getBoundingClientRect().height).toBe(pillBox.height);
   } finally {
     duetShell.enabled = false;
     captainState.enabled = false;

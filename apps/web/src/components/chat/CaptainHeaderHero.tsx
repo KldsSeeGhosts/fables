@@ -13,6 +13,7 @@ import {
   ChevronRightIcon,
   Columns2Icon,
   CopyXIcon,
+  EllipsisIcon,
   Layers2Icon,
   LinkIcon,
   MaximizeIcon,
@@ -48,7 +49,6 @@ import {
 import { useLayoutStore } from "../../layout/layoutStore";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { duetTabHasNeighbor } from "./PanelLayoutControls";
-import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 
 import { CaptainAvatar, type CaptainAvatarState } from "../captains/CaptainAvatar";
@@ -60,7 +60,6 @@ import {
   duetAvatar,
 } from "@t3tools/client-runtime/state/captain-palette";
 import { CaptainResetDialog } from "../captains/CaptainResetButton";
-import { duetStatusDotClass, type DuetProfileStatus } from "../captains/DuetProfileCards";
 import {
   Menu,
   MenuItem,
@@ -75,6 +74,7 @@ import {
   MenuSubTrigger,
   MenuTrigger,
 } from "../ui/menu";
+import { Text } from "../ui/text";
 import { toastManager } from "../ui/toast";
 import { useDuetThreadStatus } from "./DuetThreadStatus";
 import { WorkEntryIcon, type WorkEntryIconName } from "./TimelineToolActivityIcon";
@@ -396,21 +396,6 @@ export function CaptainHeaderTitleMenu({
   );
 }
 
-function heroPillStatus(state: DuetOrbState, celebrating: boolean): DuetProfileStatus {
-  switch (state) {
-    case "working":
-      return "working";
-    case "waiting":
-      return "input";
-    case "failed":
-      return "failed";
-    case "offline":
-      return "offline";
-    case "idle":
-      return celebrating ? "done" : "quiet";
-  }
-}
-
 function CaptainHeaderLiveStatus({
   name,
   status,
@@ -427,34 +412,38 @@ function CaptainHeaderLiveStatus({
           type="button"
           data-captain-hero-live={status.state}
           onClick={() => openThreadDetails(threadRef)}
-          className="pointer-events-auto absolute start-1/2 top-full mt-(--captain-hero-gap) flex h-(--captain-hero-status-height) w-max max-w-[min(18rem,calc(100cqi-1rem))] -translate-x-1/2 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-full border border-(--duet-panel-border,var(--border)) bg-(--duet-panel-fill,var(--background)) px-5 text-meta leading-tight whitespace-nowrap text-foreground shadow-(--duet-panel-shadow,var(--shadow-md)) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring rtl:translate-x-1/2"
+          data-celebrating={status.celebrating || undefined}
+          className="pointer-events-auto absolute start-1/2 top-full mt-(--captain-hero-gap) flex h-(--captain-hero-status-height) w-[11.5rem] max-w-[calc(100cqi-1rem)] -translate-x-1/2 cursor-pointer items-center gap-2 overflow-hidden rounded-full px-3 text-start text-meta leading-3.5 whitespace-nowrap text-foreground shadow-(--duet-panel-shadow,var(--shadow-md)) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring rtl:translate-x-1/2"
         >
-          <span
-            data-captain-hero-live-dot=""
-            className={cn(
-              "absolute inset-s-2 top-1/2 size-1.5 -translate-y-1/2 rounded-full",
-              duetStatusDotClass(heroPillStatus(status.state, status.celebrating)),
-            )}
-          />
-          <span className="flex max-w-full items-center gap-0.5">
-            <span className="truncate">{name}</span>
-            <ChevronRightIcon aria-hidden className="size-3 shrink-0 rtl:rotate-180" />
-          </span>
-          <span className="grid max-w-full items-center justify-items-center">
-            {status.liveOutgoing !== null ? (
-              <CaptainHeroLiveStep
-                key={`outgoing-${status.liveOutgoing.label}`}
-                layer="outgoing"
-                label={status.liveOutgoing.label}
-                icon={status.liveOutgoing.icon}
-              />
-            ) : null}
-            <CaptainHeroLiveStep
-              key={status.liveLabel}
-              layer="current"
-              label={status.liveLabel}
-              icon={status.liveIcon}
+          {status.liveIcon === null ? (
+            <EllipsisIcon aria-hidden className="size-4 shrink-0" />
+          ) : (
+            <WorkEntryIcon
+              name={DUET_ACTIVITY_ICONS[status.liveIcon]}
+              className="size-4 shrink-0"
             />
+          )}
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="flex items-center gap-0.5">
+              <Text variant="meta" emphasis truncate>
+                {name}
+              </Text>
+              <ChevronRightIcon aria-hidden className="size-3 shrink-0 opacity-65 rtl:rotate-180" />
+            </span>
+            <span className="grid grid-cols-1 opacity-80">
+              {status.liveOutgoing !== null ? (
+                <CaptainHeroLiveStep
+                  key={`outgoing-${status.liveOutgoing.label}`}
+                  layer="outgoing"
+                  label={status.liveOutgoing.label}
+                />
+              ) : null}
+              <CaptainHeroLiveStep
+                key={status.liveLabel}
+                layer="current"
+                label={status.liveLabel}
+              />
+            </span>
           </span>
         </button>
       ) : null}
@@ -465,25 +454,14 @@ function CaptainHeaderLiveStatus({
   );
 }
 
-function CaptainHeroLiveStep({
-  layer,
-  label,
-  icon,
-}: {
-  layer: "current" | "outgoing";
-  label: string;
-  icon: DuetActivityIcon | null;
-}) {
+function CaptainHeroLiveStep({ layer, label }: { layer: "current" | "outgoing"; label: string }) {
   return (
     <span
       aria-hidden={layer === "outgoing" ? true : undefined}
       data-captain-hero-live-label={layer}
-      className="col-start-1 row-start-1 flex min-w-0 max-w-full items-center gap-1"
+      className="col-start-1 row-start-1 truncate"
     >
-      {icon === null ? null : (
-        <WorkEntryIcon name={DUET_ACTIVITY_ICONS[icon]} className="size-3 shrink-0" />
-      )}
-      <span className="truncate">{label}</span>
+      {label}
     </span>
   );
 }
