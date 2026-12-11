@@ -78,7 +78,12 @@ function setup() {
         shells(scopeKey(ref)),
         presentThreadShell(
           ref.environmentId,
-          makeRawThreadShell({ id: ref.threadId, latestRunId: runId, ...overrides }),
+          makeRawThreadShell({
+            id: ref.threadId,
+            latestRunId: runId,
+            activeRunId: runId,
+            ...overrides,
+          }),
         ),
       ),
     project: (ref: ScopedThreadRef, items: ReadonlyArray<OrchestrationV2TurnItem>) => {
@@ -178,12 +183,12 @@ it("reads activity from the opened conversation before timeline visibility filte
       input: { filePath: "a.ts", locations: [{ filePath: "b.ts" }] },
     },
   ]);
-  expect(status.read(current).label).toBe("Reading files");
+  expect(status.read(current).label).toBe("Reading a.ts");
   status.project(current, [
     { ...activeItem(current.threadId, "exec"), type: "command_execution", input: "vp test" },
   ]);
-  expect(status.read(current).label).toBe("Running a command");
-  expect(status.read(current, { workingSolos: 2 }).label).toBe("Working on 2 Solos");
+  expect(status.read(current).label).toBe("Running vp test");
+  expect(status.read(current, { workingSolos: 2 }).label).toBe("Running vp test");
   expect(status.read(earlier).label).toBe("Searching the codebase");
 });
 
@@ -204,10 +209,13 @@ it("puts offline and archive before attention, then resets to the current activi
     status.read(current, { workingSolos: 3, captainArchived: true, connected: false }).kind,
   ).toBe("offline");
   expect(status.read(current, { captainArchived: true }).kind).toBe("archived");
-  expect(status.read(current, { workingSolos: 3 }).kind).toBe("approval");
+  expect(status.read(current, { workingSolos: 3 })).toEqual({
+    kind: "approval",
+    label: "Needs your approval to continue",
+  });
   status.shell(current, { status: "running" });
   expect(status.read(current, { solosNeedingInput: 1 }).kind).toBe("input");
-  expect(status.read(current)).toEqual({ kind: "working", label: "Editing files" });
+  expect(status.read(current)).toEqual({ kind: "working", label: "Editing math.ts" });
   status.shell(current, { status: "running", archivedAt: now });
   expect(status.read(current).kind).toBe("archived");
   status.shell(current, { status: "failed", latestRunCompletedAt: now, lastVisitedAt: null });
@@ -248,4 +256,48 @@ it("does not notify the header on streamed tokens or output that leaves the acti
   status.project(current, [assistant, { ...command, output: "one line", updatedAt: later }]);
   expect(listener).toHaveBeenCalledTimes(1);
   unsubscribe();
+});
+
+it("puts attention and a blocking Solo wait above the tool and reasoning heading", () => {
+  using status = setup();
+  const reasoning = {
+    ...activeItem(current.threadId, "reasoning"),
+    type: "reasoning",
+    text: "**Tracing History navigation**\n\nChecking the routes.",
+    streaming: true,
+  } as const;
+  const command = {
+    ...activeItem(current.threadId, "command"),
+    type: "command_execution",
+    input: "vp test",
+  } as const;
+  const delegate = {
+    ...activeItem(current.threadId, "delegate"),
+    type: "dynamic_tool",
+    toolName: "mcp__t3_code__delegate_task",
+    input: { title: "Review History", mode: "wait" },
+  } as const;
+
+  status.shell(current, { status: "running", blockedOnThreadWait: true });
+  status.project(current, [reasoning, command, delegate]);
+  expect(status.read(current).label).toBe('Waiting on "Review History"');
+  status.shell(current, {
+    status: "running",
+    blockedOnThreadWait: true,
+    pendingRuntimeRequest: {
+      id: RuntimeRequestId.make("question"),
+      kind: "user_input",
+      createdAt: now,
+    },
+  });
+  expect(status.read(current).label).toBe("Has a question for you");
+  status.shell(current, { status: "running" });
+  status.project(current, [reasoning, command]);
+  expect(status.read(current, { workingSolos: 2 }).label).toBe("Running vp test");
+  status.project(current, [reasoning]);
+  expect(status.read(current, { workingSolos: 2 }).label).toBe("Tracing History navigation");
+  const listener = vi.fn();
+  status.subscribe(current, listener);
+  status.project(current, [{ ...reasoning, text: reasoning.text + " More details." }]);
+  expect(listener).not.toHaveBeenCalled();
 });

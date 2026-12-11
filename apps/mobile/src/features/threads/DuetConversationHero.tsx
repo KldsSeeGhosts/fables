@@ -4,6 +4,7 @@ import type { Captain, ScopedThreadRef } from "@t3tools/contracts";
 import { use } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useGT, useMessages } from "gt-react-native";
+import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { connectedEnvironmentIdsAtom } from "../../state/presentation";
@@ -80,10 +81,9 @@ export function DuetConversationHero({
     workingSolos,
     solosNeedingInput,
   });
-  const status = useDuetStatusAppearance(
-    kind,
-    workingMessage === null ? null : messages(workingMessage),
-  );
+  const activityLabel = workingMessage === null ? null : messages(workingMessage);
+  const status = useDuetStatusAppearance(kind, activityLabel);
+  const label = activityLabel ?? status.label;
   const tokens = useDuetTokens();
   const { fontScale } = useWindowDimensions();
   const height = useDuetConversationHeroHeight();
@@ -99,7 +99,7 @@ export function DuetConversationHero({
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={gt`${{ name: captain.name }} profile, ${{ status: status.label }}`}
+        accessibilityLabel={gt`${{ name: captain.name }} profile, ${{ status: label }}`}
         onPress={onPress}
         className="max-w-[80%] items-center px-3"
       >
@@ -136,7 +136,7 @@ export function DuetConversationHero({
         </View>
         {kind === "quiet" ? null : (
           <View
-            className="max-w-full flex-row items-center gap-1.5 rounded-full border px-3"
+            className="max-w-full items-center justify-center rounded-full border px-5"
             style={{
               marginTop: STATUS_GAP,
               height: statusPillHeight(fontScale),
@@ -146,16 +146,33 @@ export function DuetConversationHero({
             }}
           >
             <View
-              className="size-[6px] shrink-0 rounded-full"
+              className="absolute start-2 size-[6px] rounded-full"
               style={{ backgroundColor: status.dot }}
             />
-            <AppText
-              className="shrink text-center text-sm"
-              style={{ color: tokens.foreground }}
-              numberOfLines={1}
-            >
-              {status.label}
-            </AppText>
+            <View className="max-w-full flex-row items-center gap-0.5">
+              <AppText
+                className="shrink text-center text-[11px]/[12px] font-medium"
+                style={{ color: tokens.foreground }}
+                numberOfLines={1}
+              >
+                {captain.name}
+              </AppText>
+              <SymbolView name="chevron.right" size={8} tintColor={tokens.foreground} />
+            </View>
+            <View className="max-w-full flex-row items-center gap-1">
+              <SymbolView
+                name={{ ios: "wrench", android: "build" }}
+                size={9}
+                tintColor={tokens.foreground}
+              />
+              <AppText
+                className="shrink text-center text-[11px]/[12px]"
+                style={{ color: tokens.foreground }}
+                numberOfLines={1}
+              >
+                {label}
+              </AppText>
+            </View>
           </View>
         )}
       </Pressable>

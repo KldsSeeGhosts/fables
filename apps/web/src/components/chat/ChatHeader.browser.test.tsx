@@ -11,7 +11,7 @@ const duetShell = vi.hoisted(() => ({ enabled: false }));
 const captainState = vi.hoisted(() => ({ enabled: false }));
 const captainConnection = vi.hoisted(() => ({ disconnected: false }));
 const workingThreads = vi.hoisted(() => new Set<string>());
-const reasoningThreads = vi.hoisted(() => new Set<string>());
+const readingThreads = vi.hoisted(() => new Set<string>());
 const resetConversation = vi.hoisted(() => vi.fn());
 vi.mock(import("../../hooks/duetShell"), () => ({
   isDuetShellEnabled: () => duetShell.enabled,
@@ -65,11 +65,23 @@ vi.mock(import("../../state/entities"), async (importOriginal) => {
           }
         : null) as never,
     useQuietThreadProjection: ((ref: { threadId: string } | null) =>
-      ref !== null && reasoningThreads.has(ref.threadId)
+      ref !== null && readingThreads.has(ref.threadId)
         ? {
             projection: {
               ...makeThreadProjectionFixture(),
-              visibleTurnItems: makeStreamingWorkTimelineFixture("reasoning").visibleTurnItems,
+              turnItems: makeStreamingWorkTimelineFixture("reasoning").visibleTurnItems.flatMap(
+                ({ item }) =>
+                  item.type === "reasoning"
+                    ? [
+                        {
+                          ...item,
+                          type: "dynamic_tool",
+                          toolName: "Read",
+                          input: { path: "src/a.ts" },
+                        },
+                      ]
+                    : [],
+              ),
             },
           }
         : null) as never,
@@ -661,13 +673,13 @@ it("leaves Close out of the title menu when the Duet's only neighbor is its own 
   }
 });
 
-it("cross-fades the outgoing and current live status pills at their own widths", async () => {
+it("centers the activity pill and cross-fades its step labels at their own widths", async () => {
   await using _viewport = await desktopViewport();
   duetShell.enabled = true;
   captainState.enabled = true;
   workingThreads.clear();
   workingThreads.add("captain:maria:0");
-  reasoningThreads.clear();
+  readingThreads.clear();
   try {
     using _timers = fakeTimers();
     vi.setSystemTime(0);
@@ -678,15 +690,16 @@ it("cross-fades the outgoing and current live status pills at their own widths",
 
     expect(pill("outgoing")).toBeNull();
     expect(pill("current")?.textContent).toBe("Running a command");
-    expect(pill("current")?.querySelector("[data-captain-hero-live-dot]")?.className).toContain(
+    const button = screen.getByRole("button", { name: "Maria Running a command" }).element();
+    expect(button.querySelector("[data-captain-hero-live-dot]")?.className).toContain(
       "--duet-working",
     );
-    const pillBox = pill("current")!.getBoundingClientRect();
+    const pillBox = button.getBoundingClientRect();
     const heroBox = hero.getBoundingClientRect();
     expect(pillBox.left + pillBox.width / 2).toBeCloseTo(heroBox.left + heroBox.width / 2, 0);
     const assertClearance = () => {
       const creature = hero.querySelector("[data-captain-avatar]")!.getBoundingClientRect();
-      const status = pill("current")!.getBoundingClientRect();
+      const status = button.getBoundingClientRect();
       const firstMessage = screen.getByText("First message").element().getBoundingClientRect();
       expect(status.top).toBeGreaterThan(creature.bottom);
       expect(firstMessage.top).toBeGreaterThan(status.bottom);
@@ -704,29 +717,29 @@ it("cross-fades the outgoing and current live status pills at their own widths",
     );
     expect(hero.querySelector(".working-status-shine")).toBeNull();
 
-    reasoningThreads.add("captain:maria:0");
+    readingThreads.add("captain:maria:0");
     vi.setSystemTime(1_000);
     await screen.rerender(duetHeader("captain:maria:0", "Maria"));
 
     const outgoing = pill("outgoing");
     const current = pill("current");
-    expect(hero.querySelectorAll("[data-captain-hero-live]")).toHaveLength(2);
+    expect(hero.querySelectorAll("[data-captain-hero-live-label]")).toHaveLength(2);
     expect(outgoing?.textContent).toBe("Running a command");
-    expect(current?.textContent).toBe("Thinking");
+    expect(current?.textContent).toBe("Reading a.ts");
     expect(outgoing?.getBoundingClientRect().width).toBeGreaterThan(
       current?.getBoundingClientRect().width ?? 0,
     );
 
     await act(() => vi.advanceTimersByTimeAsync(220));
 
-    expect(hero.querySelectorAll("[data-captain-hero-live]")).toHaveLength(1);
+    expect(hero.querySelectorAll("[data-captain-hero-live-label]")).toHaveLength(1);
     expect(pill("outgoing")).toBeNull();
-    expect(pill("current")?.textContent).toBe("Thinking");
+    expect(pill("current")?.textContent).toBe("Reading a.ts");
   } finally {
     duetShell.enabled = false;
     captainState.enabled = false;
     workingThreads.clear();
-    reasoningThreads.clear();
+    readingThreads.clear();
   }
 });
 

@@ -14484,5 +14484,18 @@
   "b69448db9ed41631": "Same as other threads",
   "4adf676eba86b357": "In Duets",
   "33e8919ab260d875": "Choose a different tool-call view for a Duet's current and earlier conversations. Solo and other subagent threads keep the main setting.",
-  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show."
+  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
+  "c81ac18afc6b9b16": ["Running ", ["command"]],
+  "4b86c15f4e6a1f7a": ["Searching for \"", ["query"], "\""],
+  "c5caf45dc2269abf": ["Delegating \"", ["title"], "\""],
+  "e4f4e24405bf420f": ["Reading ", ["file"]],
+  "dd9047fb930aa026": ["Editing ", ["file"]],
+  "a458bca4824260f9": ["Using ", ["tool"]],
+  "0023e2429fec1892": "Needs your approval to run a command",
+  "f4807632a8d76086": "Needs your approval to read files",
+  "3079cd48d1947001": "Needs your approval to edit files",
+  "40edefa591aac8df": "Needs your approval to use a tool",
+  "a7d9ba24105b26d6": "Needs your approval to continue",
+  "cc1757e88a8e6d3a": "Has a question for you",
+  "980dd1e10f0fba5c": ["Waiting on \"", ["title"], "\""]
 }

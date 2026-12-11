@@ -38,7 +38,9 @@ export function resolveDuetActivityLabel(
   resolve: MessageResolver = m,
 ): string {
   if (input.state === "offline") return resolve(msg("Offline"));
-  if (input.state === "waiting") return resolve(msg("Waiting for you"));
+  if (input.state === "waiting" && !input.pendingApproval && !input.pendingQuestion) {
+    return resolve(msg("Waiting for you"));
+  }
   if (input.state === "idle" || input.state === "failed") return resolve(msg("Idle"));
   return resolve(duetActivityMessage(input));
 }

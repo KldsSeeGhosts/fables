@@ -94,7 +94,7 @@ describe("resolveDuetActivityLabel", () => {
     {
       name: "reads one file",
       item: { type: "dynamic_tool", toolName: "Read", input: { filePath: "a.ts" } },
-      label: "Reading a file",
+      label: "Reading a.ts",
     },
     {
       name: "reads several files",
@@ -103,7 +103,7 @@ describe("resolveDuetActivityLabel", () => {
         toolName: "Read",
         input: { filePath: "a.ts", locations: [{ filePath: "b.ts" }] },
       },
-      label: "Reading files",
+      label: "Reading a.ts",
     },
     {
       name: "edits files",
@@ -113,7 +113,7 @@ describe("resolveDuetActivityLabel", () => {
     {
       name: "runs a command",
       item: { type: "command_execution", input: "pnpm test" },
-      label: "Running a command",
+      label: "Running pnpm test",
     },
     {
       name: "searches the codebase",
@@ -154,14 +154,38 @@ describe("resolveDuetActivityLabel", () => {
     expect(resolveDuetActivityLabel({ ...base, activeTurnItem: item })).toBe(label);
   });
 
-  it("counts active delegated tasks before turn items", () => {
+  it("puts the Duet tool before active delegated tasks", () => {
     expect(
       resolveDuetActivityLabel({
         ...base,
         activeChildren: 3,
         activeTurnItem: { type: "command_execution", input: "pnpm test" },
       }),
-    ).toBe("Working on 3 tasks");
+    ).toBe("Running pnpm test");
+  });
+
+  it("uses specific attention, wait, and reasoning labels", () => {
+    const step = {
+      ...base,
+      activeTurnItem: { type: "command_execution", input: "vp test" },
+      reasoningHeading: "Checking History navigation",
+      waitingOnSolo: { title: "Review History" },
+    };
+    expect(resolveDuetActivityLabel({ ...step, state: "waiting", pendingQuestion: true })).toBe(
+      "Has a question for you",
+    );
+    expect(
+      resolveDuetActivityLabel({
+        ...step,
+        state: "waiting",
+        pendingApproval: { kind: "file-change" },
+      }),
+    ).toBe("Needs your approval to edit files");
+    expect(resolveDuetActivityLabel(step)).toBe('Waiting on "Review History"');
+    expect(resolveDuetActivityLabel({ ...step, waitingOnSolo: null })).toBe("Running vp test");
+    expect(resolveDuetActivityLabel({ ...step, waitingOnSolo: null, activeTurnItem: null })).toBe(
+      "Checking History navigation",
+    );
   });
 
   it.each([

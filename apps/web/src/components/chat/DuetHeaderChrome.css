@@ -127,7 +127,7 @@
 [data-chat-header]:has(> [data-captain-header-root]) + * {
   --captain-hero-top: max(8px, calc((var(--workspace-topbar-height) - 2.75rem) / 2));
   --captain-hero-gap: 0.5rem;
-  --captain-hero-status-height: 1.75rem;
+  --captain-hero-status-height: 2rem;
 }
 
 @container captain-chat (width < 40rem) {

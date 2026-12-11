@@ -1,8 +1,13 @@
 import { duetRowStatus, type DuetRowStatus } from "@t3tools/client-runtime/state/captains";
-import { duetActivityMessage } from "@t3tools/client-runtime/state/duet-activity";
+import {
+  createDuetReasoningHeadingAtom,
+  duetActivityMessage,
+  selectDuetActivity,
+} from "@t3tools/client-runtime/state/duet-activity";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import {
   threadRuntimeIsActive,
+  type EnvironmentThread,
   type EnvironmentThreadShell,
   type EnvironmentThreadStructure,
   type ThreadStructure,
@@ -11,7 +16,7 @@ import {
   deriveLatestThreadRun,
   deriveThreadStructureRuntime,
 } from "@t3tools/client-runtime/state/thread-execution";
-import { isOrchestrationV2WorkActive, type ScopedThreadRef } from "@t3tools/contracts";
+import { isOrchestrationV2WorkActive, type RunId, type ScopedThreadRef } from "@t3tools/contracts";
 import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import { Atom } from "effect/reactivity";
@@ -22,16 +27,16 @@ export type DuetConversationStatusKind = DuetRowStatus | "archived" | "offline";
 type ConversationActivity = {
   readonly kind: Exclude<DuetConversationStatusKind, "offline">;
   readonly activity: string | Msg | null;
-  readonly activeChildren: number;
 };
 
 function conversationActivity(
   shell: EnvironmentThreadShell | null,
   projection: ThreadStructure | null,
   lastVisitedAt: DateTime.Utc | null,
+  getReasoningHeading: (runId: RunId) => string | null,
 ): ConversationActivity {
   if (shell?.archivedAt != null || projection?.thread.archivedAt != null) {
-    return { kind: "archived", activity: null, activeChildren: 0 };
+    return { kind: "archived", activity: null };
   }
   const latestRun =
     shell?.latestRun ?? (projection === null ? null : deriveLatestThreadRun(projection));
@@ -87,40 +92,60 @@ function conversationActivity(
     ),
     working: threadRuntimeIsActive(runtime) || activeChildren > 0 || backgroundTasks.length > 0,
   });
-  if (kind !== "working") return { kind, activity: null, activeChildren: 0 };
-  // This projection predates the timeline's tool-visibility and Zen filters.
-  const activeTurnItem =
-    projection?.visibleTurnItems.findLast(({ item }) => isOrchestrationV2WorkActive(item.status))
-      ?.item ?? null;
+  if (kind !== "working" && kind !== "approval" && kind !== "input") {
+    return { kind, activity: null };
+  }
+  const runId = runtime?.activeRunId ?? null;
+  const activity = selectDuetActivity(projection, {
+    runId,
+    blockedOnThreadWait: shell?.blockedOnThreadWait,
+    hasPendingApprovals,
+    hasPendingUserInput,
+    pendingRequestId: shell?.pendingRequestId,
+    pendingChildRequest: pendingSubagentRequest,
+    backgroundTasks,
+  });
+  if (kind !== "working" && !activity.pendingApproval && !activity.pendingQuestion) {
+    return { kind, activity: null };
+  }
   return {
     kind,
     activity: duetActivityMessage({
+      ...activity,
+      reasoningHeading:
+        kind === "working" &&
+        runId !== null &&
+        activity.activeTurnItem === null &&
+        activity.waitingOnSolo === null
+          ? getReasoningHeading(runId)
+          : null,
       runtimePhase: runtime?.status ?? null,
-      activeTurnItem,
       activeChildren,
       backgroundTasks,
     }),
-    activeChildren,
   };
 }
 
 export function createDuetConversationActivityAtom(input: {
   readonly quietThreadShellAtom: (ref: ScopedThreadRef) => Atom.Atom<EnvironmentThreadShell | null>;
+  readonly threadAtom: (ref: ScopedThreadRef) => Atom.Atom<EnvironmentThread | null>;
   readonly quietThreadAtom: (ref: ScopedThreadRef) => Atom.Atom<EnvironmentThreadStructure | null>;
   readonly lastVisitedAtAtom: (ref: ScopedThreadRef) => Atom.Atom<DateTime.Utc | null>;
 }) {
+  const reasoningHeadingAtom = createDuetReasoningHeadingAtom(input);
   const family = Atom.family((key: string) => {
     const ref = parseThreadKey(key);
     return Atom.make((get) => {
       const shell = get(input.quietThreadShellAtom(ref));
       const projection = get(input.quietThreadAtom(ref))?.projection ?? null;
       const lastVisitedAt = shell === null ? get(input.lastVisitedAtAtom(ref)) : null;
-      return conversationActivity(shell, projection, lastVisitedAt);
+      return conversationActivity(shell, projection, lastVisitedAt, (runId) =>
+        get(reasoningHeadingAtom(ref, runId)),
+      );
     }).pipe(
       Atom.withEquality<ConversationActivity>(
         (previous, next) =>
           previous.kind === next.kind &&
-          previous.activeChildren === next.activeChildren &&
           (previous.activity === next.activity ||
             (previous.activity !== null &&
               next.activity !== null &&
@@ -141,12 +166,11 @@ export function resolveDuetConversationStatus(input: {
   if (!input.connected) return { kind: "offline", activity: null };
   if (input.captainArchived || input.thread.kind === "archived")
     return { kind: "archived", activity: null };
-  if (input.solosNeedingInput > 0) return { kind: "input", activity: null };
   if (input.thread.kind === "approval" || input.thread.kind === "input") return input.thread;
+  if (input.solosNeedingInput > 0) return { kind: "input", activity: null };
 
   const { workingSolos, thread } = input;
-  // The tracked Solos can include the same children as the live projection.
-  if (workingSolos > 0 && workingSolos >= thread.activeChildren) {
+  if (workingSolos > 0 && thread.kind !== "working") {
     return {
       kind: "working",
       activity: msg`${plural({ count: workingSolos }, { one: part`Working on ${{ count: workingSolos }} Solo`, other: part`Working on ${{ count: workingSolos }} Solos` })}`,

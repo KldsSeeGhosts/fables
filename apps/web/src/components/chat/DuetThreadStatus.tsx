@@ -1,10 +1,17 @@
+import { useAtomValue } from "@effect/atom-react";
+import {
+  createDuetReasoningHeadingAtom,
+  selectDuetActivity,
+} from "@t3tools/client-runtime/state/duet-activity";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
 import { isOrchestrationV2WorkActive, type ScopedThreadRef } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 import { useMessages } from "gt-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { useEnvironment } from "~/state/environments";
 import { useQuietThreadProjection, useQuietThreadShell } from "~/state/entities";
+import { environmentThreadDetails } from "~/state/threads";
 
 import {
   advanceDuetLiveStatus,
@@ -16,6 +23,9 @@ import {
   type DuetLiveStatusMachine,
   type DuetLiveStatusOutput,
 } from "./duetStatus.logic";
+
+const reasoningHeadingAtom = createDuetReasoningHeadingAtom(environmentThreadDetails);
+const emptyHeadingAtom = Atom.make<string | null>(null);
 
 const hiddenLiveOutput: DuetLiveStatusOutput = {
   visible: false,
@@ -122,16 +132,31 @@ export function useDuetThreadStatus(threadRef: ScopedThreadRef) {
     activeChildren: activeChildren.length,
     failed: duetTurnFailed(shell?.latestRun),
   });
-  const activeTurnItem =
-    (projection?.visibleTurnItems ?? []).findLast((entry) =>
-      isOrchestrationV2WorkActive(entry.item.status),
-    )?.item ?? null;
   const runtimePhase = shell?.runtime?.status ?? null;
+  const runId = shell?.runtime?.activeRunId ?? null;
+  const activity = selectDuetActivity(projection, {
+    runId,
+    blockedOnThreadWait: shell?.blockedOnThreadWait,
+    hasPendingApprovals: shell?.hasPendingApprovals === true,
+    hasPendingUserInput: shell?.hasPendingUserInput === true,
+    pendingRequestId: shell?.pendingRequestId,
+    pendingChildRequest: shell?.pendingSubagentRequest,
+    backgroundTasks,
+  });
+  const reasoningHeading = useAtomValue(
+    state === "working" &&
+      runId !== null &&
+      activity.activeTurnItem === null &&
+      activity.waitingOnSolo === null
+      ? reasoningHeadingAtom(threadRef, runId)
+      : emptyHeadingAtom,
+  );
   const label = resolveDuetActivityLabel(
     {
       state,
       runtimePhase,
-      activeTurnItem,
+      ...activity,
+      reasoningHeading,
       activeChildren: activeChildren.length,
       backgroundTasks,
     },

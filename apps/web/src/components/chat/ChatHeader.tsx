@@ -394,7 +394,7 @@ export const ChatHeader = memo(function ChatHeader({
         className="flex min-w-0 flex-1 self-stretch"
         data-captain-header-root={captainHero ? "" : undefined}
       >
-        {captainHero ? <CaptainHeaderHero captain={captain} /> : null}
+        {captainHero ? <CaptainHeaderHero captain={captain} threadRef={activeThreadRef} /> : null}
         <div
           className={cn(
             "flex min-w-0 flex-1 items-center self-stretch",
