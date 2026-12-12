@@ -741,13 +741,9 @@ const make = Effect.gen(function* () {
         // cannot be reached, keeping this row visible is safer than hiding live work.
         yield* dismissRemote(message, sender);
       } else if (message.status === "sent") {
-        // No acceptance is confirmed, so this row can always be cleared locally. Try the recipient
-        // too: a delivery whose reply was lost can still hold a queued run, and a conflict there
-        // means the work started and must stay visible.
-        const remote = yield* Effect.result(dismissRemote(message, sender));
-        if (remote._tag === "Failure" && remote.failure.code === "conflict") {
-          return yield* remote.failure;
-        }
+        // A lost delivery reply can still mean the recipient holds its queued run. Until that
+        // environment confirms the clear, keeping this row visible is safer than hiding live work.
+        yield* dismissRemote(message, sender);
       }
       return yield* markDismissed(id);
     },

@@ -628,13 +628,14 @@ it.effect(
     Effect.gen(function* () {
       const clear = request(chorus, 1020);
       const offline = request(chorus, 1021);
+      const lostReply = request(chorus, 1022);
       const dismissCalls: Array<Record<string, unknown>> = [];
       const remoteLayer = makeLayer({
         call: (call) =>
           Effect.gen(function* () {
             if (call.tool === CAPTAIN_PEER_DISMISS_TOOL) {
               dismissCalls.push(call.arguments);
-              if (call.arguments.id === offline.id) {
+              if (call.arguments.id === offline.id || call.arguments.id === lostReply.id) {
                 return yield* new OrchestratorMcpFailure({
                   code: "orchestration_error",
                   message: "The recipient is offline.",
@@ -671,7 +672,7 @@ it.effect(
         const store = yield* CaptainStore.CaptainStore;
         const service = yield* CaptainPeerMessages.CaptainPeerMessages;
         yield* store.save(fleet);
-        for (const handoff of [clear, offline]) {
+        for (const handoff of [clear, offline, lostReply]) {
           assert.equal(
             (yield* service.send({ ...handoff, environmentId: there }, actor)).status,
             "delivered",
@@ -684,6 +685,16 @@ it.effect(
           (yield* service.refresh(fleet.primaryThreadId, offline.id)).status,
           "delivered",
         );
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`UPDATE captain_peer_messages SET status = 'sent' WHERE id = ${lostReply.id}`;
+        const lostReplyError = yield* Effect.flip(
+          service.dismiss(fleet.primaryThreadId, lostReply.id),
+        );
+        assert.equal(lostReplyError.code, "unavailable");
+        assert.equal(
+          (yield* service.refresh(fleet.primaryThreadId, lostReply.id)).status,
+          "delivered",
+        );
         assert.deepEqual(
           dismissCalls.map(({ id, captainId, recipientThreadId }) => ({
             id,
@@ -693,6 +704,7 @@ it.effect(
           [
             { id: clear.id, captainId: chorus.id, recipientThreadId: chorus.primaryThreadId },
             { id: offline.id, captainId: chorus.id, recipientThreadId: chorus.primaryThreadId },
+            { id: lostReply.id, captainId: chorus.id, recipientThreadId: chorus.primaryThreadId },
           ],
         );
       }).pipe(Effect.provide(remoteLayer));
