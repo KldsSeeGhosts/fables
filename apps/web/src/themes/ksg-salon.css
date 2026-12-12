@@ -49,11 +49,11 @@ html:root[data-theme-id="ksg-salon"] {
   --fables-veil-header: 74%;
   --fables-veil-header-fade: 0.5;
   --fables-veil-thread: 86%;
-  --fables-veil-thread-center: 57%;
-  --fables-veil-thread-edge: 22%;
-  --fables-veil-sidebar: 58%;
-  --fables-day-paper: #f7f8fc;
-  --fables-day-sidebar: #eef2fa;
+  --fables-veil-thread-center: 95%;
+  --fables-veil-thread-edge: 80%;
+  --fables-veil-sidebar: 90%;
+  --fables-day-paper: #fafbfe;
+  --fables-day-sidebar: #f2eefc;
   --fables-day-text: #1d223b;
   --fables-day-secondary: #46506c;
   --fables-sky-image:
@@ -68,8 +68,9 @@ html:root[data-theme-id="ksg-salon"] {
 
   /* Daylight is Nyx's counterpart: a dithered blue sky with an apricot sun and lit clouds,
      kept in crisp pixels but without the LED grid, which reads as a screen door on a pale
-     sky. Veils stay light enough that the sky reads at a glance; the day inks are
-     tuned to hold 4.5:1 over its deepest blue. The lists still lead with the veil layer. */
+     sky. Like Nyx, the veils are deep enough that the panes read as one near-white family
+     with the sky as a trace; it shows more only in the chat column's outer gutters. The
+     sidebar paper leans violet so the azure sky under it composites to periwinkle. */
   @variant light {
     --fables-sky-image: var(--fables-sky-art);
     --fables-sky-size: auto, var(--fables-sky-width) auto;
@@ -186,8 +187,8 @@ html:root[data-theme-id="ksg-salon"] {
     }
   }
 
-  /* By day the reading lane, its header and a Solo's drawer share the sidebar's light veil,
-     which thins out past the lane toward the sun so it shows at full colour. The day
+  /* By day the reading lane, its header and a Solo's drawer are near-white paper over the
+     sky, thinning only in the gutters either side of the lane, where no text sits. The day
      inks are deepened on every sky surface so status and link text hold 4.5:1 over the veil
      at the sky's deepest blue. */
   [data-chat-column],
@@ -205,15 +206,26 @@ html:root[data-theme-id="ksg-salon"] {
     }
   }
 
-  [data-chat-column]:not([data-chat-hero-layout]),
+  [data-chat-column],
   [data-duet-task-drawer] {
     @variant light {
       --fables-day-lane: calc(var(--chat-content-max-width) / 2 + 2rem);
+      --fables-day-edge: color-mix(
+        in srgb,
+        var(--fables-day-paper) var(--fables-veil-thread-edge),
+        transparent
+      );
+      --fables-day-center: color-mix(
+        in srgb,
+        var(--fables-day-paper) var(--fables-veil-thread-center),
+        transparent
+      );
       --fables-veil: linear-gradient(
         90deg,
-        color-mix(in srgb, var(--fables-day-paper) var(--fables-veil-thread-center), transparent)
-          min(100%, calc(50% + var(--fables-day-lane))),
-        color-mix(in srgb, var(--fables-day-paper) var(--fables-veil-thread-edge), transparent)
+        var(--fables-day-edge),
+        var(--fables-day-center) max(0%, calc(50% - var(--fables-day-lane))),
+        var(--fables-day-center) min(100%, calc(50% + var(--fables-day-lane))),
+        var(--fables-day-edge)
       );
 
       & .messages-timeline-scroll {
@@ -226,19 +238,22 @@ html:root[data-theme-id="ksg-salon"] {
     }
   }
 
-  /* A new chat shows the sky at full strength, dimmed only behind the hero and header text. */
+  /* A new chat at night shows the sky at full strength, dimmed only behind the hero and
+     header text. By day it keeps the thread's paper so starting one does not flash the sky. */
   [data-chat-column][data-chat-hero-layout] {
-    --fables-veil: radial-gradient(
-      60% 34% at 50% 46%,
-      color-mix(in srgb, var(--background) var(--fables-veil-hero), transparent),
-      color-mix(in srgb, var(--background) calc(var(--fables-veil-hero) * 0.6), transparent) 55%,
-      transparent
-    );
-
-    @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-      --fables-veil: linear-gradient(
-        color-mix(in srgb, var(--background) var(--fables-veil-hero), transparent) 0 0
+    @variant dark {
+      --fables-veil: radial-gradient(
+        60% 34% at 50% 46%,
+        color-mix(in srgb, var(--background) var(--fables-veil-hero), transparent),
+        color-mix(in srgb, var(--background) calc(var(--fables-veil-hero) * 0.6), transparent) 55%,
+        transparent
       );
+
+      @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+        --fables-veil: linear-gradient(
+          color-mix(in srgb, var(--background) var(--fables-veil-hero), transparent) 0 0
+        );
+      }
     }
   }
 
@@ -331,14 +346,28 @@ html:root[data-theme-id="ksg-salon"] {
     }
   }
 
+  /* By day Details is a window onto the same sky at the reading lane's strength, so it sits
+     close to the canvas as in Nyx, with groups set off by a periwinkle tint and rim. */
   [data-thread-details-pane] {
     @variant light {
-      background: linear-gradient(
-          to bottom,
-          color-mix(in oklab, var(--chorus-sky) 7%, var(--fables-day-paper)),
-          var(--fables-day-paper) 12rem
-        )
-        var(--fables-day-paper);
+      --details-group-fill: color-mix(in oklab, var(--chorus-sky) 7%, var(--fables-day-paper));
+      --details-group-rim: color-mix(in oklab, var(--chorus-sky) 11%, transparent);
+      background-color: var(--fables-sky-ink);
+      background-image:
+        linear-gradient(
+          color-mix(in srgb, var(--fables-day-paper) var(--fables-veil-thread-center), transparent)
+            0 0
+        ),
+        var(--fables-sky-image);
+      background-size: var(--fables-sky-size);
+      background-position: var(--fables-sky-position);
+      background-repeat: var(--fables-sky-repeat);
+      background-attachment: var(--fables-sky-attachment);
+      image-rendering: pixelated;
+
+      & > * {
+        image-rendering: auto;
+      }
     }
   }
 
@@ -479,4 +508,8 @@ html:root[data-theme-id="ksg-salon"] [data-chat-column][data-chat-hero-layout] [
       transparent
     )
   );
+
+  @variant light {
+    --fables-veil: inherit;
+  }
 }

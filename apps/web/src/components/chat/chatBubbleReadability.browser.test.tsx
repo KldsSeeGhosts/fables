@@ -301,25 +301,171 @@ it("keeps daylight assistant prose readable at a mobile pane width", async () =>
   await expectAssistantReadability("light");
 });
 
-it.each([1280, 900, 390])("keeps the daylight sky visibly blue at %spx", async (width) => {
+function regionPixels(pixels: PaintedPixels, outer: DOMRect, region: DOMRect): RgbChannels[] {
+  const scaleX = pixels.width / outer.width;
+  const scaleY = pixels.height / outer.height;
+  const left = Math.max(0, Math.floor((region.left - outer.left) * scaleX));
+  const top = Math.max(0, Math.floor((region.top - outer.top) * scaleY));
+  const right = Math.min(pixels.width, Math.ceil((region.right - outer.left) * scaleX));
+  const bottom = Math.min(pixels.height, Math.ceil((region.bottom - outer.top) * scaleY));
+  const channels: RgbChannels[] = [];
+  for (let y = top; y < bottom; y += 1) {
+    for (let x = left; x < right; x += 1) {
+      const offset = (y * pixels.width + x) * 4;
+      channels.push([pixels.data[offset]!, pixels.data[offset + 1]!, pixels.data[offset + 2]!]);
+    }
+  }
+  return channels;
+}
+
+const averageBlueShift = (channels: readonly RgbChannels[]) =>
+  channels.reduce((sum, [red, , blue]) => sum + blue - red, 0) / channels.length;
+
+const WHITE: RgbChannels = [255, 255, 255];
+
+const deepestTone = (channels: readonly RgbChannels[]) =>
+  channels.reduce((deepest, pixel) => Math.max(deepest, contrastRatio(WHITE, pixel)), 1);
+
+// Daylight once let the full sky and its clouds through behind text; Nyx keeps it a trace.
+it.each([1280, 900, 390])(
+  "keeps the daylight reading lane near-white with the sky as a trace at %spx",
+  async (width) => {
+    using _theme = themeSwitch();
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    await page.viewport(width, 800);
+    await using _viewport = {
+      [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+    };
+    document.documentElement.classList.remove("dark");
+    applyThemePalette("ksg-salon", "light");
+    await using screen = await render(<AssistantProbe />);
+    void screen;
+    const column = document.querySelector<HTMLElement>("[data-chat-column]")!;
+    const outer = column.getBoundingClientRect();
+    const painted = await captureElementPixels(column);
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const laneHalf =
+      (parseFloat(getComputedStyle(column).getPropertyValue("--chat-content-max-width")) * rem) /
+        2 +
+      2 * rem;
+    const laneLeft = Math.max(outer.left, outer.left + outer.width / 2 - laneHalf);
+    const laneRight = Math.min(outer.right, outer.left + outer.width / 2 + laneHalf);
+    const lane = regionPixels(
+      painted,
+      outer,
+      new DOMRect(laneLeft, outer.top, laneRight - laneLeft, outer.height),
+    );
+    expect(deepestTone(lane), `${width}px lane stays near-white`).toBeLessThanOrEqual(1.15);
+    // Paper alone is 4 bluer than red; the sky under it still tints the column.
+    expect(averageBlueShift(lane), `${width}px sky trace`).toBeGreaterThan(5);
+    if (laneRight - laneLeft < outer.width - 4 * rem) {
+      const gutters = [outer.left, outer.right - 2 * rem].flatMap((left) =>
+        regionPixels(painted, outer, new DOMRect(left, outer.top, 2 * rem, outer.height)),
+      );
+      expect(averageBlueShift(gutters), `${width}px gutters`).toBeGreaterThan(
+        averageBlueShift(lane) + 8,
+      );
+    }
+  },
+);
+
+function DaylightPanes() {
+  return (
+    <div className="flex h-[640px]">
+      <div data-app-sidebar="" className="flex w-60 shrink-0 flex-col">
+        <div data-slot="sidebar-inner" className="flex h-full flex-col">
+          <div data-duet-sidebar-sky-host="" className="relative isolate flex flex-1 flex-col p-2">
+            <span data-duet-sidebar-sky="" className="absolute inset-0 -z-10" />
+            <div data-thread-item="">
+              <div aria-current="page" className="rounded-lg bg-(--duet-row-active) px-3 py-2">
+                <span data-pane-ink="sidebar title" className="text-sidebar-foreground">
+                  Ye
+                </span>
+              </div>
+            </div>
+            <span data-pane-ink="sidebar meta" className="px-3 text-sidebar-muted-foreground">
+              34m
+            </span>
+          </div>
+        </div>
+      </div>
+      <div data-chat-column="" data-chat-hero-layout="" className="min-w-0 flex-1" />
+      <div className="w-80 shrink-0">
+        <div data-thread-details-pane="details" className="flex h-full flex-col gap-2 p-3">
+          <span data-pane-ink="details label" className="text-muted-foreground">
+            Library
+          </span>
+          <div data-details-group-probe="" className="rounded-2xl bg-(--details-group-fill) p-2">
+            <span data-pane-ink="group text">Instructions</span>{" "}
+            <span data-pane-ink="group meta" className="text-muted-foreground">
+              AGENTS.md
+            </span>{" "}
+            <span data-pane-ink="group link" className="text-(--duet-link)">
+              NOTES.md
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+it("keeps the daylight sidebar, canvas and Details one readable family", async () => {
   using _theme = themeSwitch();
   const viewport = { width: window.innerWidth, height: window.innerHeight };
-  await page.viewport(width, 800);
+  await page.viewport(1280, 800);
   await using _viewport = {
     [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
   };
   document.documentElement.classList.remove("dark");
   applyThemePalette("ksg-salon", "light");
-  await using screen = await render(<AssistantProbe />);
+  await using screen = await render(<DaylightPanes />);
   void screen;
+  const sidebar = document.querySelector<HTMLElement>('[data-slot="sidebar-inner"]')!;
   const column = document.querySelector<HTMLElement>("[data-chat-column]")!;
-  const painted = await captureElementPixels(column);
-  let blueShift = 0;
-  for (let offset = 0; offset < painted.data.length; offset += 4) {
-    blueShift += painted.data[offset + 2]! - painted.data[offset]!;
+  const details = document.querySelector<HTMLElement>("[data-thread-details-pane]")!;
+  const inks = [...document.querySelectorAll<HTMLElement>("[data-pane-ink]")];
+  for (const ink of inks) ink.style.visibility = "hidden";
+  const painted = new Map<HTMLElement, PaintedPixels>();
+  for (const pane of [sidebar, column, details]) {
+    painted.set(pane, await captureElementPixels(pane));
   }
-  // Paper is about 5 bluer than red; the veiled daylight sky is several times that.
-  expect(blueShift / (painted.data.length / 4), `${width}px sky`).toBeGreaterThan(40);
+  for (const ink of inks) ink.style.visibility = "";
+
+  // A new chat keeps the thread's paper by day instead of the open sky.
+  expect(getComputedStyle(column).backgroundImage).not.toContain("radial-gradient");
+  const tones = [sidebar, column, details].map((pane) => {
+    const pixels = painted.get(pane)!;
+    const bounds = pane.getBoundingClientRect();
+    // The empty lower half, inside the panes' 1px borders.
+    const empty = new DOMRect(
+      bounds.x + 4,
+      bounds.y + bounds.height / 2,
+      bounds.width - 8,
+      bounds.height / 2 - 4,
+    );
+    return deepestTone(regionPixels(pixels, bounds, empty));
+  });
+  const [sidebarTone, , detailsTone] = tones;
+  expect(sidebarTone, "sidebar stays a pale tint").toBeLessThanOrEqual(1.35);
+  expect(sidebarTone, "sidebar is tinted against the canvas").toBeGreaterThan(1.15);
+  expect(detailsTone, "Details stays close to the canvas").toBeLessThanOrEqual(1.15);
+
+  for (const ink of inks) {
+    const pane = ink.closest<HTMLElement>(
+      '[data-slot="sidebar-inner"], [data-thread-details-pane]',
+    )!;
+    const surface = ink.closest<HTMLElement>('[aria-current="page"], [data-details-group-probe]');
+    const overlay = surface ? cssChannels(getComputedStyle(surface).backgroundColor) : undefined;
+    const ratio = minimumContrastInRegion(
+      painted.get(pane)!,
+      pane.getBoundingClientRect(),
+      ink.getBoundingClientRect(),
+      cssRgbChannels(getComputedStyle(ink).color),
+      overlay,
+    );
+    expect(ratio, ink.dataset.paneInk).toBeGreaterThanOrEqual(4.5);
+  }
 });
 
 it("keeps daylight text readable with reduced transparency and high contrast", async () => {
