@@ -1,6 +1,5 @@
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
-import { useNavigation } from "@react-navigation/native";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts";
 import {
   HTML_RENDER_NATIVE_OPEN_IMAGE_SCRIPT,
   htmlRenderFileName,
@@ -13,10 +12,9 @@ import {
 } from "@t3tools/shared/htmlRender";
 import { T, useGT } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
-import { Platform, Pressable, View, type ColorValue } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 
-import { SymbolView } from "../../components/ui/AppSymbol";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import { AppText as Text } from "../../components/ui/AppText";
 import { mobileHtmlRenderTheme } from "../../lib/htmlRenderTheme";
@@ -31,12 +29,7 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import { webViewDecelerationRate } from "../../lib/webViewDecelerationRate";
 
 const ROW_BOTTOM_MARGIN = 8;
-const ACTION_ROW_HEIGHT = 44;
 const FULL_SCREEN_GUTTER = 16;
-
-export function htmlRenderRowHeight(frameHeight: number) {
-  return ACTION_ROW_HEIGHT + frameHeight + ROW_BOTTOM_MARGIN;
-}
 
 export function useHtmlRenderTheme() {
   const { themeId, themeAppearance, themeVariables, systemColorsActive } =
@@ -214,13 +207,10 @@ export function HtmlRenderWebView(props: {
 
 export function ThreadHtmlRender(props: {
   readonly environmentId: EnvironmentId;
-  readonly threadId: ThreadId;
   readonly render: HtmlRenderReference;
   readonly frameWidth: number;
-  readonly iconColor: ColorValue;
 }) {
   const gt = useGT();
-  const navigation = useNavigation();
   const { attachmentId, title } = props.render;
   const [contentHeight, setContentHeight] = useState<number>();
   const height = htmlRenderFrameHeight(props.render, props.frameWidth, contentHeight);
@@ -254,72 +244,36 @@ export function ThreadHtmlRender(props: {
   };
 
   return (
-    <View style={{ marginBottom: ROW_BOTTOM_MARGIN }}>
-      <View style={{ height: ACTION_ROW_HEIGHT }} className="flex-row items-start justify-end">
-        {uri !== null && !failed ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={gt`Open ${{ title }}`}
-            className="items-center justify-center"
-            style={{ width: ACTION_ROW_HEIGHT, height: ACTION_ROW_HEIGHT }}
-            onPress={() =>
-              navigation.navigate("ThreadAttachment", {
-                environmentId: String(props.environmentId),
-                threadId: String(props.threadId),
-                attachmentId,
-                name: fileName,
-                mimeType: "text/html",
-                sizeBytes: "0",
-                htmlRender: "1",
-              })
-            }
-          >
-            <View
-              pointerEvents="none"
-              className="h-7 w-7 items-center justify-center rounded-full border border-border/60 bg-card/80"
-            >
-              <SymbolView
-                name="arrow.up.left.and.arrow.down.right"
-                size={12}
-                tintColor={props.iconColor}
-                type="monochrome"
-              />
-            </View>
-          </Pressable>
-        ) : null}
-      </View>
-      {/* Pages are themed for the thread background, so a card surface here hides their own boxes. */}
-      <View style={{ height }}>
-        {uri !== null && !failed ? (
-          <HtmlRenderWebView
-            key={`${uri}:${attempt}`}
-            uri={uri}
-            title={title}
-            nested
-            onContentHeight={setContentHeight}
-            onLoadError={handleLoadError}
-          />
-        ) : failed || asset._tag === "Failure" ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={gt`Reload ${{ title }}`}
-            className="flex-1 items-center justify-center"
-            onPress={() => {
-              retried.current = false;
-              setFailed(false);
-              if (uri === null) void refresh().then((next) => next !== null && setUri(next));
-            }}
-          >
-            <Text className="text-sm text-foreground-muted">
-              <T>Page unavailable</T>
-            </Text>
-          </Pressable>
-        ) : (
-          <View className="flex-1 items-center justify-center">
-            <AppActivityIndicator />
-          </View>
-        )}
-      </View>
+    <View style={{ height, marginBottom: ROW_BOTTOM_MARGIN }}>
+      {uri !== null && !failed ? (
+        <HtmlRenderWebView
+          key={`${uri}:${attempt}`}
+          uri={uri}
+          title={title}
+          nested
+          onContentHeight={setContentHeight}
+          onLoadError={handleLoadError}
+        />
+      ) : failed || asset._tag === "Failure" ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={gt`Reload ${{ title }}`}
+          className="flex-1 items-center justify-center"
+          onPress={() => {
+            retried.current = false;
+            setFailed(false);
+            if (uri === null) void refresh().then((next) => next !== null && setUri(next));
+          }}
+        >
+          <Text className="text-sm text-foreground-muted">
+            <T>Page unavailable</T>
+          </Text>
+        </Pressable>
+      ) : (
+        <View className="flex-1 items-center justify-center">
+          <AppActivityIndicator />
+        </View>
+      )}
     </View>
   );
 }

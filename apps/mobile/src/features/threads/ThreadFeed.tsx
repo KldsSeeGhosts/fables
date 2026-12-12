@@ -2325,10 +2325,8 @@ function renderFeedEntry(
       <ThreadHtmlRender
         key={entry.render.attachmentId}
         environmentId={props.environmentId}
-        threadId={props.threadId}
         render={entry.render}
         frameWidth={props.contentWidth}
-        iconColor={iconSubtleColor}
       />
     );
   }

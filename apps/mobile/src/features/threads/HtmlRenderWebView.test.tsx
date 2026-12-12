@@ -1,4 +1,4 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -38,7 +38,6 @@ vi.mock("../../components/ui/FilePreviewModal", () => ({
   },
 }));
 vi.mock("../../components/ui/AppActivityIndicator", () => ({ AppActivityIndicator: () => null }));
-vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
 vi.mock("../../components/ui/AppText", () => ({
   AppText: ({ children }: Children) => <span>{children}</span>,
 }));
@@ -58,7 +57,6 @@ vi.mock("../../native/useOpenPullRequest", () => ({
     return true;
   },
 }));
-vi.mock("@react-navigation/native", () => ({ useNavigation: () => ({}) }));
 vi.mock("gt-react-native", () => ({
   T: ({ children }: Children) => children,
   useGT: () => (text: string) => text,
@@ -120,10 +118,8 @@ it("shows an inline render on the thread background, not on a card", async () =>
     root.render(
       <ThreadHtmlRender
         environmentId={"env" as EnvironmentId}
-        threadId={"thread" as ThreadId}
         render={{ attachmentId: "att-1", title: "Comparison", height: 320 }}
         frameWidth={360}
-        iconColor="#888"
       />,
     ),
   );
