@@ -9,8 +9,8 @@ import { serverEnvironment } from "../../state/server";
 import { useCaptainTaskStatusLabel } from "../captains/CaptainTaskRing";
 import { SoloMoon, useProviderInstanceDriver } from "./SoloMoon";
 
-/** A Duet's Solo opened beside it leads with its moon: phase for the state, tone for the provider. */
-export function SoloPaneHeader({ shell, title }: { shell: EnvironmentThreadShell; title: string }) {
+/** A Solo's moon inputs and its "provider · model" names, as its card shows them. */
+export function useSoloIdentity(shell: EnvironmentThreadShell) {
   const status = captainThreadTaskStatus(shell);
   const statusLabel = useCaptainTaskStatusLabel(status);
   const driver = useProviderInstanceDriver(shell.environmentId, shell.providerInstanceId);
@@ -27,11 +27,23 @@ export function SoloPaneHeader({ shell, title }: { shell: EnvironmentThreadShell
       );
     },
   );
-  const provider = driver ? PROVIDER_DISPLAY_NAMES[driver as ProviderDriverKind] : undefined;
-  const meta = [provider, modelName ?? formatModelSlugName(selection.model), statusLabel];
+  return {
+    status,
+    statusLabel,
+    driver,
+    moonState: soloMoonState(status),
+    provider: driver ? PROVIDER_DISPLAY_NAMES[driver as ProviderDriverKind] : undefined,
+    model: modelName ?? formatModelSlugName(selection.model),
+  };
+}
+
+/** A Duet's Solo opened beside it leads with its moon: phase for the state, tone for the provider. */
+export function SoloPaneHeader({ shell, title }: { shell: EnvironmentThreadShell; title: string }) {
+  const solo = useSoloIdentity(shell);
+  const meta = [solo.provider, solo.model, solo.statusLabel];
   return (
     <div data-solo-pane-header="" className="flex shrink-0 items-center gap-3 px-4 pt-4 pb-2">
-      <SoloMoon driver={driver} state={soloMoonState(status)} disc size={56} className="size-14" />
+      <SoloMoon driver={solo.driver} state={solo.moonState} disc size={56} className="size-14" />
       <div className="grid min-w-0 flex-1 gap-0.5">
         <h2 className="truncate text-title text-foreground">{title}</h2>
         {/* oxlint-disable-next-line t3code/no-dot-separated-text -- The night-sky spec gives the Solo hero the Solo card's "provider · model" meta line. */}

@@ -120,7 +120,9 @@ html:root[data-theme-id="ksg-salon"] {
     }
   }
 
+  /* A Solo's drawer paints the same pinned sky as its chat column, so its header joins it. */
   [data-chat-column],
+  [data-duet-task-drawer],
   [data-slot="sidebar-inner"] {
     --fables-veil: linear-gradient(
       color-mix(in srgb, var(--background) var(--fables-veil-thread), transparent) 0 0
@@ -166,7 +168,8 @@ html:root[data-theme-id="ksg-salon"] {
     }
   }
 
-  [data-chat-column]:not([data-chat-hero-layout]) {
+  [data-chat-column]:not([data-chat-hero-layout]),
+  [data-duet-task-drawer] {
     @variant light {
       --fables-veil: linear-gradient(
         90deg,

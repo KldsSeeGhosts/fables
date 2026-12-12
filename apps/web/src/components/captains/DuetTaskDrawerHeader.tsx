@@ -1,9 +1,10 @@
-/* oxlint-disable shadcn/no-arbitrary-values, t3code/no-raw-type-classes, t3code/no-styled-raw-controls, t3code/no-dot-separated-text -- the V3 Duet drill-down spec fixes exact type sizes and the status/branch separator. */
+/* oxlint-disable shadcn/no-arbitrary-values, t3code/no-raw-type-classes, t3code/no-styled-raw-controls, t3code/no-dot-separated-text -- the V3 Duet drill-down spec fixes exact type sizes and the meta line's separators. */
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT, T } from "gt-react";
-import { ChevronLeftIcon, EllipsisVerticalIcon, XIcon } from "lucide-react";
+import { ChevronLeftIcon, EllipsisVerticalIcon, GitBranchIcon, XIcon } from "lucide-react";
 import type { ReactNode, Ref } from "react";
 
 import { isElectron } from "../../env";
@@ -12,10 +13,11 @@ import { cn } from "../../lib/utils";
 import { useQuietThreadShell } from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { usePanelTabSlots } from "../PanelTabBreadcrumb";
+import { SoloMoon } from "../chat/SoloMoon";
+import { useSoloIdentity } from "../chat/SoloPaneHeader";
 import { Button } from "../ui/button";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
-import { useCaptainTaskStatusLabel } from "./CaptainTaskRing";
-import { captainThreadTaskStatus } from "@t3tools/client-runtime/state/captain-tasks";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 
 function showTaskInChannel(childThreadId: ThreadId) {
   const selector = `[data-duet-task-header="${CSS.escape(childThreadId)}"]`;
@@ -29,6 +31,66 @@ function showTaskInChannel(childThreadId: ThreadId) {
   window.setTimeout(() => {
     if (header.isConnected) delete header.dataset.duetTaskHighlight;
   }, 1000);
+}
+
+const STATUS_TEXT: Partial<Record<ReturnType<typeof useSoloIdentity>["status"], string>> = {
+  working: "text-(--duet-working-text)",
+  "needs-input": "text-(--duet-needs-input-text)",
+  ready: "text-(--duet-ready-text)",
+  failed: "text-(--duet-failed-text)",
+};
+
+/** Moon, live status, provider, model and branch: the Solo's one identity line in the drawer. */
+function SoloIdentity({
+  shell,
+  title,
+  channel,
+}: {
+  shell: EnvironmentThreadShell;
+  title: string;
+  channel: ReactNode;
+}) {
+  const solo = useSoloIdentity(shell);
+  const fullMeta = [solo.statusLabel, solo.provider, solo.model, shell.branch]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <>
+      <SoloMoon driver={solo.driver} state={solo.moonState} disc size={28} className="size-7" />
+      <div className="min-w-0 flex-1">
+        <h2 className="truncate text-[14px] font-medium leading-5 text-foreground">{title}</h2>
+        <SharedTooltipTrigger
+          side="bottom"
+          align="start"
+          label={
+            <span className="grid max-w-80 gap-0.5">
+              <span>{title}</span>
+              <span className="text-muted-foreground">{fullMeta}</span>
+            </span>
+          }
+          render={
+            <p className="flex w-fit max-w-full min-w-0 items-center overflow-hidden text-[12px] leading-4 whitespace-nowrap text-(--duet-meta) [-webkit-app-region:no-drag] *:not-first:before:px-1 *:not-first:before:text-(--duet-meta) *:not-first:before:content-['·']" />
+          }
+        >
+          {channel}
+          <span data-solo-status={solo.status} className={cn("shrink-0", STATUS_TEXT[solo.status])}>
+            {solo.statusLabel}
+          </span>
+          {/* The moon's tone already names the provider, so its label yields first. */}
+          {solo.provider ? (
+            <span className="shrink-0 @max-[440px]/drawer:hidden">{solo.provider}</span>
+          ) : null}
+          <span className="min-w-[7ch] shrink truncate">{solo.model}</span>
+          {shell.branch ? (
+            <span className="flex min-w-[9ch] shrink-[3] items-center">
+              <GitBranchIcon aria-hidden className="me-0.5 size-3 shrink-0 opacity-70" />
+              <span className="truncate">{shell.branch}</span>
+            </span>
+          ) : null}
+        </SharedTooltipTrigger>
+      </div>
+    </>
+  );
 }
 
 /** The Duet drill-down chrome around a Captain child thread opened in the right drawer. */
@@ -57,10 +119,19 @@ export function DuetTaskDrawerHeader({
     panelTabSlots?.showPanelTabs === true ? null : (panelTabSlots?.addSurfaceButton ?? null);
   const childRef = scopeThreadRef(parentThreadRef.environmentId, childThreadId);
   const shell = useQuietThreadShell(childRef);
-  const statusLabel = useCaptainTaskStatusLabel(captainThreadTaskStatus(shell));
   const title = shell?.title.trim() || gt({ context: "Duet delegated task" })`Task`;
-  const subtitleParts = [statusLabel, shell?.branch].filter(
-    (part): part is string => typeof part === "string" && part.length > 0,
+  const showInChannelLabel = channelName
+    ? gt`Show in #${{ channel: channelName }}`
+    : gt`Show in channel`;
+  const channel = (
+    <button
+      type="button"
+      aria-label={showInChannelLabel}
+      className="max-w-[12ch] shrink-0 cursor-pointer truncate rounded-sm text-(--duet-link) outline-none hover:underline focus-visible:underline focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset [-webkit-app-region:no-drag]"
+      onClick={() => showTaskInChannel(childThreadId)}
+    >
+      {channelName ? `#${channelName}` : showInChannelLabel}
+    </button>
   );
   const openFullThread = () => {
     void navigate({
@@ -69,10 +140,11 @@ export function DuetTaskDrawerHeader({
     });
   };
   return (
-    <div className="flex h-full min-h-0 flex-col bg-background dark:bg-[#1f1f1f]">
+    <div data-duet-task-drawer="" className="flex h-full min-h-0 flex-col bg-background">
       <div
+        data-duet-task-drawer-header=""
         className={cn(
-          "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center gap-2 border-b border-(--duet-hairline) px-3",
+          "@container/drawer flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center gap-2 border-b border-(--duet-hairline) ps-1.5 pe-2",
           isElectron && "drag-region",
           isElectron && trailingEdge && "wco:pr-(--workspace-native-controls-inset)",
         )}
@@ -80,18 +152,20 @@ export function DuetTaskDrawerHeader({
         <Button
           variant="ghost"
           size="icon-xs"
-          className="[-webkit-app-region:no-drag]"
+          className="shrink-0 [-webkit-app-region:no-drag]"
           aria-label={gt`Back to the Duet`}
           onClick={onBack}
         >
           <ChevronLeftIcon />
         </Button>
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[14px] font-medium leading-5 text-foreground">{title}</div>
-          <div className="truncate text-[12px] leading-4 text-muted-foreground">
-            {subtitleParts.join(" · ")}
+        {shell ? (
+          <SoloIdentity shell={shell} title={title} channel={channel} />
+        ) : (
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-[14px] font-medium leading-5 text-foreground">{title}</h2>
+            <p className="flex text-[12px] leading-4">{channel}</p>
           </div>
-        </div>
+        )}
         <div className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]">
           {addSurfaceButton}
           {actionsRef ? <div ref={actionsRef} className="flex empty:hidden" /> : null}
@@ -104,9 +178,13 @@ export function DuetTaskDrawerHeader({
               }
             />
             <MenuPopup side="bottom" align="end">
+              <MenuItem onClick={() => showTaskInChannel(childThreadId)}>
+                {showInChannelLabel}
+              </MenuItem>
               <MenuItem onClick={openFullThread}>
                 <T>Open full thread</T>
               </MenuItem>
+              <MenuSeparator />
               <MenuItem onClick={onClose}>
                 <T>Close panel</T>
               </MenuItem>
@@ -116,15 +194,6 @@ export function DuetTaskDrawerHeader({
             <XIcon />
           </Button>
         </div>
-      </div>
-      <div className="flex h-7 shrink-0 items-center justify-end border-b border-(--duet-hairline) px-3">
-        <button
-          type="button"
-          className="cursor-pointer text-[12px] text-(--duet-link) outline-none hover:underline focus-visible:underline"
-          onClick={() => showTaskInChannel(childThreadId)}
-        >
-          {channelName ? gt`Show in #${{ channel: channelName }}` : gt`Show in channel`}
-        </button>
       </div>
       <div className="min-h-0 flex-1">{children}</div>
     </div>

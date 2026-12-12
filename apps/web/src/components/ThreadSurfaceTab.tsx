@@ -794,6 +794,7 @@ function ThreadSurfaceContent({
           surface={surface}
           parentPanel={sideChatParentPanel}
           headerActionsHost={hasTaskHeader ? sideThreadActionsHost : undefined}
+          hideSoloHeader={hasTaskHeader}
           onClose={() => void closeThreadSurface(threadRef, surface.id)}
           {...(openers.available.subagents
             ? { onBackToSubagents: () => openInPane("subagents") }
