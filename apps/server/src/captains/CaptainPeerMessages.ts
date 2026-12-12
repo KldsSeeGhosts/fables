@@ -129,6 +129,11 @@ const recipientUnavailable = () =>
     message:
       "The recipient environment could not clear this handoff. Try again when it is reachable.",
   });
+const recipientUnconfirmed = () =>
+  new CaptainError({
+    code: "unavailable",
+    message: "The recipient environment has not confirmed this handoff. Try again.",
+  });
 const cancelUnavailable = () =>
   new CaptainError({
     code: "unavailable",
@@ -595,7 +600,9 @@ const make = Effect.gen(function* () {
       return yield* recipientUnavailable();
     }
     const { receipt } = response.success;
-    if (receipt === null) return null;
+    // A missing receipt can be a delivery that has not been recorded yet. Leaving the sender row
+    // visible prevents that later delivery from starting hidden work.
+    if (receipt === null) return yield* recipientUnconfirmed();
     return receipt.id === message.id && receipt.status === "dismissed"
       ? receipt
       : yield* recipientUnavailable();

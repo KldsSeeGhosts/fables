@@ -629,6 +629,7 @@ it.effect(
       const clear = request(chorus, 1020);
       const offline = request(chorus, 1021);
       const lostReply = request(chorus, 1022);
+      const unrecorded = request(chorus, 1023);
       const dismissCalls: Array<Record<string, unknown>> = [];
       const remoteLayer = makeLayer({
         call: (call) =>
@@ -640,6 +641,9 @@ it.effect(
                   code: "orchestration_error",
                   message: "The recipient is offline.",
                 });
+              }
+              if (call.arguments.id === unrecorded.id) {
+                return { receipt: null } as typeof call.success.Type;
               }
               return {
                 receipt: { id: call.arguments.id, status: "dismissed" },
@@ -672,7 +676,7 @@ it.effect(
         const store = yield* CaptainStore.CaptainStore;
         const service = yield* CaptainPeerMessages.CaptainPeerMessages;
         yield* store.save(fleet);
-        for (const handoff of [clear, offline, lostReply]) {
+        for (const handoff of [clear, offline, lostReply, unrecorded]) {
           assert.equal(
             (yield* service.send({ ...handoff, environmentId: there }, actor)).status,
             "delivered",
@@ -695,6 +699,14 @@ it.effect(
           (yield* service.refresh(fleet.primaryThreadId, lostReply.id)).status,
           "delivered",
         );
+        const unrecordedError = yield* Effect.flip(
+          service.dismiss(fleet.primaryThreadId, unrecorded.id),
+        );
+        assert.equal(unrecordedError.code, "unavailable");
+        assert.equal(
+          (yield* service.refresh(fleet.primaryThreadId, unrecorded.id)).status,
+          "delivered",
+        );
         assert.deepEqual(
           dismissCalls.map(({ id, captainId, recipientThreadId }) => ({
             id,
@@ -705,6 +717,7 @@ it.effect(
             { id: clear.id, captainId: chorus.id, recipientThreadId: chorus.primaryThreadId },
             { id: offline.id, captainId: chorus.id, recipientThreadId: chorus.primaryThreadId },
             { id: lostReply.id, captainId: chorus.id, recipientThreadId: chorus.primaryThreadId },
+            { id: unrecorded.id, captainId: chorus.id, recipientThreadId: chorus.primaryThreadId },
           ],
         );
       }).pipe(Effect.provide(remoteLayer));
