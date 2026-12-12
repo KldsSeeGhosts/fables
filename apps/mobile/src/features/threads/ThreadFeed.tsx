@@ -2325,7 +2325,9 @@ function renderFeedEntry(
   if (entry.type === "sent-message") {
     return (
       <View className="mb-1 px-1">
-        <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
+        <MarkdownImageAvailableWidthContext
+          value={threadAssistantMarkdownWidth(props.contentWidth)}
+        >
           <AssistantMarkdownContent
             markdown={entry.text}
             environmentId={props.environmentId}

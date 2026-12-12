@@ -125,7 +125,7 @@ export function fablesUserBubbleGradient(
 }
 
 /**
- * The share of the surface colour laid over the sky, as on web. Each holds text at 4.5:1 over
+ * The share of the veil colour laid over the sky, as on web. Each holds text at 4.5:1 over
  * the art's brightest colour; reduced transparency and increased contrast keep only a trace.
  */
 const FABLES_SKY_VEIL: Record<FablesSkyLayer, Record<MobileThemeAppearance, number>> = {

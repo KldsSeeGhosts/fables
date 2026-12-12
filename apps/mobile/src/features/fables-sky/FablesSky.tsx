@@ -180,7 +180,7 @@ function FablesDaylightReadingVeil() {
 /**
  * Fables' dithered aurora: the Nyx art pinned to the window's bottom-right, so a sidebar and a
  * chat column beside it read as one sky, with a grid in the sky's ink that turns its scaled
- * pixels into LED dots, under a veil of the surface colour. Everything here is static, so a
+ * pixels into LED dots, under the layer's veil. Everything here is static, so a
  * scroll above it never repaints it.
  */
 export function FablesSky(props: {
