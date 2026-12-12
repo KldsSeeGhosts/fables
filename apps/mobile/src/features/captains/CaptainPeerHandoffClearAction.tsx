@@ -73,7 +73,6 @@ export function CaptainPeerHandoffClearAction({
       label={gt`Clear`}
       accessibilityLabel={gt`Clear handoff`}
       tone="text"
-      size="compact"
       disabled={busy}
       loading={busy}
       onPress={confirm}
