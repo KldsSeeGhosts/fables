@@ -16,8 +16,10 @@ import {
   isListedThreadLineage,
   isOrchestrationV2WorkActive,
   MessageId,
+  OrchestrationV2StopBackgroundCommandError,
   OrchestrationV2StopWorkflowError,
   type OrchestrationMessageContext,
+  type OrchestrationV2StopBackgroundCommandInput,
   type OrchestrationV2StopWorkflowInput,
   OrchestrationV2ForceStopThreadError,
   type OrchestrationV2ForceStopThreadInput,
@@ -560,6 +562,9 @@ export interface ThreadManagementServiceShape {
   readonly interruptThread: (
     input: ThreadManagementInterruptInput,
   ) => Effect.Effect<ThreadManagementInterruptResult, ThreadManagementFailure>;
+  readonly stopBackgroundCommand: (
+    input: OrchestrationV2StopBackgroundCommandInput,
+  ) => Effect.Effect<void, OrchestrationV2StopBackgroundCommandError>;
   readonly stopWorkflow: (
     input: OrchestrationV2StopWorkflowInput,
   ) => Effect.Effect<void, OrchestrationV2StopWorkflowError>;
@@ -1815,6 +1820,53 @@ const make = Effect.gen(function* () {
       ),
   );
 
+  const stopBackgroundCommand: ThreadManagementServiceShape["stopBackgroundCommand"] = Effect.fn(
+    "ThreadManagementService.stopBackgroundCommand",
+  )(function* ({ threadId, providerThreadId, taskId }) {
+    const unavailable = () =>
+      new OrchestrationV2StopBackgroundCommandError({
+        threadId,
+        message: "This command has no live provider session.",
+      });
+    const records = yield* orchestrator
+      .getThreadRecords(threadId, ["providerThreads"])
+      .pipe(Effect.mapError(unavailable));
+    const providerThread = records.providerThreads.find(
+      (candidate) => candidate.id === providerThreadId && candidate.appThreadId === threadId,
+    );
+    if (
+      records.thread.deletedAt !== null ||
+      records.thread.activeProviderThreadId !== providerThreadId ||
+      providerThread?.providerSessionId == null
+    )
+      return yield* unavailable();
+    const session = yield* sessions
+      .get(providerThread.providerSessionId)
+      .pipe(Effect.mapError(unavailable));
+    if (
+      Option.isNone(session) ||
+      session.value.instanceId !== providerThread.providerInstanceId ||
+      session.value.driver !== providerThread.driver
+    )
+      return yield* unavailable();
+    if (!session.value.stopBackgroundCommand) {
+      return yield* new OrchestrationV2StopBackgroundCommandError({
+        threadId,
+        message: "This provider cannot stop individual commands.",
+      });
+    }
+    yield* session.value.stopBackgroundCommand({ providerThread, taskId }).pipe(
+      Effect.mapError(
+        () =>
+          new OrchestrationV2StopBackgroundCommandError({
+            threadId,
+            message:
+              "Could not confirm the command stopped. It may have finished or lost its terminal.",
+          }),
+      ),
+    );
+  });
+
   const stopWorkflow: ThreadManagementServiceShape["stopWorkflow"] = Effect.fn(
     "ThreadManagementService.stopWorkflow",
   )(
@@ -2300,6 +2352,7 @@ const make = Effect.gen(function* () {
     settleThread,
     interruptThread,
     stopDelegatedTasks,
+    stopBackgroundCommand,
     stopWorkflow,
     forceStopThread,
     awaitBackgroundTasks,

@@ -3554,24 +3554,22 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           }
         });
 
+        const requestTerminalStop = (threadId: string, processId: string) =>
+          client.raw.request("thread/backgroundTerminals/terminate", { threadId, processId });
+
         const terminateBackgroundTerminal = Effect.fn("CodexAdapterV2.terminateBackgroundTerminal")(
           function* (nativeThreadId: string, processId: string) {
-            const response = yield* client.raw
-              .request("thread/backgroundTerminals/terminate", {
-                threadId: nativeThreadId,
-                processId,
-              })
-              .pipe(
-                Effect.catchTags({
-                  CodexAppServerProcessExitedError: () => Effect.succeed({ terminated: true }),
-                  CodexAppServerInputStreamEndedError: () => Effect.succeed({ terminated: true }),
-                  // Unloading kills terminals, so "thread not found" means nothing remains to stop.
-                  CodexAppServerRequestError: (error) =>
-                    isCodexThreadNotFoundError(error)
-                      ? Effect.succeed({ terminated: true })
-                      : Effect.fail(error),
-                }),
-              );
+            const response = yield* requestTerminalStop(nativeThreadId, processId).pipe(
+              Effect.catchTags({
+                CodexAppServerProcessExitedError: () => Effect.succeed({ terminated: true }),
+                CodexAppServerInputStreamEndedError: () => Effect.succeed({ terminated: true }),
+                // Unloading kills terminals, so "thread not found" means nothing remains to stop.
+                CodexAppServerRequestError: (error) =>
+                  isCodexThreadNotFoundError(error)
+                    ? Effect.succeed({ terminated: true })
+                    : Effect.fail(error),
+              }),
+            );
             const result = yield* decodeCodexBackgroundTerminalTerminateResponse(response);
             if (result.terminated) return;
             let cursor: string | null = null;
@@ -10027,6 +10025,75 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 ),
               ),
           ),
+          stopBackgroundCommand: Effect.fn("CodexAdapterV2.stopBackgroundCommand")(function* ({
+            providerThread,
+            taskId,
+          }) {
+            const nativeThreadId = yield* getNativeThreadId(providerThread);
+            const { context, processId } = yield* turnTerminalizationPermit.withPermits(1)(
+              Effect.gen(function* () {
+                const running = yield* Ref.get(runningCommandItemsByTurn);
+                const stopping = yield* Ref.get(interruptingNativeTurns);
+                const matches = [...(yield* Ref.get(settledTurns)).values()].filter(
+                  (turn) =>
+                    turn.subagent === null &&
+                    turn.projectionThreadId === providerThread.appThreadId &&
+                    turn.providerThread.id === providerThread.id &&
+                    turn.providerThread.nativeThreadRef?.nativeId === nativeThreadId &&
+                    running.get(turn.nativeTurnId)?.has(taskId),
+                );
+                const context = matches[0];
+                if (
+                  !context ||
+                  matches.length !== 1 ||
+                  stopping.has(context.nativeTurnId) ||
+                  (yield* Ref.get(userStoppedCommandItemIds)).has(taskId)
+                ) {
+                  return yield* toProtocolError("No unique running background command.");
+                }
+                const processId = running.get(context.nativeTurnId)?.get(taskId)?.processId;
+                if (!processId) return yield* toProtocolError("Command has no terminal.");
+                yield* Ref.update(userStoppedCommandItemIds, (ids) => new Set(ids).add(taskId));
+                return { context, processId };
+              }),
+            );
+            // Completion can arrive before the RPC response. Let notifications drain and
+            // suppress the completion wake while Codex owns the stop request.
+            yield* requestTerminalStop(nativeThreadId, processId).pipe(
+              Effect.flatMap(decodeCodexBackgroundTerminalTerminateResponse),
+              Effect.timeout("10 seconds"),
+              Effect.flatMap(({ terminated }) =>
+                terminated
+                  ? Effect.void
+                  : Effect.fail(toProtocolError("Codex did not terminate the command.")),
+              ),
+              Effect.mapError((cause) => toProtocolError("Terminal stop failed.", cause)),
+              Effect.andThen(
+                turnTerminalizationPermit.withPermits(1)(
+                  Effect.gen(function* () {
+                    const turnId = context.nativeTurnId;
+                    const item = (yield* Ref.get(runningCommandItemsByTurn))
+                      .get(turnId)
+                      ?.get(taskId);
+                    if (item?.processId !== processId) return;
+                    context.closedCommandItemIds = new Set(context.closedCommandItemIds).add(
+                      taskId,
+                    );
+                    yield* terminalizeRunningCommandItems(
+                      context,
+                      turnId,
+                      "interrupted",
+                      yield* DateTime.now,
+                      new Set([taskId]),
+                    );
+                    if (yield* clearRunningCommandItem(turnId, taskId))
+                      yield* releaseSettledTurnIfIdle(turnId);
+                  }),
+                ),
+              ),
+              Effect.ensuring(clearUserStoppedCommand(taskId)),
+            );
+          }),
           interruptTurn: Effect.fn("CodexAdapterV2.interruptTurn")(
             function* (requestedInput) {
               const nativeThreadId = requestedInput.providerThread.nativeThreadRef?.nativeId;

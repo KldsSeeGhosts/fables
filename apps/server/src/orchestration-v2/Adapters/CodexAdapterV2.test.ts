@@ -7338,6 +7338,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
   );
 
   it.effect.each([
+    { stop: "terminal", woken: ["CODEX_BG_OTHER_DONE"] },
     { stop: "onStop", woken: ["CODEX_BG_OTHER_DONE"] },
     { stop: "onStopAbandoned", woken: ["CODEX_BG_OTHER_DONE", "CODEX_BG_WAKE_DONE"] },
   ] as const)("wakes for every command but the one the user stopped ($stop)", ({ stop, woken }) =>
@@ -7359,6 +7360,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         },
       });
       const released = yield* Deferred.make<void>();
+      const listed = yield* Deferred.make<void>();
       const harness = yield* makeCodexReplayHarness(
         makeCodexReplayTranscript({
           scenario: `codex-bg-user-stop-${stop}`,
@@ -7367,6 +7369,25 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             started!,
             inbound("item/started/other", "item/started", other("inProgress")),
             ...settle,
+            ...(stop === "terminal"
+              ? [
+                  ...backgroundTerminalList(4, ["4242", "4243"]),
+                  {
+                    type: "expect_outbound" as const,
+                    label: "terminate-one",
+                    frame: {
+                      id: 5,
+                      method: "thread/backgroundTerminals/terminate",
+                      params: { threadId: BG_NATIVE_THREAD, processId: "4242" },
+                    },
+                  },
+                  {
+                    type: "emit_inbound" as const,
+                    label: "terminated",
+                    frame: { id: 5, result: { terminated: true } },
+                  },
+                ]
+              : []),
             inbound("item/completed/other", "item/completed", other("completed")),
             inbound("item/completed/stopped", "item/completed", backgroundCommandItem("completed")),
           ],
@@ -7375,7 +7396,11 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         undefined,
         undefined,
         (entry) =>
-          entry.label === "item/completed/other" ? Deferred.await(released) : Effect.void,
+          entry.label === "list-background-terminals"
+            ? Deferred.succeed(listed, undefined).pipe(Effect.asVoid)
+            : entry.label === "item/completed/other"
+              ? Deferred.await(released)
+              : Effect.void,
       );
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
@@ -7390,8 +7415,29 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       const [watcher] = harness.commandStopWatchers;
       assert.equal(watcher?.variable, "CODEX_TOOL_CALL_ID");
       yield* watcher!.onStop("not-a-command-of-this-session");
-      yield* watcher!.onStop(BG_COMMAND_ITEM);
-      if (stop === "onStopAbandoned") yield* watcher!.onStopAbandoned(BG_COMMAND_ITEM);
+      if (stop === "terminal") {
+        yield* Deferred.await(listed);
+        const terminate = (taskId: string) =>
+          harness.runtime.stopBackgroundCommand!({
+            providerThread: harness.providerThread,
+            taskId,
+          });
+        yield* Effect.flip(terminate("stale"));
+        yield* terminate(BG_COMMAND_ITEM);
+        yield* Effect.flip(terminate(BG_COMMAND_ITEM));
+        assert.isTrue(yield* harness.hasPendingBackgroundWork);
+        yield* harness.until(() =>
+          harness.events.some(
+            (event) =>
+              event.type === "turn_item.updated" &&
+              event.turnItem.nativeItemRef?.nativeId === BG_COMMAND_ITEM &&
+              event.turnItem.status === "interrupted",
+          ),
+        );
+      } else {
+        yield* watcher!.onStop(BG_COMMAND_ITEM);
+        if (stop === "onStopAbandoned") yield* watcher!.onStopAbandoned(BG_COMMAND_ITEM);
+      }
       yield* Deferred.succeed(released, undefined);
       yield* harness.until(
         () =>
@@ -7400,7 +7446,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
               event.type === "turn_item.updated" &&
               event.turnItem.type === "command_execution" &&
               event.turnItem.status === "completed",
-          ).length === 2 && harness.continuationRequests.length === woken.length,
+          ).length === (stop === "terminal" ? 1 : 2) &&
+          harness.continuationRequests.length === woken.length,
       );
       assert.isFalse(yield* harness.hasPendingBackgroundWork);
       assert.deepEqual(
