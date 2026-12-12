@@ -1,5 +1,6 @@
 import {
   createContext,
+  use,
   useContext,
   useLayoutEffect,
   useState,
@@ -9,6 +10,7 @@ import {
 import { Platform, View } from "react-native";
 
 import { ScreenContent } from "../../components/ui/ScreenContent";
+import { FablesColumnSkyContext } from "../fables-sky/FablesSky";
 import { ThreadDetailScreen, type ThreadDetailScreenProps } from "./ThreadDetailScreen";
 
 type ThreadScreenContent =
@@ -148,10 +150,12 @@ function ThreadScreenOutlet() {
 // the keyboard host, or the editor. Publish before paint to avoid an intermediate frame.
 export function ThreadScreenHost({ children }: { readonly children: ReactNode }) {
   const [store] = useState(createThreadScreenStore);
+  // A column that paints the Fables sky needs this host clear, or its fill covers the chat's sky.
+  const columnPaintsSky = use(FablesColumnSkyContext);
   return (
     <ThreadScreenContext.Provider value={store}>
       {children}
-      <View className="flex-1 bg-screen android:bg-header">
+      <View className={columnPaintsSky ? "flex-1" : "flex-1 bg-screen android:bg-header"}>
         <ThreadScreenOutlet />
       </View>
     </ThreadScreenContext.Provider>

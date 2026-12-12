@@ -1,7 +1,8 @@
-import { act, type ReactNode } from "react";
+import { act, createContext, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import { FablesColumnSkyContext } from "../fables-sky/FablesSky";
 import type { ThreadDetailScreenProps } from "./ThreadDetailScreen";
 import { ThreadScreenBinding, ThreadScreenHost } from "./ThreadScreenHost";
 
@@ -12,8 +13,11 @@ const screen = vi.hoisted(() => ({
 
 vi.mock("react-native", () => ({
   Platform: { OS: "ios" },
-  View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  View: ({ children, className }: { children: ReactNode; className?: string }) => (
+    <div className={className}>{children}</div>
+  ),
 }));
+vi.mock("../fables-sky/FablesSky", () => ({ FablesColumnSkyContext: createContext(false) }));
 vi.mock("../../components/ui/ScreenContent", () => ({
   ScreenContent: ({ children }: { children: ReactNode }) => children,
 }));
@@ -101,5 +105,28 @@ describe("ThreadScreenHost", () => {
     expect(sendOnA()).toBe("from a");
     const sendOnB = screen.props!.onSendMessage as () => string;
     expect(sendOnB()).toBe("from b");
+  });
+
+  it("leaves the column's Fables sky uncovered under the chat", () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    using _globals = { [Symbol.dispose]: () => vi.unstubAllGlobals() };
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    using _root = { [Symbol.dispose]: () => act(() => root.unmount()) };
+    const render = (columnPaintsSky: boolean) =>
+      act(() =>
+        root.render(
+          <FablesColumnSkyContext value={columnPaintsSky}>
+            <ThreadScreenHost>
+              <Controller title="t" feed={[]} onSendMessage={() => ""} />
+            </ThreadScreenHost>
+          </FablesColumnSkyContext>,
+        ),
+      );
+
+    render(false);
+    expect(container.querySelector("div")?.className).toBe("flex-1 bg-screen android:bg-header");
+    render(true);
+    expect(container.querySelector("div")?.className).toBe("flex-1");
   });
 });
