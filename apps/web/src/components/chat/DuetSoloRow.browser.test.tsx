@@ -3,6 +3,7 @@ import { expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../../test/render";
 import { DuetSoloRow } from "./DuetSoloRow";
+import { EnvironmentId } from "@t3tools/contracts";
 
 it("names each Solo state and keeps queued Solos openable by keyboard", async () => {
   const open = vi.fn();
@@ -95,7 +96,7 @@ it("lays a Solo card out as a title over its Solo or machine, provider, model an
         status="working"
         driver="codex"
         model="GPT 6 Sol"
-        remoteLabel="Forge"
+        remote={{ environmentId: EnvironmentId.make("forge"), label: "Forge" }}
         trigger={{}}
       />
     </>,
@@ -121,11 +122,12 @@ it("lays a Solo card out as a title over its Solo or machine, provider, model an
   ).toEqual(["Solo", "Claude"]);
   // A remote Solo's machine leads in place of "Solo", so truncation drops the model first.
   const remote = screen.getByRole("button", {
-    name: "Fix flaky checkout test, Working. Open Solo",
+    name: "Fix flaky checkout test, Working. Open Solo, Forge",
   });
   expect(
     [...(remote.element().querySelectorAll(":scope > span.grid > span")[1]?.children ?? [])].map(
       (part) => part.textContent,
     ),
-  ).toEqual(["Forge", "Codex", "GPT 6 Sol"]);
+  ).toEqual(["", "Codex", "GPT 6 Sol"]);
+  await expect.element(remote.getByRole("img", { name: "Forge" })).toBeVisible();
 });

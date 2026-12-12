@@ -128,6 +128,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useEnvironmentQuery } from "../../state/query";
 import { AgentElapsed } from "./AgentElapsed";
 import { SoloMetaParts, SoloStatusTime } from "./SoloRowMeta";
+import { SoloHostIcon, useSoloHost } from "./SoloHostIcon";
 import { ThreadRelationshipIcon, threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
 import { ThreadLineageWorkflowRow } from "./ThreadLineageWorkflowRow";
 import {
@@ -2158,12 +2159,7 @@ export function DuetDetailsSolo({
   const m = useMessages();
   const locale = useFormattingLocale();
   const remote = target !== null && target.environmentId !== panelRef.environmentId ? target : null;
-  const machine = useEnvironment(target?.environmentId ?? null);
-  const host =
-    machineLabel?.trim() ||
-    machine?.label.trim() ||
-    machine?.serverConfig?.environment.label ||
-    null;
+  const { config, label: host } = useSoloHost(target?.environmentId ?? null, machineLabel);
   const effortLabel = effort ? `${m(msg("Reasoning effort"))} ${effort}` : null;
   const metadata = [model, effortLabel, host].filter(Boolean).join(", ");
   const linked = useLinkedThreadOpener(
@@ -2180,73 +2176,86 @@ export function DuetDetailsSolo({
   const label = status === "unknown" ? gt`Loading Solo` : soloStatusLabel(status, m);
   // Hover or keyboard focus swaps the status for the stop square.
   const swap = stop !== null && !stop.stopping;
+  const disabled = unavailable || target === null || (remote !== null && linked === null);
+  const control = (
+    <ThreadDetailsControl
+      multiline
+      data-duet-solo={isActiveDuetSoloStatus(status) ? "live" : "finished"}
+      aria-label={[gt`${{ title }}, ${{ status: label }}. Open Solo`, metadata]
+        .filter(Boolean)
+        .join(", ")}
+      disabled={disabled}
+      data-duet-solo-status={status}
+      className="min-h-14 sm:min-h-14"
+      {...open}
+    >
+      <SoloMoon
+        driver={driver ?? null}
+        state={soloMoonState(status)}
+        disc
+        size={34}
+        className="me-0.5 size-[34px]"
+      />
+      <span className="grid min-w-0 flex-1 gap-0.5">
+        <span className="flex min-w-0 items-center gap-2.5">
+          <span className="flex-1 truncate text-meta leading-5 [--text-meta--font-weight:500] text-strong-foreground">
+            {title}
+          </span>
+          {status === "unknown" ? null : (
+            <span
+              className={cn(
+                "max-w-1/2 shrink-0 truncate text-caption leading-5 [--text-caption--font-weight:500] tabular-nums",
+                stop?.stopping ? "text-muted-foreground" : soloStatusTextClass(status),
+                swap && "group-hover/solo:invisible group-has-focus-visible/solo:invisible",
+              )}
+              data-duet-solo-status-text
+            >
+              {stop?.stopping ? gt`Stopping…` : elapsed === null ? label : `${label} ${elapsed}`}
+            </span>
+          )}
+        </span>
+        <span
+          className={cn(
+            "flex min-w-0 items-center gap-1.5 text-caption leading-4 text-muted-foreground",
+            swap && "group-hover/solo:pe-9 group-has-focus-visible/solo:pe-9",
+          )}
+        >
+          <SoloMetaParts model={model} effort={effort} speed={null} showEffortIcon />
+          {host ? (
+            <span className="flex shrink-0 border-s ps-1.5 first:border-0 first:ps-0">
+              <SoloHostIcon config={config} label={host} />
+            </span>
+          ) : null}
+          {status !== "unknown" && tokens !== null ? (
+            <span
+              className={cn(
+                "ms-auto shrink-0 tabular-nums",
+                swap && "group-hover/solo:hidden group-has-focus-visible/solo:hidden",
+              )}
+            >
+              {gt`${{ tokens: formatContextWindowTokens(tokens, locale) }} tokens`}
+            </span>
+          ) : null}
+        </span>
+      </span>
+    </ThreadDetailsControl>
+  );
   return (
     <div className="group/solo relative" data-duet-solo-row>
-      <ThreadDetailsControl
-        multiline
-        data-duet-solo={isActiveDuetSoloStatus(status) ? "live" : "finished"}
-        aria-label={[gt`${{ title }}, ${{ status: label }}. Open Solo`, metadata]
-          .filter(Boolean)
-          .join(", ")}
-        title={metadata || undefined}
-        disabled={unavailable || target === null || (remote !== null && linked === null)}
-        data-duet-solo-status={status}
-        className="min-h-14 sm:min-h-14"
-        {...open}
-      >
-        <SoloMoon
-          driver={driver ?? null}
-          state={soloMoonState(status)}
-          disc
-          size={34}
-          className="me-0.5 size-[34px]"
-        />
-        <span className="grid min-w-0 flex-1 gap-0.5">
-          <span className="flex min-w-0 items-center gap-2.5">
-            <span className="flex-1 truncate text-meta leading-5 [--text-meta--font-weight:500] text-strong-foreground">
-              {title}
-            </span>
-            {status === "unknown" ? null : (
-              <span
-                className={cn(
-                  "max-w-1/2 shrink-0 truncate text-caption leading-5 [--text-caption--font-weight:500] tabular-nums",
-                  stop?.stopping ? "text-muted-foreground" : soloStatusTextClass(status),
-                  swap && "group-hover/solo:invisible group-has-focus-visible/solo:invisible",
-                )}
-                data-duet-solo-status-text
-              >
-                {stop?.stopping ? gt`Stopping…` : elapsed === null ? label : `${label} ${elapsed}`}
-              </span>
-            )}
-          </span>
-          <span
-            className={cn(
-              "flex min-w-0 items-center gap-1.5 text-caption leading-4 text-muted-foreground",
-              swap && "group-hover/solo:pe-9 group-has-focus-visible/solo:pe-9",
-            )}
-          >
-            <SoloMetaParts model={model} effort={effort} speed={null} showEffortIcon />
-            {host ? (
-              <span
-                className="min-w-14 max-w-fit flex-1 truncate border-s ps-1.5 first:border-0 first:ps-0"
-                data-duet-solo-machine
-              >
-                {host}
-              </span>
-            ) : null}
-            {status !== "unknown" && tokens !== null ? (
-              <span
-                className={cn(
-                  "ms-auto shrink-0 tabular-nums",
-                  swap && "group-hover/solo:hidden group-has-focus-visible/solo:hidden",
-                )}
-              >
-                {gt`${{ tokens: formatContextWindowTokens(tokens, locale) }} tokens`}
-              </span>
-            ) : null}
-          </span>
-        </span>
-      </ThreadDetailsControl>
+      <SharedTooltipTrigger
+        label={metadata}
+        disabled={!metadata}
+        side="left"
+        render={
+          disabled && host ? (
+            <div tabIndex={0} aria-label={metadata}>
+              {control}
+            </div>
+          ) : (
+            control
+          )
+        }
+      />
       {swap ? (
         <span className="invisible absolute inset-y-0 end-2.5 flex items-center group-hover/solo:visible group-has-focus-visible/solo:visible">
           <ThreadDetailsStopButton

@@ -90,6 +90,7 @@ const SNAPSHOT: OrchestrationV2ShellSnapshot = {
 let randomCalls = 0;
 
 const makeHarness = Effect.fn("TestThreadCommands.makeHarness")(function* (options?: {
+  readonly loadBalancing?: Parameters<typeof createThreadEnvironmentAtoms>[4];
   readonly loadEarlier?: () => Effect.Effect<ThreadHistoryController.ThreadHistoryLoadEarlierResult>;
   readonly reconcilePendingWork?: (threadId: ThreadId) => Effect.Effect<void>;
   readonly connected?: boolean;
@@ -181,7 +182,13 @@ const makeHarness = Effect.fn("TestThreadCommands.makeHarness")(function* (optio
     Atom.make<EnvironmentShellStatus>(options?.connected === false ? "cached" : "live"),
   );
   const history = Atom.family(() => Atom.make<EnvironmentShellState["commandHistory"]>(undefined));
-  const commands = createThreadEnvironmentAtoms(runtime, snapshotAtom, statusAtom, history);
+  const commands = createThreadEnvironmentAtoms(
+    runtime,
+    snapshotAtom,
+    statusAtom,
+    history,
+    options?.loadBalancing,
+  );
   const registry = AtomRegistry.make();
   yield* Effect.addFinalizer(() => Effect.sync(() => registry.dispose()));
   const visibleAtom = commands.snapshotAtom(ENVIRONMENT_ID);
@@ -208,6 +215,45 @@ const makeHarness = Effect.fn("TestThreadCommands.makeHarness")(function* (optio
     connectionFollowed,
   };
 });
+
+it.effect("sends current Solo preferences only with opted-in Duet turns", () =>
+  Effect.gen(function* () {
+    const settings = {
+      loadBalancingEnabled: false,
+      loadBalancingWeights: { studio: 0, ubuntu: 100 },
+    };
+    const h = yield* makeHarness({ loadBalancing: () => settings });
+    const duet = ThreadId.make("captain:source-duet:0");
+    const send = Effect.fnUntraced(function* (threadId: ThreadId) {
+      const sent = yield* Effect.forkChild(
+        h.commands.startTurn.run(h.registry, {
+          environmentId: ENVIRONMENT_ID,
+          input: {
+            threadId,
+            message: {
+              messageId: MessageId.make("message"),
+              role: "user",
+              text: "Check",
+              attachments: [],
+            },
+            runtimeMode: "full-access",
+            interactionMode: "default",
+          },
+        }),
+      );
+      const request = yield* Queue.take(h.requests);
+      yield* Deferred.succeed(request.reply, { sequence: 1 });
+      yield* Fiber.join(sent);
+      return request.command;
+    });
+    expect(yield* send(duet)).not.toHaveProperty("soloLoadBalancingWeights");
+    settings.loadBalancingEnabled = true;
+    expect(yield* send(duet)).toMatchObject({
+      soloLoadBalancingWeights: settings.loadBalancingWeights,
+    });
+    expect(yield* send(THREAD_ID)).not.toHaveProperty("soloLoadBalancingWeights");
+  }),
+);
 
 describe("history loading", () => {
   it.effect("sends a message on the thread while earlier history is loading", () =>

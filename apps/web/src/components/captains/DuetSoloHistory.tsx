@@ -14,6 +14,8 @@ import type { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { cn } from "../../lib/utils";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { useProjects } from "../../state/entities";
+import { SoloHostIcon, useSoloHost } from "../chat/SoloHostIcon";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { formatRelativeElapsed } from "../../timestampFormat";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { WorkingStatusShine } from "../WorkingStatusShine";
@@ -77,6 +79,8 @@ function TaskCardLayout({
   title,
   elapsed,
   detail,
+  environmentId,
+  machineLabel,
   preview,
   meta,
   openProps,
@@ -88,49 +92,56 @@ function TaskCardLayout({
   readonly title: string;
   readonly elapsed: string;
   readonly detail: string | null;
+  readonly environmentId: ScopedThreadRef["environmentId"];
+  readonly machineLabel?: string;
   readonly preview?: CaptainTaskPreviewProps | undefined;
   readonly meta?: ReactNode;
   readonly openProps: ReturnType<ReturnType<typeof useSideThreadTrigger>>;
 }) {
   const messages = useMessages();
+  const { config, label: host } = useSoloHost(environmentId, machineLabel);
   const taskStatusLabel = useCaptainTaskStatusLabel(status);
   const statusLabel =
     assignment === undefined
       ? taskStatusLabel
       : captainAssignmentStateLabel(captainAssignmentState(assignment), messages);
+  const button = (
+    <button
+      type="button"
+      className="flex w-full cursor-pointer flex-col rounded-lg px-2.5 py-2 text-left outline-none hover:surface-selected-soft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      {...openProps}
+    >
+      <span className="flex min-w-0 items-center gap-2.5">
+        <SoloMoon driver={driver} state={soloMoonState(status)} className="size-4 shrink-0" />
+        <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-[18px] text-foreground">
+          {title}
+        </span>
+        <span className="shrink-0 text-[12px] leading-4 tabular-nums text-muted-foreground">
+          {elapsed}
+        </span>
+      </span>
+      <span className="mt-0.5 flex max-w-full items-center gap-1.5 pl-[26px] text-[12px] leading-4.5 text-muted-foreground">
+        {host ? <SoloHostIcon config={config} label={host} /> : null}
+        <span className="shrink-0" style={{ color: statusColor[status] }}>
+          {status === "working" ? (
+            <WorkingStatusShine>{statusLabel}</WorkingStatusShine>
+          ) : (
+            statusLabel
+          )}
+        </span>
+        {detail ? <span className="truncate">· {detail}</span> : null}
+      </span>
+      {preview ? <CaptainTaskPreview {...preview} /> : null}
+      {meta ? (
+        <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pl-[26px] text-[12px] text-muted-foreground">
+          {meta}
+        </span>
+      ) : null}
+    </button>
+  );
   return (
     <li className="relative">
-      <button
-        type="button"
-        className="flex w-full cursor-pointer flex-col rounded-lg px-2.5 py-2 text-left outline-none hover:surface-selected-soft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-        {...openProps}
-      >
-        <span className="flex min-w-0 items-center gap-2.5">
-          <SoloMoon driver={driver} state={soloMoonState(status)} className="size-4 shrink-0" />
-          <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-[18px] text-foreground">
-            {title}
-          </span>
-          <span className="shrink-0 text-[12px] leading-4 tabular-nums text-muted-foreground">
-            {elapsed}
-          </span>
-        </span>
-        <span className="mt-0.5 block truncate pl-[26px] text-[12px] leading-4.5">
-          <span style={{ color: statusColor[status] }}>
-            {status === "working" ? (
-              <WorkingStatusShine>{statusLabel}</WorkingStatusShine>
-            ) : (
-              statusLabel
-            )}
-          </span>
-          {detail ? <span className="text-muted-foreground"> · {detail}</span> : null}
-        </span>
-        {preview ? <CaptainTaskPreview {...preview} /> : null}
-        {meta ? (
-          <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pl-[26px] text-[12px] text-muted-foreground">
-            {meta}
-          </span>
-        ) : null}
-      </button>
+      {host ? <SharedTooltipTrigger render={button} label={host} /> : button}
       {assignment ? <CaptainAssignmentDetails assignment={assignment} /> : null}
     </li>
   );
@@ -174,6 +185,7 @@ function LocalTaskCard({
     <TaskCardLayout
       status={row.status}
       driver={row.subagent?.driver ?? threadDriver}
+      environmentId={thread?.environmentId ?? parent.environmentId}
       assignment={row.assignment}
       title={row.title}
       elapsed={compactElapsed(row.updatedAtMs, nowMs, messages)}
@@ -233,6 +245,8 @@ function RemoteTaskCard({
     <TaskCardLayout
       status={row.status}
       driver={task.driver}
+      environmentId={child.environmentId}
+      machineLabel={child.label}
       assignment={row.assignment}
       title={title}
       elapsed={compactElapsed(row.updatedAtMs, nowMs, messages)}
@@ -273,6 +287,7 @@ function AssignmentTaskCard({
     <TaskCardLayout
       status={row.status}
       driver={null}
+      environmentId={assignment.environmentId}
       assignment={assignment}
       title={title}
       elapsed={compactElapsed(row.updatedAtMs, nowMs, messages)}

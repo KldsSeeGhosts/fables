@@ -1076,7 +1076,11 @@ function setupDuetSolos() {
 it("shows the execution host and saved effort for local and disconnected Solos in a narrow panel", async () => {
   using _timers = fakeTimers();
   const { captainProjection, remoteTask, renderSolos } = setupDuetSolos();
-  state.environments[environmentId] = { label: "Studio", connection: { phase: "connected" } };
+  state.environments[environmentId] = {
+    label: "Build team's Mac Studio",
+    connection: { phase: "connected" },
+    serverConfig: { environment: { platform: { os: "darwin", machine: "mac-studio" } } },
+  };
   const task = (title: string, model: string, id: string, value: string) => {
     const row = remoteTask(title, title, "running", "2026-11-24T11:58:00.000Z", null);
     return {
@@ -1116,10 +1120,26 @@ it("shows the execution host and saved effort for local and disconnected Solos i
   ]);
   const linked = task("Check the release build", "SWE-2.1 Medium", "thought_level", "Max");
   const host = "Remote build machine with a long name";
+  const onHost = (title: string, os: string, machine?: string) => {
+    const row = task(title, "6.3 Astra", "reasoningEffort", "high");
+    const id = EnvironmentId.make(os);
+    state.environments[id] = {
+      label: os,
+      connection: { phase: "connected" },
+      serverConfig: {
+        environment: { platform: { os, machine } },
+        settings: { environmentIcon: os === "linux" ? "server" : undefined },
+      },
+    };
+    return { ...row, remoteChild: { ...row.remoteChild, environmentId: id, label: os } };
+  };
   state.projection = {
     ...captainProjection,
     subagents: [
       { ...local, remoteChild: undefined, childThreadId: ThreadId.make("local-child") },
+      onHost("Build packages", "linux", "laptop"),
+      onHost("Check Windows", "windows"),
+      onHost("Review installer", "darwin", "laptop"),
       { ...linked, remoteChild: { ...linked.remoteChild, label: host } },
       task("Run tests", "6.3 Astra", "reasoningEffort", "high"),
     ],
@@ -1128,12 +1148,18 @@ it("shows the execution host and saved effort for local and disconnected Solos i
     router: "/environment/captain:duet:0",
   });
   for (const [title, model, effort, machine] of [
-    ["Review changes", "Opus 5.5", "Medium", "Studio"],
+    ["Review changes", "Opus 5.5", "Medium", "Build team's Mac Studio"],
+    ["Build packages", "6.3 Astra", "high", "linux"],
+    ["Check Windows", "6.3 Astra", "high", "windows"],
+    ["Review installer", "6.3 Astra", "high", "darwin"],
     ["Check the release build", "SWE-2.1 Medium", "Max", host],
     ["Run tests", "6.3 Astra", "high", "Remote VM"],
   ] as const) {
     const row = profile.getByRole("button", { name: new RegExp(title) });
-    for (const text of [model, effort, machine]) {
+    await expect.element(row.getByRole("img", { name: machine })).toBeVisible();
+    expect(row.element().textContent).not.toContain(machine);
+    expect(row.element().getAttribute("aria-label")).toContain(machine);
+    for (const text of [model, effort]) {
       await expect.element(row.getByText(text, { exact: true })).toBeVisible();
       expect(row.element().getAttribute("aria-label")).toContain(text);
     }
@@ -1143,6 +1169,15 @@ it("shows the execution host and saved effort for local and disconnected Solos i
       expect(part.scrollWidth).toBeLessThanOrEqual(part.clientWidth);
     }
   }
+  const icons = profile.container.querySelectorAll("[data-duet-solo-machine] svg");
+  expect(new Set([...icons].map((icon) => icon.innerHTML)).size).toBe(5);
+  const localRow = profile.getByRole("button", { name: /^Review changes/ });
+  await userEvent.keyboard("{Tab}");
+  await act(() => (localRow.element() as HTMLElement).focus());
+  await expect.element(localRow).toHaveFocus();
+  await expect
+    .element(page.getByText(/Reasoning effort Medium, Build team's Mac Studio/))
+    .toBeVisible();
 });
 
 it("lists only a Duet's live Solos and leaves finished ones to History", async () => {

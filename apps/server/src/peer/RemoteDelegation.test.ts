@@ -119,6 +119,7 @@ const olderBox = descriptorOf("environment-box", "Box");
 const boxProject = ProjectId.make("project:box");
 const laptopProject = ProjectId.make("project:laptop");
 const duetProject = ProjectId.make("project:laptop-duet-scope");
+const secondDuetProject = ProjectId.make("project:second-duet-scope");
 const duetThread = ThreadId.make("captain:source-duet:0");
 const instanceId = ProviderInstanceId.make("codex");
 const driver = ProviderDriverKind.make("codex");
@@ -982,7 +983,12 @@ const makeLaptop = (
         Effect.succeedSome({
           id,
           title: id,
-          workspaceRoot: id === duetProject ? "/home/me/duet" : "/home/me/app",
+          workspaceRoot:
+            id === duetProject
+              ? "/home/me/duet"
+              : id === secondDuetProject
+                ? "/home/me/second"
+                : "/home/me/app",
           repositoryIdentity: null,
           defaultModelSelection: null,
           scripts: [],
@@ -1063,7 +1069,7 @@ const makeLaptop = (
             Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
               resolve: (cwd) =>
                 Effect.succeed(
-                  cwd === "/home/me/duet"
+                  cwd === "/home/me/duet" || cwd === "/home/me/second"
                     ? ({
                         rootPath: cwd,
                         canonicalKey: "github.com/acme/upstream",
@@ -1276,17 +1282,23 @@ const duetScope = {
 const seedScopedDuet = Effect.fnUntraced(function* (
   source: Effect.Success<ReturnType<typeof makeLaptop>>,
   parentProjectId: ProjectId = laptopProject,
+  placement?: {
+    readonly weights?: Readonly<Record<string, number>> | null;
+    readonly second?: boolean;
+  },
 ) {
+  const threadId = placement?.second ? ThreadId.make("captain:second-duet:0") : duetThread;
+  const projectId = placement?.second ? secondDuetProject : duetProject;
   const profile = {
-    id: CaptainId.make("source-duet"),
+    id: CaptainId.make(placement?.second ? "second-duet" : "source-duet"),
     kind: "duet",
-    primaryThreadId: duetThread,
+    primaryThreadId: threadId,
     earlierThreadIds: [],
-    name: "Source Duet",
+    name: placement?.second ? "Second Duet" : "Source Duet",
     role: "",
     instructions: "",
     avatar: { preset: "compass", color: "violet" },
-    scopedProjectIds: [duetProject],
+    scopedProjectIds: [projectId],
     coordinatorOnly: true,
     inlineEditsEnabled: false,
     reportPolicy: "react",
@@ -1295,8 +1307,41 @@ const seedScopedDuet = Effect.fnUntraced(function* (
     archivedAt: null,
   } satisfies Captain;
   yield* source.captains.save(profile);
-  yield* seedFleetCheckout(source.sql, duetProject, "/home/me/duet");
-  yield* seedParent(source, modelSelection, duetThread, parentProjectId);
+  yield* seedFleetCheckout(
+    source.sql,
+    projectId,
+    placement?.second ? "/home/me/second" : "/home/me/duet",
+  );
+  if (placement === undefined) {
+    yield* seedParent(source, modelSelection, duetThread, parentProjectId);
+  } else {
+    yield* source.orchestrator.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make(`create:${threadId}`),
+      createdBy: "user",
+      creationSource: "web",
+      threadId,
+      projectId: parentProjectId,
+      title: profile.name,
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+    });
+    yield* source.orchestrator.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make(`send:${threadId}`),
+      threadId,
+      createdBy: "user",
+      creationSource: "web",
+      messageId: MessageId.make(`message:${threadId}`),
+      text: "Run the focused checks.",
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+      ...(placement.weights === null ? {} : { soloLoadBalancingWeights: placement.weights ?? {} }),
+    });
+  }
   return profile;
 });
 
@@ -1522,6 +1567,7 @@ const makeSoloLaptop = Effect.fnUntraced(function* (
     peer: PeerMcpClient.PeerMcpClient["Service"],
   ) => PeerMcpClient.PeerMcpClient["Service"] = (peer) => peer,
   auto?: {
+    readonly weights?: Readonly<Record<string, number>> | null;
     readonly baseRevision: string;
     readonly cpu: Ref.Ref<number>;
     readonly loadAgeMs?: Ref.Ref<number>;
@@ -1537,7 +1583,7 @@ const makeSoloLaptop = Effect.fnUntraced(function* (
     ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
   >([]);
   const source = yield* makeLaptop(database, offers, linked, Effect.void, auto);
-  const profile = yield* seedScopedDuet(source, parentProjectId);
+  const profile = yield* seedScopedDuet(source, parentProjectId, auto);
   return { source, peer, profile, database, offers, linking: linked };
 });
 
@@ -1816,6 +1862,113 @@ it.live("refuses a competing Duet on either side of a matched replica", () =>
         message: expect.stringContaining("current Duet owner"),
       });
       expect(yield* Ref.get(destination.launchCount)).toBe(0);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live.each([
+  { label: "off", weights: null, cpu: 0.99, linked: false, probes: 0 },
+  { label: "normal", weights: {}, cpu: 0.99, linked: true, probes: 1 },
+  {
+    label: "manual peer",
+    weights: { [box.environmentId]: 0 },
+    cpu: 0.99,
+    linked: false,
+    probes: 0,
+  },
+  {
+    label: "prefer local",
+    weights: { [laptop.environmentId]: 100 },
+    cpu: 0.55,
+    linked: false,
+    probes: 1,
+  },
+  {
+    label: "prefer peer",
+    weights: { [box.environmentId]: 100 },
+    cpu: 0.1,
+    linked: true,
+    probes: 1,
+  },
+])("applies the initiating client's Solo preference: $label", ({ weights, cpu, linked, probes }) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const baseRevision = yield* destination.head(destination.workspace);
+      const count = yield* Ref.make(0);
+      const { source } = yield* makeSoloLaptop(
+        (peer) => ({
+          call: (input) =>
+            (input.tool === duetSoloPreflightTool
+              ? Ref.update(count, (n) => n + 1)
+              : Effect.void
+            ).pipe(Effect.andThen(peer.call(input))),
+        }),
+        { baseRevision, cpu: yield* Ref.make(cpu), weights },
+      );
+      yield* linkTo(source.links, destination.peer, "auto");
+      const task = soloTask(yield* automaticSolo(source, "preference"));
+      expect(task.childThreadId === null).toBe(linked);
+      expect(yield* Ref.get(count)).toBe(probes);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live("never falls back to a manual-only home but honors explicit pins", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const { source } = yield* makeSoloLaptop(undefined, {
+        baseRevision: yield* destination.head(destination.workspace),
+        cpu: yield* Ref.make(0.01),
+        weights: { [laptop.environmentId]: 0, [box.environmentId]: 0 },
+      });
+      yield* linkTo(source.links, destination.peer, "auto");
+      expect(soloFailure(yield* automaticSolo(source, "no-host"))).toMatchObject({
+        code: "invalid_request",
+      });
+      expect(
+        soloTask(
+          yield* automaticSolo(source, "home", {
+            target: { ...automaticSoloTarget, environmentId: laptop.environmentId },
+          }),
+        ).childThreadId,
+      ).not.toBeNull();
+      expect(soloTask(yield* scopedSolo(source)).remoteChild?.environmentId).toBe(
+        box.environmentId,
+      );
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live("shares burst reservations between scoped Duets on one owner", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const { source } = yield* makeSoloLaptop(undefined, {
+        baseRevision: yield* destination.head(destination.workspace),
+        cpu: yield* Ref.make(0.6),
+      });
+      const second = yield* seedScopedDuet(source, laptopProject, { second: true });
+      yield* linkTo(source.links, destination.peer, "auto");
+      const tasks = yield* Effect.all(
+        [
+          automaticSolo(source, "burst"),
+          automaticSolo(
+            source,
+            "burst",
+            {
+              target: { ...automaticSoloTarget, projectId: secondDuetProject },
+            },
+            { ...duetScope, thread: { ...duetScope.thread, threadId: second.primaryThreadId } },
+          ),
+        ],
+        { concurrency: "unbounded" },
+      );
+      expect(
+        tasks.map(soloTask).filter((task) => task.remoteChild?.environmentId === box.environmentId),
+      ).toHaveLength(1);
+      expect(tasks.map(soloTask).filter((task) => task.childThreadId !== null)).toHaveLength(1);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
