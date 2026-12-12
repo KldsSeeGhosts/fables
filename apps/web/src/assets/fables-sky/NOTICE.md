@@ -11,10 +11,13 @@ from the Nyx art or traced from any image. Its look follows a UI mockup reposted
 by morrre_dsgn (https://x.com/morrre_dsgn/status/2123935510276288717/photo/4),
 which credits no artist and publishes no bare wallpaper, so no pixels come from
 it. It was rendered offline by a procedural script: layered cumulus banks built
-from lit, overlapping puffs under a dusty teal sky, set in a 6px square-cell
+from lit, overlapping puffs under a dusty teal sky, set in a square-cell
 halftone with variable ink tiles, faint haze tiles and fine grain. It is
-2560x1440 (16:9), saved as lossy WebP, and is meant to cover the window from the
-bottom edge with smooth sampling. It is covered by the repository license, not
+3840x2160 (16:9): the approved 2560x1440 composition (seed 11) drawn natively at
+1.5x with 9px cells, not upscaled, so a 4K screen shows it pixel for pixel. It is
+saved as lossy WebP (quality 90, sharp YUV, no deblocking filter) to keep the
+tile edges, and is meant to cover the window from the bottom edge with smooth
+sampling. It is covered by the repository license, not
 the MIT notice below. Mobile still ships its own copy of the earlier remapped
 light art.
 
