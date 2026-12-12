@@ -1073,6 +1073,22 @@ function setupDuetSolos() {
   return { captainProjection, remoteTask, renderSolos, openHistory, captainThreadId, at };
 }
 
+it("adds the Working duration at the Solo's own two-minute boundary", async () => {
+  using _timers = fakeTimers();
+  const { captainProjection, remoteTask, renderSolos } = setupDuetSolos();
+  state.projection = {
+    ...captainProjection,
+    subagents: [remoteTask("build", "Build", "running", "2026-11-24T11:58:30.000Z", null)],
+  };
+  await using profile = await render(renderSolos(), { router: "/environment/captain:duet:0" });
+  const status = profile.container.querySelector("[data-duet-solo-status-text]");
+  expect(status?.textContent).toBe("Working");
+  await act(() => vi.advanceTimersByTime(29_999));
+  expect(status?.textContent).toBe("Working");
+  await act(() => vi.advanceTimersByTime(1));
+  expect(status?.textContent).toBe("Working 2m");
+});
+
 it("shows the execution host and saved effort for local and disconnected Solos in a narrow panel", async () => {
   using _timers = fakeTimers();
   const { captainProjection, remoteTask, renderSolos } = setupDuetSolos();

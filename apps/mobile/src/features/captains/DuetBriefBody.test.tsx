@@ -94,7 +94,10 @@ vi.mock("react-native-gesture-handler/ReanimatedSwipeable", () => ({
   default: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("@effect/atom-react", () => ({ useAtomValue: () => true }));
-vi.mock("../../lib/clock", () => ({ useNowMinuteMs: () => state.nowMs }));
+vi.mock("../../lib/clock", () => ({
+  useNowMinuteMs: () => state.nowMs,
+  useNowAfter: () => state.nowMs,
+}));
 vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: { getNodes: () => new Map() } }));
 vi.mock("../../state/orchestration", () => ({
   orchestrationEnvironment: { stopWorkflow: { permissionAtom: () => null } },

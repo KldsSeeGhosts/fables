@@ -1,6 +1,6 @@
 import { useLeaveDuetDetails } from "./duet-details-navigation";
 import { useAtomValue } from "@effect/atom-react";
-import { formatSoloDuration } from "@t3tools/client-runtime/soloRowMeta";
+import { formatSoloWorkingTime, soloWorkingDeadline } from "@t3tools/client-runtime/soloRowMeta";
 import {
   captainTaskActivityMs,
   type CaptainTaskRow,
@@ -28,7 +28,7 @@ import ReanimatedSwipeable, {
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
-import { useNowMinuteMs } from "../../lib/clock";
+import { useNowAfter, useNowMinuteMs } from "../../lib/clock";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useEnvironments } from "../../state/environments";
 import { orchestrationEnvironment } from "../../state/orchestration";
@@ -216,15 +216,17 @@ function DuetDetailsSoloRow(props: {
       : null;
   const status = props.hostAvailable ? row.status : "offline";
   const activityMs = status === "working" ? captainTaskActivityMs(row) : 0;
+  const nowMs = useNowAfter(soloWorkingDeadline(activityMs, props.nowMs));
+  const time = formatSoloWorkingTime(activityMs, nowMs, m);
   const appearance =
     status === "working"
       ? {
           color: tokens.workingText,
           label:
-            activityMs > 0
+            time !== null
               ? gt({
                   context: "Solo status with how long it has worked",
-                })`Working ${{ time: formatSoloDuration(props.nowMs - activityMs, m) }}`
+                })`Working ${{ time }}`
               : gt({ context: "Solo row status" })`Working`,
         }
       : status === "needs-input"

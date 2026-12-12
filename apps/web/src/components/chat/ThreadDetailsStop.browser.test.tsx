@@ -229,7 +229,8 @@ function SoloStop() {
       status="working"
       model="Opus 5.5"
       tokens={182_000}
-      elapsed={null}
+      startedAtMs={0}
+      minuteMs={0}
       stop={
         target === null
           ? null

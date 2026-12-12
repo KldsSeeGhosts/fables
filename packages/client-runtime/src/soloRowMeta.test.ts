@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   formatSoloDuration,
   formatSoloTime,
+  formatSoloWorkingTime,
   modelSelectionSpeed,
   soloStatusNamedBySection,
 } from "./soloRowMeta.ts";
@@ -36,6 +37,15 @@ describe("formatSoloDuration", () => {
     expect(formatSoloDuration(49 * 60 * MIN)).toBe("2d");
     expect(formatSoloDuration(-5_000)).toBe("<1m");
   });
+});
+
+it("shows a Solo Details duration only after two complete minutes", () => {
+  const start = 12_345;
+  expect(formatSoloWorkingTime(0, 3 * MIN)).toBeNull();
+  expect(formatSoloWorkingTime(start, start + 119_999)).toBeNull();
+  expect(formatSoloWorkingTime(start, start + 120_000)).toBe("2m");
+  expect(formatSoloWorkingTime(start, start + 179_999)).toBe("2m");
+  expect(formatSoloWorkingTime(start, start + 180_000)).toBe("3m");
 });
 
 describe("formatSoloTime", () => {

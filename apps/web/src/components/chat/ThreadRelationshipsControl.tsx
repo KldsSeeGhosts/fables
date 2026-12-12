@@ -69,7 +69,8 @@ import {
 } from "@t3tools/contracts";
 import { deriveSubagentElapsedMs } from "@t3tools/shared/orchestrationTiming";
 import {
-  formatSoloDuration,
+  formatSoloWorkingTime,
+  soloWorkingDeadline,
   modelSelectionSpeed,
   soloSectionFor,
   type SoloTimeInput,
@@ -136,6 +137,7 @@ import {
   resolvePanelSubagentStopTarget,
 } from "./threadSubagentsPanel.logic";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
+import { useNowAfter } from "../../hooks/useDeadline";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { openSoloHistory } from "./threadDetailsTab";
 import { useCaptain } from "../captains/useCaptain";
@@ -2008,7 +2010,6 @@ export function ThreadDetailsDuetSolos(props: {
   onOpenHistory: () => void;
 }) {
   const gt = useGT();
-  const m = useMessages();
   const lineage = useThreadLineage({
     environmentId: props.environmentId,
     threadId: props.threadId,
@@ -2064,7 +2065,8 @@ export function ThreadDetailsDuetSolos(props: {
         effort={effort}
         model={modelSlug ? soloModelLabel(modelSlug, provider) : null}
         tokens={duetSoloTokens({ thread, subagent })}
-        elapsed={activityMs > 0 ? formatSoloDuration(lineage.nowMs - activityMs, m) : null}
+        startedAtMs={activityMs}
+        minuteMs={lineage.nowMs}
         stop={
           stopTarget === null
             ? null
@@ -2137,7 +2139,8 @@ export function DuetDetailsSolo({
   effort = null,
   model,
   tokens,
-  elapsed,
+  startedAtMs,
+  minuteMs,
   stop,
   unavailable,
 }: {
@@ -2151,12 +2154,15 @@ export function DuetDetailsSolo({
   effort?: string | null;
   model: string | null;
   tokens: number | null;
-  elapsed: string | null;
+  startedAtMs: number;
+  minuteMs: number;
   stop: { stopping: boolean; disabled: boolean; onStop: () => void } | null;
   unavailable: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
+  const nowMs = useNowAfter(soloWorkingDeadline(startedAtMs, minuteMs));
+  const elapsed = formatSoloWorkingTime(startedAtMs, nowMs, m);
   const locale = useFormattingLocale();
   const remote = target !== null && target.environmentId !== panelRef.environmentId ? target : null;
   const { config, label: host } = useSoloHost(target?.environmentId ?? null, machineLabel);
