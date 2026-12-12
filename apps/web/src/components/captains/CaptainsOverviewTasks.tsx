@@ -8,7 +8,10 @@ import {
   type CaptainOverviewTask,
 } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { resolveSubagentMetadata } from "@t3tools/client-runtime/state/subagent-display";
+import {
+  resolveSubagentMetadata,
+  subagentCardDetail,
+} from "@t3tools/client-runtime/state/subagent-display";
 import type {
   EnvironmentId,
   ModelSelection,
@@ -115,20 +118,19 @@ function OverviewTaskRow({
   const gt = useGT();
   const taskStatusLabel = useCaptainTaskStatusLabel(status);
   const [foldedOpen, setFoldedOpen] = useState(false);
-  // Running is the normal case and its Duet already counts it, so only exceptions get a word.
-  const statusLabel = status === "working" ? null : (stateLabel ?? taskStatusLabel);
   const open = OPEN_TASK_STATUSES.has(status);
-  // Open work's detail is progress text or a branch, which reads as noise beside the title, so it
-  // folds behind the row's own control; a finished row keeps its result line.
-  const result = open
-    ? null
-    : detail
-        ?.slice(0, 320)
-        .replace(/!\[[^\]]*\]\([^)]*\)/gu, "")
-        .replace(/\[([^\]]+)\]\([^)]*\)/gu, "$1")
-        .replace(/^#{1,6}\s+|\*\*|`/gmu, "")
-        .replace(/\s+/gu, " ")
-        .trim();
+  const result =
+    open || detail === "Child task completed without an assistant result."
+      ? null
+      : subagentCardDetail(detail?.slice(0, 640));
+  const finishedLabel =
+    captainName !== undefined && status === "ready" && stateLabel === undefined
+      ? result
+        ? gt`Finished`
+        : gt`No summary available`
+      : null;
+  const statusLabel =
+    status === "working" ? null : (stateLabel ?? finishedLabel ?? taskStatusLabel);
   const folded = open ? (detail ?? null) : null;
   const meta = statusLabel !== null || model || machine || result;
   return (
@@ -152,7 +154,6 @@ function OverviewTaskRow({
           />
           <span className="min-w-0 flex-1">
             <span className="flex min-w-0 items-baseline gap-2">
-              {/* A row spends two lines: the title keeps both when nothing else needs one. */}
               <span
                 className={cn(
                   "min-w-0 flex-1 text-label break-words text-foreground",
@@ -408,7 +409,6 @@ function OverviewAssignmentRow({
   readonly onOpen: (threadId: ThreadId) => void;
 }) {
   const messages = useMessages();
-  const gt = useGT();
   const { threadId, title } = assignment;
   const local = assignment.environmentId === parent.environmentId;
   const opener = useLinkedThreadOpener(
@@ -429,13 +429,7 @@ function OverviewAssignmentRow({
       }
       status={captainAssignmentTaskStatus(state)}
       driver={null}
-      stateLabel={
-        state === "completed"
-          ? assignment.resultPreview
-            ? gt`Finished`
-            : gt`No summary available`
-          : captainAssignmentStateLabel(state, messages)
-      }
+      stateLabel={state === "completed" ? undefined : captainAssignmentStateLabel(state, messages)}
       detail={captainName ? (assignment.resultPreview ?? null) : null}
       title={title}
       captainName={captainName}

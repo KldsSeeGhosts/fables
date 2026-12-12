@@ -204,6 +204,9 @@ it.effect("previews only the delegated run's final answer and prefers the saved 
         ('progress', ${threadId}, ${runId}, 2, 'assistant_message', 'completed', ${at}, '{"text":"Checking","phase":"commentary"}')
     `;
     assert.isUndefined(yield* preview);
+    yield* sql`UPDATE orchestration_v2_projection_subagents SET payload_json =
+      json_object('result', 'Child task completed without an assistant result.') WHERE subagent_id = 'task-1'`;
+    assert.isUndefined(yield* preview);
     yield* sql`
       INSERT INTO orchestration_v2_projection_turn_items
         (turn_item_id, thread_id, run_id, ordinal, type, status, updated_at, payload_json)

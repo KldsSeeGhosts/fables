@@ -543,7 +543,10 @@ export const makeCaptainAssignments = Effect.gen(function* () {
       SELECT limited.*, COALESCE(attempt_lists.attemptsJson, '[]') AS attemptsJson,
         CASE WHEN limited.status IN ('completed', 'failed', 'cancelled', 'interrupted')
           THEN COALESCE(
-            NULLIF(trim(substr(json_extract(task.payload_json, '$.result'), 1, 320), char(9,10,13,32)), ''),
+            NULLIF(
+              NULLIF(trim(substr(json_extract(task.payload_json, '$.result'), 1, 320), char(9,10,13,32)), ''),
+              'Child task completed without an assistant result.'
+            ),
             CASE WHEN limited.environmentId = ${environmentId} AND limited.status = 'completed'
               AND task.child_thread_id = limited.threadId THEN (
               SELECT substr(trim(json_extract(item.payload_json, '$.text')), 1, 320)
