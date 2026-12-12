@@ -99,7 +99,7 @@ it("drops the daylight gradient back to a deep uniform veil when boosted", () =>
   theme.appearance = "light";
   theme.boosted = true;
   const html = markup(<FablesSky layer="thread" />);
-  expect(html).toContain('"backgroundColor":"rgba(246, 246, 252, 0.97)"');
+  expect(html).toContain('"backgroundColor":"rgba(252, 253, 255, 0.97)"');
   expect(html).not.toContain("<radial-gradient>");
   expect(html).not.toContain("rgba(220, 234, 255");
 });
@@ -123,8 +123,8 @@ it("bares a new chat's sky below a veiled band behind the header", () => {
   theme.appearance = "light";
   const html = markup(<FablesSky layer="hero" topInset={100} />);
   expect(html).toContain('"height":148');
-  expect(html).toContain('"backgroundColor":"rgba(246, 246, 252, 0.78)"');
-  expect(html).not.toContain("rgba(246, 246, 252, 0.86)");
+  expect(html).toContain('"backgroundColor":"rgba(252, 253, 255, 0.78)"');
+  expect(html).not.toContain("rgba(252, 253, 255, 0.86)");
 });
 
 it("veils the greeting only under Fables", () => {

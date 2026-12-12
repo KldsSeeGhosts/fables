@@ -52,7 +52,7 @@ export const FABLES_SKY_PALETTE: Record<MobileThemeAppearance, ReadonlyArray<str
 
 /** The grid drawn between scaled pixels so they read as LED dots, as `--fables-sky-ink`. */
 export const FABLES_SKY_INK: Record<MobileThemeAppearance, string> = {
-  light: "#f6f6fc",
+  light: "#fcfdff",
   dark: "#000000",
 };
 
