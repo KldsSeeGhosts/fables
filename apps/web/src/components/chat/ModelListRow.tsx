@@ -26,6 +26,8 @@ export const ModelListRow = memo(function ModelListRow(props: {
   isFavorite: boolean;
   isSelected: boolean;
   showProvider: boolean;
+  /** One line with a leading provider icon; the provider name follows only when it disambiguates. */
+  inline?: boolean;
   showNewBadge?: boolean;
   unavailable?: boolean;
   jumpLabel?: string | null;
@@ -52,6 +54,16 @@ export const ModelListRow = memo(function ModelListRow(props: {
           "data-disabled:pointer-events-auto data-disabled:cursor-not-allowed",
       )}
     >
+      {props.inline ? (
+        <ProviderInstanceIcon
+          driverKind={props.driverKind}
+          displayName={props.providerDisplayName}
+          acpRegistryAgentId={props.acpRegistryAgentId}
+          acpRegistryIconUrl={props.acpRegistryIconUrl}
+          className="size-4 shrink-0"
+          iconClassName="size-4"
+        />
+      ) : null}
       <div className="min-w-0 flex-1 text-left">
         <div className="flex min-w-0 items-center gap-2">
           <div
@@ -69,6 +81,11 @@ export const ModelListRow = memo(function ModelListRow(props: {
           >
             {getDisplayModelName(model)}
           </div>
+          {props.inline && props.showProvider ? (
+            <span className="min-w-0 shrink-[2] truncate text-meta font-normal text-dim-foreground">
+              {providerLabel}
+            </span>
+          ) : null}
           {props.isSelected ? <CheckIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
           {props.showNewBadge ? (
             <span
@@ -84,7 +101,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
             </Badge>
           ) : null}
         </div>
-        {props.showProvider && (
+        {props.showProvider && !props.inline && (
           <div className="mt-1 flex items-center gap-1.5">
             <ProviderInstanceIcon
               driverKind={props.driverKind}
