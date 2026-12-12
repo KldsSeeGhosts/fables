@@ -61,7 +61,7 @@ export async function captureElementPixels(element: Element): Promise<PaintedPix
   return context.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-export function pixelAt(pixels: PaintedPixels, x: number, y: number): RgbChannels {
+function pixelAt(pixels: PaintedPixels, x: number, y: number): RgbChannels {
   const offset = (y * pixels.width + x) * 4;
   return [pixels.data[offset]!, pixels.data[offset + 1]!, pixels.data[offset + 2]!];
 }

@@ -4859,7 +4859,19 @@ it("keeps the user's bubble and draws agent replies as full-width page markdown"
   );
   void screen;
 
-  const userBubble = document.querySelector<HTMLElement>("[data-user-message-bubble]")!;
+  const [userBubble, reply, streaming] = await vi.waitFor(() => {
+    const user = document.querySelector<HTMLElement>("[data-user-message-bubble]");
+    const answer = document.querySelector<HTMLElement>(
+      '[data-message-id="bubble-assistant"] [data-thread-find-text]',
+    );
+    const stream = document.querySelector<HTMLElement>(
+      '[data-message-id="streaming-assistant"] [data-thread-find-text]',
+    );
+    expect(user).not.toBeNull();
+    expect(answer).not.toBeNull();
+    expect(stream).not.toBeNull();
+    return [user!, answer!, stream!] as const;
+  });
   const userBubbleStyle = getComputedStyle(userBubble);
   expect(
     userBubbleStyle.backgroundColor !== "rgba(0, 0, 0, 0)" ||
@@ -4889,9 +4901,6 @@ it("keeps the user's bubble and draws agent replies as full-width page markdown"
   } finally {
     joinedProbe.remove();
   }
-  const reply = document.querySelector<HTMLElement>(
-    '[data-message-id="bubble-assistant"] [data-thread-find-text]',
-  )!;
   const replyStyle = getComputedStyle(reply);
   expect(replyStyle.backgroundColor).toBe("rgba(0, 0, 0, 0)");
   expect(replyStyle.padding).toBe("0px");
@@ -4909,9 +4918,6 @@ it("keeps the user's bubble and draws agent replies as full-width page markdown"
     userBubble.getBoundingClientRect().width,
   );
 
-  const streaming = document.querySelector<HTMLElement>(
-    '[data-message-id="streaming-assistant"] [data-thread-find-text]',
-  )!;
   expect(getComputedStyle(streaming).backgroundColor).toBe("rgba(0, 0, 0, 0)");
   expectNear(streaming.getBoundingClientRect().width, reply.getBoundingClientRect().width);
 

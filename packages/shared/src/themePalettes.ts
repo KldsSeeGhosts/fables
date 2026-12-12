@@ -1374,7 +1374,7 @@ const KSG_SALON_THEME: ThemeDefinition = {
   label: "KSG Salon",
   appearance: "light",
   colors: {
-    canvas: "#f6f6fc",
+    canvas: "#fcfdff",
     chrome: "#f3f2fb",
     toolbar: "#f6f6fc",
     toolbarForeground: "#15142b",
@@ -1385,7 +1385,7 @@ const KSG_SALON_THEME: ThemeDefinition = {
     surface: "#ffffff",
     surfaceRaised: "#ffffff",
     surfaceOverlay: "#ffffff",
-    text: "#15142b",
+    text: "#1d223b",
     textMuted: "#55536f",
     border: "#e3e1f2",
     input: "#d8d5ec",
