@@ -487,6 +487,7 @@ function WorkspaceColumns(
       >
         <InspectorColumnScreens
           content={inspectorContent}
+          usesSplitView={layout.usesSplitView}
           onClose={hideInspector}
           overlay={
             inspector.resizable ? (

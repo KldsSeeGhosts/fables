@@ -36,6 +36,7 @@ function PaneHeader(props: { readonly store: InspectorBarStore }) {
 
 function PaneScreenContent(props: {
   readonly pane: InspectorPane;
+  readonly spansRail?: boolean;
   readonly resetKeys: ReadonlyArray<unknown> | undefined;
   readonly onClose: () => void;
 }) {
@@ -57,7 +58,7 @@ function PaneScreenContent(props: {
     <InspectorCloseContext value={props.onClose}>
       <PaneContext value="inspector">
         <PaneHeader store={store} />
-        <NativeColumnContent>{content}</NativeColumnContent>
+        <NativeColumnContent insetHorizontally={!props.spansRail}>{content}</NativeColumnContent>
       </PaneContext>
     </InspectorCloseContext>
   );
@@ -69,6 +70,7 @@ function PaneScreenContent(props: {
  * The inspector stays mounted without panes: Split.Host recreates its columns when it appears.
  */
 export function InspectorColumnScreens(props: {
+  readonly usesSplitView: boolean;
   readonly content: InspectorContent | undefined;
   readonly onClose: () => void;
   /** Drawn over the active pane. */
@@ -88,6 +90,7 @@ export function InspectorColumnScreens(props: {
             >
               <PaneScreenContent
                 pane={pane}
+                spansRail={props.usesSplitView && pane.spansRail === true}
                 resetKeys={props.content?.resetKeys}
                 onClose={props.onClose}
               />

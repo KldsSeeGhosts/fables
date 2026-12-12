@@ -3,6 +3,8 @@ import { useEffect, useState, type ReactNode } from "react";
 export interface InspectorPane {
   readonly key: string;
   readonly render: () => ReactNode;
+  /** The pane paints under the native rail and insets its own controls. */
+  readonly spansRail?: boolean;
   /** Opening one of these panes soon mounts the others too, so switching between them is instant. */
   readonly prewarm?: boolean;
 }

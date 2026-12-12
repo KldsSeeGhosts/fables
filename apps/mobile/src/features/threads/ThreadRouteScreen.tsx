@@ -1159,7 +1159,11 @@ function ThreadRouteContent(
               : []),
             { key: "files", render: renderFilesInspector, prewarm: true },
             { key: "git", render: renderGitInspector, prewarm: true },
-            { key: "agents", render: renderAgentsInspector },
+            {
+              key: "agents",
+              render: renderAgentsInspector,
+              spansRail: conversationCaptain !== null,
+            },
             ...(props.renderInspector ? [{ key: "route", render: props.renderInspector }] : []),
           ],
         };
