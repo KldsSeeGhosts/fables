@@ -1,5 +1,5 @@
 import { resolveTimelineMinimapPreview, type TimelineMinimapItem } from "./timelineMinimapItems";
-import { useRef, useState, type MouseEvent } from "react";
+import { useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { T, useGT } from "gt-react";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { Button } from "../ui/button";
@@ -33,11 +33,40 @@ function onMouseButtonsReleased(onRelease: () => void): () => void {
   return stop;
 }
 
+export interface TimelineMinimapPosition {
+  readonly currentIndex: number | null;
+  readonly atEnd: boolean;
+}
+
+export interface TimelineMinimapPositionStore {
+  readonly getSnapshot: () => TimelineMinimapPosition;
+  readonly subscribe: (listener: () => void) => () => void;
+  readonly set: (currentIndex: number | null, atEnd: boolean) => void;
+}
+
+export function createTimelineMinimapPositionStore(): TimelineMinimapPositionStore {
+  let snapshot: TimelineMinimapPosition = { currentIndex: null, atEnd: false };
+  const listeners = new Set<() => void>();
+  return {
+    getSnapshot: () => snapshot,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    set: (currentIndex, atEnd) => {
+      if (snapshot.currentIndex === currentIndex && snapshot.atEnd === atEnd) return;
+      snapshot = { currentIndex, atEnd };
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
 export function TimelineMinimap({
   hasPersistentGutter,
   hitStrip: { left: hitStripLeft, width: hitStripWidth },
-  currentIndex,
-  atEnd,
+  positionStore,
   items,
   stripMap,
   onWheel,
@@ -45,14 +74,18 @@ export function TimelineMinimap({
 }: {
   hasPersistentGutter: boolean;
   hitStrip: { left: number; width: number };
-  currentIndex: number | null;
-  atEnd: boolean;
+  positionStore: TimelineMinimapPositionStore;
   items: ReadonlyArray<TimelineMinimapItem>;
   stripMap: Map<string, HTMLSpanElement>;
   onWheel: (event: WheelEvent) => void;
   onSelect: (item: TimelineMinimapItem) => void;
 }) {
   const gt = useGT();
+  const { currentIndex, atEnd } = useSyncExternalStore(
+    positionStore.subscribe,
+    positionStore.getSnapshot,
+    positionStore.getSnapshot,
+  );
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const wheelTargetRef = (node: HTMLDivElement | null) => {
     if (!node) return;
