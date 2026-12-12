@@ -661,33 +661,39 @@ it("offers Clear on stale accepted peer handoffs and sends the source-owned dism
     pendingRequest: null,
     updatedAt,
   });
-  fixture.assignments = selectCaptainAssignments([
-    {
-      environmentId,
-      connected: true,
-      page: {
-        assignments: [
-          peerHandoff(firstId, "queued", "2026-11-17T10:00:00.000Z"),
-          peerHandoff(secondId, "queued", "2026-11-17T10:00:00.000Z"),
-          peerHandoff(runningId, "running", "2026-11-25T10:00:00.000Z"),
-        ],
-        nextCursor: null,
+  const assignmentsFor = (waiting: readonly string[]) =>
+    selectCaptainAssignments([
+      {
+        environmentId,
+        connected: true,
+        page: {
+          assignments: [
+            ...waiting.map((id) => peerHandoff(id, "queued", "2026-11-17T10:00:00.000Z")),
+            peerHandoff(runningId, "running", "2026-11-25T10:00:00.000Z"),
+          ],
+          nextCursor: null,
+        },
       },
-    },
-  ]);
+    ]);
 
-  {
+  const ids = [firstId, secondId];
+  for (const [index, id] of ids.entries()) {
+    const waiting = ids.slice(index);
+    fixture.assignments = assignmentsFor(waiting);
     await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
-    await expect.element(screen.getByRole("heading", { name: "Waiting to start" })).toBeVisible();
+    await expect
+      .element(
+        screen.getByRole("button", { name: `Open Fleet, ${waiting.length} waiting to start` }),
+      )
+      .toBeVisible();
     const waitingRows = screen.container.querySelectorAll(
       '[data-duet-overview-group="waiting"] [data-duet-overview-task-row]',
     );
-    expect(waitingRows).toHaveLength(2);
-    expect([...waitingRows].map((row) => row.textContent)).toEqual([
-      expect.stringContaining("Accepted"),
-      expect.stringContaining("Accepted"),
-    ]);
-    expect(screen.getByRole("button", { name: "Clear", exact: true }).elements()).toHaveLength(2);
+    expect(waitingRows).toHaveLength(waiting.length);
+    for (const row of waitingRows) expect(row.textContent).toContain("Accepted");
+    expect(screen.getByRole("button", { name: "Clear", exact: true }).elements()).toHaveLength(
+      waiting.length,
+    );
     openThread.mockClear();
 
     await userEvent.click(screen.getByRole("button", { name: "Clear", exact: true }).first());
@@ -702,15 +708,25 @@ it("offers Clear on stale accepted peer handoffs and sends the source-owned dism
         .find((button) => button.textContent?.trim() === "Clear handoff")!
         .click();
     });
-    expect(atomCommand.calls).toHaveBeenCalledWith({
+    expect(atomCommand.calls).toHaveBeenNthCalledWith(index + 1, {
       label: "environment-data:server:captain-peer:dismiss",
       value: {
         environmentId,
-        input: { threadId: fleet.primaryThreadId, id: firstId },
+        input: { threadId: fleet.primaryThreadId, id },
       },
     });
   }
 
+  fixture.assignments = assignmentsFor([]);
+  {
+    await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
+    await expect
+      .element(screen.getByRole("heading", { name: "Waiting to start" }))
+      .not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Clear", exact: true }).elements()).toHaveLength(0);
+  }
+
+  fixture.assignments = assignmentsFor(ids);
   fixture.canOperate = false;
   {
     await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
