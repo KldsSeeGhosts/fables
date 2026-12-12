@@ -18,6 +18,7 @@ import {
   FABLES_SKY_THEME_ID,
   FABLES_USER_BUBBLE_RADIUS,
   fablesBubbleRim,
+  fablesColumnSkyLayer,
   fablesRowRim,
   fablesSkyGeometry,
   fablesSkySurfaces,
@@ -235,5 +236,14 @@ describe("fables sky", () => {
         }
       }
     }
+  });
+
+  it("paints a chat's sky, or a draft's hero, across its whole workspace column", () => {
+    expect(fablesColumnSkyLayer({ name: "Thread", params: { threadId: "t" } })).toBe("thread");
+    expect(fablesColumnSkyLayer({ name: "Thread", params: { draft: { projectId: "p" } } })).toBe(
+      "hero",
+    );
+    expect(fablesColumnSkyLayer({ name: "Thread" })).toBe("thread");
+    expect(fablesColumnSkyLayer({ name: "Settings" })).toBeUndefined();
   });
 });

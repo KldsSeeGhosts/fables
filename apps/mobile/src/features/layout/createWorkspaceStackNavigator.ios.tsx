@@ -1,5 +1,6 @@
 import { WorkspaceInspectorSwipe } from "./workspace-inspector-swipe";
 import { duetShellEnabled } from "../captains/duetShell";
+import { fablesColumnSkyLayer } from "../fables-sky/fablesSkyTheme";
 import { useGT } from "gt-react-native";
 import {
   createNavigatorFactory,
@@ -175,6 +176,7 @@ function ColumnScreen(props: {
             <ColumnContent
               primary={sidebar}
               sky={descriptor.route.name === "Home"}
+              fablesSky={fablesColumnSkyLayer(descriptor.route)}
               skyVisible={presented}
               column={props.primary ? "primary" : undefined}
               insetTop={

@@ -64,6 +64,18 @@ export const FABLES_SKY_GLOW: Record<MobileThemeAppearance, string> = {
 
 export type FablesSkyLayer = "hero" | "thread" | "sidebar";
 
+/**
+ * The sky layer a workspace column paints for its route, so a chat's sky runs on under the
+ * iPhone Duo's rail beside it. A draft paints the new chat's hero. Other routes paint none.
+ */
+export function fablesColumnSkyLayer(route: {
+  readonly name: string;
+  readonly params?: object;
+}): FablesSkyLayer | undefined {
+  if (route.name !== "Thread") return undefined;
+  return route.params && "draft" in route.params && route.params.draft ? "hero" : "thread";
+}
+
 /** The approved daylight treatment: blue sky at the edges, near-white where the conversation sits. */
 export const FABLES_DAYLIGHT_THREAD = {
   edge: "#dceaff",

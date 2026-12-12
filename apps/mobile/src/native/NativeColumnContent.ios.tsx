@@ -9,6 +9,8 @@ import {
 } from "react-native-safe-area-context";
 import { DuetColumnSkyContext, DuetSidebarSky } from "../features/captains/DuetSidebarSky";
 import { duetShellEnabled } from "../features/captains/duetShell";
+import { FablesColumnSkyContext, FablesSky, useFablesSky } from "../features/fables-sky/FablesSky";
+import type { FablesSkyLayer } from "../features/fables-sky/fablesSkyTheme";
 import { useDuetTokens } from "../features/captains/useDuetTokens";
 import {
   useWorkspaceTabControls,
@@ -30,6 +32,8 @@ export function NativeColumnContent(props: {
   readonly backgroundColor?: ColorValue;
   /** Paints the Duet sky across the whole column surface, under the rail and the status band. */
   readonly sky?: boolean;
+  /** Under the Fables theme, paints the page's sky layer across the whole column. */
+  readonly fablesSky?: FablesSkyLayer;
   /** Whether the column's route is on screen; false parks its winks. */
   readonly skyVisible?: boolean;
   /** Shares this column's metrics across workspace tabs; see `WorkspaceColumnMetricsContext`. */
@@ -41,6 +45,9 @@ export function NativeColumnContent(props: {
   // The column sky paints every pixel of the surface, so no opaque fill beneath it may cover
   // the wash: the column root and the content wrapper keep theirs only when no sky paints.
   const columnSky = props.sky === true && duetShell;
+  // The page's own Fables sky stops at the safe area, leaving the rail on the flat column fill.
+  const fablesSky = useFablesSky() && !columnSky ? props.fablesSky : undefined;
+  const paintsSky = columnSky || fablesSky !== undefined;
   const tokens = useDuetTokens();
   // Tab pages draw on the Home column's sky too; only the Chats tab lets its stars wink.
   const chatsTab = useWorkspaceTabsSelector((state) => state.selectedTab === "threads") !== false;
@@ -72,10 +79,11 @@ export function NativeColumnContent(props: {
   const columnFill = props.primary ? "bg-drawer" : duetShell ? "bg-screen" : "bg-header";
   return (
     <View
-      className={columnSky ? "flex-1" : `flex-1 ${columnFill}`}
+      className={paintsSky ? "flex-1" : `flex-1 ${columnFill}`}
       style={columnSky ? { backgroundColor: tokens.background } : undefined}
     >
       {columnSky ? <DuetSidebarSky visible={winks} /> : null}
+      {fablesSky ? <FablesSky layer={fablesSky} topInset={metrics?.safeArea.top} /> : null}
       <SafeAreaProvider style={{ flex: 1 }}>
         <SafeAreaView
           edges={{
@@ -86,7 +94,7 @@ export function NativeColumnContent(props: {
           style={{ flex: 1 }}
         >
           <View
-            className={`flex-1 overflow-hidden ${columnSky ? "" : props.primary ? "bg-drawer" : "bg-screen"} ${props.insetTop === false || duetShell ? "" : "rounded-t-[28px]"}`}
+            className={`flex-1 overflow-hidden ${paintsSky ? "" : props.primary ? "bg-drawer" : "bg-screen"} ${props.insetTop === false || duetShell ? "" : "rounded-t-[28px]"}`}
             style={
               props.backgroundColor === undefined
                 ? undefined
@@ -98,7 +106,11 @@ export function NativeColumnContent(props: {
               <NativeLayoutObserver onChange={onMetrics} />
               <NativeColumnLayoutMetricsContext value={metrics}>
                 <HeaderHeightContext value={metrics?.safeArea.top ?? undefined}>
-                  <DuetColumnSkyContext value={columnSky}>{props.children}</DuetColumnSkyContext>
+                  <DuetColumnSkyContext value={columnSky}>
+                    <FablesColumnSkyContext value={fablesSky !== undefined}>
+                      {props.children}
+                    </FablesColumnSkyContext>
+                  </DuetColumnSkyContext>
                 </HeaderHeightContext>
               </NativeColumnLayoutMetricsContext>
             </SafeAreaProvider>

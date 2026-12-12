@@ -273,7 +273,7 @@ import { resolveThreadToolCallVisibility } from "@t3tools/client-runtime/tool-ca
 import { resolveThreadFeedSubmissionAnchor } from "./thread-feed-scroll-position";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
-import { FablesSky, useFablesSky } from "../fables-sky/FablesSky";
+import { FablesColumnSkyContext, FablesSky, useFablesSky } from "../fables-sky/FablesSky";
 import type { OrchestrationV2ProviderSession } from "@t3tools/contracts";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 
@@ -628,6 +628,7 @@ function ThreadDetailBody(
   const settledPaneWidth = useWorkspaceSettledContentWidth();
   const navigationHeaderHeight = useBarOverlap();
   const fablesSky = useFablesSky();
+  const columnPaintsSky = use(FablesColumnSkyContext);
   const columnMetrics = useNativeColumnLayoutMetrics();
   const expandedHeaderOverlap = useExpandedBarOverlap(
     navigationHeaderHeight,
@@ -1831,7 +1832,7 @@ function ThreadDetailBody(
 
   return (
     <View className="flex-1" onLayout={handleScreenLayout}>
-      {fablesSky ? (
+      {fablesSky && !columnPaintsSky ? (
         <FablesSky layer={props.draftMode ? "hero" : "thread"} topInset={navigationHeaderHeight} />
       ) : null}
       {props.Header ? <props.Header /> : null}

@@ -1,4 +1,12 @@
-import { useId, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef } from "react";
+import {
+  createContext,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ComponentRef,
+} from "react";
 import {
   AccessibilityInfo,
   Image,
@@ -36,6 +44,12 @@ function skyArt(appearance: "light" | "dark") {
 
 /** How far the hero's veil and the header's band fade out into the bare sky. */
 const FADE = 48;
+
+/**
+ * Whether the enclosing native column already paints the page's Fables sky, across the rail and
+ * system controls beside the page too. The page must skip its own sky and opaque fills.
+ */
+export const FablesColumnSkyContext = createContext(false);
 
 export function useFablesSky(): boolean {
   return useAppearancePreferences().themeId === FABLES_SKY_THEME_ID;
