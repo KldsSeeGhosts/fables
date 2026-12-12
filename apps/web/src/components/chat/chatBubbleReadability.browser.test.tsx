@@ -470,14 +470,16 @@ function ContinuousSky({ panels }: { readonly panels: boolean }) {
     <div className="fixed inset-0 flex">
       {panels ? <div className="w-60 shrink-0" /> : null}
       <div data-chat-column="" className="min-w-0 flex-1">
-        <div data-chat-header="" className="h-14" />
+        <div data-chat-header="" className="h-14">
+          <img alt="" hidden />
+        </div>
       </div>
       {panels ? <div className="w-80 shrink-0" /> : null}
     </div>
   );
 }
 
-async function captureDaylightColumn(chatWidth: string | null) {
+async function captureSkyColumn(chatWidth: string | null) {
   const root = document.documentElement;
   if (chatWidth) root.dataset.chatWidth = chatWidth;
   else delete root.dataset.chatWidth;
@@ -515,7 +517,7 @@ function expectSamePaint(
 it.each([
   [1440, 818],
   [1000, 568],
-])("paints the daylight chat as one sky at %sx%s", async (width, height) => {
+])("paints the Duet header and chat as one sky at %sx%s", async (width, height) => {
   using _theme = themeSwitch();
   const root = document.documentElement;
   const viewport = { width: window.innerWidth, height: window.innerHeight };
@@ -530,25 +532,39 @@ it.each([
     },
   };
   root.dataset.appShell = "duet";
+  root.classList.add("dark");
+  applyThemePalette("ksg-salon", "dark");
+  const alone = await render(<ContinuousSky panels={false} />);
+  const header = document.querySelector<HTMLElement>("[data-chat-header]")!;
+  const headerBounds = header.getBoundingClientRect();
+  const night = await captureSkyColumn(null);
+  header.style.display = "none";
+  const nightThread = await captureSkyColumn(null);
+  header.style.display = "";
+  const nightSampling = getComputedStyle(header).imageRendering;
+  const childSampling = getComputedStyle(header.querySelector("img")!).imageRendering;
+
   root.classList.remove("dark");
   applyThemePalette("ksg-salon", "light");
 
-  const alone = await render(<ContinuousSky panels={false} />);
-  const narrow = await captureDaylightColumn(null);
-  const wide = await captureDaylightColumn("wide");
-  const full = await captureDaylightColumn("full");
-  const header = document.querySelector<HTMLElement>("[data-chat-header]")!;
+  const narrow = await captureSkyColumn(null);
+  const wide = await captureSkyColumn("wide");
+  const full = await captureSkyColumn("full");
+  expect(getComputedStyle(header).imageRendering).toBe("auto");
   expect(getComputedStyle(header).backgroundImage).toContain("sky-light");
   header.style.display = "none";
-  const headless = await captureDaylightColumn(null);
+  const headless = await captureSkyColumn(null);
   await alone[Symbol.asyncDispose]();
+  expectSamePaint(night, nightThread, headerBounds, "night header");
+  expect(nightSampling).toBe("pixelated");
+  expect(childSampling).toBe("auto");
   await using _panels = await render(<ContinuousSky panels />);
-  const paneled = await captureDaylightColumn(null);
+  const paneled = await captureSkyColumn(null);
 
   const frame = narrow.bounds;
   expectSamePaint(narrow, wide, frame, "wide chat width");
   expectSamePaint(narrow, full, frame, "full chat width");
-  expectSamePaint(narrow, headless, new DOMRect(0, 0, frame.width, 56), "header");
+  expectSamePaint(narrow, headless, headerBounds, "daylight header");
   expectSamePaint(narrow, paneled, paneled.bounds, "side panels open");
 
   // No column of the window is lifted above the others into a band: across the lower
