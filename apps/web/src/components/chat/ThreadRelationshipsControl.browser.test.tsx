@@ -1086,6 +1086,34 @@ it("shows the execution host and saved effort for local and disconnected Solos i
     };
   };
   const local = task("Review changes", "Opus 5.5", "effort", "medium");
+  const { providers } = makeSwitchedProviders();
+  state.providers.set(environmentId, [
+    {
+      ...providers[0]!,
+      instanceId: local.providerInstanceId,
+      models: [
+        {
+          slug: local.model,
+          name: local.model,
+          isCustom: false,
+          capabilities: {
+            optionDescriptors: [
+              {
+                type: "select",
+                id: "effort",
+                label: "Effort",
+                currentValue: "high",
+                options: [
+                  { id: "medium", label: "Medium" },
+                  { id: "high", label: "High" },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    },
+  ]);
   const linked = task("Check the release build", "SWE-2.1 Medium", "thought_level", "Max");
   const host = "Remote build machine with a long name";
   state.projection = {
@@ -1100,7 +1128,7 @@ it("shows the execution host and saved effort for local and disconnected Solos i
     router: "/environment/captain:duet:0",
   });
   for (const [title, model, effort, machine] of [
-    ["Review changes", "Opus 5.5", "medium", "Studio"],
+    ["Review changes", "Opus 5.5", "Medium", "Studio"],
     ["Check the release build", "SWE-2.1 Medium", "Max", host],
     ["Run tests", "6.3 Astra", "high", "Remote VM"],
   ] as const) {
@@ -1110,8 +1138,10 @@ it("shows the execution host and saved effort for local and disconnected Solos i
       expect(row.element().getAttribute("aria-label")).toContain(text);
     }
     expect(row.element().scrollWidth).toBeLessThanOrEqual(row.element().clientWidth);
-    const effortElement = row.getByText(effort, { exact: true }).element();
-    expect(effortElement.scrollWidth).toBeLessThanOrEqual(effortElement.clientWidth);
+    for (const label of [model, effort]) {
+      const part = row.getByText(label, { exact: true }).element();
+      expect(part.scrollWidth).toBeLessThanOrEqual(part.clientWidth);
+    }
   }
 });
 
