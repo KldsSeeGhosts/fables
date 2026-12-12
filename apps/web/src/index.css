@@ -5889,6 +5889,11 @@ body {
   -webkit-app-region: no-drag;
 }
 
+/* Confine virtualized row measurements and streaming reflows to the timeline viewport. */
+.messages-timeline-scroll {
+  contain: strict;
+}
+
 /* The chat timeline's track ends above the docked composer, which covers the
    timeline's end inset (--chat-composer-inset, set by ChatView). */
 .messages-timeline-scroll::-webkit-scrollbar-track {

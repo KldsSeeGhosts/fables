@@ -124,10 +124,26 @@ export function attachTimelineViewport(
       scrollNode.contains(selection.anchorNode)
     );
   };
+  const frames = scrollNode.getElementsByTagName("iframe");
+  // Input inside an embedded frame reaches none of the listeners above, but
+  // its scroll still chains out to the timeline.
+  let scrolledUp: ReturnType<typeof createUpwardScrollDetector> | null =
+    frames.length > 0
+      ? createUpwardScrollDetector({
+          top: scrollNode.scrollTop,
+          height: scrollNode.scrollHeight,
+        })
+      : null;
   // Scrollbar drags produce no wheel/touch events. The scroll node's own padding
   // also targets it, so only a press at its trailing edge counts.
   const handlePointerDown = (event: PointerEvent) => {
     mouseHeld = event.button === 0 && event.pointerType === "mouse";
+    if (mouseHeld) {
+      scrolledUp = createUpwardScrollDetector({
+        top: scrollNode.scrollTop,
+        height: scrollNode.scrollHeight,
+      });
+    }
     emit({
       source: "pointer",
       onScrollbar:
@@ -166,29 +182,34 @@ export function attachTimelineViewport(
     }
     emit({ source: "key", key: event.key, direction });
   };
-  // Input inside an embedded frame reaches none of the listeners above, but
-  // its scroll still chains out to the timeline.
-  const scrolledUp = createUpwardScrollDetector({
-    top: scrollNode.scrollTop,
-    height: scrollNode.scrollHeight,
-  });
   // Only a frame's input reaches the timeline unseen. Any other unexplained upward move is not
   // the reader's: the browser clamps scrollTop when content briefly shrinks.
   const frameHasInput = () =>
-    scrollNode.querySelector("iframe:hover") !== null ||
-    (doc.activeElement instanceof HTMLIFrameElement && scrollNode.contains(doc.activeElement));
+    frames.length > 0 &&
+    (scrollNode.querySelector("iframe:hover") !== null ||
+      (doc.activeElement instanceof HTMLIFrameElement && scrollNode.contains(doc.activeElement)));
   const handleScroll = () => {
+    if (!mouseHeld && frames.length === 0) {
+      scrolledUp = null;
+      return;
+    }
+    const top = scrollNode.scrollTop;
+    const height = scrollNode.scrollHeight;
+    if (scrolledUp === null) {
+      scrolledUp = createUpwardScrollDetector({ top, height });
+      return;
+    }
     if (
       scrolledUp({
-        top: scrollNode.scrollTop,
-        height: scrollNode.scrollHeight,
+        top,
+        height,
         programmatic: programmaticHolds > 0,
       }) &&
       (selectingText() || frameHasInput()) &&
       // LegendList updates its scroll state on the next animation frame.
       resolveTimelineIsAtEnd({
-        contentLength: scrollNode.scrollHeight,
-        scroll: scrollNode.scrollTop,
+        contentLength: height,
+        scroll: top,
         scrollLength: scrollNode.clientHeight,
       }) === false
     ) {
