@@ -1,6 +1,10 @@
 import { requireOptionalNativeModule } from "expo";
 
-import { MOBILE_THEME_IDS, type MobileThemeId } from "../../lib/mobileTheme";
+import {
+  MOBILE_THEME_IDS,
+  normalizeMobileThemeId,
+  type MobileThemeId,
+} from "../../lib/mobileTheme";
 
 const SHOWCASE_SCENES = [
   "threads",
@@ -67,7 +71,8 @@ export function getNativeShowcaseScene(): ShowcaseScene | null {
 export function getNativeShowcaseTheme(): MobileThemeId | null {
   try {
     const theme = nativeShowcaseControls()?.getShowcaseTheme?.()?.trim();
-    return MOBILE_THEME_IDS.find((candidate) => candidate === theme) ?? null;
+    const id = MOBILE_THEME_IDS.find((candidate) => candidate === theme);
+    return id === undefined ? null : normalizeMobileThemeId(id);
   } catch {
     return null;
   }

@@ -4,6 +4,7 @@ import * as Option from "effect/Option";
 import { ThreadId } from "@t3tools/contracts";
 import { resolveThreadToolCallVisibility } from "@t3tools/client-runtime/tool-call-visibility";
 import { vi } from "vite-plus/test";
+import { createMobileThemeSelectionPatch, resolveMobileThemeIds } from "../lib/mobileTheme";
 
 vi.mock("expo-secure-store", () => ({
   getItemAsync: vi.fn(),
@@ -59,6 +60,54 @@ function makeStores(initialPayload: string | null) {
     );
   return { provide, readPayload: () => preferencesJson };
 }
+
+describe("mobile appearance preferences", () => {
+  it.effect("resolves stored Fables selections without rewriting preferences on load", () =>
+    Effect.gen(function* () {
+      for (const [stored, expected] of [
+        [{ themeId: "t3-code" }, { light: "ksg-salon", dark: "ksg-salon" }],
+        [
+          { themeId: "ocean", lightThemeId: "t3-code", darkThemeId: "t3-code" },
+          { light: "ksg-salon", dark: "ksg-salon" },
+        ],
+        [
+          { themeId: "t3-code", lightThemeId: "t3-code-classic" },
+          { light: "t3-code-classic", dark: "ksg-salon" },
+        ],
+        [
+          { lightThemeId: "material-you", darkThemeId: "ksg-salon" },
+          { light: "material-you", dark: "ksg-salon" },
+        ],
+      ]) {
+        const payload = JSON.stringify(stored);
+        const memory = makeStores(payload);
+        const store = yield* MobilePreferences.MobilePreferencesStore.pipe(memory.provide);
+        const preferences = yield* store.load.pipe(memory.provide);
+
+        expect(preferences).toEqual(stored);
+        expect(resolveMobileThemeIds(preferences)).toEqual(expected);
+        expect(memory.readPayload()).toBe(payload);
+      }
+    }),
+  );
+
+  it.effect("preserves the other appearance when choosing a theme for one mode", () =>
+    Effect.gen(function* () {
+      const memory = makeStores(JSON.stringify({ themeId: "grove", lightThemeId: "t3-code" }));
+      const store = yield* MobilePreferences.MobilePreferencesStore.pipe(memory.provide);
+      const preferences = yield* store.load.pipe(memory.provide);
+      const patch = createMobileThemeSelectionPatch(
+        resolveMobileThemeIds(preferences),
+        "dark",
+        "light",
+        "ksg-salon",
+      );
+
+      const saved = yield* store.savePatch(patch).pipe(memory.provide);
+      expect(saved).toEqual({ themeId: "grove", lightThemeId: "ksg-salon", darkThemeId: "grove" });
+    }),
+  );
+});
 
 describe("mobile preferences tool-call visibility", () => {
   it.effect("parses, saves, and applies the Duet visibility to Captain threads only", () =>

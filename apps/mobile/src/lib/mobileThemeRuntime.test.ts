@@ -2,8 +2,18 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
 
+import { FABLES_SKY_THEME_ID } from "../features/fables-sky/fablesSkyTheme";
+import {
+  createMobileThemePairPatch,
+  getMobileThemeColors,
+  getMobileThemePreviewColors,
+  MOBILE_THEME_OPTIONS,
+  resolveMobileThemeIds,
+  themeColorToNativeColor,
+} from "./mobileTheme";
 import {
   createMobileThemeRuntimeOperations,
+  getMobileUniwindThemeName,
   type MobileThemeRuntimeState,
 } from "./mobileThemeRuntime";
 
@@ -16,6 +26,27 @@ const initialState: MobileThemeRuntimeState = {
 };
 
 describe("mobileThemeRuntime", () => {
+  it("applies the Fables settings option to the sky and palette in both appearances", () => {
+    const choices = MOBILE_THEME_OPTIONS.filter((option) => option.label === "Fables");
+    expect(choices).toHaveLength(1);
+    const fables = choices[0]!;
+    const themeIds = resolveMobileThemeIds(createMobileThemePairPatch(fables.id));
+
+    for (const appearance of ["light", "dark"] as const) {
+      expect(getMobileUniwindThemeName(themeIds[appearance], appearance)).toBe(
+        `ksg-salon-${appearance}`,
+      );
+      const colors = getMobileThemeColors("ksg-salon", appearance);
+      expect(getMobileThemePreviewColors(fables.id, appearance)).toEqual({
+        canvas: themeColorToNativeColor(colors.canvas),
+        accent: themeColorToNativeColor(colors.accent),
+        messageAction: themeColorToNativeColor(colors.messageAction),
+      });
+    }
+    expect(fables.id).toBe(FABLES_SKY_THEME_ID);
+    expect(MOBILE_THEME_OPTIONS.filter((option) => option.id === fables.id)).toHaveLength(1);
+  });
+
   it("hydrates text variables and clears the native appearance override", () => {
     const operations = createMobileThemeRuntimeOperations(null, initialState);
     const variableOperations = operations.filter(

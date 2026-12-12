@@ -235,7 +235,8 @@ describe("mobile themes", () => {
     expect(t3Dark["--color-header"]).not.toBe(t3Dark["--color-screen"]);
   });
 
-  it("migrates one theme choice to both appearances and preserves independent choices", () => {
+  it("resolves legacy and independent theme choices with Fables as the default", () => {
+    expect(resolveMobileThemeIds({})).toEqual({ light: "ksg-salon", dark: "ksg-salon" });
     expect(resolveMobileThemeIds({ themeId: "grove" })).toEqual({
       light: "grove",
       dark: "grove",
@@ -244,7 +245,7 @@ describe("mobile themes", () => {
       resolveMobileThemeIds({ themeId: "grove", lightThemeId: "iris", darkThemeId: "ocean" }),
     ).toEqual({ light: "iris", dark: "ocean" });
     expect(resolveMobileThemeIds({ themeId: "grove", lightThemeId: "missing" })).toEqual({
-      light: DEFAULT_MOBILE_THEME_ID,
+      light: "ksg-salon",
       dark: "grove",
     });
   });
