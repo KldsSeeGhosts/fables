@@ -46,12 +46,6 @@
     background: var(--duet-needs-input-ring, var(--warning));
   }
 
-  /* The tasks are the card's body, under a hairline of the same ink. */
-  [data-duet-overview-tasks] {
-    border-top: 1px solid color-mix(in oklab, var(--duet-ink) 16%, transparent);
-    padding-top: 0.125rem;
-  }
-
   [data-duet-overview-count] {
     border-radius: 9999px;
     padding-inline: 0.5rem;
