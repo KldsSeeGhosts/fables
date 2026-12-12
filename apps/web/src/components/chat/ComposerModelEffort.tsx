@@ -13,6 +13,7 @@ import {
   ChevronRightIcon,
   ChevronUpIcon,
   GaugeIcon,
+  InfinityIcon,
   WorkflowIcon,
   ZapIcon,
 } from "lucide-react";
@@ -289,19 +290,21 @@ const SEGMENTED_KEY_CLASS =
 const COMPACT_OPTION_ROW = cn(COLUMN_ROW, "h-auto min-h-8 py-1");
 const STRIP_GROUP_CLASS = "grid w-full gap-0.5 rounded-card-inner p-0.75 surface-well";
 const STRIP_KEY_CLASS =
-  "h-7 [@media(max-height:20rem)]:h-6 w-full min-w-0 justify-center rounded-md px-1.5 @max-[20rem]/strip:px-0.5 @max-[20rem]/strip:text-caption text-muted-foreground transition-colors motion-reduce:transition-none hover:text-foreground data-checked:surface-raised data-checked:text-foreground data-checked:ring-1 data-checked:ring-inset data-checked:ring-primary/35 data-checked:shadow-sm";
-/** Up to five levels share one row; more split into two rows of up to four, never a lone straggler. */
+  "h-7 [@media(max-height:20rem)]:h-6 w-full min-w-0 justify-center rounded-md px-1 text-caption @max-[20rem]/strip:px-0.5 text-muted-foreground transition-colors motion-reduce:transition-none hover:text-foreground data-checked:surface-raised data-checked:text-foreground data-checked:ring-1 data-checked:ring-inset data-checked:ring-primary/35 data-checked:shadow-sm";
+/** Up to six levels share one row; more split into two rows of up to four, never a lone straggler. */
 const STRIP_COLUMNS: Record<number, string> = {
   1: "grid-cols-1",
   2: "grid-cols-2",
   3: "grid-cols-3",
   4: "grid-cols-4",
   5: "grid-cols-3 @[20rem]/strip:grid-cols-5",
-  6: "grid-cols-3",
+  6: "grid-cols-3 @[21rem]/strip:grid-cols-6 @[21rem]/strip:gap-0 @[21rem]/strip:*:px-0 @[21rem]/strip:*:text-micro",
   7: "grid-cols-4",
   8: "grid-cols-4",
 };
-/** The compact popup leaves rarely changed access programs to the full model settings. */
+/** Sustained reasoning: the compact footer offers it as a toggle beside Ultracode, not a level. */
+const PERSISTENT_EFFORT_ID = "persistent";
+/** Rarely changed access programs: left out of the compact popup, kept quiet in the column. */
 const COMPACT_HIDDEN_OPTION_IDS = new Set(["cyberAccessProgram"]);
 
 function focusEffortRow(row: HTMLElement) {
@@ -454,27 +457,40 @@ function CompactToggleKey(props: {
   pressed: boolean;
   tabStop: boolean;
   icon?: ReactNode;
+  /** Shows only the icon; the label becomes its accessible name and tooltip. */
+  iconOnly?: boolean;
+  disabled?: boolean;
   fast?: boolean;
   onToggle: () => void;
 }) {
+  const key = (
+    <ComposerControl
+      size="xs"
+      type="button"
+      aria-pressed={props.pressed}
+      aria-label={props.iconOnly ? props.label : undefined}
+      data-pressed={props.pressed || undefined}
+      data-segmented-row
+      data-effort-row
+      data-effort-level={props.label}
+      {...(props.fast ? { "data-fast-key": true } : {})}
+      disabled={props.disabled}
+      tabIndex={props.tabStop ? 0 : -1}
+      className={cn(
+        SEGMENTED_KEY_CLASS,
+        // surface-raised owns box-shadow, so the on state draws an outline.
+        "data-pressed:outline-solid data-pressed:outline-1 data-pressed:-outline-offset-1 data-pressed:outline-primary/50 data-pressed:[&_svg]:text-primary",
+        props.iconOnly && "px-2 data-pressed:[&_svg]:fill-current",
+      )}
+      onClick={props.onToggle}
+    >
+      {props.icon}
+      {props.iconOnly ? null : <span className="min-w-0 truncate">{props.label}</span>}
+    </ComposerControl>
+  );
   return (
     <span className={SEGMENTED_GROUP_CLASS}>
-      <ComposerControl
-        size="xs"
-        type="button"
-        aria-pressed={props.pressed}
-        data-pressed={props.pressed || undefined}
-        data-segmented-row
-        data-effort-row
-        data-effort-level={props.label}
-        {...(props.fast ? { "data-fast-key": true } : {})}
-        tabIndex={props.tabStop ? 0 : -1}
-        className={SEGMENTED_KEY_CLASS}
-        onClick={props.onToggle}
-      >
-        {props.icon}
-        <span className="min-w-0 truncate">{props.label}</span>
-      </ComposerControl>
+      {props.iconOnly ? <SharedTooltipTrigger render={key} label={props.label} side="top" /> : key}
     </span>
   );
 }
@@ -491,6 +507,7 @@ function FastToggleKey(props: {
       label={gt({ context: "model speed tier" })`Fast`}
       pressed={pressed}
       tabStop={props.tabStop}
+      iconOnly
       fast
       icon={<ZapIcon aria-hidden="true" className="size-3" />}
       onToggle={() => props.traits.changeBoolean(props.descriptor.id, !pressed)}
@@ -511,6 +528,7 @@ function ServiceTierFastKey(props: {
       label={control.fast.label}
       pressed={pressed}
       tabStop={props.tabStop}
+      iconOnly
       fast
       icon={<ZapIcon aria-hidden="true" className="size-3" />}
       onToggle={() =>
@@ -615,14 +633,16 @@ function EffortLevels(props: { traits: TraitsSelectionInput; optionsOnly?: boole
     );
   }
 
+  const quiet = others.filter((control) => COMPACT_HIDDEN_OPTION_IDS.has(control.descriptor.id));
+  const listed = others.filter((control) => !quiet.includes(control));
   return (
     <>
       {effort ? <EffortRows control={effort} traits={traits} locked={locked} /> : null}
-      {others.length > 0 ? (
+      {listed.length > 0 ? (
         <div
           className={cn("flex flex-col gap-0.5", effort && "mt-1 border-t border-border/70 pt-1")}
         >
-          {others.map((control, index) =>
+          {listed.map((control, index) =>
             control.kind === "boolean" ? (
               <OptionSwitchRow
                 key={control.descriptor.id}
@@ -638,6 +658,21 @@ function EffortLevels(props: { traits: TraitsSelectionInput; optionsOnly?: boole
                 tabStop={(!effort || locked) && index === 0}
               />
             ),
+          )}
+        </div>
+      ) : null}
+      {quiet.length > 0 ? (
+        <div className="mt-auto flex flex-col pt-2">
+          {quiet.map((control, index) =>
+            control.kind === "select" ? (
+              <OptionMenuRow
+                key={control.descriptor.id}
+                descriptor={control.descriptor}
+                traits={traits}
+                tabStop={!effort && listed.length === 0 && index === 0}
+                quiet
+              />
+            ) : null,
           )}
         </div>
       ) : null}
@@ -684,8 +719,11 @@ function EffortRows(props: { control: ColumnControl; traits: TraitsSelection; lo
   }
   const { locked } = props;
   const value = traits.selectValue(control.descriptor);
-  const choices = selectableProviderOptionChoices(control.descriptor);
-  // An "Ultrathink:" prefix selects a level the picker does not offer.
+  const choices = selectableProviderOptionChoices(control.descriptor).filter(
+    (option) => !compact || option.id !== PERSISTENT_EFFORT_ID,
+  );
+  // An "Ultrathink:" prefix selects a level the picker does not offer, and Persistent lives in the
+  // compact footer; either way no level shows as selected.
   const shown = choices.some((option) => option.id === value);
   const rows = choices.map((option, index) => (
     <ColumnRow
@@ -739,13 +777,22 @@ function EffortRows(props: { control: ColumnControl; traits: TraitsSelection; lo
 const OPTION_ROW = cn(COLUMN_ROW, "h-auto py-1");
 
 /** An option's name next to its current value in the compact deck, or over it in the column. */
-function OptionRowText(props: { label: string; value: string }) {
+function OptionRowText(props: { label: string; value: string; quiet?: boolean }) {
   const picker = use(DockedPickerContext);
-  if (picker.compact) {
+  if (picker.compact || props.quiet) {
     return (
-      <span className="flex min-w-0 flex-1 items-center gap-3">
-        <span className="min-w-0 flex-1 truncate">{props.label}</span>
-        <span className="max-w-28 truncate text-right text-strong-foreground text-meta">
+      <span className={cn("flex min-w-0 flex-1 items-center", props.quiet ? "gap-2" : "gap-3")}>
+        <span className={cn("min-w-0 truncate", props.quiet ? "shrink-0" : "flex-1")}>
+          {props.label}
+        </span>
+        <span
+          className={cn(
+            "truncate text-right",
+            props.quiet
+              ? "ms-auto min-w-0 text-muted-foreground text-caption"
+              : "max-w-28 text-strong-foreground text-meta",
+          )}
+        >
           {props.value}
         </span>
       </span>
@@ -768,6 +815,8 @@ function OptionMenuRow(props: {
   traits: TraitsSelection;
   /** Holds the column's tab stop when the model has no levels. */
   tabStop: boolean;
+  /** One muted line at the column's foot, for a rarely changed option. */
+  quiet?: boolean;
 }) {
   const gt = useGT();
   const picker = use(DockedPickerContext);
@@ -806,6 +855,7 @@ function OptionMenuRow(props: {
             className={cn(
               picker.compact ? COMPACT_OPTION_ROW : OPTION_ROW,
               "justify-start whitespace-normal sm:h-auto data-popup-open:bg-foreground/[0.09]",
+              props.quiet && "min-h-7 text-muted-foreground text-caption",
             )}
             onKeyDown={(event) => {
               if (event.key !== "ArrowRight") return;
@@ -816,7 +866,7 @@ function OptionMenuRow(props: {
           />
         }
       >
-        <OptionRowText label={descriptor.label} value={current} />
+        <OptionRowText label={descriptor.label} value={current} quiet={props.quiet === true} />
         <ChevronRightIcon
           aria-hidden="true"
           className="-me-1 size-3.5 shrink-0 text-muted-foreground"
@@ -999,13 +1049,16 @@ export function ComposerEffortColumn(props: {
 
   return (
     <>
-      <div className="flex shrink-0 items-center px-4 pt-2 [@media(max-height:20rem)]:hidden">
-        <span className="min-w-0 flex-1 truncate text-strong-foreground text-meta">
+      <div className="flex shrink-0 items-center px-4 pt-2.5 [@media(max-height:20rem)]:hidden">
+        <span
+          data-model-picker-caption
+          className="min-w-0 flex-1 truncate text-foreground text-caption"
+        >
           {picker.modelLabel}
         </span>
       </div>
       <div
-        className="flex shrink-0 flex-col gap-1.5 px-3 pt-1.5 pb-2.5 [@media(max-height:20rem)]:pt-1 [@media(max-height:20rem)]:pb-1.5"
+        className="flex shrink-0 flex-col gap-1.5 px-4 pt-1.5 pb-3 [@media(max-height:20rem)]:px-3 [@media(max-height:20rem)]:pt-1 [@media(max-height:20rem)]:pb-1.5"
         // Capture, so Up and Down on an option row move rows instead of opening its menu.
         onKeyDownCapture={moveBetweenRows}
       >
@@ -1171,6 +1224,52 @@ function CompactFastKey(props: { traits: TraitsSelectionInput }) {
   ) : null;
 }
 
+/**
+ * Persistent is an exclusive effort level shown as an on/off key. Off returns to the level picked
+ * before it in this popup, else the model's default level.
+ */
+function CompactPersistentKey(props: { traits: TraitsSelectionInput }) {
+  const traits = useTraitsSelection(props.traits);
+  const levelBefore = useRef(new Map<string, string>());
+  if (traits.modelIsUnavailable) return null;
+  const { effort } = columnControls(traits.selectDescriptors, traits.booleanDescriptors);
+  if (effort?.kind !== "select") return null;
+  const { descriptor } = effort;
+  const choices = selectableProviderOptionChoices(descriptor);
+  const persistent = choices.find((choice) => choice.id === PERSISTENT_EFFORT_ID);
+  const levels = choices.filter((choice) => choice !== persistent);
+  if (!persistent || levels.length === 0) return null;
+  const selectionKey = `${props.traits.instanceId}:${props.traits.model}`;
+  const value = traits.selectValue(descriptor);
+  const pressed = value === persistent.id;
+  const locked =
+    descriptor.id === traits.primarySelectDescriptor?.id && traits.ultrathinkInBodyText;
+  return (
+    <CompactToggleKey
+      label={persistent.label.charAt(0).toLocaleUpperCase() + persistent.label.slice(1)}
+      pressed={pressed}
+      tabStop={!locked}
+      disabled={locked}
+      icon={<InfinityIcon aria-hidden="true" className="size-3" />}
+      onToggle={() => {
+        if (!pressed) {
+          if (value && levels.some((level) => level.id === value)) {
+            levelBefore.current.set(selectionKey, value);
+          }
+          traits.changeSelect(descriptor, persistent.id);
+          return;
+        }
+        const before = levelBefore.current.get(selectionKey);
+        const next =
+          levels.find((level) => level.id === before) ??
+          levels.find((level) => level.isDefault) ??
+          levels[0]!;
+        traits.changeSelect(descriptor, next.id);
+      }}
+    />
+  );
+}
+
 /** The model picker's footer: speed and Ultracode stay one click away, permissions one menu deeper. */
 export function ComposerPickerFooter(props: {
   traits: TraitsSelectionInput | null;
@@ -1191,13 +1290,14 @@ export function ComposerPickerFooter(props: {
     return (
       <div
         data-model-picker-footer
-        className="flex items-center gap-1.5 border-t border-border/70 px-2 py-1.5 [@media(max-height:20rem)]:py-1"
+        className="flex items-center gap-1.5 border-t border-border/70 px-2.5 py-2 [@media(max-height:20rem)]:py-1 [&_[data-composer-permissions-trigger]]:text-foreground"
       >
         {props.traits ? (
           <div className="flex min-w-0 shrink items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:max-w-none [&>*]:shrink-0">
             <CompactFastKey traits={props.traits} />
             <SpeedControl traits={props.traits} />
             <UltracodeControl traits={props.traits} />
+            <CompactPersistentKey traits={props.traits} />
           </div>
         ) : null}
         <div className="ms-auto flex min-w-16 shrink-[20] justify-end">{permissions}</div>
