@@ -209,6 +209,9 @@ function CompactPickerFixture(props: {
   chatGptSharing?: boolean;
   codexLike?: boolean;
   sharedModelName?: string;
+  models?: ReadonlyArray<ServerProviderModel>;
+  multiSelect?: boolean;
+  onModelOptionsChange?: (next: ReadonlyArray<ProviderOptionSelection>) => void;
 }) {
   const providerCount = props.providerCount ?? 3;
   const [model, setModel] = useState(props.initialModel ?? "opus");
@@ -226,15 +229,19 @@ function CompactPickerFixture(props: {
     provider: ProviderDriverKind.make("claude"),
     instanceId: activeInstanceId,
     models:
-      props.effort === "empty"
+      props.models ??
+      (props.effort === "empty"
         ? noEffortModels
         : props.effort === "speedOnly"
           ? speedOnlyModels
-          : effortModels(props.speed ?? "boolean", props.codexLike),
+          : effortModels(props.speed ?? "boolean", props.codexLike)),
     model,
     modelOptions,
     ...(props.promptUltrathink ? { promptUltrathink: props.promptUltrathink } : {}),
-    onModelOptionsChange: (next) => setModelOptions(next ?? []),
+    onModelOptionsChange: (next) => {
+      props.onModelOptionsChange?.(next ?? []);
+      setModelOptions(next ?? []);
+    },
   };
   const composerOwned = props.composerOwned ?? true;
   const effortColumn =
@@ -269,6 +276,7 @@ function CompactPickerFixture(props: {
             }
           : {})}
         onAddProvider={() => {}}
+        {...(props.multiSelect ? { onToggleModel: () => {} } : {})}
         onInstanceModelChange={(_, selected) => setModel(selected)}
       />
     </div>
@@ -528,7 +536,7 @@ it("keeps every supported dynamic option, including additional service tiers", a
   await expect.element(page.getByRole("button", { name: "Ultracode" })).toBeVisible();
 });
 
-it("keeps Cyber Access and Fast out of the effort deck and lays seven levels in even rows", async () => {
+it("keeps Cyber Access out of the deck, moves Persistent and Fast to the footer, and lays six levels in one row", async () => {
   await page.viewport(900, 800);
   await using _screen = await render(<CompactPickerFixture codexLike speed="tier" />);
   await page.getByRole("button", { name: "Choose model" }).click();
@@ -536,27 +544,228 @@ it("keeps Cyber Access and Fast out of the effort deck and lays seven levels in 
 
   const effort = document.querySelector<HTMLElement>("[data-model-picker-effort]")!;
   expect(effort.textContent).not.toContain("Cyber Access");
+  expect(effort.textContent?.toLowerCase()).not.toContain("persistent");
   expect(effort.querySelector("[data-fast-key]")).toBeNull();
-  const fast = document.querySelector<HTMLElement>("[data-model-picker-footer] [data-fast-key]");
-  expect(fast).not.toBeNull();
+  const fast = page.getByRole("button", { name: "Fast", exact: true });
+  await expect.element(fast).toHaveAttribute("aria-pressed", "false");
+  expect(fast.element().textContent).toBe("");
+  expect(fast.element().closest("[data-model-picker-footer]")).not.toBeNull();
+  const persistent = page.getByRole("button", { name: "Persistent", exact: true });
+  await expect.element(persistent).toHaveAttribute("aria-pressed", "false");
   const permissions = document.querySelector<HTMLElement>("[data-composer-permissions-trigger]")!;
-  expect(fast!.getBoundingClientRect().right).toBeLessThan(
+  expect(persistent.element().getBoundingClientRect().right).toBeLessThan(
     permissions.getBoundingClientRect().left,
   );
 
   const group = page.getByRole("radiogroup", { name: "Effort" }).element();
   const levels = Array.from(group.querySelectorAll<HTMLElement>('[role="radio"]'));
-  expect(levels).toHaveLength(7);
+  expect(levels.map((level) => level.textContent)).toEqual([
+    "Low",
+    "Medium",
+    "High",
+    "Extra High",
+    "Max",
+    "Ultra",
+  ]);
   expect(new Set(levels.map((level) => Math.round(level.getBoundingClientRect().top))).size).toBe(
-    2,
+    1,
   );
-  expect(group.getBoundingClientRect().width).toBeGreaterThan(
-    effort.getBoundingClientRect().width - 32,
+  expect(group.getBoundingClientRect().width).toBeGreaterThanOrEqual(
+    effort.getBoundingClientRect().width - 33,
   );
   for (const level of levels) {
     const label = level.querySelector("span")!;
     expect(label.scrollWidth, level.textContent ?? "").toBeLessThanOrEqual(label.clientWidth);
   }
+});
+
+it("splits six levels into two readable rows in a narrow window", async () => {
+  await page.viewport(320, 700);
+  await using _screen = await render(<CompactPickerFixture codexLike speed="tier" />);
+  await page.getByRole("button", { name: "Choose model" }).click();
+  await settledPopupElement();
+
+  const levels = Array.from(
+    page
+      .getByRole("radiogroup", { name: "Effort" })
+      .element()
+      .querySelectorAll<HTMLElement>('[role="radio"]'),
+  );
+  expect(levels).toHaveLength(6);
+  expect(new Set(levels.map((level) => Math.round(level.getBoundingClientRect().top))).size).toBe(
+    2,
+  );
+  for (const level of levels) {
+    const label = level.querySelector("span")!;
+    expect(label.scrollWidth, level.textContent ?? "").toBeLessThanOrEqual(label.clientWidth);
+  }
+  // The footer's toggles scroll sideways rather than wrap.
+  const persistent = page.getByRole("button", { name: "Persistent", exact: true }).element();
+  await act(() => persistent.scrollIntoView({ inline: "nearest" }));
+  expectRenderedIntersection(persistent, "Persistent");
+});
+
+const persistentLevels = [
+  { id: "low", label: "Low" },
+  { id: "medium", label: "Medium" },
+  { id: "high", label: "High", isDefault: true },
+  { id: "persistent", label: "persistent" },
+];
+
+function persistentModels(): ReadonlyArray<ServerProviderModel> {
+  const capabilities = (options: ReadonlyArray<{ id: string; label: string }>) =>
+    createModelCapabilities({
+      optionDescriptors: [
+        {
+          id: "effort",
+          label: "Effort",
+          type: "select",
+          role: "reasoning",
+          currentValue: "high",
+          options: [...options],
+          promptInjectedValues: ["ultrathink"],
+        },
+        {
+          id: "serviceTier",
+          label: "Service Tier",
+          type: "select",
+          currentValue: "standard",
+          options: [
+            { id: "standard", label: "Standard" },
+            { id: "fast", label: "Fast" },
+          ],
+        },
+      ],
+    });
+  return [
+    {
+      slug: "opus",
+      name: "Claude Opus 4.7 with an intentionally long display name",
+      isCustom: false,
+      capabilities: capabilities(persistentLevels),
+    },
+    {
+      slug: "sonnet",
+      name: "Claude Sonnet 4.6",
+      isCustom: false,
+      capabilities: capabilities(persistentLevels.filter((level) => level.id !== "persistent")),
+    },
+  ];
+}
+
+const optionValue = (
+  options: ReadonlyArray<ProviderOptionSelection> | undefined,
+  id: string,
+): unknown => options?.find((option) => option.id === id)?.value;
+
+it("treats Persistent as an exclusive level that remembers the level before it", async () => {
+  await page.viewport(900, 800);
+  const changes: Array<ReadonlyArray<ProviderOptionSelection>> = [];
+  await using _screen = await render(
+    <CompactPickerFixture
+      models={persistentModels()}
+      onModelOptionsChange={(next) => changes.push(next)}
+    />,
+  );
+  await page.getByRole("button", { name: "Choose model" }).click();
+  const persistent = page.getByRole("button", { name: "Persistent", exact: true });
+  const fast = page.getByRole("button", { name: "Fast", exact: true });
+
+  await page.getByRole("radio", { name: "Low" }).click();
+  expect(optionValue(changes.at(-1), "effort")).toBe("low");
+
+  await persistent.click();
+  expect(optionValue(changes.at(-1), "effort")).toBe("persistent");
+  await expect.element(persistent).toHaveAttribute("aria-pressed", "true");
+  expect(document.querySelector('[role="radio"][aria-checked="true"]')).toBeNull();
+  await expect.element(page.getByRole("radio", { name: "Low" })).toHaveAttribute("tabindex", "0");
+
+  await fast.click();
+  expect(optionValue(changes.at(-1), "serviceTier")).toBe("fast");
+  expect(optionValue(changes.at(-1), "effort")).toBe("persistent");
+  await expect.element(fast).toHaveAttribute("aria-pressed", "true");
+
+  await persistent.click();
+  expect(optionValue(changes.at(-1), "effort")).toBe("low");
+  expect(optionValue(changes.at(-1), "serviceTier")).toBe("fast");
+  await expect.element(persistent).toHaveAttribute("aria-pressed", "false");
+  await expect
+    .element(page.getByRole("radio", { name: "Low" }))
+    .toHaveAttribute("aria-checked", "true");
+
+  await persistent.click();
+  await page.getByRole("radio", { name: "Medium" }).click();
+  expect(optionValue(changes.at(-1), "effort")).toBe("medium");
+  await expect.element(persistent).toHaveAttribute("aria-pressed", "false");
+});
+
+it("turns a saved Persistent off to the default level and follows model switches", async () => {
+  await page.viewport(900, 800);
+  const changes: Array<ReadonlyArray<ProviderOptionSelection>> = [];
+  await using _screen = await render(
+    <CompactPickerFixture
+      models={persistentModels()}
+      initialModelOptions={[{ id: "effort", value: "persistent" }]}
+      onModelOptionsChange={(next) => changes.push(next)}
+    />,
+  );
+  await page.getByRole("button", { name: "Choose model" }).click();
+  const persistent = page.getByRole("button", { name: "Persistent", exact: true });
+  await expect.element(persistent).toHaveAttribute("aria-pressed", "true");
+
+  await persistent.click();
+  expect(optionValue(changes.at(-1), "effort")).toBe("high");
+  await expect
+    .element(page.getByRole("radio", { name: /^High/ }))
+    .toHaveAttribute("aria-checked", "true");
+
+  await page.getByRole("option", { name: /Claude Sonnet/ }).click();
+  await vi.waitFor(() =>
+    expect(document.querySelector("[data-chat-provider-model-picker]")?.textContent).toContain(
+      "Sonnet 4.6",
+    ),
+  );
+  await expect.element(page.getByRole("radio", { name: /^High/ })).toBeVisible();
+  await expect.element(persistent).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: "Fast", exact: true })).toBeVisible();
+});
+
+it("disables Persistent while an ultrathink prompt owns the level", async () => {
+  await page.viewport(900, 800);
+  await using _screen = await render(
+    <CompactPickerFixture models={persistentModels()} promptUltrathink="body" />,
+  );
+  await page.getByRole("button", { name: "Choose model" }).click();
+  await expect
+    .element(page.getByRole("button", { name: "Persistent", exact: true }))
+    .toBeDisabled();
+});
+
+it("hides favorite and shortcut controls on resting rows until hover or keyboard highlight", async () => {
+  await page.viewport(900, 800);
+  const keybindings = compileResolvedKeybindingsConfig([
+    { key: "mod+1", command: "modelPicker.jump.1" },
+    { key: "mod+2", command: "modelPicker.jump.2" },
+  ]);
+  await using _screen = await render(<CompactPickerFixture keybindings={keybindings} />);
+  await page.getByRole("button", { name: "Choose model" }).click();
+  await settledPopupElement();
+
+  const rows = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'));
+  const actions = (row: HTMLElement) => row.querySelector<HTMLElement>("[data-model-row-actions]")!;
+  for (const row of rows) {
+    expect(getComputedStyle(actions(row)).opacity, row.textContent ?? "").toBe("0");
+    expect(row.querySelector("button[aria-label$='favorites']")).not.toBeNull();
+  }
+  expect(rows[0]!.querySelector("[data-slot='kbd']")).not.toBeNull();
+
+  await userEvent.keyboard("{ArrowDown}");
+  await vi.waitFor(() => expect(rows[1]!.hasAttribute("data-highlighted")).toBe(true));
+  await vi.waitFor(() => expect(getComputedStyle(actions(rows[1]!)).opacity).toBe("1"));
+  expect(getComputedStyle(actions(rows[0]!)).opacity).toBe("0");
+
+  await userEvent.hover(rows[0]!);
+  await vi.waitFor(() => expect(getComputedStyle(actions(rows[0]!)).opacity).toBe("1"));
 });
 
 it("keeps Cyber Access in the full effort column outside the compact popup", async () => {
@@ -571,6 +780,28 @@ it("keeps Cyber Access in the full effort column outside the compact popup", asy
   };
   await using screen = await render(<ComposerEffortColumn traits={traits} />);
   await expect.element(screen.getByText("Cyber Access")).toBeVisible();
+});
+
+it("keeps Cyber Access as one quiet row at the foot of the multi-model column", async () => {
+  await page.viewport(900, 800);
+  await using _screen = await render(<CompactPickerFixture codexLike speed="tier" multiSelect />);
+  await page.getByRole("button", { name: "Choose model" }).click();
+  await settledPopupElement();
+
+  const column = document.querySelector<HTMLElement>("[data-model-picker-effort]")!;
+  const cyber = page.getByRole("button", { name: "Cyber Access: Standard" });
+  await expect.element(cyber).toBeVisible();
+  const row = cyber.element();
+  expect(row.getBoundingClientRect().height).toBeLessThanOrEqual(32);
+  const levels = Array.from(column.querySelectorAll<HTMLElement>('[role="radio"]'));
+  expect(levels.at(-1)!.getBoundingClientRect().bottom).toBeLessThan(
+    row.getBoundingClientRect().top,
+  );
+  expect(levels.some((level) => level.textContent === "persistent")).toBe(true);
+
+  await cyber.click();
+  await page.getByRole("menuitemradio", { name: /Trusted/ }).click();
+  await expect.element(page.getByRole("button", { name: "Cyber Access: Trusted" })).toBeVisible();
 });
 
 it("shows one-line model rows with a provider icon, naming the provider only for repeated names", async () => {
@@ -946,7 +1177,7 @@ it.each(["system", ...BUILT_IN_THEME_IDS])(
         '[data-effort-row][aria-label^="Context Window"]',
       );
       const samples: Array<[string, Element | null]> = [
-        ["model name", document.querySelector('[role="option"] .text-label')],
+        ["model name", document.querySelector('[role="option"] .text-body')],
         ["selected provider initials", selectedInitials ?? null],
         [
           "effort heading",

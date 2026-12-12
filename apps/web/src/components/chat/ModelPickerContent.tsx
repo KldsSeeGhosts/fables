@@ -300,6 +300,7 @@ function ModelPickerList({
 
   return (
     <div
+      data-model-picker-list
       className={cn(
         "relative min-h-0 overflow-hidden pr-px",
         itemKeys.length > 0 ? "flex-1" : "h-0",
@@ -322,7 +323,7 @@ function ModelPickerList({
           onReady={updateScrollFades}
           className={cn(
             "scrollbar-gutter-stable h-full overflow-x-hidden overscroll-y-contain [&::-webkit-scrollbar-track]:my-2",
-            horizontalProviders ? "py-0.5" : "py-1.5",
+            horizontalProviders ? "pt-1.5 pb-0.5 [@media(max-height:20rem)]:pt-0.5" : "py-1.5",
             getVirtualizedScrollFadeClassName({
               top: showTopScrollFade,
               bottom: showBottomScrollFade,
@@ -1074,6 +1075,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             className={cn(
               "flex min-h-0 flex-1 flex-col overflow-hidden",
               showSidebar && !horizontalProviders && "border-l border-transparent",
+              horizontalProviders && "[&_input]:font-normal",
             )}
           >
             <ComboboxSearchInput
