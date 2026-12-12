@@ -4280,6 +4280,7 @@ export default function ChatView(props: ChatViewProps) {
           duetComposerDesktop && "[--chat-lane-padding:1.25rem]",
         )}
         data-chat-column
+        data-chat-hero-layout={heroLayout ? "" : undefined}
         // Threads and Duets share one bubble style on every viewport; Duet layout stays separate.
         data-chat-bubbles=""
         data-duet-conversation={duetComposerDesktop || undefined}

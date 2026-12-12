@@ -76,7 +76,12 @@ export function MarkdownTable({ children, ...props }: ComponentProps<"table">) {
         data-markdown-table
         className="overflow-hidden rounded-row-card surface-well shadow-none!"
       >
-        <ScrollArea chainVerticalScroll scrollFade className="w-full max-w-full">
+        <ScrollArea
+          orientation="horizontal"
+          chainVerticalScroll
+          scrollFade
+          className="w-full max-w-full"
+        >
           <table {...props}>{children}</table>
         </ScrollArea>
       </div>
