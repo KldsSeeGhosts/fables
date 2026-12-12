@@ -32,6 +32,7 @@ import {
   selectFocusedWorkspace,
   selectLayoutPaneSlots,
   selectLayoutStripSize,
+  selectWorkspaceForDisplay,
   shareLayoutBeside,
   showLayoutContent,
   THREAD_TERMINAL_SURFACE_ID,
@@ -476,6 +477,53 @@ describe("blank workspaces", () => {
     const moved = moveLayoutTabToWorkspace(layoutOf([[["A!"], ["B"]]], [[["+"]]]), 1);
     expect(shapeOf(moved)).toEqual([[[["B"]]], [[["A!"]]]]);
     expect(moved.workspaces.map(isBlankLayoutWorkspace)).toEqual([false, false, true]);
+  });
+
+  it("gives Duets the full strip on repeat visits and restores Details with its chat", () => {
+    const duet = "captain:ye:0";
+    const details = {
+      kind: "surface",
+      threadRef: refOf(duet),
+      surfaceId: "captain-brief",
+    } as const;
+    const overview = { kind: "captains", href: "/captains" } as const;
+    let state = replaceLayoutTabContent(
+      layoutOf([[["~captain:ye:0!"]], [["panel"]]]),
+      "panel",
+      details,
+    );
+    const shown = (layout: LayoutState) =>
+      selectWorkspaceForDisplay(selectFocusedWorkspace(layout));
+    for (let visit = 0; visit < 2; visit++) {
+      state = replaceFocusedLayoutContent(state, overview);
+      const { slots } = selectLayoutPaneSlots(shown(state), {
+        width: 1200,
+        whenNoRoom: "always-shrink",
+      });
+      expect(slots.map((slot) => slot.rect.width)).toEqual([1]);
+      const task = placeLayoutContent(state, chatOf("task"), {
+        kind: "split",
+        paneId: "w0c0p0",
+        side: "right",
+      });
+      expect(shown(task).columns.map((column) => column.panes[0]!.tabs[0]!.content)).toEqual([
+        overview,
+        chatOf("task"),
+      ]);
+      state = replaceFocusedLayoutContent(state, chatOf(duet));
+      expect(shown(state).columns).toHaveLength(2);
+      expect(columnsOf(state)).toEqual([[chatOf(duet)], [details]]);
+    }
+    const split = openLayoutTab(state, overview, { placement: "new-column" });
+    expect(shown(split).columns).toHaveLength(3);
+    const withDiff = replaceLayoutTabContent(state, "panel", diff);
+    expect(shown(replaceFocusedLayoutContent(withDiff, overview)).columns).toHaveLength(2);
+    const shared = replaceLayoutTabContent(
+      layoutOf([[["~captain:ye:0!"]], [["panel*", "t:other"]]]),
+      "panel",
+      details,
+    );
+    expect(shown(replaceFocusedLayoutContent(shared, overview)).columns).toHaveLength(2);
   });
 
   it("restores a split Captains page with its deep link", () => {
