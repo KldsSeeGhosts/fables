@@ -87,9 +87,9 @@ export function captainPeerAssignmentMessageId(
 }
 
 /**
- * A peer handoff a person may clear without guessing about started work. Unknown is included:
- * old destination projections can be missing, and the server checks the authoritative run before
- * it clears the receipt.
+ * A peer handoff a person may clear without guessing about started work. Delivered and unknown
+ * are included: the sender cannot see whether remote work is still queued, old destination
+ * projections can be missing, and the server checks the authoritative run before it clears.
  */
 export function captainAssignmentCanClearPeerHandoff(
   assignment: Pick<
