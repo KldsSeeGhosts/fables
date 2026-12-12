@@ -788,13 +788,13 @@ export function CaptainsInbox({
               <T>No delegated tasks finished recently.</T>
             </Text>
           ) : (
-            <ul className="grid min-w-0 divide-y divide-border">
+            <ul data-duet-finished="" className="grid min-w-0">
               {visible.map(({ row: { environmentId, captain }, task }) => (
                 <OverviewFinishedTaskRow
                   key={`${environmentId}:${captain.id}:${"cardKey" in task ? task.cardKey : task.id}`}
                   parent={scopeThreadRef(environmentId, captain.primaryThreadId)}
                   task={task}
-                  captainName={captain.name}
+                  owner={captain}
                   nowMs={nowMs}
                   onOpen={(threadId) => onOpenThread(scopeThreadRef(environmentId, threadId))}
                 />
@@ -805,6 +805,7 @@ export function CaptainsInbox({
             <Button
               variant="ghost-muted"
               size="xs"
+              className="self-start"
               aria-expanded={showOlder}
               onClick={() => setShowOlder(!showOlder)}
             >

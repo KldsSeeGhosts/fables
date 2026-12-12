@@ -117,3 +117,42 @@
   gap: 0.5rem;
   padding: 0.25rem 0.5rem;
 }
+
+/* Recently finished: a flat list whose rows hang from their owner's emblem, with no rules
+   between them. Unlayered, to beat the row button's padding. */
+[data-duet-finished-row] {
+  gap: 0.625rem;
+  padding-block: 0.375rem;
+}
+
+[data-duet-finished-row] > span {
+  max-width: 76ch;
+}
+
+[data-duet-finished-owner] {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+[data-duet-finished-row="failed"] [data-duet-task-status] {
+  color: var(--duet-failed-text, var(--destructive-foreground));
+}
+
+/* Recaps read as notes: the body hangs under the name, at a reading measure. */
+[data-duet-brief-signature] {
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+}
+
+[data-duet-brief-body] {
+  max-width: 70ch;
+  padding-inline-start: 2rem;
+}
+
+[data-duet-briefs-strip]:not(:has([data-duet-brief-older], [data-duet-brief-missing-duet])) {
+  display: none;
+}
+
+[data-duet-brief-older] time {
+  color: var(--muted-foreground);
+}
