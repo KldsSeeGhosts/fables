@@ -292,7 +292,7 @@ export function CaptainEditorDialog({
                             aria-label={emblemLabels[emblem]}
                             title={emblemLabels[emblem]}
                           >
-                            <CaptainAvatar avatar={duetAvatar(emblem)} size="picker" />
+                            <CaptainAvatar avatar={duetAvatar(emblem)} size="editorPicker" />
                           </Toggle>
                         ))}
                       </ToggleGroup>
@@ -561,7 +561,7 @@ export function CaptainEditorDialog({
                             aria-label={emblemLabels[emblem]}
                             title={emblemLabels[emblem]}
                           >
-                            <CaptainAvatar avatar={duetAvatar(emblem)} size="picker" />
+                            <CaptainAvatar avatar={duetAvatar(emblem)} size="editorPicker" />
                           </Toggle>
                         ))}
                       </ToggleGroup>

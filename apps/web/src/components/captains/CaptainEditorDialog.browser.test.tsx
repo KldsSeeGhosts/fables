@@ -52,6 +52,34 @@ const created = {
   archivedAt: null,
 } satisfies Captain;
 
+it("hits a nested environment picker without dismissing the editor", async () => {
+  const onClose = vi.fn();
+  await using _screen = await render(
+    <CaptainEditorDialog
+      destination={{ id: environmentId, label: "Studio" }}
+      destinations={[
+        { id: environmentId, label: "Studio" },
+        { id: EnvironmentId.make("environment-laptop"), label: "Laptop" },
+      ]}
+      onClose={onClose}
+      onSave={() => {}}
+    />,
+  );
+  const dialog = page.getByRole("dialog", { name: "New Duet" });
+  await expect.element(dialog).toBeVisible();
+  const trigger = dialog.getByLabelText("Environment");
+  await userEvent.click(trigger);
+  const laptop = page.getByRole("option", { name: "Laptop" });
+  await expect.element(laptop).toBeVisible();
+  await userEvent.click(laptop);
+  await expect.element(dialog).toBeVisible();
+  expect(trigger.element().textContent).toContain("Laptop");
+  expect(onClose).not.toHaveBeenCalled();
+  await expect.element(laptop).not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+});
+
 it("creates a Duet from a template and leaves its first message in the composer unsent", async () => {
   state.create.mockReset().mockResolvedValue({ _tag: "Success", value: created });
   const onSave = vi.fn();

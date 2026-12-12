@@ -545,16 +545,22 @@ it("keeps the Customize editor out of the sidebar drag after a macOS control-cli
 });
 
 it("takes the first Customize click inside the editor instead of finishing a stale row drag", async () => {
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(1280, 900);
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+  };
   const ada = captainNamed("ada", "Ada");
   const rows = [
     { environmentId, captain: ada, attention: 0, working: false },
     { environmentId, captain, attention: 0, working: false },
   ];
   const show = stubContextMenu();
-  show.mockResolvedValueOnce("customize");
+  show.mockResolvedValue("customize");
   const onOpen = vi.fn();
   await using screen = await renderList({}, { rows, onOpen });
   const row = screen.getByRole("button", { name: /^Ada,/ }).element() as HTMLElement;
+  const mariaRow = screen.getByRole("button", { name: /^Maria,/ }).element() as HTMLElement;
   const dialog = await openCustomizeFromControlClick(row);
   const orderBeforeEditor = rowOrder(screen.container);
 
@@ -572,9 +578,16 @@ it("takes the first Customize click inside the editor instead of finishing a sta
   expect(rowOrder(screen.container)).toEqual(orderBeforeEditor);
   expect(window.localStorage.getItem(duetOrderStorageKey)).toBeNull();
 
-  const mariaRow = screen.getByRole("button", { name: /^Maria,/ }).element() as HTMLElement;
+  await userEvent.keyboard("{Escape}");
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(rowOrder(screen.container)).toEqual(orderBeforeEditor);
+  expect(window.localStorage.getItem(duetOrderStorageKey)).toBeNull();
+  await openCustomizeFromControlClick(row);
+
   const outside = mariaRow.getBoundingClientRect();
+  const dialogViewport = document.querySelector<HTMLElement>('[data-slot="dialog-viewport"]')!;
   await userEvent.pointer({
+    target: dialogViewport,
     coords: { x: outside.x + 12, y: outside.y + 12 },
     keys: "[MouseLeft]",
   });
