@@ -335,17 +335,29 @@ it("opens a linked Linear issue from an inactive thread's sidebar badge", async 
     container: appContainer(),
     router: false,
   });
+  const successProbe = document.createElement("span");
+  successProbe.style.color = "var(--success-foreground)";
+  document.body.append(successProbe);
+  using _successProbe = { [Symbol.dispose]: () => successProbe.remove() };
+  const successColor = getComputedStyle(successProbe).color;
+  const expectSuccessGlyph = (badgeElement: HTMLElement) => {
+    const svg = badgeElement.querySelector("svg");
+    expect(svg).not.toBeNull();
+    const tone = svg!.parentElement!;
+    expect(tone).toHaveClass(/text-success-foreground/);
+    expect(getComputedStyle(tone).color).toBe(successColor);
+    expect(svg!).toHaveAttribute("stroke", "currentColor");
+    expect(getComputedStyle(svg!).color).toBe(successColor);
+  };
   const badge = page.getByRole("button", {
     name: `Issue ${issue.displayKey}: ${issue.title}, Open`,
   });
   await expect.element(badge).toBeVisible();
-  expect(badge.element().querySelector("svg")).toHaveClass(/text-success-foreground/);
+  expectSuccessGlyph(badge.element());
   const groupedBadge = page.getByRole("button", { name: "2 linked issues" });
   // A bare count would read as the issue number of a single linked issue.
   await expect.element(groupedBadge).toHaveTextContent("+2");
-  await vi.waitFor(() =>
-    expect(groupedBadge.element().querySelector("svg")).toHaveClass(/text-success-foreground/),
-  );
+  await vi.waitFor(() => expectSuccessGlyph(groupedBadge.element()));
   await userEvent.hover(badge);
   const issueName = `Issue ${issue.displayKey}: ${liveTitle}`;
   const previewLink = page.getByRole("link", { name: issueName });
@@ -2892,9 +2904,10 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   expect(
     body()!.querySelector('[data-chat-composer-actions="right"] [data-composer-plus-menu]'),
   ).toBeNull();
-  const controls = screen.getByRole("button", { name: "GPT-5.4", exact: true });
+  const model = screen.getByRole("button", { name: /^GPT-5\.[45], (Low|High)$/ });
   const contextRow = screen.container.querySelector('[data-slot="composer-tray-row"]');
-  await expect.element(controls).toBeVisible();
+  await expect.element(model).toBeVisible();
+  await expect.element(model).toHaveAttribute("aria-label", "GPT-5.4, Low");
   expect(contextRow).not.toBeNull();
   const toolbar = page.elementLocator(contextRow!);
   const writingSurface = () => body()!.closest<HTMLElement>("[data-chat-composer-main-surface]")!;
@@ -2915,12 +2928,17 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     );
   };
   const assertHeroCentered = () => {
-    const avatar = screen.container
-      .querySelector("[data-captain-header-hero] [data-captain-avatar]")!
-      .getBoundingClientRect();
+    const hero = screen.container.querySelector("[data-captain-header-hero]")!;
+    const circle = hero.querySelector("[data-captain-hero-circle]")!.getBoundingClientRect();
+    const avatar = hero.querySelector("[data-captain-avatar]")!.getBoundingClientRect();
     const composer = writingSurface().getBoundingClientRect();
-    expect(avatar.width).toBe(44);
-    expect(avatar.left + avatar.width / 2).toBeCloseTo(composer.left + composer.width / 2, 0);
+    expect(circle.width).toBe(44);
+    expect(circle.height).toBe(44);
+    expect(avatar.width).toBe(32);
+    expect(avatar.height).toBe(32);
+    expect(avatar.left + avatar.width / 2).toBeCloseTo(circle.left + circle.width / 2, 0);
+    expect(avatar.top + avatar.height / 2).toBeCloseTo(circle.top + circle.height / 2, 0);
+    expect(circle.left + circle.width / 2).toBeCloseTo(composer.left + composer.width / 2, 0);
   };
   assertTitleAtStart();
   assertHeroCentered();
@@ -2942,10 +2960,13 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
       }),
     ),
   );
-  const effort = screen.getByRole("button", { name: /^Reasoning:/ });
-  await effort.click();
-  await page.getByRole("menuitemradio", { name: /High/ }).click();
-  await expect.element(effort).toHaveAttribute("aria-label", "Reasoning: High");
+  await expect.element(screen.getByRole("button", { name: /^Reasoning:/ })).not.toBeInTheDocument();
+  const high = page.getByRole("radio", { name: "High", exact: true });
+  await high.click();
+  await expect.element(high).toHaveAttribute("aria-checked", "true");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByPlaceholder("Search models...")).not.toBeInTheDocument();
+  await expect.element(model).toHaveAttribute("aria-label", "GPT-5.5, High");
   const editor = screen.getByTestId("composer-editor");
   const submit = screen.getByRole("button", { name: "Submit message", exact: true });
   await expect.element(screen.getByRole("button", { name: "Start voice input" })).toBeVisible();
@@ -3036,7 +3057,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     expect(profile.element().scrollWidth).toBeLessThanOrEqual(profile.element().clientWidth + 1);
     expect(composerWidth()).toBeGreaterThan(composerAt356);
     await expect.element(lineageRow).toBeVisible();
-    await expect.element(effort).toBeEnabled();
+    await expect.element(model).toBeEnabled();
 
     await mouse("mouseMoved", 0);
     await expect.element(resize).toHaveAttribute("aria-valuenow", "356");
@@ -3052,13 +3073,12 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     assertTitleAtStart();
     expect(screen.container.querySelector("[data-captain-header-hero]")).toBeVisible();
   });
-  const model = toolbar.getByRole("button", { name: /^GPT-5\.[45]$/ });
-  for (const control of [machine, workspace, model, effort, access]) {
+  for (const control of [machine, workspace, model, access]) {
     await expect.element(control).toBeVisible();
   }
   await vi.waitFor(() => {
     const strip = toolbar.element().getBoundingClientRect();
-    for (const control of [machine, workspace, model, effort, access]) {
+    for (const control of [machine, workspace, model, access]) {
       const bounds = control.element().getBoundingClientRect();
       expect(bounds.left).toBeGreaterThanOrEqual(strip.left);
       expect(bounds.right).toBeLessThanOrEqual(strip.right);
@@ -3066,11 +3086,15 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   });
   await page.viewport(1600, 900);
   await expect.element(resize).toHaveAttribute("aria-valuenow", "356");
-  await expect.element(effort.getByText("High", { exact: true })).toBeVisible();
+  await expect.element(model.getByText("High", { exact: true })).toBeVisible();
   await expect.element(access.getByText("Full access", { exact: true })).toBeVisible();
-  await effort.click();
-  await page.getByRole("menuitemradio", { name: /Low/ }).click();
-  await expect.element(effort).toHaveAttribute("aria-label", "Reasoning: Low");
+  await model.click();
+  const low = page.getByRole("radio", { name: "Low, Default", exact: true });
+  await low.click();
+  await expect.element(low).toHaveAttribute("aria-checked", "true");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByPlaceholder("Search models...")).not.toBeInTheDocument();
+  await expect.element(model).toHaveAttribute("aria-label", "GPT-5.5, Low");
   await expect.element(machine).toBeVisible();
 
   // Hiding Lineage from the details menu leaves a Duet's Solos available.
