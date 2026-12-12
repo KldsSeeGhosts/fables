@@ -923,7 +923,7 @@ it("labels a finished reply Done until opened, then shows a muted time", async (
   await expect.element(done).toBeVisible();
   expect(done.element().textContent).toBe("MariaDone");
   const doneLabel = done.element().querySelector('[data-duet-live="done"]');
-  expect(doneLabel?.className).toContain("text-success-foreground");
+  expect(doneLabel?.className).toContain("text-(--duet-ready-text)");
   expect(done.element().querySelector(".tabular-nums")).toBeNull();
   expect(
     done.element().querySelector("[data-captain-avatar]")?.getAttribute("data-captain-state"),
@@ -973,6 +973,9 @@ it("ranks Approval over Input over Done, and labels an unseen failure Failed", a
     const row = screen.getByRole("button", { name: "Maria, Failed, All workspace, Coordinator" });
     await expect.element(row.getByText("Failed", { exact: true })).toBeVisible();
     expect(row.element().textContent).toBe("MariaFailed");
+    expect(row.element().querySelector('[data-duet-live="failed"]')?.className).toContain(
+      "text-(--duet-failed-text)",
+    );
     expect(
       row.element().querySelector("[data-captain-avatar]")?.getAttribute("data-captain-state"),
     ).toBe("failed");

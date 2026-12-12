@@ -4,7 +4,9 @@ import { expect, it } from "vite-plus/test";
 
 import "~/index.css";
 
+import { compositeInk, contrastRatio, cssColorChannels } from "../../../test/contrast";
 import { render } from "../../../test/render";
+import { applyThemePalette } from "../../themePalette";
 import { ThreadDetailsTasks } from "./ThreadDetailsTasks";
 
 const plan = (statuses: ReadonlyArray<TaskListPlan["steps"][number]["status"]>): TaskListPlan => ({
@@ -61,4 +63,49 @@ it("folds a finished list again after a manual expand and another run", async ()
     .element(screen.getByRole("button", { name: "Expand tasks, 3 of 3 completed" }))
     .toBeVisible();
   await expect.element(screen.getByRole("listitem").first()).not.toBeInTheDocument();
+});
+
+it("keeps completed steps and durations readable in the Duet details groups", async () => {
+  const root = document.documentElement;
+  const previousShell = root.dataset.appShell;
+  root.dataset.appShell = "duet";
+  const basePlan = plan(["completed", "running"]);
+  const timedPlan = {
+    ...basePlan,
+    steps: basePlan.steps.map((step, index) =>
+      index === 0 ? { ...step, durationMs: 61_000 } : step,
+    ),
+  };
+  await using screen = await render(<ThreadDetailsTasks flat plan={timedPlan} />);
+  const first = screen.container.querySelector("li")!;
+  const completed = first.children[1]!;
+  const duration = first.children[2]!;
+  const group = first.closest("ul")!.parentElement!;
+  try {
+    for (const appearance of ["light", "dark"] as const) {
+      root.classList.toggle("dark", appearance === "dark");
+      applyThemePalette("ksg-salon", appearance);
+      const surface = cssColorChannels(getComputedStyle(group).backgroundColor).rgb;
+      for (const [name, element] of [
+        ["completed step", completed],
+        ["duration", duration],
+      ] as const) {
+        const ink = compositeInk(getComputedStyle(element).color, surface);
+        const ratio = contrastRatio(ink, surface);
+        expect(ratio, `${appearance} ${name}: ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+
+    await screen.rerender(<ThreadDetailsTasks flat plan={plan(["completed", "completed"])} />);
+    const summary = screen
+      .getByRole("button", { name: "Expand tasks, 2 of 2 completed" })
+      .element()
+      .querySelector(".text-caption");
+    expect(summary?.className).toContain("text-(--duet-ready-text");
+  } finally {
+    root.classList.remove("dark");
+    if (previousShell === undefined) delete root.dataset.appShell;
+    else root.dataset.appShell = previousShell;
+    applyThemePalette("system", "light");
+  }
 });

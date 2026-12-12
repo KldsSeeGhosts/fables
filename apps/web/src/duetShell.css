@@ -22,6 +22,7 @@ html:root[data-app-shell="duet"] {
   --duet-chrome-icon: var(--sidebar-muted-foreground);
   --duet-ready: var(--success-foreground);
   --duet-ready-text: color-mix(in srgb, var(--duet-ready) 65%, var(--foreground));
+  --duet-failed-text: var(--error-foreground);
   --duet-needs-input: var(--warning-foreground);
   --duet-needs-input-ring: var(--warning);
   --duet-working: var(--ring);
@@ -34,8 +35,16 @@ html:root[data-app-shell="duet"] {
   --duet-needs-input-text: color-mix(in srgb, var(--warning-foreground) 65%, var(--foreground));
   --duet-badge-ink: var(--sidebar);
   /* Theme values the Duet sidebar's sky darkens from (duet shell, below). */
+  --duet-sky-foreground-base: var(--sidebar-foreground);
   --duet-sky-muted-base: var(--sidebar-muted-foreground);
+  --duet-sky-secondary-label-base: var(--contrast-secondary-label);
+  --duet-sky-dim-base: var(--contrast-dim-foreground);
+  --duet-sky-thread-group-base: var(--thread-group);
+  --duet-sky-info-text-base: var(--info-foreground);
+  --duet-sky-warning-text-base: var(--warning-foreground);
   --duet-sky-working-base: var(--duet-working-text);
+  --duet-sky-ready-text-base: var(--duet-ready-text);
+  --duet-sky-failed-text-base: var(--duet-failed-text);
   --duet-sky-needs-text-base: var(--duet-needs-input-text);
   --duet-sky-needs-base: var(--duet-needs-input);
   --duet-panel-fill: var(--duet-card-hover);
@@ -114,6 +123,11 @@ html:root[data-app-shell="duet"] {
 
   [data-duet-live] {
     font-weight: 400;
+  }
+
+  [data-duet-live="working"],
+  .working-status-shine {
+    font-weight: 600;
   }
 
   [data-duet-card-meta] > [role="img"]:first-child svg {
@@ -269,8 +283,10 @@ html:root[data-app-shell="duet"] {
 
   /* Rows are translucent so the sky shows through them. Sidebar ink mixes the theme's own
      colors toward its foreground (darker in light mode, lighter in dark) so it holds 4.5:1
-     on a selected row scrolled up under the zenith, the deepest point text reaches. The
-     base values come from :root to avoid a variable cycle. */
+     on a selected row scrolled up under the zenith, the deepest point text reaches. Light
+     mode deepens that foreground anchor first because the shared Daylight ink is tuned for
+     near-white canvas, not rows composited over the sky. The base values come from :root
+     to avoid a variable cycle. */
   div[data-duet-sidebar-sky-host] {
     --duet-row-active: color-mix(in oklab, var(--chorus-sky) 13%, transparent);
     --sidebar-row-hover: color-mix(in oklab, var(--chorus-sky) 8%, transparent);
@@ -278,7 +294,36 @@ html:root[data-app-shell="duet"] {
     --contrast-placeholder: var(--sidebar-muted-foreground);
     --contrast-muted-foreground: var(--sidebar-muted-foreground);
     --contrast-sidebar-muted-foreground: var(--sidebar-muted-foreground);
+    --contrast-secondary-label: color-mix(
+      in oklab,
+      var(--duet-sky-secondary-label-base) 45%,
+      var(--sidebar-foreground)
+    );
+    --contrast-dim-foreground: color-mix(
+      in oklab,
+      var(--duet-sky-dim-base) 40%,
+      var(--sidebar-foreground)
+    );
+    --sidebar-settled-label: var(--contrast-dim-foreground);
+    --sidebar-settled-meta: var(--contrast-dim-foreground);
+    --sidebar-shelf-foreground: var(--sidebar-muted-foreground);
+    --sidebar-icon-color: var(--sidebar-muted-foreground);
+    --thread-group: color-mix(
+      in oklab,
+      var(--duet-sky-thread-group-base) 45%,
+      var(--sidebar-foreground)
+    );
     --duet-chrome-icon: var(--sidebar-muted-foreground);
+    --duet-ready-text: color-mix(
+      in oklab,
+      var(--duet-sky-ready-text-base) 45%,
+      var(--sidebar-foreground)
+    );
+    --duet-failed-text: color-mix(
+      in oklab,
+      var(--duet-sky-failed-text-base) 45%,
+      var(--sidebar-foreground)
+    );
 
     @variant dark {
       --duet-row-active: rgb(255 255 255 / 11%);
@@ -286,6 +331,21 @@ html:root[data-app-shell="duet"] {
       --sidebar-muted-foreground: color-mix(
         in oklab,
         var(--duet-sky-muted-base) 45%,
+        var(--sidebar-foreground)
+      );
+      --info-foreground: color-mix(
+        in oklab,
+        var(--duet-sky-info-text-base) 70%,
+        var(--sidebar-foreground)
+      );
+      --warning-foreground: color-mix(
+        in oklab,
+        var(--duet-sky-warning-text-base) 70%,
+        var(--sidebar-foreground)
+      );
+      --thread-group: color-mix(
+        in oklab,
+        var(--duet-sky-thread-group-base) 70%,
         var(--sidebar-foreground)
       );
       --duet-working-text: color-mix(
@@ -302,9 +362,23 @@ html:root[data-app-shell="duet"] {
 
     @variant light {
       --duet-badge-ink: #ffffff;
+      --duet-sky-foreground: color-mix(in oklab, var(--duet-sky-foreground-base) 78%, black);
+      --foreground: var(--duet-sky-foreground);
+      --contrast-foreground: var(--duet-sky-foreground);
+      --sidebar-foreground: var(--duet-sky-foreground);
       --sidebar-muted-foreground: color-mix(
         in oklab,
-        var(--duet-sky-muted-base) 52%,
+        var(--duet-sky-muted-base) 45%,
+        var(--sidebar-foreground)
+      );
+      --info-foreground: color-mix(
+        in oklab,
+        var(--duet-sky-info-text-base) 52%,
+        var(--sidebar-foreground)
+      );
+      --warning-foreground: color-mix(
+        in oklab,
+        var(--duet-sky-warning-text-base) 45%,
         var(--sidebar-foreground)
       );
       --duet-working-text: color-mix(
