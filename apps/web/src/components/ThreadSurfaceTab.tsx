@@ -776,6 +776,12 @@ function ThreadSurfaceContent({
     },
     runShellCommand: openers.runShellCommand,
   };
+  const isLineageSurface = useRightPanelStore(
+    (state) =>
+      selectThreadRightPanelState(state.byThreadKey, threadRef).lineageThreadSurfaceId ===
+      surface.id,
+  );
+  const hasDuetTaskHeader = isDuetShell && isCaptainThreadId(threadRef.threadId);
   const closeLineageSurface = () => {
     const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef);
     const returnToDetails =
@@ -798,6 +804,13 @@ function ThreadSurfaceContent({
     });
   };
 
+  const backToSolos =
+    hasDuetTaskHeader && isLineageSurface
+      ? closeLineageSurface
+      : openers.available.subagents
+        ? () => openInPane("subagents")
+        : undefined;
+
   switch (surface.kind) {
     case "captain-brief":
       return (
@@ -807,7 +820,6 @@ function ThreadSurfaceContent({
         />
       );
     case "thread": {
-      const hasTaskHeader = isDuetShell && isCaptainThreadId(threadRef.threadId);
       // Not lazy: revealing a suspended tiptap editor tears down its view and crashes the composer.
       const pane = (
         <SideThreadPane
@@ -815,8 +827,8 @@ function ThreadSurfaceContent({
           parentRef={threadRef}
           surface={surface}
           parentPanel={sideChatParentPanel}
-          headerActionsHost={hasTaskHeader ? sideThreadActionsHost : undefined}
-          hideSoloHeader={hasTaskHeader}
+          headerActionsHost={hasDuetTaskHeader ? sideThreadActionsHost : undefined}
+          hideSoloHeader={hasDuetTaskHeader}
           onClose={() => void closeThreadSurface(threadRef, surface.id)}
           {...(openers.available.subagents
             ? { onBackToSubagents: () => openInPane("subagents") }
@@ -824,7 +836,7 @@ function ThreadSurfaceContent({
           onOpenInMainView={() => openSurfaceInMainView(surface)}
         />
       );
-      if (!hasTaskHeader) return pane;
+      if (!hasDuetTaskHeader) return pane;
       return (
         <DuetTaskDrawerHeader
           parentThreadRef={threadRef}
@@ -846,9 +858,7 @@ function ThreadSurfaceContent({
           surface={surface}
           visible={visible}
           onClose={() => void closeThreadSurface(threadRef, surface.id)}
-          {...(openers.available.subagents
-            ? { onBackToSubagents: () => openInPane("subagents") }
-            : {})}
+          {...(backToSolos ? { onBackToSubagents: backToSolos } : {})}
           onOpenInMainView={() => openSurfaceInMainView(surface)}
         />
       );

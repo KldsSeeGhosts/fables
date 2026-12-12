@@ -5,7 +5,7 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { getClientSettings } from "../../hooks/useSettings";
-import { findLayoutSurfaceTabs } from "../../layout/layoutModel";
+import { findLayoutChatForThread, findLayoutSurfaceTabs } from "../../layout/layoutModel";
 import {
   readableLayoutColumnShare,
   runInNewLayoutTab,
@@ -38,8 +38,13 @@ export function useDuetThreadTrigger(
         panelAvailable: canOpenPanel(),
       });
       if (target === "panel" && panelTarget !== null) {
-        const profile = findLayoutSurfaceTabs(useLayoutStore.getState().layout, panelRef).find(
-          ({ tab }) => tab.content.kind === "surface" && tab.content.surfaceId === "captain-brief",
+        const layout = useLayoutStore.getState().layout;
+        const chat = findLayoutChatForThread(layout, panelRef);
+        const profile = findLayoutSurfaceTabs(layout, panelRef).find(
+          ({ workspace, tab }) =>
+            workspace.id === chat?.workspace.id &&
+            tab.content.kind === "surface" &&
+            tab.content.surfaceId === "captain-brief",
         );
         if (profile && !canKeepDetails()) {
           useRightPanelStore.getState().closeSurface(panelRef, "captain-brief");
