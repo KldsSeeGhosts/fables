@@ -95,9 +95,7 @@ html:root[data-theme-id="ksg-salon"] {
   --fables-veil-header: 74%;
   --fables-veil-header-fade: 0.5;
   --fables-veil-thread: 86%;
-  --fables-veil-thread-center: 90%;
-  --fables-veil-gutter: 56%;
-  --fables-veil-gutter-low: 12%;
+  --fables-veil-day: 74%;
   --fables-veil-sidebar: 82%;
   --fables-veil-sidebar-low: 76%;
   --fables-day-paper: #f5f2e8;
@@ -121,9 +119,8 @@ html:root[data-theme-id="ksg-salon"] {
   /* Daylight is Nyx's counterpart: a 16:9 halftone painting of cumulus banks under a
      dusty teal sky. It covers the window from the bottom edge, so the banks rise at the
      sides and dip in the middle at any window shape, and it is sampled smoothly because
-     its cells are drawn at full resolution. The reading lane is quiet cream paper with the
-     sky as a trace; the clouds show in the chat column's gutters. The sidebar and Details
-     share one sage veil that thins over the cloud banks. */
+     its cells are drawn at full resolution. The chat column is one cream-veiled sky; the
+     sidebar and Details share one sage veil that thins over the cloud banks. */
   @variant light {
     --fables-sky-width: max(100vw, 100dvh * 16 / 9);
     --fables-sky-image: var(--fables-sky-art);
@@ -182,9 +179,7 @@ html:root[data-theme-id="ksg-salon"] {
       --fables-veil-header: 92%;
       --fables-veil-header-fade: 1;
       --fables-veil-thread: 97%;
-      --fables-veil-thread-center: 98%;
-      --fables-veil-gutter: 96%;
-      --fables-veil-gutter-low: 96%;
+      --fables-veil-day: 97%;
       --fables-veil-sidebar: 96%;
       --fables-veil-sidebar-low: 96%;
     }
@@ -242,10 +237,10 @@ html:root[data-theme-id="ksg-salon"] {
     }
   }
 
-  /* By day the reading lane, its header and a Solo's drawer are cream paper over the sky.
-     Either side of the lane, where no text sits, a second veil pinned to the window thins
-     from the header down over the cloud banks. The day inks are deepened on every sky
-     surface so status and link text hold 4.5:1 over the veil at the sky's deepest tone. */
+  /* By day the chat column, its header and a Solo's drawer share one even cream veil across
+     their full width, like Nyx's, so no band follows the chat width. The art's darkest cells
+     sit in the low cloud banks, which a wide window always shows, so the veil cannot thin
+     anywhere; it is the least that keeps the deepened day inks at 4.5:1 over those cells. */
   [data-chat-column],
   [data-duet-task-drawer],
   [data-app-sidebar],
@@ -264,35 +259,9 @@ html:root[data-theme-id="ksg-salon"] {
   [data-chat-column],
   [data-duet-task-drawer] {
     @variant light {
-      --fables-day-lane: calc(var(--chat-content-max-width) / 2 + 2rem);
-      --fables-day-center: color-mix(
-        in srgb,
-        var(--fables-day-paper) var(--fables-veil-thread-center),
-        transparent
+      --fables-veil: linear-gradient(
+        color-mix(in srgb, var(--fables-day-paper) var(--fables-veil-day), transparent) 0 0
       );
-      --fables-veil:
-        linear-gradient(
-          90deg,
-          transparent calc(50% - var(--fables-day-lane) - 9rem),
-          var(--fables-day-center) calc(50% - var(--fables-day-lane)),
-          var(--fables-day-center) calc(50% + var(--fables-day-lane)),
-          transparent calc(50% + var(--fables-day-lane) + 9rem)
-        ),
-        linear-gradient(
-          color-mix(in srgb, var(--fables-day-paper) var(--fables-veil-gutter), transparent) 3.5rem,
-          color-mix(
-              in srgb,
-              var(--fables-day-paper)
-                calc((var(--fables-veil-gutter) + var(--fables-veil-gutter-low)) / 2),
-              transparent
-            )
-            40%,
-          color-mix(in srgb, var(--fables-day-paper) var(--fables-veil-gutter-low), transparent)
-        );
-      --fables-sky-size: auto, auto, var(--fables-sky-width) auto;
-      --fables-sky-position: 0 0, 0 0, 50% 100%;
-      --fables-sky-repeat: no-repeat;
-      --fables-sky-attachment: scroll, fixed, fixed;
 
       & .messages-timeline-scroll {
         --foreground: var(--fables-day-text);

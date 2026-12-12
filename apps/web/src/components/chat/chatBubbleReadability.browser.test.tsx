@@ -250,14 +250,7 @@ async function expectAssistantReadability(appearance: "light" | "dark") {
   ]).map((surface) => contrastRatio(codeInk, surface));
   expect(Math.min(...codeRatios), `${appearance} inline code`).toBeGreaterThanOrEqual(4.5);
 
-  // Text stays in the reading lane; past it the daylight veil thins over the clouds.
-  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-  const laneHalf =
-    (parseFloat(getComputedStyle(column).getPropertyValue("--chat-content-max-width")) * rem) / 2 +
-    2 * rem;
-  const laneLeft = Math.max(outer.left, outer.left + outer.width / 2 - laneHalf);
-  const laneRight = Math.min(outer.right, outer.left + outer.width / 2 + laneHalf);
-  const lane = new DOMRect(laneLeft, outer.top, laneRight - laneLeft, outer.height);
+  // Messages can sit anywhere in the column, so every pixel of its sky must hold the inks.
   for (const [part, element] of [
     ["body", bodyElement],
     ["link", probe.querySelector<HTMLElement>("[data-assistant-link]")!],
@@ -265,8 +258,8 @@ async function expectAssistantReadability(appearance: "light" | "dark") {
     ["PR label", chipLabel],
   ] as const) {
     const ink = cssRgbChannels(getComputedStyle(element).color);
-    const ratio = minimumContrastInRegion(backdrop, outer, lane, ink);
-    expect(ratio, `${appearance} ${part} at sky extreme`).toBeGreaterThanOrEqual(4.5);
+    const ratio = minimumContrastInRegion(backdrop, outer, outer, ink);
+    expect(ratio, `${appearance} ${part} anywhere in the column`).toBeGreaterThanOrEqual(4.5);
   }
 }
 
@@ -329,59 +322,13 @@ const averageColor = (channels: readonly RgbChannels[]): RgbChannels => {
   return [sum[0] / channels.length, sum[1] / channels.length, sum[2] / channels.length];
 };
 
-const WHITE: RgbChannels = [255, 255, 255];
+const maxOf = (values: readonly number[]) => values.reduce((a, b) => Math.max(a, b), -Infinity);
+const minOf = (values: readonly number[]) => values.reduce((a, b) => Math.min(a, b), Infinity);
 
-const deepestTone = (channels: readonly RgbChannels[]) =>
-  channels.reduce((deepest, pixel) => Math.max(deepest, contrastRatio(WHITE, pixel)), 1);
+const WHITE: RgbChannels = [255, 255, 255];
 
 const averageTone = (channels: readonly RgbChannels[]) =>
   contrastRatio(WHITE, averageColor(channels));
-
-// Daylight's lane was an almost-white wash over a periwinkle sky; it is now quiet cream paper
-// over the blue-green sky, which shows more in the gutters where no text sits.
-it.each([1280, 900, 390])(
-  "keeps the daylight reading lane quiet cream paper over the blue-green sky at %spx",
-  async (width) => {
-    using _theme = themeSwitch();
-    const viewport = { width: window.innerWidth, height: window.innerHeight };
-    await page.viewport(width, 800);
-    await using _viewport = {
-      [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
-    };
-    document.documentElement.classList.remove("dark");
-    applyThemePalette("ksg-salon", "light");
-    await using screen = await render(<AssistantProbe />);
-    void screen;
-    const column = document.querySelector<HTMLElement>("[data-chat-column]")!;
-    const outer = column.getBoundingClientRect();
-    const painted = await captureElementPixels(column);
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    const laneHalf =
-      (parseFloat(getComputedStyle(column).getPropertyValue("--chat-content-max-width")) * rem) /
-        2 +
-      2 * rem;
-    const laneLeft = Math.max(outer.left, outer.left + outer.width / 2 - laneHalf);
-    const laneRight = Math.min(outer.right, outer.left + outer.width / 2 + laneHalf);
-    const lane = regionPixels(
-      painted,
-      outer,
-      new DOMRect(laneLeft, outer.top, laneRight - laneLeft, outer.height),
-    );
-    expect(deepestTone(lane), `${width}px lane stays quiet`).toBeLessThanOrEqual(1.3);
-    expect(averageTone(lane), `${width}px lane is not almost-white`).toBeGreaterThan(1.12);
-    const [red, green, blue] = averageColor(lane);
-    expect(red - blue, `${width}px lane is warm cream, not periwinkle`).toBeGreaterThan(3);
-    expect(green - blue, `${width}px lane leans green`).toBeGreaterThan(3);
-    if (laneRight - laneLeft < outer.width - 4 * rem) {
-      const gutters = [outer.left, outer.right - 2 * rem].flatMap((left) =>
-        regionPixels(painted, outer, new DOMRect(left, outer.top, 2 * rem, outer.height)),
-      );
-      expect(averageTone(gutters), `${width}px gutters show more sky`).toBeGreaterThan(
-        averageTone(lane) + 0.08,
-      );
-    }
-  },
-);
 
 function DaylightPanes() {
   return (
@@ -518,9 +465,110 @@ it.each([1440, 1024])(
   },
 );
 
-// Daylight's sky was small repeated sprite clouds under a near-opaque wash. The painted banks
-// now show at full detail beside the lane: lit cream peaks and smoky petrol shadows alike.
-it("shows the daylight cloud banks in both chat gutters at 1920px", async () => {
+function ContinuousSky({ panels }: { readonly panels: boolean }) {
+  return (
+    <div className="fixed inset-0 flex">
+      {panels ? <div className="w-60 shrink-0" /> : null}
+      <div data-chat-column="" className="min-w-0 flex-1">
+        <div data-chat-header="" className="h-14" />
+      </div>
+      {panels ? <div className="w-80 shrink-0" /> : null}
+    </div>
+  );
+}
+
+async function captureDaylightColumn(chatWidth: string | null) {
+  const root = document.documentElement;
+  if (chatWidth) root.dataset.chatWidth = chatWidth;
+  else delete root.dataset.chatWidth;
+  const column = document.querySelector<HTMLElement>("[data-chat-column]")!;
+  return { bounds: column.getBoundingClientRect(), pixels: await captureElementPixels(column) };
+}
+
+// Smooth sampling of the fixed art can shift a channel by a few levels between layouts;
+// a veil that moved with the layout shifts whole regions by tens.
+function expectSamePaint(
+  first: { readonly bounds: DOMRect; readonly pixels: PaintedPixels },
+  second: { readonly bounds: DOMRect; readonly pixels: PaintedPixels },
+  region: DOMRect,
+  label: string,
+) {
+  const one = regionPixels(first.pixels, first.bounds, region);
+  const two = regionPixels(second.pixels, second.bounds, region);
+  expect(one.length, label).toBe(two.length);
+  let total = 0;
+  let shifted = 0;
+  for (let index = 0; index < one.length; index += 1) {
+    const gap = Math.max(
+      ...[0, 1, 2].map((channel) => Math.abs(one[index]![channel]! - two[index]![channel]!)),
+    );
+    total += gap;
+    if (gap > 3) shifted += 1;
+  }
+  expect(total / one.length, `${label} mean channel gap`).toBeLessThanOrEqual(0.5);
+  expect(shifted / one.length, `${label} share of shifted pixels`).toBeLessThanOrEqual(0.001);
+}
+
+// Daylight once painted a cream lane sized from the chat width, which read as a separate
+// rectangle behind the text. The day sky is now one surface: a window pixel paints the same
+// whatever the chat width, whichever side panels are open, and under the header.
+it.each([
+  [1440, 818],
+  [1000, 568],
+])("paints the daylight chat as one sky at %sx%s", async (width, height) => {
+  using _theme = themeSwitch();
+  const root = document.documentElement;
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(width, height);
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+  };
+  using _shell = {
+    [Symbol.dispose]() {
+      delete root.dataset.appShell;
+      delete root.dataset.chatWidth;
+    },
+  };
+  root.dataset.appShell = "duet";
+  root.classList.remove("dark");
+  applyThemePalette("ksg-salon", "light");
+
+  const alone = await render(<ContinuousSky panels={false} />);
+  const narrow = await captureDaylightColumn(null);
+  const wide = await captureDaylightColumn("wide");
+  const full = await captureDaylightColumn("full");
+  const header = document.querySelector<HTMLElement>("[data-chat-header]")!;
+  expect(getComputedStyle(header).backgroundImage).toContain("sky-light");
+  header.style.display = "none";
+  const headless = await captureDaylightColumn(null);
+  await alone[Symbol.asyncDispose]();
+  await using _panels = await render(<ContinuousSky panels />);
+  const paneled = await captureDaylightColumn(null);
+
+  const frame = narrow.bounds;
+  expectSamePaint(narrow, wide, frame, "wide chat width");
+  expectSamePaint(narrow, full, frame, "full chat width");
+  expectSamePaint(narrow, headless, new DOMRect(0, 0, frame.width, 56), "header");
+  expectSamePaint(narrow, paneled, paneled.bounds, "side panels open");
+
+  // No column of the window is lifted above the others into a band: across the lower
+  // window, where the cloud banks sit, the middle third matches the outer thirds' range.
+  const third = narrow.bounds.width / 3;
+  const tones = (left: number) =>
+    regionPixels(
+      narrow.pixels,
+      narrow.bounds,
+      new DOMRect(left, narrow.bounds.height * 0.5, third, narrow.bounds.height * 0.45),
+    ).map((pixel) => contrastRatio(WHITE, pixel));
+  const middle = tones(third);
+  const sides = [...tones(0), ...tones(2 * third)];
+  expect(maxOf(middle), "clouds keep their shadows behind the text").toBeGreaterThan(1.5);
+  expect(maxOf(middle)).toBeGreaterThan(maxOf(sides) - 0.15);
+});
+
+// The art survives the veil: lit cream peaks and smoky petrol shadows both show in the
+// chat column, behind the text as much as beside it.
+it("keeps the daylight cloud detail visible across the chat column at 1920px", async () => {
   using _theme = themeSwitch();
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   await page.viewport(1920, 1080);
@@ -537,23 +585,19 @@ it("shows the daylight cloud banks in both chat gutters at 1920px", async () => 
   const column = document.querySelector<HTMLElement>("[data-chat-column]")!;
   const bounds = column.getBoundingClientRect();
   const painted = await captureElementPixels(column);
-  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-  const laneHalf =
-    (parseFloat(getComputedStyle(column).getPropertyValue("--chat-content-max-width")) * rem) / 2 +
-    2 * rem;
-  const gutterWidth = bounds.width / 2 - laneHalf - 2 * rem;
-  expect(gutterWidth, "1920px leaves gutters beside the lane").toBeGreaterThan(8 * rem);
-  for (const [side, left] of [
+  const third = bounds.width / 3;
+  for (const [part, left] of [
     ["left", bounds.left],
-    ["right", bounds.right - gutterWidth],
+    ["middle", bounds.left + third],
+    ["right", bounds.left + 2 * third],
   ] as const) {
     const tones = regionPixels(
       painted,
       bounds,
-      new DOMRect(left, bounds.top + bounds.height * 0.55, gutterWidth, bounds.height * 0.4),
+      new DOMRect(left, bounds.top + bounds.height * 0.55, third, bounds.height * 0.4),
     ).map((pixel) => contrastRatio(WHITE, pixel));
-    expect(Math.min(...tones), `${side} gutter shows cream peaks`).toBeLessThan(1.35);
-    expect(Math.max(...tones), `${side} gutter shows petrol shadows`).toBeGreaterThan(2.5);
+    expect(minOf(tones), `${part} shows cream peaks`).toBeLessThan(1.3);
+    expect(maxOf(tones), `${part} shows petrol shadows`).toBeGreaterThan(1.5);
   }
 });
 
@@ -601,7 +645,7 @@ it("keeps daylight text readable with reduced transparency and high contrast", a
   try {
     await vi.waitFor(() => {
       const style = getComputedStyle(document.documentElement);
-      expect(style.getPropertyValue("--fables-veil-thread-center").trim()).toBe("98%");
+      expect(style.getPropertyValue("--fables-veil-day").trim()).toBe("97%");
     });
     await expectAssistantReadability("light");
   } finally {
