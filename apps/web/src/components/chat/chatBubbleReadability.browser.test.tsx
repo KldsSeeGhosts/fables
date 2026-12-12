@@ -294,32 +294,35 @@ it("keeps daylight assistant prose readable at a mobile pane width", async () =>
   await expectAssistantReadability("light");
 });
 
-it.each([900, 500, 390])("keeps the daylight sky stronger at pane edges at %spx", async (width) => {
-  using _theme = themeSwitch();
-  const viewport = { width: window.innerWidth, height: window.innerHeight };
-  await page.viewport(width, 800);
-  await using _viewport = {
-    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
-  };
-  document.documentElement.classList.remove("dark");
-  applyThemePalette("ksg-salon", "light");
-  await using screen = await render(<AssistantProbe />);
-  void screen;
-  const column = document.querySelector<HTMLElement>("[data-chat-column]")!;
-  expect(getComputedStyle(column).backgroundImage).toContain("linear-gradient");
-  const painted = await captureElementPixels(column);
-  const rows = [0.2, 0.5, 0.8] as const;
-  const samplesAt = (x: number) =>
-    samplePaintedPixels(
-      painted,
-      rows.map((y) => [x, y] as const),
-    );
-  const meanLuminance = (samples: readonly RgbChannels[]) =>
-    samples.reduce((total, sample) => total + relativeLuminance(sample), 0) / samples.length;
-  const edgeLuminance = (meanLuminance(samplesAt(0.01)) + meanLuminance(samplesAt(0.99))) / 2;
-  const centerLuminance = meanLuminance(samplesAt(0.5));
-  expect(centerLuminance - edgeLuminance, `${width}px edge contrast`).toBeGreaterThan(0.02);
-});
+it.each([900, 500, 390])(
+  "keeps the daylight reading veil even across the pane at %spx",
+  async (width) => {
+    using _theme = themeSwitch();
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    await page.viewport(width, 800);
+    await using _viewport = {
+      [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+    };
+    document.documentElement.classList.remove("dark");
+    applyThemePalette("ksg-salon", "light");
+    await using screen = await render(<AssistantProbe />);
+    void screen;
+    const column = document.querySelector<HTMLElement>("[data-chat-column]")!;
+    expect(getComputedStyle(column).backgroundImage).toContain("linear-gradient");
+    const painted = await captureElementPixels(column);
+    const rows = [0.2, 0.5, 0.8] as const;
+    const samplesAt = (x: number) =>
+      samplePaintedPixels(
+        painted,
+        rows.map((y) => [x, y] as const),
+      );
+    const meanLuminance = (samples: readonly RgbChannels[]) =>
+      samples.reduce((total, sample) => total + relativeLuminance(sample), 0) / samples.length;
+    const edgeLuminance = (meanLuminance(samplesAt(0.01)) + meanLuminance(samplesAt(0.99))) / 2;
+    const centerLuminance = meanLuminance(samplesAt(0.5));
+    expect(Math.abs(centerLuminance - edgeLuminance), `${width}px edge band`).toBeLessThan(0.02);
+  },
+);
 
 it("keeps daylight text readable with reduced transparency and high contrast", async () => {
   using _theme = themeSwitch();
@@ -342,7 +345,6 @@ it("keeps daylight text readable with reduced transparency and high contrast", a
   try {
     await vi.waitFor(() => {
       const style = getComputedStyle(document.documentElement);
-      expect(style.getPropertyValue("--fables-veil-thread-edge").trim()).toBe("96%");
       expect(style.getPropertyValue("--fables-veil-thread-center").trim()).toBe("98%");
     });
     await expectAssistantReadability("light");
