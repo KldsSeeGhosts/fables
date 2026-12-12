@@ -195,14 +195,15 @@ function contrastRatio(a: Rgb, b: Rgb): number {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 }
 
-/** Moves `color` toward white or black until lines drawn with it reach WCAG's 3:1 on `background`. */
-function graphicColorOn(color: string, background: string): string {
+/** Moves `color` toward white or black until it reaches the requested contrast. */
+function graphicColorOn(color: string, background: string, minimum = 3): string {
   const ink = parseHexColor(color);
   const paper = parseHexColor(background);
-  if (ink === undefined || paper === undefined || contrastRatio(ink, paper) >= 3) return color;
+  if (ink === undefined || paper === undefined || contrastRatio(ink, paper) >= minimum)
+    return color;
   const target = contrastRatio([255, 255, 255], paper) >= contrastRatio([0, 0, 0], paper) ? 255 : 0;
   let mixed = ink;
-  for (let step = 1; step <= 20 && contrastRatio(mixed, paper) < 3; step += 1) {
+  for (let step = 1; step <= 20 && contrastRatio(mixed, paper) < minimum; step += 1) {
     const toward = (value: number) => Math.round(value + ((target - value) * step) / 20);
     mixed = [toward(ink[0]), toward(ink[1]), toward(ink[2])];
   }
@@ -455,14 +456,15 @@ export function htmlRenderResult(id: string | number) {
 export function inlineHtmlRenderTheme(theme: HtmlRenderTheme): HtmlRenderTheme {
   const canvas = theme.variables["--background"];
   if (!canvas) return theme;
-  return {
-    appearance: theme.appearance,
-    variables: {
-      ...theme.variables,
-      "--background": "transparent",
-      "--t3-canvas": canvas,
-    },
-  };
+  const variables = { ...theme.variables };
+  variables["--background"] = "transparent";
+  variables["--t3-canvas"] = canvas;
+  variables["--t3-link"] = graphicColorOn(variables["--primary"] ?? "currentColor", canvas, 4.5);
+  // Leave some margin above 3:1 for the artwork behind the thread.
+  for (const [name, color] of Object.entries(variables)) {
+    if (name.startsWith("--chart-")) variables[name] = graphicColorOn(color, canvas, 3.5);
+  }
+  return { appearance: theme.appearance, variables };
 }
 
 const THEME_FRAGMENT_KEY = "t3-theme";
@@ -493,7 +495,7 @@ const BASE_CSS =
 
 const INLINE_CSS =
   ":root{--background:var(--t3-canvas)}html{background:transparent;accent-color:var(--primary)}" +
-  ":where(a:any-link){color:var(--primary)}:where(svg:not([fill])){fill:currentColor}";
+  ":where(a:any-link){color:var(--t3-link)}:where(svg:not([fill])){fill:currentColor}";
 
 function rootRule(theme: HtmlRenderTheme): string {
   const declarations = Object.entries(theme.variables)

@@ -2,13 +2,30 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   htmlRenderFrameHeight,
+  htmlRenderTheme,
   injectHtmlRenderBootstrap,
+  inlineHtmlRenderTheme,
   readHtmlRenderImageRequest,
   readHtmlRenderLinkRequest,
 } from "./htmlRender.ts";
+import { themeColorContrastRatio } from "./mobileTheme.ts";
+import { T3_CODE_LIGHT_THEME_COLORS } from "./themePalettes.ts";
 import { htmlRenderFromToolItem } from "./toolOutput.ts";
 
 const reference = { attachmentId: "thread-abc-123.html", title: "Chart", height: 420 };
+
+it("keeps chart lines readable on Daylight while saved pages use a transparent background", () => {
+  const canvas = "#f5f2e8";
+  const theme = htmlRenderTheme({ ...T3_CODE_LIGHT_THEME_COLORS, canvas }, "light");
+  const { variables } = inlineHtmlRenderTheme(theme);
+  expect(variables["--background"]).toBe("transparent");
+  expect(theme.variables["--background"]).toBe(canvas);
+  for (let series = 1; series <= 6; series++) {
+    expect(themeColorContrastRatio(variables[`--chart-${series}`]!, canvas)).toBeGreaterThanOrEqual(
+      3,
+    );
+  }
+});
 
 describe("htmlRenderFrameHeight", () => {
   const responsive = {
