@@ -1,4 +1,4 @@
-import { useId, useRef, useState, useSyncExternalStore, type ComponentRef } from "react";
+import { useId, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef } from "react";
 import {
   AccessibilityInfo,
   Image,
@@ -7,19 +7,24 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import Svg, { Defs, LinearGradient, Pattern, Rect, Stop } from "react-native-svg";
+import Svg, { Defs, LinearGradient, Pattern, RadialGradient, Rect, Stop } from "react-native-svg";
 
 import { flattenThemeColor, themeColorWithAlpha } from "../../lib/mobileTheme";
 import { useDuetTokens } from "../captains/useDuetTokens";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import {
+  FABLES_DAYLIGHT_THREAD,
   FABLES_SKY_INK,
   FABLES_SKY_THEME_ID,
+  FABLES_USER_BUBBLE_RADIUS,
   fablesBubbleRim,
   fablesRowRim,
   fablesSkyGeometry,
   fablesSkyVeil,
+  fablesUserBubbleColor,
+  fablesUserBubbleGradient,
   type FablesSkyLayer,
+  type FablesUserBubbleStyle,
 } from "./fablesSkyTheme";
 
 // Resolved on render, so only a mounted Fables sky loads the art.
@@ -42,10 +47,55 @@ export function useFablesRowRim(): string | null {
   return themeId === FABLES_SKY_THEME_ID ? fablesRowRim(themeAppearance) : null;
 }
 
-/** The user bubble's soft lavender edge under Fables, or null for every other theme. */
-export function useFablesBubbleRim(): string | null {
+/** The user bubble treatment under Fables, or null for every other theme. */
+export function useFablesUserBubble(baseColor: string): FablesUserBubbleStyle | null {
   const { themeId, themeAppearance } = useAppearancePreferences();
-  return themeId === FABLES_SKY_THEME_ID ? fablesBubbleRim(themeAppearance) : null;
+  const boosted = useFablesSkyBoosted(themeId === FABLES_SKY_THEME_ID);
+  return useMemo(
+    () =>
+      themeId === FABLES_SKY_THEME_ID
+        ? {
+            color: boosted ? fablesUserBubbleColor(themeAppearance, true) : baseColor,
+            gradient: fablesUserBubbleGradient(themeAppearance, boosted),
+            rim: fablesBubbleRim(themeAppearance, boosted),
+            radius: FABLES_USER_BUBBLE_RADIUS,
+          }
+        : null,
+    [themeId, themeAppearance, boosted, baseColor],
+  );
+}
+
+/** The bubble's static diagonal wash. The parent bubble clips it to its own radius. */
+export function FablesUserBubbleGradientOverlay(props: {
+  readonly gradient: NonNullable<FablesUserBubbleStyle["gradient"]>;
+}) {
+  const id = `fables-user-bubble-${useId().replace(/[^A-Za-z0-9_-]/g, "-")}`;
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      pointerEvents="none"
+      style={StyleSheet.absoluteFill}
+    >
+      <Svg style={StyleSheet.absoluteFill}>
+        <Defs>
+          <LinearGradient id={id} x1="0" y1="0" x2="1" y2="0.18">
+            <Stop
+              offset="0"
+              stopColor={props.gradient.startColor}
+              stopOpacity={props.gradient.startOpacity}
+            />
+            <Stop
+              offset="1"
+              stopColor={props.gradient.endColor}
+              stopOpacity={props.gradient.endOpacity}
+            />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+    </View>
+  );
 }
 
 const boostSettings = new Map<string, boolean>();
@@ -91,12 +141,39 @@ function subscribeBoost(listener: () => void) {
   };
 }
 
+const subscribeBoostDisabled = () => () => undefined;
+
 /** Reduced transparency and increased contrast deepen every veil, as on web. */
-function useFablesSkyBoosted(): boolean {
+export function useFablesSkyBoosted(enabled = true): boolean {
   return useSyncExternalStore(
-    subscribeBoost,
-    () => boosted,
+    enabled ? subscribeBoost : subscribeBoostDisabled,
+    () => enabled && boosted,
     () => false,
+  );
+}
+
+/** A static near-white centre over the daylight thread sky, fading out so its edges stay blue. */
+function FablesDaylightReadingVeil() {
+  const id = `fables-daylight-reading-${useId().replace(/[^A-Za-z0-9_-]/g, "-")}`;
+  return (
+    <Svg style={StyleSheet.absoluteFill}>
+      <Defs>
+        <RadialGradient id={id} cx="50%" cy="42%" rx="76%" ry="72%">
+          <Stop
+            offset="0"
+            stopColor={FABLES_DAYLIGHT_THREAD.reading}
+            stopOpacity={FABLES_DAYLIGHT_THREAD.readingOpacity}
+          />
+          <Stop
+            offset="0.68"
+            stopColor={FABLES_DAYLIGHT_THREAD.reading}
+            stopOpacity={FABLES_DAYLIGHT_THREAD.readingMidOpacity}
+          />
+          <Stop offset="1" stopColor={FABLES_DAYLIGHT_THREAD.reading} stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Rect width="100%" height="100%" fill={`url(#${id})`} />
+    </Svg>
   );
 }
 
@@ -125,7 +202,11 @@ export function FablesSky(props: {
       ? flattenThemeColor(tokens.sidebar, tokens.background)
       : themeVariables["--color-screen"];
   const veilOpacity = fablesSkyVeil(props.layer, themeAppearance, boosted);
-  const veil = themeColorWithAlpha(surface, veilOpacity);
+  const daylightThread = props.layer === "thread" && themeAppearance === "light" && !boosted;
+  const veil = themeColorWithAlpha(
+    daylightThread ? FABLES_DAYLIGHT_THREAD.edge : surface,
+    veilOpacity,
+  );
   const left = origin === null ? 0 : window.width - geometry.width - origin.x;
   const top = origin === null ? 0 : window.height - geometry.height - origin.y;
   return (
@@ -186,7 +267,10 @@ export function FablesSky(props: {
           <VeilFade color={surface} opacity={veilOpacity} height={FADE} direction="out" />
         </View>
       ) : (
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: veil }]} />
+        <>
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: veil }]} />
+          {daylightThread ? <FablesDaylightReadingVeil /> : null}
+        </>
       )}
     </View>
   );

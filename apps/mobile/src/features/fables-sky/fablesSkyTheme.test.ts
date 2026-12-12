@@ -6,20 +6,27 @@ import {
   accentBubbleColors,
   flattenThemeColor,
   themeColorContrastRatio,
+  themeColorWithAlpha,
 } from "../../lib/mobileTheme";
 import { getMobileThemeRuntimeVariables } from "../../lib/mobileThemeVariables";
 import { duetSkyTokens } from "../captains/chorusSky";
 import { resolveDuetTokens } from "../captains/duetTokens";
 import {
+  FABLES_DAYLIGHT_THREAD,
   FABLES_SKY_GLOW,
   FABLES_SKY_PALETTE,
   FABLES_SKY_THEME_ID,
+  FABLES_USER_BUBBLE_RADIUS,
   fablesBubbleRim,
   fablesRowRim,
   fablesSkyGeometry,
   fablesSkySurfaces,
   fablesSkyTokens,
   fablesSkyVeil,
+  fablesThreadSkySurfaces,
+  fablesUserBubbleColor,
+  fablesUserBubbleGradient,
+  fablesUserBubbleSurfaces,
 } from "./fablesSkyTheme";
 
 const APPEARANCES = ["light", "dark"] as const;
@@ -76,30 +83,25 @@ describe("fables sky", () => {
     }
   });
 
-  it("holds chat text at 4.5:1 over every art colour under the thread veil", () => {
+  it("holds chat prose, metadata, links and inline code at 4.5:1 over every thread extreme", () => {
     for (const appearance of APPEARANCES) {
       for (const platform of ["ios", "android"]) {
         const theme = variables(appearance, platform);
+        const tokens = resolveDuetTokens(FABLES_SKY_THEME_ID, appearance, theme);
         for (const boosted of [false, true]) {
-          const surfaces = fablesSkySurfaces(
-            theme["--color-screen"],
-            appearance,
-            fablesSkyVeil("thread", appearance, boosted),
-          );
-          for (const role of [
-            "--color-foreground",
-            "--color-foreground-secondary",
-            "--color-foreground-muted",
-            "--color-foreground-tertiary",
-            "--color-placeholder",
-            "--color-primary-text",
-            "--color-md-body",
-            "--color-md-link",
+          const surfaces = fablesThreadSkySurfaces(theme["--color-screen"], appearance, boosted);
+          for (const [role, ink] of [
+            ["body", theme["--color-md-body"]],
+            ["metadata", theme["--color-foreground-secondary"]],
+            ["muted metadata", theme["--color-foreground-muted"]],
+            ["tertiary metadata", theme["--color-foreground-tertiary"]],
+            ["inline code", theme["--color-foreground-secondary"]],
+            ["link", tokens.link],
           ] as const) {
             for (const surface of surfaces) {
               expect(
-                themeColorContrastRatio(theme[role], surface),
-                `${platform} ${appearance} ${role} on ${surface}`,
+                themeColorContrastRatio(ink, surface),
+                `${platform} ${appearance} boosted=${boosted} ${role} on ${surface}`,
               ).toBeGreaterThanOrEqual(4.5);
             }
           }
@@ -168,19 +170,67 @@ describe("fables sky", () => {
     }
   });
 
-  it("keeps user bubbles soft and legible", () => {
+  it("uses the approved daylight and night user-bubble treatments", () => {
+    expect(FABLES_USER_BUBBLE_RADIUS).toBe(14);
+    expect(FABLES_DAYLIGHT_THREAD.edge).toBe("#dceaff");
+    expect(FABLES_DAYLIGHT_THREAD.reading).toBe("#fcfdff");
+    expect(fablesUserBubbleColor("light", false)).toBe("#e1e4ff");
+    expect(fablesUserBubbleColor("dark", false)).toBe("#111027ec");
+    expect(fablesUserBubbleColor("dark", true)).toBe("#111027");
     for (const appearance of APPEARANCES) {
       const theme = variables(appearance);
-      const tokens = resolveDuetTokens(FABLES_SKY_THEME_ID, appearance, theme);
-      expect(tokens.userBubble).not.toBe(theme["--color-primary"]);
-      expect(themeColorContrastRatio(tokens.userBubble, theme["--color-screen"])).toBeLessThan(1.6);
-      expect(
-        themeColorContrastRatio(
-          accentBubbleColors(tokens.userBubble).foreground,
-          tokens.userBubble,
-        ),
-      ).toBeGreaterThanOrEqual(4.5);
-      expect(fablesBubbleRim(appearance).startsWith(FABLES_SKY_GLOW[appearance])).toBe(true);
+      expect(resolveDuetTokens(FABLES_SKY_THEME_ID, appearance, theme).userBubble).toBe(
+        fablesUserBubbleColor(appearance, false),
+      );
+    }
+
+    const light = fablesUserBubbleGradient("light", false);
+    expect(light).toMatchObject({
+      startColor: "#e1e4ff",
+      startOpacity: 1,
+      endColor: "#edf3ff",
+      endOpacity: 1,
+    });
+    const dark = fablesUserBubbleGradient("dark", false);
+    expect(dark?.startColor).toBe("#887bec");
+    expect(dark?.startOpacity).toBeCloseTo(0x40 / 255, 8);
+    expect(dark?.endColor).toBe("#7187fa");
+    expect(dark?.endOpacity).toBeCloseTo(0x0c / 255, 8);
+    expect(fablesUserBubbleGradient("dark", true)).toBeNull();
+
+    expect(fablesBubbleRim("light", false)).toBeNull();
+    expect(fablesBubbleRim("dark", false)).toBe(`${FABLES_SKY_GLOW.dark}4d`);
+    expect(fablesBubbleRim("dark", true)).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it("holds user bubble text, links, inline code, chips and metadata at 4.5:1", () => {
+    for (const appearance of APPEARANCES) {
+      for (const platform of ["ios", "android"]) {
+        const theme = variables(appearance, platform);
+        for (const boosted of [false, true]) {
+          const bubble = fablesUserBubbleColor(appearance, boosted);
+          const accent = accentBubbleColors(bubble);
+          const chipOverlay = themeColorWithAlpha(
+            accent.foreground === "#ffffff" ? "#000000" : "#ffffff",
+            0.16,
+          );
+          const surfaces = fablesUserBubbleSurfaces(theme["--color-screen"], appearance, boosted);
+          for (const surface of surfaces) {
+            const chip = flattenThemeColor(chipOverlay, surface);
+            const muted = flattenThemeColor(theme["--color-user-bubble-foreground-muted"], surface);
+            for (const [role, ink, surfaceColor] of [
+              ["text and links", accent.foreground, surface],
+              ["inline code and chips", accent.foreground, chip],
+              ["metadata", muted, surface],
+            ] as const) {
+              expect(
+                themeColorContrastRatio(ink, surfaceColor),
+                `${platform} ${appearance} boosted=${boosted} ${role} on ${surfaceColor}`,
+              ).toBeGreaterThanOrEqual(4.5);
+            }
+          }
+        }
+      }
     }
   });
 });

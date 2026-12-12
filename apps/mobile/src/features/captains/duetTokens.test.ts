@@ -21,7 +21,7 @@ describe("duetTokens", () => {
       cardHover: "#e8e6f6",
       cardActive: "#e2def7",
       bubble: "#ecebf6",
-      userBubble: "#dfd9fa",
+      userBubble: "#e1e4ff",
       // The palette's #86621f darkens to hold 4.5:1 on the cooler row and card surfaces.
       needsInputText: "#815e1e",
       ready: "#1e7d2c",
@@ -40,7 +40,7 @@ describe("duetTokens", () => {
       cardHover: "#1a1840",
       cardActive: "#231f52",
       bubble: "#121029",
-      userBubble: "#2a2463",
+      userBubble: "#111027ec",
       needsInputText: "#e3b866",
       ready: "#57b565",
       working: "#a99fff",
