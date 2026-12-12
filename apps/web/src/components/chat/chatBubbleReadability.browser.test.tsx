@@ -601,7 +601,7 @@ it("keeps the daylight cloud detail visible across the chat column at 1920px", a
   }
 });
 
-it("leaves Nyx's palette and sky untouched by the Daylight overrides", async () => {
+it("keeps the night limb's charcoal palette and sky apart from Daylight's", async () => {
   using _theme = themeSwitch();
   await using screen = await render(<DaylightPanes />);
   void screen;
@@ -614,14 +614,162 @@ it("leaves Nyx's palette and sky untouched by the Daylight overrides", async () 
 
   root.classList.add("dark");
   applyThemePalette("ksg-salon", "dark");
-  expect(computed()).toEqual(inline());
-  expect(getComputedStyle(column).backgroundImage).toContain("sky-dark");
+  expect(computed()).toEqual(["#0c0d0f", "#111214", "#8ccaf5"]);
+  expect(computed()).not.toEqual(inline());
+  expect(getComputedStyle(column).backgroundImage).toContain("sky-dark.webp");
 
   root.classList.remove("dark");
   applyThemePalette("ksg-salon", "light");
   expect(computed()).toEqual(["#f5f2e8", "#dbe5e1", "#2b6168"]);
   expect(computed()).not.toEqual(inline());
   expect(getComputedStyle(column).backgroundImage).toContain("sky-light");
+});
+
+// Fables at night was violet panes over a pixel aurora. It is now near-black charcoal panes
+// that match each other over a halftone planet limb, with readable pane inks.
+it.each([1440, 1024])(
+  "keeps the night sidebar and Details one matching charcoal pair at %spx",
+  async (width) => {
+    using _theme = themeSwitch();
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    await page.viewport(width, 800);
+    await using _viewport = {
+      [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+    };
+    document.documentElement.classList.add("dark");
+    applyThemePalette("ksg-salon", "dark");
+    await using screen = await render(<DaylightPanes />);
+    void screen;
+    const sidebar = document.querySelector<HTMLElement>('[data-slot="sidebar-inner"]')!;
+    const details = document.querySelector<HTMLElement>("[data-thread-details-pane]")!;
+    const inks = [...document.querySelectorAll<HTMLElement>("[data-pane-ink]")];
+    for (const ink of inks) ink.style.visibility = "hidden";
+    const painted = new Map<HTMLElement, PaintedPixels>();
+    for (const pane of [sidebar, details]) {
+      painted.set(pane, await captureElementPixels(pane));
+    }
+    for (const ink of inks) ink.style.visibility = "";
+
+    const middle = (pane: HTMLElement) => {
+      const bounds = pane.getBoundingClientRect();
+      return averageColor(
+        regionPixels(
+          painted.get(pane)!,
+          bounds,
+          new DOMRect(bounds.x + 4, bounds.y + bounds.height * 0.3, bounds.width - 8, 240),
+        ),
+      );
+    };
+    const [sidebarMiddle, detailsMiddle] = [middle(sidebar), middle(details)];
+    // Both panes veil the same pinned limb, so Details may carry a trace of its airglow.
+    for (const channel of [0, 1, 2]) {
+      expect(
+        Math.abs(sidebarMiddle[channel]! - detailsMiddle[channel]!),
+        `sidebar and Details match (channel ${channel})`,
+      ).toBeLessThanOrEqual(8);
+    }
+    for (const [red, green, blue] of [sidebarMiddle, detailsMiddle]) {
+      expect(Math.max(red, green, blue), "panes are near-black").toBeLessThan(32);
+      expect(
+        Math.max(red, green, blue) - Math.min(red, green, blue),
+        "panes are neutral",
+      ).toBeLessThanOrEqual(10);
+    }
+
+    for (const ink of inks) {
+      const pane = ink.closest<HTMLElement>(
+        '[data-slot="sidebar-inner"], [data-thread-details-pane]',
+      )!;
+      const surface = ink.closest<HTMLElement>('[aria-current="page"], [data-details-group-probe]');
+      const overlay = surface ? cssChannels(getComputedStyle(surface).backgroundColor) : undefined;
+      const ratio = minimumContrastInRegion(
+        painted.get(pane)!,
+        pane.getBoundingClientRect(),
+        ink.getBoundingClientRect(),
+        cssRgbChannels(getComputedStyle(ink).color),
+        overlay,
+      );
+      expect(ratio, `${width}px ${ink.dataset.paneInk}`).toBeGreaterThanOrEqual(4.5);
+    }
+  },
+);
+
+// Nyx stays crisp on any display because its pixel sky is scaled to whole pixels per dot.
+// The night limb does the same at laptop, desktop, Retina and 4K window sizes.
+it.each([
+  [1280, 800],
+  [1440, 900],
+  [1920, 1080],
+  [2560, 1440],
+  [3840, 2160],
+])("keeps the night halftone on whole pixels per dot at %ix%i", async (width, height) => {
+  using _theme = themeSwitch();
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(width, height);
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+  };
+  document.documentElement.classList.add("dark");
+  applyThemePalette("ksg-salon", "dark");
+  await using screen = await render(<AssistantProbe />);
+  void screen;
+  const style = getComputedStyle(document.querySelector<HTMLElement>("[data-chat-column]")!);
+  const sizes = style.backgroundSize.split(",").map((size) => size.trim());
+  const [dotWidth, dotHeight] = sizes[1]!.split(" ").map(parseFloat);
+  const artWidth = parseFloat(sizes[3]!);
+  expect(Number.isInteger(dotWidth), `${width}px dot ${sizes[1]}`).toBe(true);
+  expect(dotHeight).toBe(dotWidth);
+  expect(artWidth).toBe(dotWidth! * 384);
+  expect(artWidth).toBeGreaterThanOrEqual(width);
+  expect((artWidth * 9) / 16).toBeGreaterThanOrEqual(height);
+  expect(style.imageRendering).toBe("pixelated");
+  expect(style.backgroundPosition.split(",").at(-1)!.trim()).toBe("100% 100%");
+});
+
+it("paints one continuous night sky across the column with the limb in view", async () => {
+  using _theme = themeSwitch();
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(1920, 1080);
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+  };
+  document.documentElement.classList.add("dark");
+  applyThemePalette("ksg-salon", "dark");
+  await using screen = await render(<DaylightPanes />);
+  void screen;
+  for (const ink of document.querySelectorAll<HTMLElement>("[data-pane-ink]")) {
+    ink.style.visibility = "hidden";
+  }
+  const column = document.querySelector<HTMLElement>("[data-chat-column]")!;
+  const bounds = column.getBoundingClientRect();
+  const third = bounds.width / 3;
+  const strip = (painted: PaintedPixels, index: number, top: number, height: number) =>
+    regionPixels(
+      painted,
+      bounds,
+      new DOMRect(bounds.left + third * index, bounds.top + top, third, height),
+    );
+
+  // A new chat opens onto the limb at full strength beside the hero.
+  const hero = await captureElementPixels(column);
+  const right = strip(hero, 2, 0, bounds.height);
+  const cobalt = right.filter(([red, green, blue]) => blue - red > 90 && blue > green);
+  const ember = right.filter(([red, , blue]) => red - blue > 90);
+  expect(cobalt.length / right.length, "hero shows cobalt airglow").toBeGreaterThan(0.015);
+  expect(ember.length, "hero shows the ember on the limb").toBeGreaterThan(50);
+
+  // A thread keeps one even veil: no lane or band at the text width, and the limb shows.
+  column.removeAttribute("data-chat-hero-layout");
+  const thread = await captureElementPixels(column);
+  const low = bounds.height * 0.8;
+  const [left, middle] = [0, 1].map((index) =>
+    averageTone(strip(thread, index, low, bounds.height * 0.15)),
+  );
+  expect(Math.abs(left! - middle!), "the lane is not a separate band").toBeLessThan(1.5);
+  const trace = strip(thread, 2, 0, bounds.height).filter(
+    ([red, , blue]) => blue - red > 20 || red - blue > 20,
+  );
+  expect(trace.length, "the limb shows through the thread veil").toBeGreaterThan(500);
 });
 
 it("keeps daylight text readable with reduced transparency and high contrast", async () => {
