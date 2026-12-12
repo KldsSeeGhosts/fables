@@ -8605,7 +8605,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: schemaProblem,
       });
     }
-    const placementSource = continuedRunId ?? command.delegatedCompletion?.parentRunId;
+    // Manual resumes get the sending client's current setting, including an absent opt-in.
+    const placementSource =
+      command.restartContinuationOfRunId ??
+      command.usageLimitContinuationOfRunId ??
+      command.delegatedCompletion?.parentRunId;
     const soloLoadBalancingWeights = isCaptainThreadId(command.threadId)
       ? (command.soloLoadBalancingWeights ??
         (placementSource === undefined

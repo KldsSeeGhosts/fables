@@ -945,7 +945,7 @@ const make = Effect.gen(function* () {
                 new OrchestratorMcpFailure({
                   code: "invalid_request",
                   message:
-                    "No eligible linked host is available and this machine is set to Manual only. Choose a host explicitly.",
+                    "No eligible linked host is available and this machine is set to Manual only. Ask the user which host to use.",
                 }),
               )
             : prepared.local;
