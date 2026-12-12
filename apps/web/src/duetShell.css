@@ -277,7 +277,7 @@ html:root[data-app-shell="duet"] {
      colors toward its foreground (darker in light mode, lighter in dark) so it holds 4.5:1
      on a selected row scrolled up under the zenith, the deepest point text reaches. The
      base values come from :root to avoid a variable cycle. */
-  div:has(> [data-duet-sidebar-sky]) {
+  div[data-duet-sidebar-sky-host] {
     --duet-row-active: color-mix(in oklab, var(--chorus-sky) 13%, transparent);
     --sidebar-row-hover: color-mix(in oklab, var(--chorus-sky) 8%, transparent);
     --muted-foreground: var(--sidebar-muted-foreground);

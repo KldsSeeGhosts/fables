@@ -2669,6 +2669,17 @@ html[data-theme-id]:not([data-theme-id=""]):not(.black-chrome) {
     padding-inline: 0;
   }
 
+  /* Replaces Tailwind's peer-focus-visible:visible, whose :is(:where(.peer):is(...) ~ *)
+     selector makes Blink invalidate whole subtrees on unrelated DOM removals. */
+  [data-color-picker-axis-label] {
+    visibility: hidden;
+  }
+
+  [data-color-picker-axis]:is(:focus-visible, [data-focus-preview])
+    + [data-color-picker-axis-label] {
+    visibility: visible;
+  }
+
   .settings-slider {
     --settings-slider-progress: 0%;
     --settings-slider-fill-offset: 0.5rem;
@@ -5887,6 +5898,15 @@ body {
 .drag-region select,
 .drag-region a {
   -webkit-app-region: no-drag;
+}
+
+/* Confine virtualized row measurements and streaming reflows to the timeline viewport. */
+.messages-timeline-scroll {
+  contain: layout style;
+}
+
+[data-workspace-area="conversation"] .messages-timeline-scroll {
+  contain: strict;
 }
 
 /* The chat timeline's track ends above the docked composer, which covers the

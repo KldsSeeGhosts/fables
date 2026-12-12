@@ -161,7 +161,7 @@ html:root[data-theme-id="ksg-salon"] {
   }
 
   /* A new chat shows the sky at full strength, dimmed only behind the hero and header text. */
-  [data-chat-column]:has([data-chat-composer-layout="hero"]) {
+  [data-chat-column][data-chat-hero-layout] {
     --fables-veil: radial-gradient(
       60% 34% at 50% 46%,
       color-mix(in srgb, var(--background) var(--fables-veil-hero), transparent),
@@ -192,7 +192,7 @@ html:root[data-theme-id="ksg-salon"] {
   /* Rows stay translucent so the sky shows through. Selection lifts with a lavender rim;
      hover is only a faint wash, so the two never read alike. */
   [data-app-sidebar],
-  div:has(> [data-duet-sidebar-sky]) {
+  div[data-duet-sidebar-sky-host] {
     --sidebar-row-hover: color-mix(in srgb, var(--fables-sky-glow) 6%, transparent);
     --sidebar-row-active: color-mix(in srgb, var(--fables-sky-glow) 15%, transparent);
     --sidebar-row-selected: color-mix(in srgb, var(--fables-sky-glow) 11%, transparent);
@@ -251,9 +251,7 @@ html:root[data-theme-id="ksg-salon"][data-app-shell="duet"] [data-chat-column] [
   background-attachment: var(--fables-sky-attachment);
 }
 
-html:root[data-theme-id="ksg-salon"]
-  [data-chat-column]:has([data-chat-composer-layout="hero"])
-  [data-chat-header] {
+html:root[data-theme-id="ksg-salon"] [data-chat-column][data-chat-hero-layout] [data-chat-header] {
   --fables-veil: linear-gradient(
     color-mix(in srgb, var(--background) var(--fables-veil-header), transparent),
     color-mix(
