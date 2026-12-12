@@ -157,6 +157,7 @@ function renderList(
   options: {
     rows?: Parameters<typeof CaptainShelfList>[0]["rows"];
     projects?: ReturnType<typeof useProjects>;
+    onOpen?: Parameters<typeof CaptainShelfList>[0]["onOpen"];
   } = {},
 ) {
   window.localStorage.removeItem(duetOrderStorageKey);
@@ -170,7 +171,7 @@ function renderList(
           ]
         }
         activeThread={null}
-        onOpen={() => {}}
+        onOpen={options.onOpen ?? (() => {})}
       />
     </ul>,
   );
@@ -203,7 +204,13 @@ function rowOrder(container: HTMLElement) {
   return Array.from(container.querySelectorAll("[data-duet-channel-card]")).map(rowText);
 }
 
-const pointerEvent = (type: string, x: number, y: number, button = 0) =>
+const pointerEvent = (
+  type: string,
+  x: number,
+  y: number,
+  button = 0,
+  init: Partial<PointerEventInit> = {},
+) =>
   new PointerEvent(type, {
     bubbles: true,
     cancelable: true,
@@ -213,6 +220,7 @@ const pointerEvent = (type: string, x: number, y: number, button = 0) =>
     buttons: type === "pointerup" ? 0 : button === 2 ? 2 : 1,
     clientX: x,
     clientY: y,
+    ...init,
   });
 
 async function pointerDrag(start: HTMLElement, distance?: number, button = 0) {
@@ -232,6 +240,31 @@ async function pointerDrag(start: HTMLElement, distance?: number, button = 0) {
   await act(() => {
     document.dispatchEvent(pointerEvent("pointerup", x, y + dragDistance + 2, button));
   });
+}
+
+async function openCustomizeFromControlClick(row: HTMLElement) {
+  const bounds = row.getBoundingClientRect();
+  const x = bounds.x + 24;
+  const y = bounds.y + 24;
+
+  // macOS turns Control+primary click into the context menu. The native menu can
+  // consume the pointer release, so this sequence intentionally never sends it.
+  await act(() => {
+    row.dispatchEvent(pointerEvent("pointerdown", x, y, 0, { ctrlKey: true }));
+    row.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        ctrlKey: true,
+        clientX: x,
+        clientY: y,
+      }),
+    );
+  });
+  const dialog = page.getByRole("dialog", { name: "Edit Duet" });
+  await expect.element(dialog).toBeVisible();
+  return dialog;
 }
 
 it("renders the compact Duet rows in a non-Salon theme", async () => {
@@ -455,6 +488,100 @@ it("does not start a drag from a right-click", async () => {
 
   expect(window.localStorage.getItem(duetOrderStorageKey)).toBeNull();
   expect(rowOrder(screen.container).map((text) => text.startsWith("Ada"))).toEqual([true, false]);
+});
+
+it("keeps the Customize editor out of the sidebar drag after a macOS control-click menu", async () => {
+  const ada = {
+    ...captainNamed("ada", "Ada"),
+    instructions: "Coordinate the release carefully.",
+  };
+  const rows = [
+    { environmentId, captain: ada, attention: 0, working: false },
+    { environmentId, captain, attention: 0, working: false },
+  ];
+  const show = stubContextMenu();
+  show.mockResolvedValueOnce("customize");
+  const onOpen = vi.fn();
+  await using screen = await renderList({}, { rows, onOpen });
+  const row = screen.getByRole("button", { name: /^Ada,/ }).element() as HTMLElement;
+  const dialog = await openCustomizeFromControlClick(row);
+  expect(show).toHaveBeenCalledOnce();
+  const orderBeforeEditor = rowOrder(screen.container);
+
+  const instructions = dialog.getByRole("textbox", { name: "Instructions" });
+  await userEvent.pointer([
+    { target: instructions.element(), coords: { x: 120, y: 14 }, keys: "[MouseLeft>]" },
+    { target: instructions.element(), coords: { x: 8, y: 14 }, keys: "[/MouseLeft]" },
+  ]);
+  const textarea = instructions.element() as HTMLTextAreaElement;
+  expect(textarea.selectionStart).toBeLessThan(textarea.selectionEnd);
+  await expect.element(dialog).toBeVisible();
+  expect(rowOrder(screen.container)).toEqual(orderBeforeEditor);
+  expect(window.localStorage.getItem(duetOrderStorageKey)).toBeNull();
+
+  const name = dialog.getByRole("textbox", { name: "Name" });
+  (name.element() as HTMLInputElement).blur();
+  await userEvent.click(name);
+  expect(document.activeElement).toBe(name.element());
+  await userEvent.click(dialog.getByRole("button", { name: "Comet" }));
+  expect(dialog.getByRole("button", { name: "Comet" }).element().hasAttribute("data-pressed")).toBe(
+    true,
+  );
+  await userEvent.click(dialog.getByText("A Duet keeps its own conversation", { exact: false }));
+  await expect.element(dialog).toBeVisible();
+  expect(onOpen).not.toHaveBeenCalled();
+  expect(rowOrder(screen.container)).toEqual(orderBeforeEditor);
+  expect(window.localStorage.getItem(duetOrderStorageKey)).toBeNull();
+
+  await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+  await expect.element(dialog).not.toBeInTheDocument();
+  await pointerDrag(row);
+  await vi.waitFor(() => {
+    expect(rowOrder(screen.container).map((text) => text.startsWith("Maria"))).toEqual([
+      true,
+      false,
+    ]);
+  });
+});
+
+it("takes the first Customize click inside the editor instead of finishing a stale row drag", async () => {
+  const ada = captainNamed("ada", "Ada");
+  const rows = [
+    { environmentId, captain: ada, attention: 0, working: false },
+    { environmentId, captain, attention: 0, working: false },
+  ];
+  const show = stubContextMenu();
+  show.mockResolvedValueOnce("customize");
+  const onOpen = vi.fn();
+  await using screen = await renderList({}, { rows, onOpen });
+  const row = screen.getByRole("button", { name: /^Ada,/ }).element() as HTMLElement;
+  const dialog = await openCustomizeFromControlClick(row);
+  const orderBeforeEditor = rowOrder(screen.container);
+
+  const comet = dialog.getByRole("button", { name: "Comet" });
+  await userEvent.click(comet);
+  expect(comet.element().hasAttribute("data-pressed")).toBe(true);
+  await expect.element(dialog).toBeVisible();
+
+  const name = dialog.getByRole("textbox", { name: "Name" });
+  (name.element() as HTMLInputElement).blur();
+  await userEvent.click(name);
+  expect(document.activeElement).toBe(name.element());
+  await userEvent.click(dialog.getByText("A Duet keeps its own conversation", { exact: false }));
+  await expect.element(dialog).toBeVisible();
+  expect(rowOrder(screen.container)).toEqual(orderBeforeEditor);
+  expect(window.localStorage.getItem(duetOrderStorageKey)).toBeNull();
+
+  const mariaRow = screen.getByRole("button", { name: /^Maria,/ }).element() as HTMLElement;
+  const outside = mariaRow.getBoundingClientRect();
+  await userEvent.pointer({
+    coords: { x: outside.x + 12, y: outside.y + 12 },
+    keys: "[MouseLeft]",
+  });
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(onOpen).not.toHaveBeenCalled();
+  expect(rowOrder(screen.container)).toEqual(orderBeforeEditor);
+  expect(window.localStorage.getItem(duetOrderStorageKey)).toBeNull();
 });
 
 it("moves Duets from the row context menu and persists the order", async () => {
