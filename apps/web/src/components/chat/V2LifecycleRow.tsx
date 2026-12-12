@@ -759,6 +759,9 @@ function SubagentTimelineLink(props: {
         }
       />
       <ThreadHoverCardPopup>
+        {remote && stream.enabled && stream.kind === "channel" && stream.desktopConversation ? (
+          <div className="text-meta text-muted-foreground">{remote.label}</div>
+        ) : null}
         <SubagentTimelineTooltip
           {...props}
           remote={remote}
@@ -831,7 +834,7 @@ function DuetSubagentTimelineRow({
         threadId,
         shell,
       })}
-      {...(remote ? { remoteLabel: remote.label } : {})}
+      remote={remote}
       {...(open ? { trigger: trigger(open, { panel }) } : {})}
       driver={driver}
       elapsed={elapsed}

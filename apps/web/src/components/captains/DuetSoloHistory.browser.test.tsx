@@ -556,6 +556,10 @@ it("reads a historical linked Solo through the delegating environment when there
   await using screen = await render(<DuetSoloHistory threadRef={threadRef} />);
 
   const row = screen.getByRole("button", { name: /Paged remote Solo/ });
+  await expect.element(row.getByRole("img", { name: "Remote VM" })).toBeVisible();
+  expect(row.element().textContent).not.toContain("Remote VM");
+  await userEvent.hover(row.getByRole("img", { name: "Remote VM" }));
+  await expect.element(page.getByText("Remote VM", { exact: true })).toBeVisible();
   await act(() => (row.element() as HTMLElement).focus());
   await userEvent.keyboard("{Enter}");
 

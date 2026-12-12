@@ -8,6 +8,7 @@ import { PROVIDER_DISPLAY_NAMES, type ProviderDriverKind } from "@t3tools/contra
 
 import { cn } from "~/lib/utils";
 import { SoloMoon } from "./SoloMoon";
+import { RemoteSoloHostIcon, type RemoteSoloHost } from "./SoloHostIcon";
 
 const WORKING = {
   label: msg({ context: "Solo row status" })`Working`,
@@ -72,7 +73,7 @@ export function DuetSoloRow({
   driver,
   model,
   elapsed,
-  remoteLabel,
+  remote,
   selected = false,
   trigger,
   tooltipProps,
@@ -84,7 +85,7 @@ export function DuetSoloRow({
   readonly model?: ReactNode;
   readonly elapsed?: ReactNode;
   /** The machine a remote Solo runs on, which leads its meta line so truncation keeps it. */
-  readonly remoteLabel?: string;
+  readonly remote?: RemoteSoloHost | undefined;
   /** The Solo is the one open beside the Duet. */
   readonly selected?: boolean;
   readonly trigger?: ComponentPropsWithRef<"button">;
@@ -122,8 +123,8 @@ export function DuetSoloRow({
             <span className="truncate text-label font-semibold text-foreground">{title}</span>
             {/* Parts that render nothing, such as an unstarted timer, drop their separator. */}
             <span className="flex min-w-0 items-center overflow-hidden text-meta whitespace-nowrap text-muted-foreground *:shrink-0 *:last:min-w-0 *:last:shrink *:last:truncate *:not-first:before:px-1 *:not-first:before:content-['·']">
-              {remoteLabel ? (
-                <span className="font-medium text-foreground">{remoteLabel}</span>
+              {remote ? (
+                <RemoteSoloHostIcon remote={remote} />
               ) : (
                 <span>{gt({ context: "Solo card meta" })`Solo`}</span>
               )}
@@ -162,7 +163,9 @@ export function DuetSoloRow({
       {...props}
       type="button"
       aria-current={selected ? "true" : undefined}
-      aria-label={gt`${{ title }}, ${{ status: label }}. Open Solo`}
+      aria-label={[gt`${{ title }}, ${{ status: label }}. Open Solo`, remote?.label]
+        .filter(Boolean)
+        .join(", ")}
       className={cn(
         className,
         "cursor-pointer hover:bg-(--duet-card-hover) active:bg-(--duet-card-hover) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
@@ -177,6 +180,7 @@ export function DuetSoloRow({
       {...props}
       className={className}
       aria-label={visual ? undefined : label}
+      tabIndex={remote && visual ? 0 : undefined}
     >
       {content}
     </div>

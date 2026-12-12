@@ -1,7 +1,17 @@
-import { resolveEnvironmentMachineKind } from "@t3tools/contracts";
+import {
+  resolveEnvironmentMachineKind,
+  type OrchestrationV2RemoteTaskChild,
+} from "@t3tools/contracts";
+import { useEnvironment } from "../../state/environments";
 import { EnvironmentMachineIcon, LucideLike } from "../EnvironmentMachineIcon";
 
 type HostConfig = Parameters<typeof resolveEnvironmentMachineKind>[0];
+export type RemoteSoloHost = Pick<OrchestrationV2RemoteTaskChild, "environmentId" | "label">;
+
+export function RemoteSoloHostIcon({ remote }: { remote: RemoteSoloHost }) {
+  const machine = useEnvironment(remote.environmentId);
+  return <SoloHostIcon config={machine?.serverConfig ?? null} label={remote.label} />;
+}
 
 export function SoloHostIcon({ config, label }: { config: HostConfig; label: string }) {
   const platform = config?.environment.platform;

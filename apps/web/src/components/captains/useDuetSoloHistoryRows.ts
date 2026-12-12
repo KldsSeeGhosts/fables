@@ -122,7 +122,7 @@ function remoteTaskRow(
     status,
     updatedAtMs: captainTaskActivityMs({ status, thread, subagent: task }),
     title: task.title ?? child.title ?? child.label,
-    detail: captainTaskDetail({ status, subagent: task }) ?? child.label,
+    detail: captainTaskDetail({ status, subagent: task }),
   };
 }
 

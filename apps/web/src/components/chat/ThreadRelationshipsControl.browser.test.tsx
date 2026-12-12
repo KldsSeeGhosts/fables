@@ -1120,10 +1120,23 @@ it("shows the execution host and saved effort for local and disconnected Solos i
   ]);
   const linked = task("Check the release build", "SWE-2.1 Medium", "thought_level", "Max");
   const host = "Remote build machine with a long name";
+  const onHost = (title: string, os: string, machine?: string) => {
+    const row = task(title, "6.3 Astra", "reasoningEffort", "high");
+    const id = EnvironmentId.make(os);
+    state.environments[id] = {
+      label: os,
+      connection: { phase: "connected" },
+      serverConfig: { environment: { platform: { os, machine } } },
+    };
+    return { ...row, remoteChild: { ...row.remoteChild, environmentId: id, label: os } };
+  };
   state.projection = {
     ...captainProjection,
     subagents: [
       { ...local, remoteChild: undefined, childThreadId: ThreadId.make("local-child") },
+      onHost("Build packages", "linux", "laptop"),
+      onHost("Check Windows", "windows"),
+      onHost("Review installer", "darwin", "laptop"),
       { ...linked, remoteChild: { ...linked.remoteChild, label: host } },
       task("Run tests", "6.3 Astra", "reasoningEffort", "high"),
     ],
@@ -1150,8 +1163,12 @@ it("shows the execution host and saved effort for local and disconnected Solos i
       expect(part.scrollWidth).toBeLessThanOrEqual(part.clientWidth);
     }
   }
-  const localRow = profile.getByRole("button", { name: /Review changes/ });
+  const icons = profile.container.querySelectorAll("[data-duet-solo-machine] svg");
+  expect(new Set([...icons].map((icon) => icon.innerHTML)).size).toBe(5);
+  const localRow = profile.getByRole("button", { name: /^Review changes/ });
+  await userEvent.keyboard("{Tab}");
   await act(() => (localRow.element() as HTMLElement).focus());
+  await expect.element(localRow).toHaveFocus();
   await expect.element(page.getByText(/Reasoning effort Medium, Studio/)).toBeVisible();
 });
 
