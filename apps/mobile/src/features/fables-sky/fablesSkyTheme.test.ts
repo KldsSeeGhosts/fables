@@ -174,6 +174,8 @@ describe("fables sky", () => {
     expect(FABLES_USER_BUBBLE_RADIUS).toBe(14);
     expect(FABLES_DAYLIGHT_THREAD.edge).toBe("#dceaff");
     expect(FABLES_DAYLIGHT_THREAD.reading).toBe("#fcfdff");
+    expect(variables("light")["--color-md-body"]).toBe("#1d223b");
+    expect(variables("light")["--color-foreground-secondary"]).toBe("#535f7b");
     expect(fablesUserBubbleColor("light", false)).toBe("#e1e4ff");
     expect(fablesUserBubbleColor("dark", false)).toBe("#111027ec");
     expect(fablesUserBubbleColor("dark", true)).toBe("#111027");
@@ -210,6 +212,7 @@ describe("fables sky", () => {
         for (const boosted of [false, true]) {
           const bubble = fablesUserBubbleColor(appearance, boosted);
           const accent = accentBubbleColors(bubble);
+          const userInk = theme["--color-user-bubble-foreground"];
           const chipOverlay = themeColorWithAlpha(
             accent.foreground === "#ffffff" ? "#000000" : "#ffffff",
             0.16,
@@ -219,8 +222,8 @@ describe("fables sky", () => {
             const chip = flattenThemeColor(chipOverlay, surface);
             const muted = flattenThemeColor(theme["--color-user-bubble-foreground-muted"], surface);
             for (const [role, ink, surfaceColor] of [
-              ["text and links", accent.foreground, surface],
-              ["inline code and chips", accent.foreground, chip],
+              ["text and links", userInk, surface],
+              ["inline code and chips", userInk, chip],
               ["metadata", muted, surface],
             ] as const) {
               expect(

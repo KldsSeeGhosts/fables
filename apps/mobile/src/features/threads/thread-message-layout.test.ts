@@ -7,6 +7,7 @@ import {
   threadAutomationBubbleContentWidth,
   threadUserBubbleContentWidth,
   threadUserBubbleMaxWidth,
+  threadUserBubbleShape,
   USER_BUBBLE_HORIZONTAL_PADDING,
 } from "./thread-message-layout";
 
@@ -29,7 +30,42 @@ describe("thread message layout", () => {
   it("keeps assistant markdown at the unboxed row width, not the old padded bubble width", () => {
     expect(ASSISTANT_ROW_HORIZONTAL_PADDING).toBe(3.5);
     expect(threadAssistantMarkdownWidth(400)).toBe(393);
+    expect(threadAssistantMarkdownWidth(400, false)).toBe(400);
     expect(threadAssistantMarkdownWidth(20)).toBe(13);
+  });
+
+  it("keeps the old joined bubble corners outside Fables", () => {
+    expect(
+      threadUserBubbleShape({
+        fablesRadius: null,
+        attributed: false,
+        groupedWithPrevious: false,
+      }),
+    ).toEqual({ borderRadius: 22, borderBottomEndRadius: 8 });
+    expect(
+      threadUserBubbleShape({
+        fablesRadius: null,
+        attributed: false,
+        groupedWithPrevious: true,
+      }),
+    ).toEqual({ borderRadius: 22, borderBottomEndRadius: 8, borderTopEndRadius: 8 });
+  });
+
+  it("keeps attributed legacy bubbles round and Fables bubbles uniformly 14px", () => {
+    expect(
+      threadUserBubbleShape({
+        fablesRadius: null,
+        attributed: true,
+        groupedWithPrevious: true,
+      }),
+    ).toEqual({ borderRadius: 22 });
+    expect(
+      threadUserBubbleShape({
+        fablesRadius: 14,
+        attributed: false,
+        groupedWithPrevious: true,
+      }),
+    ).toEqual({ borderRadius: 14 });
   });
 
   it("never reports negative content widths on narrow folds", () => {

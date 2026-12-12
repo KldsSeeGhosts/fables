@@ -23,6 +23,7 @@ import {
   threadAssistantMarkdownWidth,
   threadAutomationBubbleContentWidth,
   threadUserBubbleContentWidth,
+  threadUserBubbleShape,
   threadUserBubbleMaxWidth,
 } from "./thread-message-layout";
 import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
@@ -1792,7 +1793,8 @@ function useMarkdownStyles(userBubbleColor: string): MarkdownStyleSets {
   // Native chip drawing parses opaque hex only, and this role is translucent.
   const contextChipBorderColor = flattenThemeColor(theme["--color-border"], userBubbleColor);
   const accent = accentBubbleColors(userBubbleColor);
-  const markdownUserBodyColor = accent.foreground;
+  const markdownUserBodyColor =
+    themeId === FABLES_SKY_THEME_ID ? theme["--color-user-bubble-foreground"] : accent.foreground;
   const regularFontFamily = fontFamilies.regular;
   const boldFontFamily = fontFamilies.bold;
 
@@ -2730,7 +2732,11 @@ function renderFeedEntry(
               className="min-w-0"
               style={{
                 backgroundColor: userBubbleColor,
-                borderRadius: props.fablesUserBubble?.radius ?? 22,
+                ...threadUserBubbleShape({
+                  fablesRadius: props.fablesUserBubble?.radius ?? null,
+                  attributed: presentation.attribution !== null,
+                  groupedWithPrevious: props.userMessageGrouping.groupedWithPrevious,
+                }),
                 ...(props.fablesUserBubble?.rim
                   ? {
                       borderWidth: StyleSheet.hairlineWidth,
@@ -2739,14 +2745,6 @@ function renderFeedEntry(
                   : null),
                 ...(props.fablesUserBubble?.gradient ? { overflow: "hidden" as const } : null),
                 maxWidth: props.userBubbleUsesPercentWidth ? "85%" : props.userBubbleMaxWidth,
-                ...(presentation.attribution === null && props.fablesUserBubble === null
-                  ? {
-                      borderBottomEndRadius: 8,
-                      ...(props.userMessageGrouping.groupedWithPrevious
-                        ? { borderTopEndRadius: 8 }
-                        : null),
-                    }
-                  : null),
                 ...(!bubbleBodyVisible
                   ? null
                   : hasReviewCommentContext
@@ -3591,7 +3589,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const contentWidth = Math.max(0, usableViewportWidth - contentHorizontalPadding * 2);
   const duetLayout = props.duet != null;
   const userBubbleMaxWidth = threadUserBubbleMaxWidth(contentWidth);
-  const markdownContentWidth = threadAssistantMarkdownWidth(contentWidth);
+  const markdownContentWidth = threadAssistantMarkdownWidth(contentWidth, !duetLayout);
   const reviewCommentBubbleWidth = Math.min(Math.max(280, contentWidth * 0.85), contentWidth);
   const barInset = useBarInset();
   const columnTopInset = useContentTopInset();

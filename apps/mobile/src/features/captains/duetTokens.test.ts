@@ -22,6 +22,11 @@ describe("duetTokens", () => {
       cardActive: "#e2def7",
       bubble: "#ecebf6",
       userBubble: "#e1e4ff",
+      foreground: "#1d223b",
+      muted: "#535f7b",
+      meta: "#535f7b",
+      cardMuted: "#535f7b",
+      icon: "#535f7b",
       // The palette's #86621f darkens to hold 4.5:1 on the cooler row and card surfaces.
       needsInputText: "#815e1e",
       ready: "#1e7d2c",

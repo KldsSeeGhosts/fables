@@ -19,6 +19,29 @@ export function threadAutomationBubbleContentWidth(bubbleMaxWidth: number): numb
   return Math.max(0, bubbleMaxWidth - AUTOMATION_BUBBLE_HORIZONTAL_PADDING * 2);
 }
 
-export function threadAssistantMarkdownWidth(contentWidth: number): number {
-  return Math.max(0, contentWidth - ASSISTANT_ROW_HORIZONTAL_PADDING * 2);
+export function threadAssistantMarkdownWidth(contentWidth: number, rowInset = true): number {
+  const inset = rowInset ? ASSISTANT_ROW_HORIZONTAL_PADDING : 0;
+  return Math.max(0, contentWidth - inset * 2);
+}
+
+export interface ThreadUserBubbleShape {
+  readonly borderRadius: number;
+  readonly borderBottomEndRadius?: number;
+  readonly borderTopEndRadius?: number;
+}
+
+/** Fables uses one approved radius; other themes keep their joined-message corners. */
+export function threadUserBubbleShape(options: {
+  readonly fablesRadius: number | null;
+  readonly attributed: boolean;
+  readonly groupedWithPrevious: boolean;
+}): ThreadUserBubbleShape {
+  if (options.fablesRadius !== null || options.attributed) {
+    return { borderRadius: options.fablesRadius ?? 22 };
+  }
+  return {
+    borderRadius: 22,
+    borderBottomEndRadius: 8,
+    ...(options.groupedWithPrevious ? { borderTopEndRadius: 8 } : null),
+  };
 }
