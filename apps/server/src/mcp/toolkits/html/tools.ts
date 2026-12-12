@@ -1,6 +1,7 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts";
 import {
   HTML_RENDER_COLUMN_WIDTH,
+  HTML_RENDER_INLINE_GUIDE,
   HTML_RENDER_LAYOUT_GUIDE,
   HTML_RENDER_MAX_FIT_HEIGHT,
   HTML_RENDER_MAX_HEIGHT,
@@ -26,7 +27,7 @@ const PAGE_RULES =
   "Inline CSS and JS. Embeds images from absolute paths or paths relative to the HTML file. Remote URLs load as-is.";
 
 export const HtmlPreviewTool = Tool.make("html_preview", {
-  description: `Check HTML before html_render. Returns PNG, contentHeight, and console output. ${PAGE_RULES} Theme and layout rules are in html_render.`,
+  description: `Check HTML before html_render. ${HTML_RENDER_INLINE_GUIDE} See html_render for layout and theme tokens. ${PAGE_RULES} Returns PNG, contentHeight, and console output.`,
   parameters: Schema.Struct({
     path: Schema.optional(HtmlPath),
     html: Schema.optional(Html),

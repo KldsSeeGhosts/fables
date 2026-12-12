@@ -269,9 +269,15 @@ export const HTML_RENDER_THEME_GUIDE = [
   "The base sheet sets background, text, and font.",
 ].join(" ");
 
+export const HTML_RENDER_INLINE_GUIDE = [
+  "Inline replies: leave html, body and wrappers transparent. No fixed CSS backgrounds or text colors. Let labels inherit theme text or use var(--foreground).",
+  "Compare originals in a responsive grid of separate <img> and <figcaption> pairs, not a flattened contact sheet. Keep requested artwork, exports and existing images intact.",
+].join(" ");
+
 export const HTML_RENDER_LAYOUT_GUIDE = [
+  HTML_RENDER_INLINE_GUIDE,
   `Frame width is reply width (${HTML_RENDER_COLUMN_WIDTH}px desktop, ~360px phones), on the thread background.`,
-  "Leave html, body, and the outer element with no background color, no outer card, border, banner title, or side padding. This wins over any rule that sets a page background.",
+  "No outer card, border, banner title or side padding.",
   "T3 adds an overridable 8px html gutter for selection rings and shadows. Use fluid widths; wrap wide tables in overflow-x:auto divs.",
   "Side-by-side items must drop to one column on phones: use grid-template-columns:repeat(auto-fit,minmax(200px,1fr)), not a fixed column count.",
   "A box that needs its own background gets var(--card), a 1px var(--border) border, 16px padding, and var(--radius) corners. Give charts fixed pixel heights.",
