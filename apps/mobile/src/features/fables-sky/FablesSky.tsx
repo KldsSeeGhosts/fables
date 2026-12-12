@@ -180,7 +180,7 @@ export function FablesSky(props: {
           </Svg>
         </>
       )}
-      {props.layer === "hero" ? (
+      {props.layer === "hero" && !boosted ? (
         <View style={{ height: (props.topInset ?? 0) + FADE }}>
           <View style={{ flex: 1, backgroundColor: veil }} />
           <VeilFade color={surface} opacity={veilOpacity} height={FADE} direction="out" />
@@ -193,16 +193,16 @@ export function FablesSky(props: {
 }
 
 /**
- * A new chat leaves the sky bare except behind its greeting, where this band holds the
- * greeting and its controls at 4.5:1. Render it first inside the hero.
+ * At standard contrast, this band holds the greeting and its controls at 4.5:1.
+ * Render it first inside the hero.
  */
 export function FablesHeroVeil() {
   const { themeAppearance, themeId, themeVariables } = useAppearancePreferences();
   const window = useWindowDimensions();
   const boosted = useFablesSkyBoosted();
-  if (themeId !== FABLES_SKY_THEME_ID) return null;
+  if (themeId !== FABLES_SKY_THEME_ID || boosted) return null;
   const surface = themeVariables["--color-screen"];
-  const opacity = fablesSkyVeil("hero", themeAppearance, boosted);
+  const opacity = fablesSkyVeil("hero", themeAppearance, false);
   const veil = themeColorWithAlpha(surface, opacity);
   return (
     <View

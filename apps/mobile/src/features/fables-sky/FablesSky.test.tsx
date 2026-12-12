@@ -6,8 +6,14 @@ import { getMobileThemeRuntimeVariables } from "../../lib/mobileThemeVariables";
 import { resolveDuetTokens } from "../captains/duetTokens";
 import { FablesHeroVeil, FablesSky } from "./FablesSky";
 
-const { theme } = vi.hoisted(() => ({
-  theme: { id: "ksg-salon", appearance: "dark" as "light" | "dark" },
+const { theme, absoluteFill } = vi.hoisted(() => ({
+  theme: { id: "ksg-salon", appearance: "dark" as "light" | "dark", boosted: false },
+  absoluteFill: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
+}));
+
+vi.mock("react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react")>()),
+  useSyncExternalStore: () => theme.boosted,
 }));
 
 interface ViewProps {
@@ -22,7 +28,7 @@ vi.mock("react-native", () => ({
   AccessibilityInfo: {},
   Image: () => createElement("img"),
   Platform: { OS: "ios" },
-  StyleSheet: { absoluteFill: { position: "absolute" } },
+  StyleSheet: { absoluteFill },
   useWindowDimensions: () => ({ width: 390, height: 844 }),
   View: ({ children, style, pointerEvents, ...props }: ViewProps) =>
     createElement(
@@ -62,6 +68,7 @@ vi.mock("../captains/useDuetTokens", () => ({
 afterEach(() => {
   theme.id = "ksg-salon";
   theme.appearance = "dark";
+  theme.boosted = false;
 });
 
 const markup = (node: ReactNode) => renderToStaticMarkup(node).replaceAll("&quot;", '"');
@@ -85,5 +92,14 @@ it("bares a new chat's sky below a veiled band behind the header", () => {
 it("veils the greeting only under Fables", () => {
   expect(markup(<FablesHeroVeil />)).toContain('"backgroundColor":"rgba(7, 7, 26, 0.78)"');
   theme.id = "t3-code";
+  expect(markup(<FablesHeroVeil />)).toBe("");
+});
+
+it("uses one full-sky veil with no header fade or greeting band when boosted", () => {
+  theme.boosted = true;
+  const html = markup(<FablesSky layer="hero" topInset={100} />);
+  const veil = JSON.stringify([absoluteFill, { backgroundColor: "rgba(7, 7, 26, 0.92)" }]);
+  expect(html).toContain(veil);
+  expect(html).not.toContain("<lg>");
   expect(markup(<FablesHeroVeil />)).toBe("");
 });
