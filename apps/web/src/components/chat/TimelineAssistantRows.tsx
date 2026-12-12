@@ -150,7 +150,7 @@ export function AssistantTimelineRow({
       <div className="relative min-w-0 px-1 py-0.5" onClickCapture={openInlineThread}>
         <MessageAuthorHeading>Fables</MessageAuthorHeading>
         {bylineRun ? <AssistantByline run={bylineRun} /> : null}
-        <div ref={textRef} data-thread-find-text="true">
+        <div ref={textRef} data-thread-find-text="true" className="duet-assistant-prose">
           <AssistantCitationSource
             messageId={row.message.id}
             {...(ctx.threadRef ? { threadRef: ctx.threadRef } : {})}

@@ -7061,6 +7061,16 @@ body {
   line-height: 1.55;
 }
 
+[data-chat-bubbles]
+  .duet-assistant-prose
+  :is([data-slot="context-chip"], .chat-markdown-file-link) {
+  --context-chip-message-ink: color-mix(
+    in srgb,
+    var(--context-chip-accent, currentColor) 35%,
+    var(--foreground)
+  );
+}
+
 [data-chat-bubbles] .duet-user-bubble .chat-markdown {
   --chat-muted-foreground: var(--duet-bubble-ink);
   color: var(--duet-bubble-ink);
@@ -7087,7 +7097,11 @@ body {
   --duet-bubble-ink: var(--duet-user-bubble-foreground, var(--on-accent));
   --duet-bubble-muted-ink: var(--duet-user-bubble-foreground, var(--on-accent-muted));
   --duet-bubble-chip-tint: var(--duet-user-bubble-chip-tint, var(--on-accent-chip-tint));
-  --duet-bubble-chip-fill: color-mix(in srgb, var(--bubble-fill), var(--duet-bubble-chip-tint) 16%);
+  --duet-bubble-chip-fill: color-mix(
+    in srgb,
+    var(--duet-user-bubble),
+    var(--duet-bubble-chip-tint) 16%
+  );
   color: var(--duet-bubble-ink);
 
   & :is([data-user-message-fold], [data-user-message-attachments], [data-user-message-footer]) {

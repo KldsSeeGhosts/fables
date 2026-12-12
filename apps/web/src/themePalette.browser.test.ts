@@ -3,6 +3,11 @@ import { describe, expect, it } from "vite-plus/test";
 import { BUILT_IN_THEME_IDS } from "@t3tools/shared/themePalettes";
 
 import "~/index.css";
+import {
+  captureElementPixels,
+  contrastRatio as paintedContrastRatio,
+  samplePaintedPixels,
+} from "../test/paintedContrast";
 import { applyThemePalette, getStandardPaintedThemeColors } from "./themePalette";
 
 const toRgb = converter("rgb");
@@ -71,36 +76,61 @@ describe("standard painted theme colors", () => {
 
 it.each(["system", ...BUILT_IN_THEME_IDS])(
   "paints readable accent bubble links and chips in %s",
-  (theme) => {
+  async (theme) => {
     const root = document.documentElement;
+    const column = document.createElement("div");
+    column.dataset.chatColumn = "";
+    const scroll = document.createElement("div");
+    scroll.className = "messages-timeline-scroll";
     const conversation = document.createElement("div");
     conversation.dataset.chatBubbles = "";
     const bubble = document.createElement("div");
-    bubble.className = "duet-user-bubble";
+    bubble.className = "surface-bubble duet-user-bubble";
+    bubble.style.width = "320px";
+    bubble.style.height = "84px";
     const markdown = document.createElement("div");
     markdown.className = "chat-markdown";
     const link = document.createElement("a");
     markdown.append(link);
     bubble.append(markdown);
     conversation.append(bubble);
-    document.body.append(conversation);
+    scroll.append(conversation);
+    column.append(scroll);
+    document.body.append(column);
     try {
       for (const appearance of ["light", "dark"] as const) {
         root.classList.toggle("dark", appearance === "dark");
         applyThemePalette(theme, appearance);
         const color = toRgb(getComputedStyle(link).color)!;
-        const linkInk = [color.r, color.g, color.b].map((channel) => channel * 255);
-        const background = paintedChannels("--bubble-fill", undefined, bubble);
-        expect(contrastRatio(linkInk, background), `${appearance} link`).toBeGreaterThanOrEqual(
-          4.5,
-        );
+        const linkInk = [color.r, color.g, color.b].map((channel) => channel * 255) as [
+          number,
+          number,
+          number,
+        ];
+        const painted = await captureElementPixels(bubble);
+        const fills = samplePaintedPixels(painted, [
+          [0.12, 0.25],
+          [0.5, 0.25],
+          [0.88, 0.25],
+          [0.12, 0.55],
+          [0.5, 0.55],
+          [0.88, 0.55],
+          [0.12, 0.85],
+          [0.5, 0.85],
+          [0.88, 0.85],
+        ]);
+        for (const fill of fills) {
+          expect(paintedContrastRatio(linkInk, fill), `${appearance} link`).toBeGreaterThanOrEqual(
+            4.5,
+          );
+        }
         expect(
           contrastRatio(linkInk, paintedChannels("--duet-bubble-chip-fill", undefined, bubble)),
           `${appearance} chip`,
         ).toBeGreaterThanOrEqual(4.5);
       }
     } finally {
-      conversation.remove();
+      column.remove();
       root.classList.remove("dark");
       applyThemePalette("system", "light");
     }

@@ -4859,8 +4859,36 @@ it("keeps the user's bubble and draws agent replies as full-width page markdown"
   );
   void screen;
 
-  const userBubble = document.querySelector<HTMLElement>(".duet-user-bubble")!;
-  expect(getComputedStyle(userBubble).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+  const userBubble = document.querySelector<HTMLElement>("[data-user-message-bubble]")!;
+  const userBubbleStyle = getComputedStyle(userBubble);
+  expect(
+    userBubbleStyle.backgroundColor !== "rgba(0, 0, 0, 0)" ||
+      userBubbleStyle.backgroundImage !== "none",
+  ).toBe(true);
+  for (const property of [
+    "borderTopLeftRadius",
+    "borderTopRightRadius",
+    "borderBottomRightRadius",
+    "borderBottomLeftRadius",
+  ] as const) {
+    expect(Number.parseFloat(userBubbleStyle[property]), property).toBeCloseTo(14, 0);
+  }
+  const joinedProbe = userBubble.cloneNode(false) as HTMLElement;
+  joinedProbe.classList.add("rounded-tr-joined", "rounded-br-joined");
+  userBubble.after(joinedProbe);
+  try {
+    const joinedStyle = getComputedStyle(joinedProbe);
+    for (const property of [
+      "borderTopLeftRadius",
+      "borderTopRightRadius",
+      "borderBottomRightRadius",
+      "borderBottomLeftRadius",
+    ] as const) {
+      expect(Number.parseFloat(joinedStyle[property]), `joined ${property}`).toBeCloseTo(14, 0);
+    }
+  } finally {
+    joinedProbe.remove();
+  }
   const reply = document.querySelector<HTMLElement>(
     '[data-message-id="bubble-assistant"] [data-thread-find-text]',
   )!;
