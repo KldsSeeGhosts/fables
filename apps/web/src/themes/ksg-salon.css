@@ -48,14 +48,18 @@ html:root[data-theme-id="ksg-salon"] {
   --fables-sky-glow: #5b4fd0;
   --fables-veil-hero: 78%;
   --fables-veil-header: 74%;
+  --fables-veil-header-fade: 0.5;
   --fables-veil-thread: 86%;
   --fables-veil-sidebar: 86%;
   --fables-sky-image:
     linear-gradient(90deg, var(--fables-sky-ink) 1px, transparent 0),
     linear-gradient(0deg, var(--fables-sky-ink) 1px, transparent 0), var(--fables-sky-art);
   --fables-sky-size:
-    var(--fables-sky-dot) var(--fables-sky-dot), var(--fables-sky-dot) var(--fables-sky-dot),
+    auto, var(--fables-sky-dot) var(--fables-sky-dot), var(--fables-sky-dot) var(--fables-sky-dot),
     var(--fables-sky-width) auto;
+  --fables-sky-position: 0 0, 100% 100%, 100% 100%, 100% 100%;
+  --fables-sky-repeat: no-repeat, repeat, repeat, no-repeat;
+  --fables-sky-attachment: scroll, fixed, fixed, fixed;
 
   @variant dark {
     --duet-card: #141231;
@@ -104,6 +108,7 @@ html:root[data-theme-id="ksg-salon"] {
     &:is(.dark) {
       --fables-veil-hero: 92%;
       --fables-veil-header: 92%;
+      --fables-veil-header-fade: 1;
       --fables-veil-thread: 97%;
       --fables-veil-sidebar: 96%;
     }
@@ -116,14 +121,10 @@ html:root[data-theme-id="ksg-salon"] {
     );
     background-color: var(--fables-sky-ink);
     background-image: var(--fables-veil), var(--fables-sky-image);
-    background-size: auto, var(--fables-sky-size);
-    background-position:
-      0 0,
-      100% 100%,
-      100% 100%,
-      100% 100%;
-    background-repeat: no-repeat, repeat, repeat, no-repeat;
-    background-attachment: scroll, fixed, fixed, fixed;
+    background-size: var(--fables-sky-size);
+    background-position: var(--fables-sky-position);
+    background-repeat: var(--fables-sky-repeat);
+    background-attachment: var(--fables-sky-attachment);
     image-rendering: pixelated;
 
     & > * {
@@ -137,6 +138,28 @@ html:root[data-theme-id="ksg-salon"] {
     );
   }
 
+  /* Below 48rem the pane body owns the rounded, opaque surface. */
+  @media (width < 48rem) {
+    [data-chat-column].pane-mobile-chrome {
+      background-color: var(--app-chrome-background);
+      background-image: none;
+
+      & > [data-chat-header] + * {
+        background-color: var(--fables-sky-ink);
+        background-image: var(--fables-veil), var(--fables-sky-image);
+        background-size: var(--fables-sky-size);
+        background-position: var(--fables-sky-position);
+        background-repeat: var(--fables-sky-repeat);
+        background-attachment: var(--fables-sky-attachment);
+        image-rendering: pixelated;
+
+        & > * {
+          image-rendering: auto;
+        }
+      }
+    }
+  }
+
   /* A new chat shows the sky at full strength, dimmed only behind the hero and header text. */
   [data-chat-column]:has([data-chat-composer-layout="hero"]) {
     --fables-veil: radial-gradient(
@@ -145,6 +168,12 @@ html:root[data-theme-id="ksg-salon"] {
       color-mix(in srgb, var(--background) calc(var(--fables-veil-hero) * 0.6), transparent) 55%,
       transparent
     );
+
+    @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+      --fables-veil: linear-gradient(
+        color-mix(in srgb, var(--background) var(--fables-veil-hero), transparent) 0 0
+      );
+    }
   }
 
   [data-chat-column] [data-workspace-area="conversation"] {
@@ -216,14 +245,10 @@ html:root[data-theme-id="ksg-salon"][data-app-shell="duet"] [data-chat-column] [
     color-mix(in srgb, var(--background) var(--fables-veil-thread), transparent) 0 0
   );
   background-image: var(--fables-veil), var(--fables-sky-image);
-  background-size: auto, var(--fables-sky-size);
-  background-position:
-    0 0,
-    100% 100%,
-    100% 100%,
-    100% 100%;
-  background-repeat: no-repeat, repeat, repeat, no-repeat;
-  background-attachment: scroll, fixed, fixed, fixed;
+  background-size: var(--fables-sky-size);
+  background-position: var(--fables-sky-position);
+  background-repeat: var(--fables-sky-repeat);
+  background-attachment: var(--fables-sky-attachment);
 }
 
 html:root[data-theme-id="ksg-salon"]
@@ -231,6 +256,10 @@ html:root[data-theme-id="ksg-salon"]
   [data-chat-header] {
   --fables-veil: linear-gradient(
     color-mix(in srgb, var(--background) var(--fables-veil-header), transparent),
-    color-mix(in srgb, var(--background) calc(var(--fables-veil-header) * 0.5), transparent)
+    color-mix(
+      in srgb,
+      var(--background) calc(var(--fables-veil-header) * var(--fables-veil-header-fade)),
+      transparent
+    )
   );
 }
