@@ -400,12 +400,13 @@ const make = Effect.gen(function* () {
           AND prompt.message_id = ${promptMessageId}
         LIMIT 1
       `;
-      if (prompt?.run_id != null && prompt.run_status != null) {
-        return {
-          runId: RunId.make(prompt.run_id),
-          status: yield* decodeRunStatus(prompt.run_status),
-        };
-      }
+      const promptRun =
+        prompt?.run_id != null && prompt.run_status != null
+          ? {
+              runId: RunId.make(prompt.run_id),
+              status: yield* decodeRunStatus(prompt.run_status),
+            }
+          : undefined;
       // Older or partially projected rows can lose the prompt join before they lose the run. The
       // run payload still names its deterministic prompt, and a live run wins over the cancelled
       // queued row left behind when a message was steered into an active turn.
@@ -422,9 +423,9 @@ const make = Effect.gen(function* () {
           ELSE 2 END, ordinal DESC
         LIMIT 1
       `;
-      return run === undefined
-        ? undefined
-        : { runId: RunId.make(run.run_id), status: yield* decodeRunStatus(run.status) };
+      return run !== undefined
+        ? { runId: RunId.make(run.run_id), status: yield* decodeRunStatus(run.status) }
+        : promptRun;
     },
     (effect) => effect.pipe(NodeSqliteClient.readOnly, Effect.mapError(unavailable)),
   );

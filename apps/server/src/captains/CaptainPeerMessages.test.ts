@@ -618,6 +618,27 @@ it.effect("cancels only a still-queued handoff and refuses started or foreign re
       const raceError = yield* Effect.flip(service.dismiss(fleet.primaryThreadId, race.id));
       assert.equal(raceError.code, "conflict");
       assert.equal((yield* service.refresh(fleet.primaryThreadId, race.id)).status, "delivered");
+
+      const steered = request(release, 1013);
+      assert.equal((yield* service.send(steered, actor)).status, "delivered");
+      yield* seedHandoffProjection(
+        steered.id,
+        release.primaryThreadId,
+        "steered-cancelled-run",
+        "cancelled",
+        4,
+      );
+      const sql = yield* SqlClient.SqlClient;
+      const steeredMessageId = `captain-peer-handoff-message:${steered.id}`;
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider, status,
+          requested_at, completed_at, payload_json)
+        VALUES ('steered-active-run', ${release.primaryThreadId}, 5, 'codex', 'running',
+          '2026-11-24T10:00:00.000Z', NULL, json_object('userMessageId', ${steeredMessageId}))
+      `;
+      const steeredError = yield* Effect.flip(service.dismiss(fleet.primaryThreadId, steered.id));
+      assert.equal(steeredError.code, "conflict");
+      assert.lengthOf(commands, 1);
     }).pipe(Effect.provide(cancellationLayer));
   }),
 );
