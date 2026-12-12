@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 import {
   captainEmblemOf,
   DUET_EMBLEM_ORDER,
-  DUET_PICKER,
+  LATER_EMBLEM_PRESET,
   duetAvatar,
   normalizeCaptainAvatar,
 } from "./captainPalette.ts";
@@ -16,20 +16,16 @@ it("maps legacy presets onto Duet emblems", () => {
   expect(captainEmblemOf({ preset: "gear", color: "gray" })).toBe("comet");
 });
 
-it("keeps the eight original picker shapes and stores new emblems in free ones", () => {
-  expect(DUET_PICKER.emblems).toEqual({
-    lantern: "circle",
-    comet: "sparkle",
-    "twin-peaks": "clover",
-    bloom: "flower",
-    "lit-window": "diamond",
-    lighthouse: "triangle",
-    orbit: "hexagon",
-    horizon: "pentagon",
-    "paper-boat": "drop",
-    "open-book": "pill",
-    moth: "cloud",
+it("keeps the original picker shapes and names later emblems beside a shared shape", () => {
+  expect(duetAvatar("lantern")).toEqual({ preset: "circle", color: "purple" });
+  expect(duetAvatar("moth")).toEqual({ preset: "cloud", color: "purple" });
+  expect(duetAvatar("potion")).toEqual({
+    preset: LATER_EMBLEM_PRESET,
+    color: "purple",
+    emblem: "potion",
   });
+  expect(captainEmblemOf({ preset: LATER_EMBLEM_PRESET, color: "purple" })).toBe("lantern");
+  expect(captainEmblemOf({ preset: "circle", color: "purple", emblem: "retired" })).toBe("lantern");
   for (const emblem of DUET_EMBLEM_ORDER) {
     expect(captainEmblemOf(duetAvatar(emblem))).toBe(emblem);
   }

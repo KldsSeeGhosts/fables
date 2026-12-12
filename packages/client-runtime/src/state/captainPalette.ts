@@ -131,25 +131,33 @@ const emblemByStoredPreset = {
   flag: "orbit",
 } as const satisfies Record<CaptainAvatar["preset"], DuetEmblem>;
 
+const knownEmblems: ReadonlySet<string> = new Set(DUET_EMBLEM_ORDER);
+const isDuetEmblem = (value: string | undefined): value is DuetEmblem =>
+  value !== undefined && knownEmblems.has(value);
+
 export function captainEmblemOf(avatar: CaptainAvatar): DuetEmblem {
+  if (isDuetEmblem(avatar.emblem)) return avatar.emblem;
   return emblemByStoredPreset[avatar.preset] ?? "lantern";
 }
 
-export const DUET_PICKER: { emblems: Record<DuetEmblem, CaptainAvatarPickerShape> } = {
-  emblems: {
-    lantern: "circle",
-    comet: "sparkle",
-    "twin-peaks": "clover",
-    bloom: "flower",
-    "lit-window": "diamond",
-    lighthouse: "triangle",
-    orbit: "hexagon",
-    horizon: "pentagon",
-    "paper-boat": "drop",
-    "open-book": "pill",
-    moth: "cloud",
-  },
+// The first eleven emblems round-trip through a picker shape that older clients understand.
+const ORIGINAL_EMBLEM_PRESETS: Partial<Record<DuetEmblem, CaptainAvatarPickerShape>> = {
+  lantern: "circle",
+  comet: "sparkle",
+  "twin-peaks": "clover",
+  bloom: "flower",
+  "lit-window": "diamond",
+  lighthouse: "triangle",
+  orbit: "hexagon",
+  horizon: "pentagon",
+  "paper-boat": "drop",
+  "open-book": "pill",
+  moth: "cloud",
 };
+
+// Later emblems also store a shape no picker writes, so older clients show the lantern and a
+// legacy save that keeps this shape can keep the emblem.
+export const LATER_EMBLEM_PRESET: CaptainAvatarPickerShape = "pebble";
 
 /**
  * Emblems carry their own colours, so the stored colour is a constant. Older clients still decode
@@ -158,7 +166,10 @@ export const DUET_PICKER: { emblems: Record<DuetEmblem, CaptainAvatarPickerShape
 const DUET_AVATAR_COLOR: CaptainAvatarPickerColor = "purple";
 
 export function duetAvatar(emblem: DuetEmblem): CaptainAvatar {
-  return { preset: DUET_PICKER.emblems[emblem], color: DUET_AVATAR_COLOR };
+  const preset = ORIGINAL_EMBLEM_PRESETS[emblem];
+  return preset === undefined
+    ? { preset: LATER_EMBLEM_PRESET, color: DUET_AVATAR_COLOR, emblem }
+    : { preset, color: DUET_AVATAR_COLOR };
 }
 
 export function normalizeCaptainAvatar(avatar: CaptainAvatar): CaptainAvatar {

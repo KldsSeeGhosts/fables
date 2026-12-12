@@ -499,11 +499,16 @@ export const EMBLEM_MOTION: Record<NightSkyEmblem, EmblemMotion> = {
   },
   balloon: {
     signature: {
-      burner: skyTrack(900, [
-        [0, { opacity: 0 }],
-        [0.3, { opacity: 1 }],
-        [1, { opacity: 0 }],
-      ], "out", 600),
+      burner: skyTrack(
+        900,
+        [
+          [0, { opacity: 0 }],
+          [0.3, { opacity: 1 }],
+          [1, { opacity: 0 }],
+        ],
+        "out",
+        600,
+      ),
     },
     working: {
       burner: loop(2600, [
@@ -689,7 +694,16 @@ export const EMBLEM_MOTION: Record<NightSkyEmblem, EmblemMotion> = {
   tent: {
     signature: {
       tent: skyTrack(900, [[0, { sy: 0.3, opacity: 0 }], [0.6, { sy: 1.06 }], [1]]),
-      glow: skyTrack(900, [[0, { opacity: 0 }], [0.4, { opacity: 0.8 }], [1, { opacity: 0 }]], "out", 400),
+      glow: skyTrack(
+        900,
+        [
+          [0, { opacity: 0 }],
+          [0.4, { opacity: 0.8 }],
+          [1, { opacity: 0 }],
+        ],
+        "out",
+        400,
+      ),
       spark: twinkle(700),
     },
     working: { glow: breathe(4000, 0, 0.45), spark: glint(5600) },
@@ -697,7 +711,16 @@ export const EMBLEM_MOTION: Record<NightSkyEmblem, EmblemMotion> = {
   cottage: {
     signature: {
       house: skyTrack(800, [[0, { y: 2, opacity: 0 }], [1]]),
-      "window-glow": skyTrack(800, [[0, { opacity: 0 }], [0.5, { opacity: 1 }], [1, { opacity: 0 }]], "out", 400),
+      "window-glow": skyTrack(
+        800,
+        [
+          [0, { opacity: 0 }],
+          [0.5, { opacity: 1 }],
+          [1, { opacity: 0 }],
+        ],
+        "out",
+        400,
+      ),
       "smoke-1": skyTrack(900, [[0, { y: 2, opacity: 0 }], [1]], "out", 500),
       "smoke-2": skyTrack(900, [[0, { y: 2, opacity: 0 }], [1]], "out", 700),
     },
@@ -732,7 +755,14 @@ export const EMBLEM_MOTION: Record<NightSkyEmblem, EmblemMotion> = {
       pulse: skyTrack(700, [[0, { sx: 0 }], [1]], "out", 400),
     },
     working: {
-      heart: loop(2400, [[0], [0.08, { scale: 1.07 }], [0.18], [0.28, { scale: 1.04 }], [0.4], [1]]),
+      heart: loop(2400, [
+        [0],
+        [0.08, { scale: 1.07 }],
+        [0.18],
+        [0.28, { scale: 1.04 }],
+        [0.4],
+        [1],
+      ]),
     },
   },
   umbrella: {
@@ -752,7 +782,13 @@ export const EMBLEM_MOTION: Record<NightSkyEmblem, EmblemMotion> = {
   "snow-globe": {
     signature: { snow: skyTrack(1400, [[0, { y: -3, opacity: 0 }], [1]], "out", 300) },
     working: { snow: loop(6000, [[0], [0.5, { y: 1, x: 0.4 }], [1]]) },
-    stageSignature: skyTrack(900, [[0], [0.2, { angle: -8 }], [0.45, { angle: 7 }], [0.7, { angle: -3 }], [1]]),
+    stageSignature: skyTrack(900, [
+      [0],
+      [0.2, { angle: -8 }],
+      [0.45, { angle: 7 }],
+      [0.7, { angle: -3 }],
+      [1],
+    ]),
   },
   gem: {
     signature: {
@@ -769,13 +805,28 @@ export const EMBLEM_MOTION: Record<NightSkyEmblem, EmblemMotion> = {
     },
     working: {
       phones: loop(1800, [[0], [0.12, { scale: 1.03 }], [0.3], [1]]),
-      note: loop(3600, [[0], [0.25, { y: -0.8, angle: -8 }], [0.5], [0.75, { y: -0.4, angle: 6 }], [1]]),
+      note: loop(3600, [
+        [0],
+        [0.25, { y: -0.8, angle: -8 }],
+        [0.5],
+        [0.75, { y: -0.4, angle: 6 }],
+        [1],
+      ]),
     },
   },
   camera: {
     signature: {
       body: skyTrack(800, [[0, { scale: 0.7, opacity: 0 }], [0.6, { scale: 1.05 }], [1]]),
-      "flash-glow": skyTrack(700, [[0, { opacity: 0 }], [0.2, { opacity: 0.9, scale: 1.2 }], [1, { opacity: 0 }]], "out", 500),
+      "flash-glow": skyTrack(
+        700,
+        [
+          [0, { opacity: 0 }],
+          [0.2, { opacity: 0.9, scale: 1.2 }],
+          [1, { opacity: 0 }],
+        ],
+        "out",
+        500,
+      ),
     },
     working: {
       "flash-glow": loop(7000, [
@@ -798,7 +849,11 @@ export const EMBLEM_MOTION: Record<NightSkyEmblem, EmblemMotion> = {
   },
   "chess-knight": {
     signature: {
-      knight: skyTrack(1000, [[0, { y: -5, angle: -12, opacity: 0 }], [0.55, { y: 0.4, angle: 3 }], [1]]),
+      knight: skyTrack(1000, [
+        [0, { y: -5, angle: -12, opacity: 0 }],
+        [0.55, { y: 0.4, angle: 3 }],
+        [1],
+      ]),
       spark: twinkle(800),
     },
     working: {
@@ -849,13 +904,24 @@ export const EMBLEM_MOTION: Record<NightSkyEmblem, EmblemMotion> = {
       ripple: skyTrack(900, [[0, { sx: 0.4, opacity: 0 }], [1]], "out", 400),
     },
     working: {
-      fish: loop(4000, [[0], [0.25, { angle: -3, y: -0.3 }], [0.5], [0.75, { angle: 3, y: 0.3 }], [1]]),
+      fish: loop(4000, [
+        [0],
+        [0.25, { angle: -3, y: -0.3 }],
+        [0.5],
+        [0.75, { angle: 3, y: 0.3 }],
+        [1],
+      ]),
       ripple: loop(4000, [[0], [0.5, { sx: 1.12, opacity: 0.6 }], [1]]),
     },
   },
   anchor: {
     signature: {
-      anchor: skyTrack(1200, [[0, { y: -6, opacity: 0 }], [0.45, { angle: 10 }], [0.75, { angle: -4 }], [1]]),
+      anchor: skyTrack(1200, [
+        [0, { y: -6, opacity: 0 }],
+        [0.45, { angle: 10 }],
+        [0.75, { angle: -4 }],
+        [1],
+      ]),
       spark: twinkle(900),
     },
     working: {
@@ -865,9 +931,26 @@ export const EMBLEM_MOTION: Record<NightSkyEmblem, EmblemMotion> = {
   },
   bell: {
     signature: {
-      bell: skyTrack(1200, [[0], [0.2, { angle: -16 }], [0.45, { angle: 11 }], [0.7, { angle: -5 }], [1]]),
-      clapper: skyTrack(1200, [[0], [0.25, { angle: 20 }], [0.5, { angle: -14 }], [0.75, { angle: 6 }], [1]]),
-      rings: skyTrack(1000, [[0, { opacity: 0, scale: 0.8 }], [0.3, { opacity: 1 }], [1]], "out", 200),
+      bell: skyTrack(1200, [
+        [0],
+        [0.2, { angle: -16 }],
+        [0.45, { angle: 11 }],
+        [0.7, { angle: -5 }],
+        [1],
+      ]),
+      clapper: skyTrack(1200, [
+        [0],
+        [0.25, { angle: 20 }],
+        [0.5, { angle: -14 }],
+        [0.75, { angle: 6 }],
+        [1],
+      ]),
+      rings: skyTrack(
+        1000,
+        [[0, { opacity: 0, scale: 0.8 }], [0.3, { opacity: 1 }], [1]],
+        "out",
+        200,
+      ),
     },
     working: {
       bell: loop(6000, [[0], [0.72], [0.77, { angle: -8 }], [0.83, { angle: 6 }], [0.9], [1]]),
@@ -891,19 +974,39 @@ export const EMBLEM_MOTION: Record<NightSkyEmblem, EmblemMotion> = {
   },
   lightbulb: {
     signature: {
-      glow: skyTrack(1000, [[0, { opacity: 0 }], [0.15, { opacity: 0.8 }], [0.3, { opacity: 0.1 }], [0.45, { opacity: 0.9 }], [1, { opacity: 0 }]]),
-      rays: skyTrack(1000, [[0, { opacity: 0, scale: 0.8 }], [0.45, { opacity: 1, scale: 1.06 }], [1, { opacity: 0 }]]),
+      glow: skyTrack(1000, [
+        [0, { opacity: 0 }],
+        [0.15, { opacity: 0.8 }],
+        [0.3, { opacity: 0.1 }],
+        [0.45, { opacity: 0.9 }],
+        [1, { opacity: 0 }],
+      ]),
+      rays: skyTrack(1000, [
+        [0, { opacity: 0, scale: 0.8 }],
+        [0.45, { opacity: 1, scale: 1.06 }],
+        [1, { opacity: 0 }],
+      ]),
     },
     working: { glow: breathe(3600, 0, 0.35), rays: breathe(3600, 0, 0.7) },
   },
   ufo: {
     signature: {
-      saucer: skyTrack(1100, [[0, { y: -6, angle: -12, opacity: 0 }], [0.6, { y: 0.5, angle: 3 }], [1]]),
+      saucer: skyTrack(1100, [
+        [0, { y: -6, angle: -12, opacity: 0 }],
+        [0.6, { y: 0.5, angle: 3 }],
+        [1],
+      ]),
       lights: skyTrack(1100, [[0, { y: -6, opacity: 0 }], [0.6, { y: 0.5 }], [1]]),
       beam: skyTrack(800, [[0, { sy: 0, opacity: 0 }], [1]], "out", 600),
     },
     working: {
-      saucer: loop(4400, [[0], [0.25, { y: -0.6, angle: 2 }], [0.5], [0.75, { y: 0.4, angle: -2 }], [1]]),
+      saucer: loop(4400, [
+        [0],
+        [0.25, { y: -0.6, angle: 2 }],
+        [0.5],
+        [0.75, { y: 0.4, angle: -2 }],
+        [1],
+      ]),
       lights: loop(4400, [[0], [0.25, { y: -0.6 }], [0.5], [0.75, { y: 0.4 }], [1]]),
       beam: breathe(4400, 1, 0.45),
     },

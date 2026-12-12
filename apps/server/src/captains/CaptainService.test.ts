@@ -450,6 +450,35 @@ it.effect(
     }),
 );
 
+it.effect("keeps a named emblem on legacy saves until the stored shape changes", () =>
+  Effect.gen(function* () {
+    const { layer } = fixture();
+    yield* Effect.gen(function* () {
+      const service = yield* CaptainService.CaptainService;
+      const captain = yield* service.create({
+        ...input,
+        avatar: { preset: "pebble", color: "purple", emblem: "potion" },
+      });
+      const legacySave = yield* service.update({
+        captainId: captain.id,
+        name: "Renamed",
+        avatar: { preset: "pebble", color: "purple" },
+      });
+      assert.deepStrictEqual(legacySave.avatar, {
+        preset: "pebble",
+        color: "purple",
+        emblem: "potion",
+      });
+
+      const legacyPick = yield* service.update({
+        captainId: captain.id,
+        avatar: { preset: "circle", color: "purple" },
+      });
+      assert.deepStrictEqual(legacyPick.avatar, { preset: "circle", color: "purple" });
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
 it.effect("forces Chorus fields for automatic creation and rejects client creation", () =>
   Effect.gen(function* () {
     const { layer, launches } = fixture();
