@@ -340,7 +340,7 @@ it("opens a linked Linear issue from an inactive thread's sidebar badge", async 
   document.body.append(successProbe);
   using _successProbe = { [Symbol.dispose]: () => successProbe.remove() };
   const successColor = getComputedStyle(successProbe).color;
-  const expectSuccessGlyph = (badgeElement: HTMLElement) => {
+  const expectSuccessGlyph = (badgeElement: Element) => {
     const svg = badgeElement.querySelector("svg");
     expect(svg).not.toBeNull();
     const tone = svg!.parentElement!;
