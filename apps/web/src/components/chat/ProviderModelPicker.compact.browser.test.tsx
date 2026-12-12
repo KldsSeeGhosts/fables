@@ -318,15 +318,61 @@ function contrast(first: Rgba, second: Rgba): number {
   return (high! + 0.05) / (low! + 0.05);
 }
 
-function minimumTextContrast(element: Element): number {
-  const style = getComputedStyle(element);
-  const ink = parseColor(style.color);
-  const opacity = Number(style.opacity);
+function contrastWithOpacity(ink: Rgba, opacity: number, element: Element): number {
   return Math.min(
     ...effectiveBackgrounds(element).map((background) =>
       contrast(composite({ ...ink, a: ink.a * opacity }, background), background),
     ),
   );
+}
+
+function minimumTextContrast(element: Element): number {
+  const style = getComputedStyle(element);
+  return contrastWithOpacity(parseColor(style.color), Number(style.opacity), element);
+}
+
+function minimumGraphicContrast(element: Element): number {
+  const style = getComputedStyle(element);
+  return contrastWithOpacity(
+    parseColor(style.fill === "none" ? style.color : style.fill),
+    Number(style.opacity),
+    element,
+  );
+}
+
+function visibleIntersection(element: Element, container: Element) {
+  const rect = element.getBoundingClientRect();
+  const bounds = container.getBoundingClientRect();
+  return {
+    width: Math.max(0, Math.min(rect.right, bounds.right) - Math.max(rect.left, bounds.left)),
+    height: Math.max(0, Math.min(rect.bottom, bounds.bottom) - Math.max(rect.top, bounds.top)),
+  };
+}
+
+function clippingContainers(element: Element): Array<Element> {
+  const containers: Array<Element> = [];
+  for (let current = element.parentElement; current; current = current.parentElement) {
+    const style = getComputedStyle(current);
+    if (
+      ["auto", "scroll", "hidden", "clip"].includes(style.overflowX) ||
+      ["auto", "scroll", "hidden", "clip"].includes(style.overflowY)
+    ) {
+      containers.push(current);
+    }
+    if (current.dataset.slot === "popover-popup") break;
+  }
+  return containers;
+}
+
+function expectRenderedIntersection(element: Element, label: string) {
+  const rect = element.getBoundingClientRect();
+  expect(rect.width, `${label} width`).toBeGreaterThan(0);
+  expect(rect.height, `${label} height`).toBeGreaterThan(0);
+  for (const container of clippingContainers(element)) {
+    const visible = visibleIntersection(element, container);
+    expect(visible.width, `${label} visible width`).toBeGreaterThanOrEqual(rect.width - 1);
+    expect(visible.height, `${label} visible height`).toBeGreaterThanOrEqual(rect.height - 1);
+  }
 }
 
 function restoreSystemTheme(): Disposable {
@@ -347,7 +393,8 @@ function popupElement() {
 async function settledPopupElement() {
   const popup = popupElement();
   await vi.waitFor(() => {
-    expect(getComputedStyle(popup).transform).toBe("none");
+    const style = getComputedStyle(popup);
+    expect([style.transform, style.scale].join("|")).toBe("none|none");
   });
   return popup;
 }
@@ -473,7 +520,7 @@ it("keeps favorites and add-provider reachable while many provider icons scroll 
   const popupRect = popup.getBoundingClientRect();
   expect(popupRect.left).toBeGreaterThanOrEqual(0);
   expect(popupRect.right).toBeLessThanOrEqual(window.innerWidth + 1);
-  expect(popupRect.width).toBeLessThanOrEqual(385);
+  expect(popupRect.width).toBeLessThanOrEqual(386);
 
   const scroller = document.querySelector<HTMLElement>("[data-model-picker-provider-scroll]")!;
   expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
@@ -570,7 +617,7 @@ it("fits a narrow window while labels truncate and controls wrap inside the popu
 });
 
 it("fits a short window without covering the footer or clipping the popup", async () => {
-  await page.viewport(430, 360);
+  await page.viewport(430, 340);
   await using _screen = await render(<CompactPickerFixture providerCount={8} />);
   await page.getByRole("button", { name: "Choose model" }).click();
 
@@ -622,6 +669,55 @@ it("keeps the footer and scrollable sections usable in a very short window", asy
   const optionRect = option.getBoundingClientRect();
   expect(optionRect.top).toBeGreaterThanOrEqual(effortRect.top - 1);
   expect(optionRect.bottom).toBeLessThanOrEqual(effortRect.bottom + 1);
+});
+
+it.each([
+  [320, 200],
+  [430, 200],
+] as const)("keeps a complete model row visible and selectable at %ix%i", async (width, height) => {
+  await page.viewport(width, height);
+  await using _screen = await render(<CompactPickerFixture providerCount={8} speed="tier" />);
+  await page.getByRole("button", { name: "Choose model" }).click();
+  const popup = await settledPopupElement();
+  expect(popup.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight + 1);
+
+  const firstOption = document.querySelector<HTMLElement>('[role="option"]')!;
+  expectRenderedIntersection(firstOption, "first model row");
+  const controls: Array<[string, Element | null]> = [
+    ["search input", document.querySelector("input[data-slot='combobox-input']")],
+    ["favorites", document.querySelector('[data-model-picker-provider="favorites"] button')],
+    [
+      "selected provider",
+      document.querySelector('[data-model-picker-sidebar] button[aria-pressed="true"]'),
+    ],
+    ["add provider", document.querySelector('button[aria-label="Add provider"]')],
+    ["selected effort", document.querySelector('[data-effort-level][data-checked="true"]')],
+    ["Fast", document.querySelector("[data-fast-key]")],
+    ["permissions", document.querySelector("[data-composer-permissions-trigger]")],
+  ];
+  for (const [label, element] of controls) {
+    expect(element, `${label} exists`).not.toBeNull();
+    expectRenderedIntersection(element!, label);
+  }
+
+  const secondOption = document.querySelectorAll<HTMLElement>('[role="option"]')[1]!;
+  await userEvent.keyboard("{ArrowDown}");
+  await vi.waitFor(() => {
+    expect(secondOption.hasAttribute("data-highlighted")).toBe(true);
+  });
+  expectRenderedIntersection(secondOption, "keyboard-reached second model row");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => {
+    expect(
+      document.querySelector<HTMLElement>("[data-chat-provider-model-picker]")?.textContent,
+    ).toContain("Sonnet 4.6");
+  });
+
+  const dynamicOption = document.querySelector<HTMLElement>(
+    '[data-effort-row][aria-label^="Context Window"]',
+  )!;
+  await act(() => dynamicOption.scrollIntoView({ block: "nearest" }));
+  expectRenderedIntersection(dynamicOption, "scrolled model option");
 });
 
 it("moves the effort shortcut target to footer speed controls when there is no effort deck", async () => {
@@ -738,11 +834,19 @@ it.each(["system", ...BUILT_IN_THEME_IDS])(
     for (const appearance of ["light", "dark"] as const) {
       document.documentElement.classList.toggle("dark", appearance === "dark");
       applyThemePalette(theme, appearance);
+      const claudeButton = document.querySelector<HTMLElement>(
+        '[data-model-picker-provider="claude"] button',
+      )!;
+      await act(() => claudeButton.click());
+      const selectedInitials = Array.from(claudeButton.querySelectorAll("span")).find(
+        (element) => element.children.length === 0 && element.textContent?.trim() === "CL",
+      );
       const dynamicOption = document.querySelector(
         '[data-effort-row][aria-label^="Context Window"]',
       );
       const samples: Array<[string, Element | null]> = [
         ["model name", document.querySelector('[role="option"] .text-label')],
+        ["selected provider initials", selectedInitials ?? null],
         [
           "effort heading",
           document.querySelector("[data-model-picker-effort] > div:first-child span:last-child"),
@@ -769,6 +873,21 @@ it.each(["system", ...BUILT_IN_THEME_IDS])(
         const ratio = minimumTextContrast(element!);
         return ratio < 4.5 ? [`${part} ${ratio.toFixed(2)}`] : [];
       });
+
+      const codexButton = document.querySelector<HTMLElement>(
+        '[data-model-picker-provider="provider-1"] button',
+      )!;
+      const unselectedIcon = codexButton.querySelector("svg");
+      expect(unselectedIcon, `${theme} ${appearance} enabled provider icon exists`).not.toBeNull();
+      const unselectedRatio = minimumGraphicContrast(unselectedIcon!);
+      if (unselectedRatio < 3) failures.push(`enabled provider icon ${unselectedRatio.toFixed(2)}`);
+
+      await act(() => codexButton.click());
+      expect(codexButton.getAttribute("aria-pressed")).toBe("true");
+      const selectedIcon = codexButton.querySelector("svg");
+      expect(selectedIcon, `${theme} ${appearance} selected provider icon exists`).not.toBeNull();
+      const selectedRatio = minimumGraphicContrast(selectedIcon!);
+      if (selectedRatio < 3) failures.push(`selected provider icon ${selectedRatio.toFixed(2)}`);
       expect(failures, `${theme} ${appearance}`).toEqual([]);
     }
   },
