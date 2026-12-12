@@ -31,7 +31,13 @@ import type {
   ScopedThreadRef,
 } from "@t3tools/contracts";
 import { msg, T, useGT, useLocale, useMessages, plural, part } from "gt-react";
-import { GitForkIcon, MessageCircleQuestionIcon, PlusIcon, ShieldAlertIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  GitForkIcon,
+  MessageCircleQuestionIcon,
+  PlusIcon,
+  ShieldAlertIcon,
+} from "lucide-react";
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
@@ -70,6 +76,9 @@ const DETAILED_CAPTAINS = 3;
 
 const FINISHED_PER_CAPTAIN = 3;
 
+/** Tasks one card shows before it folds the rest behind a row that opens them in place. */
+const CARD_TASK_LIMIT = 6;
+
 function DuetSection({
   title,
   count,
@@ -83,7 +92,7 @@ function DuetSection({
   children: ReactNode;
 }) {
   return (
-    <section className="flex min-w-0 flex-col gap-2.5">
+    <section className="flex min-w-0 flex-col gap-1.5">
       <div className="flex items-baseline gap-2">
         <Text variant="label" emphasis render={<h3 />}>
           {title}
@@ -267,8 +276,8 @@ function duetInk(captain: Captain) {
 }
 
 /**
- * One Duet's open work as a lane tinted with its emblem's ink: its header opens the
- * conversation, its tasks open where they run. Busier lanes take more of the row.
+ * One Duet's open work as a card tinted with its emblem's ink: its header opens the
+ * conversation, its tasks open where they run.
  */
 function DuetWorkGroup({
   row,
@@ -284,11 +293,15 @@ function DuetWorkGroup({
   const gt = useGT();
   const messages = useMessages();
   const activityId = useId();
+  const listId = useId();
+  const [expanded, setExpanded] = useState(false);
   const { environmentId, captain, work } = row;
   const waiting = lane === "waiting";
   const state = duetOrbState(row, waiting);
   const parent = scopeThreadRef(environmentId, captain.primaryThreadId);
   const tasks = waiting ? work.waiting : [...work.running, ...work.open];
+  const hiddenCount = Math.max(0, tasks.length - CARD_TASK_LIMIT);
+  const visible = expanded ? tasks : tasks.slice(0, CARD_TASK_LIMIT);
   const count = waiting
     ? work.waiting.length > 0
       ? gt`${plural({ count: work.waiting.length }, { one: part`${{ count: work.waiting.length }} waiting to start`, other: part`${{ count: work.waiting.length }} waiting to start` })}`
@@ -296,31 +309,28 @@ function DuetWorkGroup({
     : work.running.length > 0
       ? gt`${{ count: work.running.length }} running`
       : null;
-  const background = work.background.filter((line): line is string => line !== null);
   const offline = row.connected
     ? null
     : gt({ context: "Duet status: its machine is unreachable" })`Offline`;
   const status = [count, offline].filter(Boolean).join(", ");
+  // Background work is counted, never quoted: its descriptions are the raw shell commands the
+  // agents ran, which buried the tasks they belong to.
+  const backgroundCount = work.background.length;
   const activity = waiting
     ? work.conversationQueued
       ? captainAssignmentStateLabel("source_queued", messages)
       : null
     : work.conversationWorking
       ? gt`Working in conversation`
-      : background.length > 0
-        ? gt`In the background: ${{ work: background.join(", ") }}`
-        : work.background.length > 0
-          ? gt`Background work running`
-          : null;
+      : backgroundCount > 0
+        ? gt`${plural({ count: backgroundCount }, { one: part`${{ count: backgroundCount }} background job`, other: part`${{ count: backgroundCount }} background jobs` })}`
+        : null;
   return (
     <li
-      className={cn(
-        "flex basis-0 flex-col gap-0.5 rounded-xl border p-1",
-        tasks.length > 0 ? "min-w-[min(100%,17rem)]" : "min-w-[min(100%,13rem)]",
-      )}
+      className={cn("flex min-w-0 flex-col gap-0.5 rounded-xl border", waiting ? "p-1" : "p-1.5")}
       data-duet-overview-group={lane}
       data-duet-lane-attention={row.activity.attention > 0 ? "" : undefined}
-      style={{ "--duet-ink": duetInk(captain), flexGrow: tasks.length + 1 } as CSSProperties}
+      style={{ "--duet-ink": duetInk(captain) } as CSSProperties}
     >
       <ContentButton
         variant="inset-row-multiline"
@@ -331,58 +341,67 @@ function DuetWorkGroup({
         }
         aria-describedby={activity === null ? undefined : activityId}
         onClick={() => onOpenThread(parent)}
-        className="min-h-11"
+        data-duet-overview-header={waiting ? "waiting" : "active"}
+        className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center"
       >
         <CaptainAvatar
           avatar={captain.avatar}
           kind={captain.kind}
-          size="sidebar"
+          size={waiting ? "sidebar" : "hero"}
           captainId={captain.id}
           state={state}
+          className="row-span-2"
         />
-        <span className="min-w-0 flex-1">
-          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-            <Text variant="label" emphasis render={<span className="min-w-0 break-words" />}>
-              {captain.name}
+        <span className="flex min-w-0 items-baseline gap-x-2">
+          <Text
+            variant={waiting ? "label" : "title"}
+            emphasis={waiting}
+            render={<span className="min-w-0 break-words" />}
+          >
+            {captain.name}
+          </Text>
+          {offline === null ? null : (
+            <Text variant="meta" tone="muted">
+              {offline}
             </Text>
-            {offline === null ? null : (
-              <Text variant="meta" tone="muted">
-                {offline}
-              </Text>
-            )}
-          </span>
-          {activity === null ? null : (
+          )}
+          {count === null ? null : (
             <Text
               variant="meta"
-              tone={work.conversationWorking && !waiting ? "inherit" : "muted"}
+              numeric
+              tone={waiting ? "muted" : "inherit"}
               render={
                 <span
-                  id={activityId}
-                  className={cn(
-                    "block break-words",
-                    work.conversationWorking && !waiting && "text-(--duet-working-text)",
-                  )}
+                  data-duet-overview-count={waiting ? "waiting" : "working"}
+                  className={cn("ms-auto shrink-0", !waiting && "text-(--duet-working-text)")}
                 />
               }
             >
-              {activity}
+              {count}
             </Text>
           )}
         </span>
-        {count === null ? null : (
+        {activity === null ? null : (
           <Text
             variant="meta"
-            numeric
-            tone={waiting ? "muted" : "inherit"}
-            render={<span className={cn("shrink-0", !waiting && "text-(--duet-working-text)")} />}
+            tone={work.conversationWorking && !waiting ? "inherit" : "muted"}
+            render={
+              <span
+                id={activityId}
+                className={cn(
+                  "col-start-2 truncate",
+                  work.conversationWorking && !waiting && "text-(--duet-working-text)",
+                )}
+              />
+            }
           >
-            {count}
+            {activity}
           </Text>
         )}
       </ContentButton>
       {tasks.length > 0 ? (
-        <ul className="flex flex-col">
-          {tasks.map((task) => (
+        <ul data-duet-overview-tasks="" id={listId} className="flex min-w-0 flex-col">
+          {visible.map((task) => (
             <OverviewWorkRow
               key={overviewWorkKey(task)}
               parent={parent}
@@ -391,6 +410,25 @@ function DuetWorkGroup({
               onOpenThread={onOpenThread}
             />
           ))}
+          {hiddenCount > 0 ? (
+            <li>
+              <ContentButton
+                variant="inset-row-multiline"
+                aria-expanded={expanded}
+                aria-controls={listId}
+                data-duet-overview-fold=""
+                onClick={() => setExpanded((open) => !open)}
+              >
+                <ChevronDownIcon
+                  aria-hidden
+                  className={cn("size-3.5 transition-transform", expanded && "rotate-180")}
+                />
+                <Text variant="meta" tone="muted">
+                  {expanded ? <T>Show fewer</T> : gt`Show ${{ count: hiddenCount }} more`}
+                </Text>
+              </ContentButton>
+            </li>
+          ) : null}
         </ul>
       ) : null}
     </li>
@@ -428,16 +466,16 @@ function IdleDuet({ row, onOpen }: { readonly row: OverviewDuet; readonly onOpen
             : gt`Open ${{ name: captain.name }}`
         }
         onClick={onOpen}
-        className="min-h-11 w-auto max-w-full"
+        className="w-auto max-w-full"
       >
         <CaptainAvatar
           avatar={captain.avatar}
           kind={captain.kind}
-          size="sidebar"
+          size="chip"
           captainId={captain.id}
           state={state}
         />
-        <span className="grid min-w-0">
+        <span className="flex min-w-0 items-baseline gap-x-2">
           <Text variant="label" truncate>
             {captain.name}
           </Text>
@@ -590,9 +628,12 @@ export function CaptainsInbox({
     onOpenThread(scopeThreadRef(row.environmentId, row.captain.primaryThreadId));
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-7 px-4 pt-6 pb-16 sm:px-6 lg:px-8">
-      <header className="flex flex-wrap items-end gap-x-6 gap-y-3">
-        <div className="max-w-full shrink-0 grow space-y-1">
+    <div className="mx-auto flex w-full max-w-[100rem] flex-col gap-4 px-4 pt-3 pb-16 sm:px-6 lg:px-8">
+      <header className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <Text variant="display" render={<h2 />}>
+            {hello}
+          </Text>
           <Text variant="meta" tone="muted" render={<p />}>
             {new Intl.DateTimeFormat(locale, {
               weekday: "long",
@@ -600,13 +641,10 @@ export function CaptainsInbox({
               day: "numeric",
             }).format(now)}
           </Text>
-          <Text variant="display" render={<h2 />}>
-            {hello}
-          </Text>
         </div>
         <p
           data-duet-overview-summary=""
-          className="flex flex-wrap items-center gap-x-4 gap-y-1 pb-1.5 text-meta text-muted-foreground"
+          className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground sm:ms-auto"
         >
           <SummaryStat lit={summary.duetsWorking > 0} tone="working">
             {gt`${plural({ count: summary.duetsWorking }, { one: part`${{ count: summary.duetsWorking }} Duet working`, other: part`${{ count: summary.duetsWorking }} Duets working` })}`}
@@ -669,7 +707,7 @@ export function CaptainsInbox({
                 <T>No Duet is working right now.</T>
               </Text>
             ) : (
-              <ul className="flex flex-wrap items-start gap-3">
+              <ul className="grid items-start gap-3 @min-[40rem]/duets-page:grid-cols-2 @min-[62rem]/duets-page:grid-cols-3">
                 {inFlight.map((row) => (
                   <DuetWorkGroup
                     key={`${row.environmentId}:${row.captain.id}`}
@@ -685,7 +723,7 @@ export function CaptainsInbox({
 
           {waiting.length > 0 ? (
             <DuetSection title=<T>Waiting to start</T> count={summary.tasksWaiting}>
-              <ul className="flex flex-wrap items-start gap-3">
+              <ul className="grid items-start gap-3 @min-[40rem]/duets-page:grid-cols-2 @min-[62rem]/duets-page:grid-cols-3">
                 {waiting.map((row) => (
                   <DuetWorkGroup
                     key={`${row.environmentId}:${row.captain.id}`}
@@ -701,7 +739,7 @@ export function CaptainsInbox({
 
           {idle.length > 0 ? (
             <DuetSection title=<T>Idle</T> count={idle.length}>
-              <ul className="flex flex-wrap gap-x-2 gap-y-1" aria-label={gt`Idle Duets`}>
+              <ul className="flex flex-wrap gap-2" aria-label={gt`Idle Duets`}>
                 {idle.map((row) => (
                   <IdleDuet
                     key={`${row.environmentId}:${row.captain.id}`}

@@ -34,6 +34,14 @@ const NO_SUBAGENTS: ReadonlyArray<OrchestrationV2Subagent> = [];
 const elapsedAt = (epochMs: number, nowMs: number, resolve: ReturnType<typeof useMessages>) =>
   formatRelativeElapsed(Math.max(0, nowMs - epochMs), resolve).value;
 
+/** Statuses whose row still has work to do; the overview keeps their detail line out of the way. */
+const OPEN_TASK_STATUSES: ReadonlySet<CaptainTaskStatus> = new Set([
+  "needs-input",
+  "working",
+  "scheduled",
+  "unknown",
+]);
+
 function OverviewTaskRow({
   status,
   driver,
@@ -64,7 +72,10 @@ function OverviewTaskRow({
   const taskStatusLabel = useCaptainTaskStatusLabel(status);
   // Running is the normal case and its Duet already counts it, so only exceptions get a word.
   const statusLabel = status === "working" ? null : (stateLabel ?? taskStatusLabel);
-  const meta = statusLabel !== null || machine || detail;
+  // Open work's detail is progress text or a branch, which reads as noise beside the title; a
+  // finished row keeps its result line.
+  const result = OPEN_TASK_STATUSES.has(status) ? null : detail;
+  const meta = statusLabel !== null || machine || result;
   return (
     <li>
       <ContentButton
@@ -83,7 +94,9 @@ function OverviewTaskRow({
         />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-baseline gap-2">
-            <span className="min-w-0 flex-1 text-label break-words text-foreground">{title}</span>
+            <span className="min-w-0 flex-1 text-label line-clamp-2 break-words text-foreground">
+              {title}
+            </span>
             {captainName === undefined ? null : (
               <Badge size="sm" variant="secondary" className="max-w-28 self-center">
                 <span className="truncate">{captainName}</span>
@@ -101,7 +114,7 @@ function OverviewTaskRow({
                 </span>
               )}
               {machine ? <span className="min-w-0 break-words">{machine}</span> : null}
-              {detail ? <span className="min-w-0 break-words">{detail}</span> : null}
+              {result ? <span className="min-w-0 basis-full truncate">{result}</span> : null}
             </span>
           ) : null}
         </span>

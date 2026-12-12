@@ -25333,8 +25333,13 @@
       }
     ]
   ],
-  "5bb7de2a0c5c3f3d": ["In the background: ", ["work"]],
-  "43f854691ff095d8": "Background work running",
+  "bff833c0d672b1fc": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " background job"], "other": [["count"], " background jobs"] }
+    ]
+  ],
   "42d4ffeaab7a522e": [
     [
       "count",

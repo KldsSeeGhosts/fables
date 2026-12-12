@@ -22,7 +22,9 @@ import {
 } from "@t3tools/client-runtime/state/captains";
 
 import { render } from "../../../test/render";
+import { setDuetShellForTest } from "../../../test/duetShell";
 import { makeThreadFixture } from "../../test-fixtures";
+import { setAppearanceMode, setTheme } from "../../hooks/useTheme";
 
 const environmentId = EnvironmentId.make("environment");
 const at = DateTime.formatIso(DateTime.makeUnsafe("2026-11-24"));
@@ -695,4 +697,156 @@ it("shows a queued conversation waiting to start without counting it working or 
   expect(waitingRows).toHaveLength(1);
   expect(waitingRows[0]?.textContent).toContain("Queued solo");
   expect(waitingRows[0]?.textContent).toContain("Queued");
+});
+
+const backgroundCommand = (taskId: string) => ({
+  kind: "command" as const,
+  taskId,
+  description: `/bin/zsh -lc 'env PATH="/Users/kidsseemac/.vite-plus/js_runtime/node/24.22.3/bin:$PATH" MARINARA_ENV_FILE=.env.mado VITE_PORT=15488 pnpm --dir packages/client exec vite --strictPort'`,
+});
+
+it("counts a Duet's background work without quoting the commands it ran", async () => {
+  using _fixture = useFixture([captain], new Map());
+  fixture.shells = [
+    {
+      ...primaryShell,
+      hasPendingApprovals: false,
+      pendingRequestId: null,
+      pendingBackgroundTasks: [backgroundCommand("vite"), backgroundCommand("tunnel")],
+    },
+  ];
+  await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
+
+  await expect.element(screen.getByText("2 background jobs")).toBeVisible();
+  const text = screen.container.textContent ?? "";
+  expect(text).not.toContain("/bin/zsh");
+  expect(text).not.toContain("PATH=");
+});
+
+it("folds a busy Duet's tasks behind a row that opens them in place", async () => {
+  const ye = duet("Ye");
+  using _fixture = useFixture([ye], new Map());
+  fixture.shells = Array.from({ length: 8 }, (_, index) => runningChild(ye, `Task ${index + 1}`));
+  await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
+
+  await expect.element(screen.getByText("Task 6")).toBeVisible();
+  await expect.element(screen.getByText("Task 7")).not.toBeInTheDocument();
+  const more = screen.getByRole("button", { name: "Show 2 more" });
+  await expect.element(more).toHaveAttribute("aria-expanded", "false");
+  await activate(more);
+  await expect.element(screen.getByText("Task 8")).toBeVisible();
+  const fewer = screen.getByRole("button", { name: "Show fewer" });
+  await expect.element(fewer).toHaveAttribute("aria-expanded", "true");
+  await activate(fewer);
+  await expect.element(screen.getByText("Task 7")).not.toBeInTheDocument();
+});
+
+it("opens a Duet and its task by keyboard and by click", async () => {
+  const ye = duet("Ye");
+  using _fixture = useFixture([ye], new Map());
+  fixture.shells = [runningChild(ye, "Ship the release")];
+  await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
+
+  const header = screen.getByRole("button", { name: "Open Ye, 1 running" });
+  const task = screen.getByRole("button", { name: /^Ship the release/ });
+  const taskRef = { environmentId, threadId: ThreadId.make("Ship the release") };
+
+  await activate(header);
+  expect(openThread).toHaveBeenLastCalledWith({ environmentId, threadId: ye.primaryThreadId });
+  openThread.mockClear();
+  await header.click();
+  expect(openThread).toHaveBeenLastCalledWith({ environmentId, threadId: ye.primaryThreadId });
+
+  openThread.mockClear();
+  await activate(task);
+  expect(openThread).toHaveBeenLastCalledWith(taskRef);
+  openThread.mockClear();
+  await task.click();
+  expect(openThread).toHaveBeenLastCalledWith(taskRef);
+});
+
+it("keeps every Duet and its open tasks in a laptop pane, in both themes, and stacks on a phone", async () => {
+  const crew = [
+    duet("Ye"),
+    duet("Caelestia"),
+    duet("Mado"),
+    duet("Fleet"),
+    duet("Zina"),
+    duet("Windows"),
+    duet("Comfy"),
+    duet("Chorus", "chorus"),
+  ];
+  const [ye, caelestia, mado, fleet, , , , chorus] = crew;
+  using _fixture = useFixture(crew, new Map());
+  fixture.fleetStatus = {
+    state: "ready",
+    home: { environmentId, threadId: chorus!.primaryThreadId, label: "Local" },
+    localHome: true,
+    conflictingHomes: [],
+    updatedAt: at,
+  };
+  const queuedRuntime = {
+    status: "queued" as const,
+    activeRunId: RunId.make("fleet-queued-run"),
+    providerInstanceId: primaryShell.providerInstanceId,
+    providerName: null,
+    lastError: null,
+    updatedAt: "2026-11-25T09:00:00.000Z",
+  };
+  fixture.shells = [
+    ...crew.map((owner) => ({
+      ...makeThreadFixture({ environmentId, id: owner.primaryThreadId, title: owner.name }),
+      hasPendingApprovals: false,
+      pendingRequestId: null,
+    })),
+    runningChild(ye!, "Stop sidebar dragging during Duet customization"),
+    runningChild(mado!, "Integrate and verify the Mado desktop scene"),
+    ...[1, 2, 3, 4, 5].map((index) =>
+      runningChild(caelestia!, `Caelestia task ${index} with a long descriptive title`),
+    ),
+    runningChild(fleet!, "Route the performance investigation", { runtime: queuedRuntime }),
+    runningChild(fleet!, "Route the Fables owner request", { runtime: queuedRuntime }),
+  ];
+
+  const measure = (container: HTMLElement) => {
+    const scroller = container.querySelector<HTMLElement>('[class*="@container/duets-page"]')!;
+    const cards = [
+      ...scroller.querySelectorAll("[data-duet-overview-group], [data-duet-overview-idle]"),
+    ];
+    const top = scroller.getBoundingClientRect().top;
+    return {
+      cards: cards.length,
+      bottom: Math.max(...cards.map((card) => card.getBoundingClientRect().bottom)) - top,
+      sideways: scroller.scrollWidth - scroller.clientWidth,
+      height: scroller.clientHeight,
+    };
+  };
+
+  for (const mode of ["light", "dark"] as const) {
+    setDuetShellForTest(true);
+    setTheme("ksg-salon");
+    setAppearanceMode(mode);
+    const container = window.document.createElement("div");
+    container.style.cssText = "width: 1024px; height: 676px;";
+    await using screen = await render(<CaptainsWorkspace />, { router: "/captains", container });
+    await expect.element(screen.getByText("7 tasks running")).toBeVisible();
+    const laptop = measure(screen.container);
+    expect(laptop.cards).toBe(8);
+    expect(laptop.sideways).toBe(0);
+    expect(Math.round(laptop.bottom)).toBeLessThanOrEqual(laptop.height);
+  }
+
+  const phone = window.document.createElement("div");
+  phone.style.cssText = "width: 390px; height: 792px;";
+  await using screen = await render(<CaptainsWorkspace />, {
+    router: "/captains",
+    container: phone,
+  });
+  const narrow = measure(screen.container);
+  expect(narrow.cards).toBe(8);
+  expect(narrow.sideways).toBe(0);
+
+  setDuetShellForTest(false);
+  setAppearanceMode("system");
+  setTheme("system");
 });
