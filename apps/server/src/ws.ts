@@ -3294,6 +3294,8 @@ export const layerWsRpc = (
           captainPeer.pipe(Effect.flatMap((service) => service.read(threadId, id))),
         [WS_METHODS.captainPeerRefresh]: ({ threadId, id }) =>
           captainPeer.pipe(Effect.flatMap((service) => service.refresh(threadId, id))),
+        [WS_METHODS.captainPeerDismiss]: ({ threadId, id }) =>
+          captainPeer.pipe(Effect.flatMap((service) => service.dismiss(threadId, id))),
         [WS_METHODS.captainsUpdate]: (input) => captains.update(input),
         [WS_METHODS.captainsChangeFleetProjectOwnership]: (input) =>
           captains.changeFleetProjectOwnership(input),

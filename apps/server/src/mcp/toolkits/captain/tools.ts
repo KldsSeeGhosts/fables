@@ -20,9 +20,11 @@ import {
   CaptainHandoffRecovery,
   CAPTAIN_PEER_CONTACTS_TOOL,
   CAPTAIN_PEER_DELIVER_TOOL,
+  CAPTAIN_PEER_DISMISS_TOOL,
   CAPTAIN_PEER_RECEIPT_TOOL,
   CaptainPeerCompose,
   CaptainPeerDirectory,
+  CaptainPeerDismiss,
   CaptainPeerDirectoryInput,
   CaptainPeerMailbox,
   CaptainPeerMessageId,
@@ -316,6 +318,13 @@ export const CaptainToolkit = Toolkit.make(
     success: CaptainPeerReceiptResult,
   })
     .annotate(Tool.Readonly, true)
+    .annotate(McpInvocationContext.ListedWhen, () => false),
+  Tool.make(CAPTAIN_PEER_DISMISS_TOOL, {
+    ...writeOptions,
+    parameters: CaptainPeerDismiss,
+    success: CaptainPeerReceiptResult,
+  })
+    .annotate(Tool.Destructive, true)
     .annotate(McpInvocationContext.ListedWhen, () => false),
   Tool.make("captain_resolve_handoff", {
     ...writeOptions,

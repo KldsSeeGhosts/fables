@@ -2426,6 +2426,12 @@ export function createServerEnvironmentAtoms<R, E>(
       concurrency: captainPeerMessageConcurrency,
       onSettled: (target, registry) => refreshCaptainPeerMessageMailboxes(target, registry, true),
     }),
+    captainPeerDismiss: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:captain-peer:dismiss",
+      tag: WS_METHODS.captainPeerDismiss,
+      concurrency: captainPeerMessageConcurrency,
+      onSettled: (target, registry) => refreshCaptainPeerMessageMailboxes(target, registry, true),
+    }),
     captainsLiveAcross,
     captainContinuityLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:captains:continuity",

@@ -303,6 +303,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.captainPeerSend]: "captains",
   [WS_METHODS.captainPeerRead]: "captains",
   [WS_METHODS.captainPeerRefresh]: "captains",
+  [WS_METHODS.captainPeerDismiss]: "captains",
   [WS_METHODS.captainsCreate]: "captains",
   [WS_METHODS.captainsUpdate]: "captains",
   [WS_METHODS.captainsChangeFleetProjectOwnership]: "captains",

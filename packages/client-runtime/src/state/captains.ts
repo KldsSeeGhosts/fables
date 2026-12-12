@@ -77,6 +77,40 @@ export function captainAssignmentState(
   return assignment.execution;
 }
 
+export function captainPeerAssignmentMessageId(
+  assignment: Pick<CaptainAssignmentSummary, "id" | "receiptKey">,
+) {
+  if (assignment.receiptKey?.startsWith("peer:") === true) return assignment.receiptKey.slice(5);
+  if (assignment.id.startsWith("peer:")) return assignment.id.slice(5);
+  if (assignment.id.startsWith("incoming-peer:")) return assignment.id.slice(14);
+  return null;
+}
+
+/**
+ * A peer handoff a person may clear without guessing about started work. Unknown is included:
+ * old destination projections can be missing, and the server checks the authoritative run before
+ * it clears the receipt.
+ */
+export function captainAssignmentCanClearPeerHandoff(
+  assignment: Pick<
+    CaptainAssignmentSummary,
+    | "id"
+    | "receiptKey"
+    | "sourceThreadId"
+    | "delivery"
+    | "execution"
+    | "settlement"
+    | "statusAvailable"
+  > &
+    Partial<Pick<CaptainAssignmentSummary, "changesRequested" | "runId">>,
+) {
+  if (assignment.sourceThreadId === null || captainPeerAssignmentMessageId(assignment) === null) {
+    return false;
+  }
+  const state = captainAssignmentState(assignment);
+  return state === "source_queued" || state === "destination_accepted" || state === "unknown";
+}
+
 const escapeKeyPart = (value: string) =>
   value.includes("\\") || value.includes("\0")
     ? value.replaceAll("\\", "\\\\").replaceAll("\0", "\\0")
