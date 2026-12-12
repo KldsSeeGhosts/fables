@@ -202,7 +202,7 @@ const agentWorkThread = {
 function renderMarkup(
   agentWork: typeof agentWorkThread | null,
   bodyCaptain: Captain = captain,
-  solosFirst = false,
+  providerAgents: ReactNode = <div>provider roster marker</div>,
 ): string {
   return renderToStaticMarkup(
     <DuetBriefBody
@@ -218,8 +218,7 @@ function renderMarkup(
       onEdit={() => undefined}
       onOpenLineage={() => undefined}
       closeSheet={() => undefined}
-      solosFirst={solosFirst}
-      providerAgents={<div>provider roster marker</div>}
+      providerAgents={providerAgents}
     />,
   );
 }
@@ -227,20 +226,33 @@ function renderMarkup(
 function renderBody(
   agentWork: typeof agentWorkThread | null,
   bodyCaptain: Captain = captain,
-  solosFirst = false,
+  providerAgents: ReactNode = <div>provider roster marker</div>,
 ): string {
   return (
-    new DOMParser().parseFromString(renderMarkup(agentWork, bodyCaptain, solosFirst), "text/html")
-      .body.textContent ?? ""
+    new DOMParser().parseFromString(
+      renderMarkup(agentWork, bodyCaptain, providerAgents),
+      "text/html",
+    ).body.textContent ?? ""
   );
 }
 
-it("reads in desktop's order: meters, the Duet's own work, Solos, Scheduled, Library, Workspace", () => {
+function expectInOrder(text: string, order: ReadonlyArray<string>) {
+  const indexes = order.map((marker) => text.indexOf(marker));
+  expect(indexes.every((index) => index >= 0)).toBe(true);
+  expect([...indexes].sort((left, right) => left - right)).toEqual(indexes);
+}
+
+it("leads with identity, context, profile controls, Agent tasks, Solos, and remaining sections", () => {
   const text = renderBody(agentWorkThread);
-  const order = [
+  expectInOrder(text, [
+    "Duet 1",
+    "Idle",
     "context row marker",
+    "Unavailable",
     "agent work marker",
     "No Solos running",
+    "History",
+    "provider roster marker",
     "Scheduled",
     "Library",
     "Instructions",
@@ -249,29 +261,40 @@ it("reads in desktop's order: meters, the Duet's own work, Solos, Scheduled, Lib
     "Machine",
     "machine load marker",
     "Notifications",
-  ];
-  const indexes = order.map((marker) => text.indexOf(marker));
-  expect(indexes.every((index) => index >= 0)).toBe(true);
-  expect([...indexes].sort((left, right) => left - right)).toEqual(indexes);
+  ]);
+  const markup = renderMarkup(agentWorkThread);
+  expect(markup.match(/>Solos</g)).toHaveLength(1);
+  expect(markup.match(/>History</g)).toHaveLength(1);
+  expect(text.match(/context row marker/g)).toHaveLength(1);
+  expect(text.match(/agent work marker/g)).toHaveLength(1);
+  expect(text.match(/No Solos running/g)).toHaveLength(1);
   expect(text).not.toContain("Crew");
 });
 
-it("keeps Solos right after the meters when the Duet has no work thread of its own", () => {
+it("keeps Solos right after the profile controls when the Duet has no work thread of its own", () => {
   const text = renderBody(null);
   expect(text).not.toContain("agent work marker");
-  expect(text.indexOf("context row marker")).toBeLessThan(text.indexOf("No Solos running"));
+  expectInOrder(text, ["Duet 1", "context row marker", "Unavailable", "No Solos running"]);
 });
 
-it("puts Solos first when opened from the pill and keeps profile and provider work below", () => {
-  const text = renderBody(agentWorkThread, captain, true);
-  const indexes = [
-    "No Solos running",
+it.each([
+  // The working pill, inspector edge swipe, and wide header all open the Agents-bearing details.
+  { entry: "Agents", providerAgents: <div>provider roster marker</div> },
+  // The toolbar, compact header, and direct profile open the same details without that roster.
+  { entry: "profile", providerAgents: null },
+])("keeps the same identity-first order for $entry entries", ({ providerAgents }) => {
+  const text = renderBody(agentWorkThread, captain, providerAgents);
+  expectInOrder(text, [
+    "Duet 1",
+    "Idle",
     "context row marker",
+    "Unavailable",
     "agent work marker",
-    "provider roster marker",
-  ].map((marker) => text.indexOf(marker));
-  expect(indexes.every((index) => index >= 0)).toBe(true);
-  expect([...indexes].sort((left, right) => left - right)).toEqual(indexes);
+    "No Solos running",
+    "History",
+    ...(providerAgents === null ? [] : ["provider roster marker"]),
+    "Scheduled",
+  ]);
   expect(text.match(/No Solos running/g)).toHaveLength(1);
 });
 
