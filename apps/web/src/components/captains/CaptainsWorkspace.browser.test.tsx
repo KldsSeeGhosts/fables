@@ -318,7 +318,7 @@ it("previews two brief items and collects Duets without a brief", async () => {
 
   await activate(more);
   await expect.element(screen.getByText("Item 4")).toBeVisible();
-  await expect.element(screen.getByText("Item 5")).toBeVisible();
+  await expect.element(screen.getByText(/Item 5/)).toBeVisible();
   await expect.element(screen.getByRole("link", { name: "PR #15" })).toBeVisible();
   const fewer = screen.getByRole("button", { name: "Show fewer" });
   await expect.element(fewer).toHaveAttribute("aria-expanded", "true");
@@ -333,7 +333,7 @@ it("previews two brief items and collects Duets without a brief", async () => {
   expect(detailsOpen(irisRef)).toBe(true);
 });
 
-it("folds older recaps and keeps expanded references under the text", async () => {
+it("folds older recaps into a pill and keeps links in their sentence", async () => {
   using _fixture = useFixture(
     [captain],
     new Map([
@@ -357,21 +357,21 @@ it("folds older recaps and keeps expanded references under the text", async () =
   await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
 
   await expect.element(screen.getByText("One")).not.toBeInTheDocument();
-  await activate(screen.getByRole("button", { name: "Show recap" }));
+  await expect.element(screen.getByText("Earlier")).toBeVisible();
+  const older = screen.getByRole("button", { name: /^Maria\s*(Sep 30|Oct 1)$/ });
+  await expect.element(older).toHaveAttribute("aria-expanded", "false");
+  await activate(older);
+  await expect.element(older).toHaveAttribute("aria-expanded", "true");
   await activate(screen.getByRole("button", { name: "Show 2 more" }));
-  await expect.element(screen.getByText("Four with refs")).toBeVisible();
+  await expect.element(screen.getByText(/Four with refs/)).toBeVisible();
   await expect
     .element(screen.getByRole("link", { name: "C" }))
     .toHaveAttribute("href", "https://x/c");
-  const item = (screen.getByText("Four with refs").element() as HTMLElement).closest(
-    "[data-duet-brief-item]",
-  ) as HTMLElement;
-  expect(getComputedStyle(item).gridTemplateColumns.split(" ")).toHaveLength(1);
-  const links = item.querySelectorAll("a");
-  expect(links).toHaveLength(3);
-  const textBox = item.firstElementChild!.getBoundingClientRect();
-  for (const link of links)
-    expect(link.getBoundingClientRect().top).toBeGreaterThanOrEqual(textBox.bottom - 1);
+  // The links stay in the sentence they end, not in a column beside it.
+  const sentence = (screen.getByText(/Four with refs/).element() as HTMLElement).closest("p")!;
+  expect(sentence.querySelectorAll("a")).toHaveLength(3);
+  await activate(screen.getByRole("button", { name: "Open Maria's conversation" }));
+  expect(openThread).toHaveBeenLastCalledWith(threadRef);
 });
 
 it("labels machine and Duet groups in a Chorus recap", async () => {
@@ -573,12 +573,15 @@ it("orders finished work across Duets and opens each result on its own host", as
     },
   ]);
   await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
-  await expect.element(screen.getByText("Fixed the login redirect.")).toBeVisible();
-  const rows = screen.container.querySelectorAll("[data-duet-overview-task-row]");
+  await expect.element(screen.getByText(/Fixed the login redirect\./)).toBeVisible();
+  const rows = screen.container.querySelectorAll("[data-duet-finished-row]");
   expect(rows).toHaveLength(3);
   expect(rows[0]?.textContent).toContain("Linked fix");
-  expect(rows[1]?.textContent).toContain("No summary available");
-  expect(rows[2]?.textContent).toContain("Cancelled");
+  expect(rows[0]?.textContent).toContain("Iris");
+  // A finished task without a summary says only whose it was, not that it finished.
+  expect(rows[1]?.querySelector("[data-duet-finished-meta]")?.textContent).toBe("Maria");
+  expect(rows[1]?.querySelector("[data-duet-task-status]")).toBeNull();
+  expect(rows[2]?.querySelector("[data-duet-task-status]")?.textContent).toBe("Cancelled");
   await activate(screen.getByRole("button", { name: /^Linked fix/ }));
   expect(openLinked).toHaveBeenCalledWith("primary");
   await activate(screen.getByRole("button", { name: /^Local check/ }));
