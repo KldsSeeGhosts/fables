@@ -94,6 +94,11 @@ it.effect("peer mutations revalidate the affected mailbox queries", () =>
             message = { ...message, status: "read" };
             return { id: messageId, status: message.status };
           }),
+        [WS_METHODS.captainPeerDismiss]: () =>
+          Effect.sync(() => {
+            message = { ...message, status: "dismissed" };
+            return { id: messageId, status: message.status };
+          }),
         [WS_METHODS.captainPeerSend]: (input: { readonly environmentId?: EnvironmentId }) =>
           Effect.sync(() => {
             if (input.environmentId === linkedEnvironmentId) {
@@ -263,6 +268,23 @@ it.effect("peer mutations revalidate the affected mailbox queries", () =>
         new Set([{ threadId: sourceThreadId }, { threadId: recipientThreadId }]),
       );
       expect(yield* readSourceMailbox).toEqual({ messages: [peerFixture] });
+
+      const dismiss = yield* Effect.promise(() =>
+        runAtomCommand(
+          registry,
+          atoms.captainPeerDismiss,
+          { environmentId, input: { threadId: sourceThreadId, id: messageId } },
+          { reportFailure: false, reportDefect: false },
+        ),
+      );
+      expect(dismiss._tag).toBe("Success");
+      expect([yield* Queue.take(mailboxReads), yield* Queue.take(mailboxReads)]).toEqual([
+        { threadId: sourceThreadId },
+        { threadId: recipientThreadId },
+      ]);
+      expect(yield* readSourceMailbox).toEqual({
+        messages: [{ ...peerFixture, status: "dismissed" }],
+      });
     }),
   ),
 );

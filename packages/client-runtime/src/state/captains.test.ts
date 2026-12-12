@@ -24,7 +24,9 @@ import {
   captainAssignmentAttention,
   captainAssignmentState,
   captainAssignmentStateLabel,
+  captainAssignmentCanClearPeerHandoff,
   captainOverviewAssignments,
+  captainPeerAssignmentMessageId,
   captainOverviewSources,
   captainOverviewTaskState,
   captainOverviewWork,
@@ -121,6 +123,54 @@ it("keeps delivery and settlement distinct when live status is unavailable", () 
   expect(isStaleAssignmentRevision({ _tag: "CaptainError", code: "not_found" })).toBe(false);
   expect(assignmentEvidenceAvailability({})).toBe("unavailable");
   expect(assignmentEvidenceAvailability({ content: "patch\n" })).toBe("captured");
+});
+
+it("identifies peer handoffs that may offer Clear without trusting started work", () => {
+  const base = {
+    id: "peer:11111111-1111-4111-8111-111111111111",
+    receiptKey: "peer:11111111-1111-4111-8111-111111111111",
+    sourceThreadId: ThreadId.make("captain:fleet:0"),
+    delivery: "destination_accepted",
+    execution: "queued",
+    settlement: "none",
+    statusAvailable: true,
+  } as const;
+  const messageId = "11111111-1111-4111-8111-111111111111";
+  expect(captainPeerAssignmentMessageId(base)).toBe(messageId);
+  expect(captainPeerAssignmentMessageId({ ...base, receiptKey: null })).toBe(messageId);
+  expect(
+    captainPeerAssignmentMessageId({
+      ...base,
+      id: `incoming-peer:${messageId}`,
+      receiptKey: null,
+    }),
+  ).toBe(messageId);
+  expect(captainPeerAssignmentMessageId({ ...base, id: "task:not-peer", receiptKey: null })).toBe(
+    null,
+  );
+
+  expect(captainAssignmentCanClearPeerHandoff(base)).toBe(true);
+  expect(
+    captainAssignmentCanClearPeerHandoff({
+      ...base,
+      delivery: "source_queued",
+      statusAvailable: false,
+    }),
+  ).toBe(true);
+  expect(captainAssignmentCanClearPeerHandoff({ ...base, statusAvailable: false })).toBe(true);
+  expect(
+    captainAssignmentCanClearPeerHandoff({
+      ...base,
+      execution: "running",
+      statusAvailable: false,
+    }),
+  ).toBe(true);
+  expect(captainAssignmentCanClearPeerHandoff({ ...base, execution: "running" })).toBe(false);
+  expect(captainAssignmentCanClearPeerHandoff({ ...base, execution: "completed" })).toBe(false);
+  expect(captainAssignmentCanClearPeerHandoff({ ...base, sourceThreadId: null })).toBe(false);
+  expect(
+    captainAssignmentCanClearPeerHandoff({ ...base, id: "task:not-peer", receiptKey: null }),
+  ).toBe(false);
 });
 
 it("labels a sender-only delivered peer handoff Delivered, still closed", () => {
