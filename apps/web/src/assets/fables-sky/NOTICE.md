@@ -1,10 +1,17 @@
 # Fables sky artwork
 
-`sky-dark.png` is the dithered aurora sky from the Nyx theme for T3 Code,
-rendered with its `art.py` (480x270, seed 7, speckles on) at
-https://github.com/Deepusleepy/t3-nyx-theme/tree/e3833e2ad4d7118cac2d340f97468b10d6cd19f7
-and saved as a 16-colour indexed PNG instead of an inline WebP data URL. It is
-meant to be scaled up with nearest-neighbour sampling and anchored bottom-right.
+`sky-dark.webp` is original artwork for Fables' dark appearance, rendered offline
+by a procedural script and not traced from any image. A planet's limb arcs across
+the window from the upper left to the lower right; above it the atmosphere glows
+deep cobalt and teal, brightens to icy blue and ends at the limb in a fine
+orange ember, and below it the planet is ink black. The picture is quantized as
+an ordered halftone with an 8x8 Bayer threshold, and the dark ground carries a
+sparse grey and coloured stipple. Its look follows a dark UI screenshot the user
+shared as a reference, which credits no artist, so no pixels come from it. It is
+384x216 (16:9), one pixel per halftone dot, saved as lossless WebP. Like the Nyx
+sky it is meant to be scaled up with nearest-neighbour sampling at a whole number
+of pixels per dot and anchored bottom-right, with the gaps between dots drawn
+over it in CSS. It is covered by the repository license.
 
 `sky-light.webp` is original artwork for Fables' daylight variant, not derived
 from the Nyx art or traced from any image. Its look follows a UI mockup reposted
@@ -17,32 +24,6 @@ halftone with variable ink tiles, faint haze tiles and fine grain. It is
 1.5x with 9px cells, not upscaled, so a 4K screen shows it pixel for pixel. It is
 saved as lossy WebP (quality 90, sharp YUV, no deblocking filter) to keep the
 tile edges, and is meant to cover the window from the bottom edge with smooth
-sampling. It is covered by the repository license, not
-the MIT notice below. Mobile still ships its own copy of the earlier remapped
-light art.
-
-The license below applies to `sky-dark.png`.
-
-## License
-
-MIT License
-
-Copyright (c) 2026 Deepusleepy
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+sampling. It is covered by the repository license.
+Mobile still ships its own copies of the Nyx sky and the earlier remapped light
+art, with their own notice.
