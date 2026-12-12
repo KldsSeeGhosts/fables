@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useViewabilityAmount } from "@legendapp/list/react-native";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   captainSubagentTaskStatus,
@@ -10,6 +10,7 @@ import {
   type CaptainTaskStatus,
 } from "@t3tools/client-runtime/state/captain-tasks";
 import {
+  captainAssignmentCanClearPeerHandoff,
   captainAssignmentState,
   captainAssignmentStateLabel,
   captainAssignmentTaskStatus,
@@ -37,11 +38,13 @@ import { Pressable, View } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
 import { relativeTime } from "../../lib/time";
 import { useEnvironmentServerConfig } from "../../state/entities";
+import { cn } from "../../lib/cn";
 import { useLinkedThreadReach } from "../../state/linkedThread";
 import { environmentThreadDetails } from "../../state/threads";
 import { subagentThreadTarget } from "@t3tools/client-runtime/state/thread-subagents";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
 import { CAPTAIN_TASK_STATUS_LABELS } from "./captainLabels";
+import { CaptainPeerHandoffClearAction } from "./CaptainPeerHandoffClearAction";
 import type { CaptainOverviewRow } from "./captainOverview";
 import { SoloMoon } from "./SoloMoon";
 import { useAssignmentThreadTargets } from "./useAssignmentThreadTargets";
@@ -162,6 +165,7 @@ function TaskRow(props: {
   readonly activityMs: number;
   readonly nowMs: number;
   readonly visible: boolean;
+  readonly action?: ReactNode;
   readonly onOpen: (() => void) | null;
 }) {
   const [inViewport, setInViewport] = useState(false);
@@ -170,37 +174,41 @@ function TaskRow(props: {
   const status = props.stateLabel ?? m(CAPTAIN_TASK_STATUS_LABELS[props.status]);
   const elapsed = relativeTime(new Date(props.activityMs).toISOString(), props.nowMs, m);
   return (
-    <Pressable
-      accessible
-      accessibilityRole={props.onOpen === null ? "text" : "button"}
-      accessibilityLabel={[props.title, props.name, status, elapsed, props.machine, props.detail]
-        .filter(Boolean)
-        .join(", ")}
-      disabled={props.onOpen === null}
-      onPress={props.onOpen ?? undefined}
-      className={
-        props.name === null
-          ? "ml-8 min-h-[44px] flex-row items-start gap-2.5 rounded-xl px-2 py-1.5 active:bg-subtle"
-          : "min-h-14 flex-row items-center gap-3 rounded-xl px-2 py-2 active:bg-subtle"
-      }
-    >
-      <SoloMoon
-        driver={props.driver}
-        state={soloMoonState(props.status)}
-        size={props.name === null ? 20 : 28}
-        disc
-        active={props.visible && inViewport}
-      />
-      <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="font-t3-medium text-sm text-foreground" numberOfLines={3}>
-          {props.title}
-        </Text>
-        <Text className="text-xs text-foreground-muted" numberOfLines={2}>
-          {[props.name, status, props.machine, props.detail].filter(Boolean).join(" · ")}
-        </Text>
-      </View>
-      <Text className="text-xs text-foreground-muted">{elapsed}</Text>
-    </Pressable>
+    <View className={props.action === undefined ? undefined : "flex-row items-center pr-2"}>
+      <Pressable
+        accessible
+        accessibilityRole={props.onOpen === null ? "text" : "button"}
+        accessibilityLabel={[props.title, props.name, status, elapsed, props.machine, props.detail]
+          .filter(Boolean)
+          .join(", ")}
+        disabled={props.onOpen === null}
+        onPress={props.onOpen ?? undefined}
+        className={cn(
+          props.name === null
+            ? "ml-8 min-h-[44px] flex-row items-start gap-2.5 rounded-xl px-2 py-1.5 active:bg-subtle"
+            : "min-h-14 flex-row items-center gap-3 rounded-xl px-2 py-2 active:bg-subtle",
+          props.action !== undefined && "min-w-0 flex-1",
+        )}
+      >
+        <SoloMoon
+          driver={props.driver}
+          state={soloMoonState(props.status)}
+          size={props.name === null ? 20 : 28}
+          disc
+          active={props.visible && inViewport}
+        />
+        <View className="min-w-0 flex-1 gap-0.5">
+          <Text className="font-t3-medium text-sm text-foreground" numberOfLines={3}>
+            {props.title}
+          </Text>
+          <Text className="text-xs text-foreground-muted" numberOfLines={2}>
+            {[props.name, status, props.machine, props.detail].filter(Boolean).join(" · ")}
+          </Text>
+        </View>
+        <Text className="text-xs text-foreground-muted">{elapsed}</Text>
+      </Pressable>
+      {props.action === undefined ? null : <View className="justify-center">{props.action}</View>}
+    </View>
   );
 }
 
@@ -297,6 +305,11 @@ function AssignmentRow(
       activityMs={Date.parse(assignment.updatedAt) || props.nowMs}
       nowMs={props.nowMs}
       visible={props.visible}
+      action={
+        captainAssignmentCanClearPeerHandoff(assignment) ? (
+          <CaptainPeerHandoffClearAction assignment={assignment} />
+        ) : undefined
+      }
       onOpen={
         target === null
           ? null
