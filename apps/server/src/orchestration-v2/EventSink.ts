@@ -19,6 +19,7 @@ import {
   RuntimeRequestId,
   NodeId,
   type ProjectId,
+  ProviderUserInputAnswers,
   ThreadId,
 } from "@t3tools/contracts";
 import * as ProviderCommitBatch from "./ProviderCommitBatch.ts";
@@ -228,6 +229,7 @@ export interface EventSinkV2Shape {
     readonly events: ReadonlyArray<OrchestrationV2DomainEvent>;
     readonly effects: ReadonlyArray<EffectOutbox.PendingOrchestrationEffectV2>;
     readonly cancelUnsettledEffects?: {
+      readonly threadIds?: ReadonlyArray<ThreadId>;
       readonly effectTypes: ReadonlyArray<EffectOutbox.OrchestrationEffectRequestV2["type"]>;
       readonly reason: string;
     };
@@ -425,6 +427,53 @@ const layerBase: Layer.Layer<
         });
       });
 
+    // Live adapters report a resolved question from their own pending copy, which
+    // never carries the user's answer. Keep the answer the orchestrator recorded.
+    const decodeStoredAnswers = Schema.decodeUnknownEffect(
+      Schema.fromJsonString(ProviderUserInputAnswers),
+    );
+    // The enclosing write span already traces this projection bookkeeping.
+    const keepRecordedAnswer = Effect.fnUntraced(function* (
+      event: OrchestrationV2DomainEvent,
+    ): Effect.fn.Return<OrchestrationV2DomainEvent, unknown> {
+      if (
+        event.type === "runtime-request.updated" &&
+        event.payload.kind === "user_input" &&
+        event.payload.answers === undefined
+      ) {
+        const rows = yield* sql<{ readonly answers: string | null }>`
+          SELECT json_extract(payload_json, '$.answers') AS answers
+          FROM orchestration_v2_projection_runtime_requests
+          WHERE thread_id = ${event.threadId} AND runtime_request_id = ${event.payload.id}
+        `;
+        const stored = rows[0]?.answers;
+        if (stored != null) {
+          const answers = yield* decodeStoredAnswers(stored);
+          return { ...event, payload: { ...event.payload, answers } };
+        }
+      }
+      if (
+        event.type === "turn-item.updated" &&
+        event.payload.type === "user_input_request" &&
+        event.payload.questionAnswer === undefined
+      ) {
+        const current = yield* projectionStore.getTurnItem({
+          threadId: event.payload.threadId,
+          itemId: event.payload.id,
+        });
+        if (
+          current?.type === "user_input_request" &&
+          current.questionAnswer?.requestId === event.payload.requestId
+        ) {
+          return {
+            ...event,
+            payload: { ...event.payload, questionAnswer: current.questionAnswer },
+          };
+        }
+      }
+      return event;
+    });
+
     const normalizeEvents = (
       events: ReadonlyArray<OrchestrationV2DomainEvent>,
       moveTurnItemToEnd?: OrchestrationV2TurnItem["id"],
@@ -438,45 +487,49 @@ const layerBase: Layer.Layer<
       );
       return Effect.forEach(
         events,
-        (event): Effect.Effect<OrchestrationV2DomainEvent, unknown> => {
-          if (event.type === "turn-item.updated") {
-            return turnItemPositions
-              .normalize(
+        (input) =>
+          Effect.gen(function* (): Effect.fn.Return<OrchestrationV2DomainEvent, unknown> {
+            const event = yield* keepRecordedAnswer(input);
+            if (event.type === "turn-item.updated") {
+              const payload = yield* turnItemPositions.normalize(
                 event.payload,
                 event.payload.runId === null ? undefined : runOrdinals.get(event.payload.runId),
                 event.payload.id === moveTurnItemToEnd,
-              )
-              .pipe(Effect.map((payload) => ({ ...event, payload })));
-          }
-          if (event.type === "provider-turn.updated" && event.driver === "claudeAgent") {
-            return projectionStore
-              .carryProviderTurnContextUsage(event.threadId, event.payload)
-              .pipe(Effect.map((payload) => ({ ...event, payload })));
-          }
-          if (
-            event.type === "run-attempt.updated" &&
-            event.payload.captainContextDiagnostics?.transportOutcome !== "dropped" &&
-            isCaptainThreadId(event.threadId)
-          ) {
-            // Lifecycle writers can hold an attempt from before acceptance or revocation.
-            return projectionStore
-              .getThreadRecords(event.threadId, ["attempts"], { attemptIds: [event.payload.id] })
-              .pipe(
-                Effect.map(({ attempts }) => {
-                  const diagnostics = attempts[0]?.captainContextDiagnostics;
-                  return diagnostics !== undefined &&
-                    (event.payload.captainContextDiagnostics === undefined ||
-                      diagnostics.transportOutcome === "dropped")
-                    ? {
-                        ...event,
-                        payload: { ...event.payload, captainContextDiagnostics: diagnostics },
-                      }
-                    : event;
-                }),
               );
-          }
-          return Effect.succeed(event);
-        },
+              return { ...event, payload };
+            }
+            if (event.type === "provider-turn.updated" && event.driver === "claudeAgent") {
+              const payload = yield* projectionStore.carryProviderTurnContextUsage(
+                event.threadId,
+                event.payload,
+              );
+              return { ...event, payload };
+            }
+            if (
+              event.type === "run-attempt.updated" &&
+              event.payload.captainContextDiagnostics?.transportOutcome !== "dropped" &&
+              isCaptainThreadId(event.threadId)
+            ) {
+              // Lifecycle writers can hold an attempt from before acceptance or revocation.
+              const { attempts } = yield* projectionStore.getThreadRecords(
+                event.threadId,
+                ["attempts"],
+                { attemptIds: [event.payload.id] },
+              );
+              const diagnostics = attempts[0]?.captainContextDiagnostics;
+              if (
+                diagnostics !== undefined &&
+                (event.payload.captainContextDiagnostics === undefined ||
+                  diagnostics.transportOutcome === "dropped")
+              ) {
+                return {
+                  ...event,
+                  payload: { ...event.payload, captainContextDiagnostics: diagnostics },
+                };
+              }
+            }
+            return event;
+          }),
         { concurrency: 1 },
       );
     };
@@ -840,6 +893,12 @@ const layerBase: Layer.Layer<
       Effect.fnUntraced(function* (commandId: CommandId) {
         const existing = yield* commandReceipts.getByCommandId(commandId);
         if (Option.isNone(existing)) {
+          const projectExisting = yield* commandReceipts.getProjectByCommandId(commandId);
+          if (Option.isSome(projectExisting)) {
+            return yield* Effect.fail(
+              `Command ${commandId} was already used by a project command.` as const,
+            );
+          }
           return yield* Effect.die(
             new Error(`Command receipt ${commandId} disappeared during its transaction.`),
           );
@@ -945,6 +1004,13 @@ const layerBase: Layer.Layer<
               Effect.provideService(SqlClient.SqlClient, sql),
             );
           }
+          const cancelledEffectIds =
+            input.cancelUnsettledEffects === undefined
+              ? []
+              : yield* effectOutbox.cancelUnsettled({
+                  threadId: input.threadId,
+                  ...input.cancelUnsettledEffects,
+                });
           yield* effectOutbox.enqueue(input.effects);
           const receipt: CommandReceiptStore.CommandReceiptV2 = {
             commandId: input.commandId,
@@ -956,13 +1022,6 @@ const layerBase: Layer.Layer<
             error: null,
           };
           yield* commandReceipts.upsert(receipt);
-          const cancelledEffectIds =
-            input.cancelUnsettledEffects === undefined
-              ? []
-              : yield* effectOutbox.cancelUnsettled({
-                  threadId: input.threadId,
-                  ...input.cancelUnsettledEffects,
-                });
           return { receipt, storedEvents, outcomes, committed: true as const, cancelledEffectIds };
         }),
         (result) =>

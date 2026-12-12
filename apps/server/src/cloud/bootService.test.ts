@@ -1,5 +1,5 @@
 import { DESKTOP_UPDATE_RESTART_MARKER_FILE } from "@t3tools/contracts";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- The cancelled layout fixture needs a hard link.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The cancelled layout fixture needs a hard link.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeServices from "@effect/platform-node/NodeServices";

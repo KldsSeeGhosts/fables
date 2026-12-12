@@ -1,3 +1,4 @@
+import * as Quiescence from "@t3tools/shared/Quiescence";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
@@ -122,11 +123,17 @@ const conflicts = (path: Path.Path, a: Reservation, b: Reservation) => {
   return workspaceIdentitiesOverlap(path, a.workspace, b.workspace);
 };
 
-const reserve = (path: Path.Path, reservation: Reservation): Effect.Effect<void> =>
+const reserve = (
+  path: Path.Path,
+  reservation: Reservation,
+  tracker: Quiescence.QuiescenceTracker,
+): Effect.Effect<void> =>
   Effect.suspend(() => {
     for (const held of reservations) {
       if (conflicts(path, held, reservation)) {
-        return Deferred.await(reservationReleased).pipe(Effect.andThen(reserve(path, reservation)));
+        return tracker
+          .waiting(Deferred.await(reservationReleased))
+          .pipe(Effect.andThen(reserve(path, reservation, tracker)));
       }
     }
     reservations.add(reservation);
@@ -148,7 +155,8 @@ const withCanonicalReservation = <A, E, R>(
 ) =>
   Effect.suspend(() => {
     const reservation = { ...candidate };
-    return reserve(path, reservation).pipe(
+    return Quiescence.Quiescence.pipe(
+      Effect.flatMap((tracker) => reserve(path, reservation, tracker)),
       Effect.andThen(effect),
       Effect.ensuring(release(reservation)),
     );
@@ -186,7 +194,8 @@ export const reserveTurnStart = Effect.fn("workspace.reserveTurnStart")(function
   const inspect = resolveWorkspaceIdentity(fs, path, cwd, { allowMissing: true, trackLinks: true });
   const workspace = yield* inspect;
   const reservation = { kind: "turn-start", workspace } as const;
-  yield* Effect.acquireRelease(reserve(path, reservation), () => release(reservation), {
+  const tracker = yield* Quiescence.Quiescence;
+  yield* Effect.acquireRelease(reserve(path, reservation, tracker), () => release(reservation), {
     interruptible: true,
   });
   return {

@@ -6,6 +6,7 @@ import { isCaptainThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { Maximize2Icon, Minimize2Icon, PanelRightIcon, PlusIcon, XIcon } from "lucide-react";
 import { memo, useRef } from "react";
+import { useOwnerWindow } from "~/lib/ownerWindow";
 import { requestWorkspaceContentFocus } from "~/lib/workspaceFocus";
 
 import { isDuetShellEnabled } from "../../hooks/duetShell";
@@ -44,6 +45,7 @@ function DetailsToggle({
 }) {
   const gt = useGT();
   const duet = isDuetShellEnabled();
+  const ownerDocument = useOwnerWindow().document;
   const label = gt`Toggle details`;
   const closeFromPanelByPointer = useRef(false);
   const buttonProps = {
@@ -53,7 +55,7 @@ function DetailsToggle({
     onPointerDown: () => {
       closeFromPanelByPointer.current =
         control.open &&
-        document.activeElement?.closest(
+        ownerDocument.activeElement?.closest(
           '[data-workspace-area="panel"], [data-workspace-area="details"]',
         ) != null;
     },
@@ -61,7 +63,7 @@ function DetailsToggle({
       const shouldFocusChat = event.detail > 0 && closeFromPanelByPointer.current;
       closeFromPanelByPointer.current = false;
       control.onToggle();
-      if (shouldFocusChat) requestWorkspaceContentFocus();
+      if (shouldFocusChat) requestWorkspaceContentFocus(ownerDocument);
     },
   };
   return (

@@ -7,7 +7,11 @@ import { COMPOSER_POPOVER_GAP, useComposerPopoverHost } from "./ComposerPopoverH
 
 type Frame = { readonly x: number; readonly y: number; readonly width: number };
 
-export function ComposerPopoverAnchor(props: { readonly children: ReactNode }) {
+export function ComposerPopoverAnchor(props: {
+  readonly children: ReactNode;
+  /** For content that is not interactive: touches around and on it reach what is underneath. */
+  readonly passthrough?: boolean;
+}) {
   const host = useComposerPopoverHost();
   const anchorRef = useRef<ViewInstance>(null);
   const [frame, setFrame] = useState<Frame | null>(null);
@@ -41,7 +45,7 @@ export function ComposerPopoverAnchor(props: { readonly children: ReactNode }) {
     setHostContent?.(
       frame === null ? null : (
         <Animated.View
-          pointerEvents="box-none"
+          pointerEvents={props.passthrough ? "none" : "box-none"}
           className="absolute justify-end overflow-hidden"
           style={[{ left: frame.x, width: frame.width }, viewport]}
         >
@@ -49,7 +53,7 @@ export function ComposerPopoverAnchor(props: { readonly children: ReactNode }) {
         </Animated.View>
       ),
     );
-  }, [frame, props.children, setHostContent, viewport]);
+  }, [frame, props.children, props.passthrough, setHostContent, viewport]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the host content and its measured height when the picker closes
   useEffect(
@@ -61,7 +65,14 @@ export function ComposerPopoverAnchor(props: { readonly children: ReactNode }) {
   );
 
   if (host === null) {
-    return <View className="absolute inset-x-0 bottom-full z-10 mb-2">{props.children}</View>;
+    return (
+      <View
+        pointerEvents={props.passthrough ? "none" : undefined}
+        className="absolute inset-x-0 bottom-full z-10 mb-2"
+      >
+        {props.children}
+      </View>
+    );
   }
 
   return (

@@ -1,8 +1,8 @@
+// oxlint-disable effecttsgo/node-builtin-import -- Measures real local HTTP, SSE, and WebSocket sockets.
 import * as ScratchLineage from "../src/captains/ScratchLineage.ts";
 import * as FleetChorusService from "../src/captains/FleetChorusService.ts";
 import * as CaptainStore from "../src/captains/CaptainStore.ts";
 import * as CaptainService from "../src/captains/CaptainService.ts";
-// @effect-diagnostics nodeBuiltinImport:off - Measures real local HTTP, SSE, and WebSocket sockets.
 import * as NodeHttp from "node:http";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeHttpPlatform from "@effect/platform-node/NodeHttpPlatform";

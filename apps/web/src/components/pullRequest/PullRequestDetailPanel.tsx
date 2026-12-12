@@ -1,5 +1,9 @@
 import { TriangleAlertIcon } from "lucide-react";
-import { mergeHeadPin, seenPullRequestHead } from "./pullRequestDetail.logic";
+import {
+  latestPullRequestReviewOutcomes,
+  mergeHeadPin,
+  seenPullRequestHead,
+} from "./pullRequestDetail.logic";
 import {
   parsePullRequestAnchor,
   pullRequestAnchorMatchesUrl,
@@ -12,6 +16,7 @@ import { PullRequestDetailCrumbs } from "./PullRequestDetailCrumbs";
 import { PullRequestTitleEditor } from "./PullRequestTitleEditor";
 import { PullRequestBaseBranch } from "./PullRequestBaseBranch";
 import {
+  PullRequestApproveAction,
   PullRequestCheckoutMenuItems,
   PullRequestFinishedMenuItems,
   PullRequestResolveConflictsButton,
@@ -90,6 +95,7 @@ import {
 import { offHeadPullRequestCheckoutToast } from "./pullRequestCheckoutToast";
 import { usePreparePullRequestThreadAction } from "~/state/sourceControlActions";
 import { cn } from "~/lib/utils";
+import { useOwnerWindow } from "~/lib/ownerWindow";
 import { readLocalApi } from "~/localApi";
 import { type ReviewCommentContext } from "~/reviewCommentContext";
 import { useProjects, useServerConfigs } from "~/state/entities";
@@ -156,6 +162,7 @@ import {
   pullRequestReferenceHostTarget,
   resolvePullRequestReferenceHost,
   resolvePullRequestPrimaryControl,
+  resolvePullRequestViewerReview,
   allowedPullRequestMergeMethods,
   allowsSinglePullRequestMerge,
   canDeletePullRequestBranch,
@@ -463,6 +470,8 @@ export function PullRequestDetailPanel({
   const [threadPickerOpen, setThreadPickerOpen] = useState(false);
   const [openReviewRequest, setOpenReviewRequest] = useState(0);
   const backgroundThread = use(BackgroundThreadContext);
+  // The panel's own window: a thread pop-out's panel must not take the main window's keys.
+  const view = useOwnerWindow();
   const revealAnchor = parsePullRequestAnchor(revealUrl);
   const [selectedTab, setTab] = useState<PullRequestDetailTab>(
     () => linkedTab(revealAnchor) ?? initialTab,
@@ -695,7 +704,7 @@ export function PullRequestDetailPanel({
       !shortcutsEnabled ||
       backgroundThread ||
       event.defaultPrevented ||
-      isCommandPaletteOpen() ||
+      isCommandPaletteOpen(view) ||
       (event.target instanceof Element && event.target.closest("[data-keybinding-capture]"))
     )
       return;
@@ -732,9 +741,9 @@ export function PullRequestDetailPanel({
   useEffect(() => {
     if (!shortcutsEnabled || backgroundThread) return;
     const onKeyDown = (event: KeyboardEvent) => copyFromShortcut(event);
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [backgroundThread, shortcutsEnabled]);
+    view.addEventListener("keydown", onKeyDown, true);
+    return () => view.removeEventListener("keydown", onKeyDown, true);
+  }, [backgroundThread, shortcutsEnabled, view]);
   const autoMergeKey = `${pullRequestKey}:${detail?.autoMergeMethod ?? ""}`;
   const [seenAutoMergeKey, setSeenAutoMergeKey] = useState<string | null>(null);
   if (seenAutoMergeKey !== autoMergeKey) {
@@ -1576,9 +1585,12 @@ export function PullRequestDetailPanel({
   const conflicting = isPullRequestConflicting(detail);
   const autoMergeArmed = detail?.state === "open" && detail.autoMergeEnabled === true;
   const armedMergeMethod = detail?.autoMergeMethod;
-  const armedAutoMergeLabel = armedMergeMethod
-    ? resolve(AUTO_MERGE_LABELS[armedMergeMethod])
-    : gt`Auto-merge`;
+  const queue = detail?.mergeQueue;
+  const armedAutoMergeLabel = queue
+    ? gt`Queued (#${{ position: queue.position }}, ${select({ state: queue.state }, { queued: "waiting", mergeable: "ready to merge", unmergeable: "cannot merge", locked: "locked", other: "awaiting checks" })})`
+    : armedMergeMethod
+      ? resolve(AUTO_MERGE_LABELS[armedMergeMethod])
+      : gt`Auto-merge`;
   const workflowApprovalsRequired =
     detail?.state === "open" ? (detail.workflowApprovalsRequired ?? 0) : 0;
   const freshness = detail === null ? null : resolveBaseFreshness(detail);
@@ -1627,6 +1639,7 @@ export function PullRequestDetailPanel({
         can("enable-auto-merge") &&
         allowedMergeMethods.length > 0));
   const showsMergeNow =
+    !queue &&
     canMergeSinglePullRequest &&
     detail?.state === "open" &&
     (primaryAction === "enable-auto-merge" || primaryAction === "auto-merge-armed") &&
@@ -1635,6 +1648,7 @@ export function PullRequestDetailPanel({
     !conflicting &&
     allowedMergeMethods.length > 0;
   const showsMergeMethods =
+    !queue &&
     detail?.state === "open" &&
     can("merge") &&
     !detail.isDraft &&
@@ -1669,6 +1683,24 @@ export function PullRequestDetailPanel({
       : pullRequestChecksStatePresentation(checksState, resolve).label
     : detail
       ? summarizePullRequestChecks(detail.checks, resolve)
+      : null;
+  const reviewOutcomes =
+    detail && activity !== null && !detail.commentsTruncated
+      ? latestPullRequestReviewOutcomes(detail.comments, detail.commits)
+      : null;
+  // Without full verdict history, an existing approval would read as missing or a stale one as current.
+  const viewerReview =
+    detail && reviewOutcomes !== null && !hostClient?.omitsReviewVerdicts
+      ? resolvePullRequestViewerReview({
+          viewer: detail.viewer,
+          author: detail.author,
+          state: detail.state,
+          isDraft: detail.isDraft,
+          canApprove:
+            detail.capabilities.review.verdicts.includes("approve") &&
+            detail.viewerPermissions.verdicts.includes("approve"),
+          outcomes: reviewOutcomes,
+        })
       : null;
 
   // Checking the branch out, offered from the actions menu and the merge button's menu. Beside a
@@ -1706,16 +1738,17 @@ export function PullRequestDetailPanel({
           onSelect: onSelectPullRequest,
           mergeMethod: selectedMergeMethod,
           stale: !nativeStackQuery.isFresh,
-          canMerge: supportsStackActions && can("merge") && allowedMergeMethods.length > 0,
+          canMerge:
+            !queue && supportsStackActions && can("merge") && allowedMergeMethods.length > 0,
           conflictsWith:
             detail.state === "open" && detail.mergeability === "conflicting"
               ? detail.baseBranch
               : null,
           canRebase: supportsStackActions && detail.viewerPermissions.stackRebase === true,
           canAutoMerge:
-            stackAutoMerge && can("enable-auto-merge") && allowedMergeMethods.length > 0,
+            !queue && stackAutoMerge && can("enable-auto-merge") && allowedMergeMethods.length > 0,
           preferAutoMerge: checksState !== null && checksState !== "passing",
-          autoMergeArmed: stackAutoMerge && autoMergeArmed,
+          autoMergeArmed: !queue && stackAutoMerge && autoMergeArmed,
           canCancelAutoMerge: stackAutoMerge && can("disable-auto-merge"),
           onActed: () => {
             refreshDetail();
@@ -2009,6 +2042,25 @@ export function PullRequestDetailPanel({
                 threadRef={null}
               />
             </TooltipProvider>
+          ) : null}
+          {viewerReview !== null ? (
+            <PullRequestApproveAction
+              key={pullRequestKey}
+              environmentId={environmentId}
+              reference={reference}
+              pullRequestKey={pullRequestKey}
+              headSha={shownHeadSha}
+              term={changeRequestTermKind(terminology)}
+              viewerReview={viewerReview}
+              reviewsReadAt={activityQuery.dataUpdatedAt}
+              emphasized={
+                !stackOwnsMerge &&
+                primaryAction !== "merge" &&
+                primaryAction !== "enable-auto-merge"
+              }
+              onFinishReview={() => setOpenReviewRequest((count) => count + 1)}
+              onApproved={refreshDetail}
+            />
           ) : null}
           {detail ? (
             <TooltipProvider delay={150} closeDelay={150} timeout={400}>

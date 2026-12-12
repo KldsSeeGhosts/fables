@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Effect's symlink cannot select Windows junctions.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect's symlink cannot select Windows junctions.
 import * as NodeFSP from "node:fs/promises";
 import { ProviderDriverKind, type CodexSettings } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";

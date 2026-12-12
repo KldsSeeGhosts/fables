@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalFetch:off -- Fixture handles ACP stdio and intercepts the native fetch boundary.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-fetch -- Fixture handles ACP stdio and intercepts the native fetch boundary.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeReadline from "node:readline";

@@ -1,5 +1,11 @@
+import { T } from "gt-react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+
+import { Button } from "../components/ui/button";
+import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "../components/ui/empty";
+import { useOwnerWindow } from "../lib/ownerWindow";
+import { useReturnToMainWindow } from "../threadPopoutActions";
 
 import { observeResize } from "../lib/observeResize";
 import {
@@ -178,7 +184,7 @@ function placeAboveWebview(
   aboveWebviewWritten.set(layer, { width, height, transform, clipPath, inert });
 }
 
-export function BrowserSurfaceSlot(props: {
+interface BrowserSurfaceSlotProps {
   readonly tabId: string;
   readonly visible: boolean;
   readonly cornerRadius?: number;
@@ -189,7 +195,40 @@ export function BrowserSurfaceSlot(props: {
   readonly children?: ReactNode;
   readonly aboveWebview?: ReactNode;
   readonly aboveWebviewLabel?: string;
-}) {
+}
+
+/**
+ * Where a desktop-hosted browser page shows. The page is a webview in the main window, and
+ * Electron destroys a webview that moves to another document, so a thread pop-out offers the
+ * way back to it instead. Only that explicit action moves the thread.
+ */
+export function BrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
+  return useOwnerWindow() === window ? (
+    <MainWindowBrowserSurfaceSlot {...props} />
+  ) : (
+    <BrowserInMainWindow className={props.className} />
+  );
+}
+
+function BrowserInMainWindow({ className }: { readonly className?: string | undefined }) {
+  const returnToMainWindow = useReturnToMainWindow();
+  return (
+    <Empty className={className}>
+      <EmptyHeader>
+        <EmptyTitle>
+          <T>This browser tab is in the main window</T>
+        </EmptyTitle>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button size="sm" variant="secondary" onClick={() => returnToMainWindow?.()}>
+          <T>Return to main window to view browser</T>
+        </Button>
+      </EmptyContent>
+    </Empty>
+  );
+}
+
+function MainWindowBrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
   const {
     tabId,
     visible,

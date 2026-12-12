@@ -45,7 +45,7 @@ export function createDuetWarmCache(options: DuetWarmCacheOptions): DuetThreadWa
   };
   const resetIdleTimer = (entry: Entry) => {
     if (entry.timer !== null) clearTimeout(entry.timer);
-    // @effect-diagnostics-next-line globalTimers:off - Framework-agnostic cache lifetime, outside an Effect runtime.
+    // oxlint-disable-next-line effecttsgo/global-timers -- Framework-agnostic cache lifetime, outside an Effect runtime.
     entry.timer = setTimeout(() => release(entry.key), idleTtlMs);
   };
 

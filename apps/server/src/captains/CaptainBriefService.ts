@@ -248,6 +248,7 @@ const make = Effect.gen(function* () {
     },
     Effect.mapError(
       () =>
+        // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; clients receive only this safe detail
         new CaptainError({
           code: "unavailable",
           message: "Could not read recent Duet activity.",
@@ -264,6 +265,7 @@ const make = Effect.gen(function* () {
     },
     Effect.mapError(
       () =>
+        // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; clients receive only this safe detail
         new CaptainError({
           code: "unavailable",
           message: "Could not read open Duet work.",
@@ -409,17 +411,18 @@ const make = Effect.gen(function* () {
     const { captain } = input;
     const notes = yield* store.document(captain, "NOTES.md");
     const digestBeforeGeneration = yield* store.document(captain, "DIGEST.md");
-    const activity =
-      captain.kind === "chorus"
-        ? yield* readChorusActivity(captain)
-        : yield* Effect.gen(function* () {
-            const openLoops = yield* readOpenLoops(captain);
-            const completedTasks = yield* recentCompletedTasks(captain);
-            return formatActivity({ ...openLoops, completedTasks });
-          });
+    let activity: string;
+    if (captain.kind === "chorus") {
+      activity = yield* readChorusActivity(captain);
+    } else {
+      const openLoops = yield* readOpenLoops(captain);
+      const completedTasks = yield* recentCompletedTasks(captain);
+      activity = formatActivity({ ...openLoops, completedTasks });
+    }
     const settings = yield* serverSettings.getSettings.pipe(
       Effect.mapError(
         () =>
+          // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; clients receive only this safe detail
           new CaptainError({
             code: "unavailable",
             message: "Could not read recap model settings.",

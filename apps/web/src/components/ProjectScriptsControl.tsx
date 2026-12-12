@@ -66,6 +66,8 @@ import {
 } from "./ui/menu";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+import { cn } from "~/lib/utils";
+import { THREAD_DETAILS_PANEL_LABEL_CLASS } from "./chat/threadDetailsPanelStyles";
 
 export type { NewProjectScriptInput, ProjectScriptActionResult };
 
@@ -557,7 +559,13 @@ export default function ProjectScriptsControl({
             side="top"
           >
             <ScriptIcon icon={primaryScript.icon} />
-            <span className="sr-only @4xl/header-actions:not-sr-only @4xl/header-actions:ml-0.5">
+            <span
+              className={cn(
+                "sr-only @4xl/header-actions:not-sr-only @4xl/header-actions:ml-0.5",
+                isPanel &&
+                  cn("not-sr-only ml-0 min-w-0 truncate", THREAD_DETAILS_PANEL_LABEL_CLASS),
+              )}
+            >
               {primaryScript.name}
             </span>
           </SharedTooltipTrigger>

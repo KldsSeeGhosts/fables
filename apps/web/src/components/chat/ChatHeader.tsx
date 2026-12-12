@@ -34,6 +34,7 @@ import { toastManager } from "../ui/toast";
 import { useThreadActionMenu } from "~/hooks/useThreadActionMenu";
 import { useViewScope } from "~/hooks/useViewScope";
 import { readLocalApi } from "~/localApi";
+import { shortcutLabelForCommand } from "../../keybindings";
 import { useAtomValue } from "@effect/atom-react";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { beginLayoutContentDrag, beginLayoutTabDrag } from "../../layout/layoutDrag";
@@ -96,6 +97,8 @@ interface ChatHeaderProps {
   parentThreadLink: { threadId: ThreadId; title: string } | null;
   onOpenThread: (threadId: ThreadId) => void;
   rightPanelOpen: boolean;
+  /** Omitted where the project is a plain label: a thread pop-out starts no threads. */
+  onNewThreadInProject?: (() => void) | undefined;
   /**
    * Room the header's floating controls take at its end, in px, so the notch's
    * tabs truncate before they run under them. Unset keeps the default room.
@@ -273,6 +276,7 @@ export const ChatHeader = memo(function ChatHeader({
     onLeadingAction: runLayoutMenuAction,
     onNewSideChat,
     isCurrent,
+    shortcutLabel: (command) => shortcutLabelForCommand(keybindings, command),
   });
   const openMenuFromTitle = (event: ReactMouseEvent<HTMLButtonElement>) => {
     if (isTrailingDoubleClick(event.detail)) return;

@@ -3,7 +3,7 @@ import { resolveTranscriptCommit } from "@t3tools/client-runtime/voice-input";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import { ComposerSpeechButton } from "~/components/chat/ComposerSpeechButton";
+import { ComposerSpeechControls } from "~/components/chat/ComposerSpeechButton";
 import { VoiceInputSetup } from "~/components/chat/VoiceInputSetup";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { useDictationShortcut } from "./useDictationShortcut";
@@ -43,6 +43,7 @@ export function useTextFieldSpeech(input: {
     persistentDraft: input.persistentDraft,
     disabled: input.disabled,
     offerSetup: false,
+    readsActivity: false,
     readDraft: () => {
       const field = latest.current.textareaRef.current;
       const cursor = field?.selectionStart ?? latest.current.text.length;
@@ -109,10 +110,10 @@ export function TextFieldSpeechControls({
   const showsMic = speech.available || speech.unavailableReason !== null;
   return (
     <>
-      {showsMic ? (
-        <ComposerSpeechButton
-          state={speech.state}
+      {showsMic || speech.state.phase !== "idle" ? (
+        <ComposerSpeechControls
           size="compact"
+          state={speech.state}
           shortcutLabel={speech.shortcutLabel}
           disabled={disabled}
           unavailableReason={speech.unavailableReason}
@@ -123,6 +124,9 @@ export function TextFieldSpeechControls({
             onSkipPostProcessing: speech.skipPostProcessing,
           }}
           onStart={() => void speech.start()}
+          onStop={() => void speech.stop()}
+          onCancel={speech.cancel}
+          onSkipPostProcessing={speech.skipPostProcessing}
         />
       ) : null}
       <VoiceInputSetup

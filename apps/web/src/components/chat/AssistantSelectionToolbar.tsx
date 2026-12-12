@@ -1,21 +1,23 @@
+import { useAtomValue } from "@effect/atom-react";
 import {
   ASSISTANT_CITATION_MAX_TEXT_LENGTH,
   MessageId,
   type AssistantCitation,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
-import { useAtomValue } from "@effect/atom-react";
 import { msg, useGT } from "gt-react";
 import { CopyIcon, MessagesSquareIcon, TextQuoteIcon, Volume2Icon } from "lucide-react";
-import { use, useEffect, useRef, useState } from "react";
+import { use, useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { shortcutLabelForCommand } from "~/keybindings";
+import { resolveShortcutCommand, type ShortcutMatchContext } from "~/keybindings";
 import {
   captureAssistantTextSelection,
   type AssistantCitationSourceAnchor,
 } from "~/lib/assistantTextSelection";
+import { isEditableFocused } from "~/lib/editableFocus";
 import {
   isSelectionRectVisible,
   observeSelectionActions,
@@ -23,12 +25,12 @@ import {
   resolveSelectionToolbarPosition,
 } from "~/lib/selectionActions";
 import { useOwnerWindow } from "~/lib/ownerWindow";
+import { primaryServerKeybindingsAtom } from "~/state/server";
 import { Button } from "../ui/button";
 import { usePortalContainer } from "../ui/portal-container";
-import { primaryServerKeybindingsAtom } from "~/state/server";
 import { Kbd } from "../ui/kbd";
 import { toastManager } from "../ui/toast";
-import { BackgroundThreadContext } from "./backgroundThread";
+import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
 
 // The one visible selection toolbar registers its cite action here so the
 // chat.citeSelection shortcut can reach it from the thread's key handler.
@@ -48,12 +50,14 @@ export function AssistantSelectionToolbar({
   viewport,
   threadRef,
   onCite,
+  getShortcutContext,
   onAskInSideChat,
   readFromHere,
 }: {
   viewport: HTMLElement | null;
   threadRef: ScopedThreadRef;
   onCite?: (citation: AssistantCitation, sourceAnchor: AssistantCitationSourceAnchor) => boolean;
+  getShortcutContext?: ((target?: EventTarget | null) => ShortcutMatchContext) | undefined;
   /** Starts a side chat whose unsent draft cites the selection; false keeps the selection. */
   onAskInSideChat?: (citation: AssistantCitation) => boolean;
   /** Reads a reply aloud from the start of the selection. */
@@ -73,10 +77,49 @@ export function AssistantSelectionToolbar({
   } | null>(null);
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const toolbarRef = useRef<HTMLDivElement>(null);
+  const citeButtonRef = useRef<HTMLButtonElement>(null);
   const actionsRef = useRef<ReturnType<typeof observeSelectionActions> | null>(null);
+  const hiddenThread = use(HiddenThreadContext);
   const gt = useGT();
   const view = useOwnerWindow();
   const portalContainer = usePortalContainer();
+  const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    const toolbar = toolbarRef.current;
+    if (!toolbar || event.isComposing || event.defaultPrevented) return;
+    const citeButton = citeButtonRef.current;
+    if (citeButton && !citeButton.disabled) {
+      const context = getShortcutContext?.(event.target) ?? {
+        editableFocus: isEditableFocused(event.target),
+      };
+      if (
+        resolveShortcutCommand(event, keybindings, { context }) === "chat.citeSelection" &&
+        // Screen readers can select reply text while focus stays in the composer.
+        (!context.editableFocus ||
+          (viewport !== null && captureAssistantTextSelection(viewport, view.getSelection())))
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        citeButton.click();
+        return;
+      }
+    }
+    if (
+      backgroundThread ||
+      toolbar.contains(event.target as Node) ||
+      event.key !== "Tab" ||
+      event.shiftKey ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey
+    ) {
+      return;
+    }
+    const action = toolbar.querySelector<HTMLButtonElement>("button:enabled");
+    if (!action) return;
+    event.preventDefault();
+    event.stopPropagation();
+    action.focus({ preventScroll: true });
+  });
 
   const attachToolbar = (toolbar: HTMLDivElement | null) => {
     toolbarRef.current = toolbar;
@@ -183,37 +226,16 @@ export function AssistantSelectionToolbar({
       onDismiss: clear,
     });
     actionsRef.current = actions;
-    const focusActions = (event: KeyboardEvent) => {
-      const toolbar = toolbarRef.current;
-      if (
-        event.key !== "Tab" ||
-        event.shiftKey ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.isComposing ||
-        event.defaultPrevented ||
-        !toolbar ||
-        toolbar.contains(event.target as Node)
-      ) {
-        return;
-      }
-      const firstAction = toolbar.querySelector<HTMLButtonElement>("button:enabled");
-      if (!firstAction) return;
-      event.preventDefault();
-      event.stopPropagation();
-      firstAction.focus({ preventScroll: true });
-    };
-    // Tab belongs to the foreground chat; a background timeline only follows its selection.
-    if (!backgroundThread) view.document.addEventListener("keydown", focusActions, true);
+    // Cite belongs to whichever visible timeline owns the selection; Tab stays foreground-only.
+    if (!hiddenThread) view.document.addEventListener("keydown", handleKeyDown, true);
     view.document.addEventListener("selectionchange", actions.selectionChanged);
     return () => {
-      view.document.removeEventListener("keydown", focusActions, true);
+      view.document.removeEventListener("keydown", handleKeyDown, true);
       view.document.removeEventListener("selectionchange", actions.selectionChanged);
       actions.dispose();
       actionsRef.current = null;
     };
-  }, [backgroundThread, threadRef, view, viewport]);
+  }, [backgroundThread, hiddenThread, threadRef, view, viewport]);
 
   const tooLong = selection
     ? selection.citation.text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH
@@ -256,11 +278,11 @@ export function AssistantSelectionToolbar({
     dismiss();
   };
   const copy = () => {
-    const text = window.getSelection()?.toString() || selection.citation.text;
+    const text = view.getSelection()?.toString() || selection.citation.text;
     // The native copy runs the chat's copy handlers, so markdown and citations copy like Mod+C.
     const copied = (() => {
       try {
-        return document.execCommand("copy");
+        return view.document.execCommand("copy");
       } catch {
         return false;
       }
@@ -303,9 +325,12 @@ export function AssistantSelectionToolbar({
       {onCite ? (
         <span className={tooLong ? "flex" : "flex rounded-row surface-selected-soft"}>
           <Button
+            ref={citeButtonRef}
+            type="button"
             variant="ghost"
             size="xs"
             disabled={tooLong}
+            data-assistant-cite-action={hiddenThread ? undefined : tooLong ? "disabled" : "enabled"}
             aria-label={
               tooLong ? gt`Selection is too long to cite` : gt`Cite selection in composer`
             }

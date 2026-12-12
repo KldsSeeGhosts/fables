@@ -492,6 +492,7 @@ export const makeCliproxyApi = Effect.gen(function* () {
     const summary = yield* decodeCpaSummary(raw).pipe(
       Effect.mapError(
         () =>
+          // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; clients receive only this safe detail
           new UsageLimitSourceError({
             detail: "CPA Manager returned an unsupported quota summary.",
           }),

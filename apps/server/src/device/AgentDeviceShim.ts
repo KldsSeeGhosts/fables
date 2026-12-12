@@ -1,4 +1,3 @@
-// @effect-diagnostics globalJsonInEffect:off - JSON string literals embed paths safely into generated JavaScript.
 import { DeviceSession } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveNodeExecutable } from "@t3tools/shared/nodeRuntime";
@@ -19,12 +18,13 @@ const STALE_RUNTIME =
 
 const quoteShell = (value: string) => "'" + value.replaceAll("'", "'\"'\"'") + "'";
 
-/** agent-device 0.21.41's flags that take a value, so the launcher can find the command past them. */
+/** agent-device 0.22.0's flags that take a value, so the launcher can find the command past them. */
 const VALUE_FLAGS: ReadonlyArray<string> = [
   "--activity",
   "--all",
   "--android-device-allowlist",
   "--app",
+  "--app-url",
   "--appium-version",
   "--artifact",
   "--artifacts-dir",
@@ -38,6 +38,7 @@ const VALUE_FLAGS: ReadonlyArray<string> = [
   "--bearer-token",
   "--bundle-url",
   "--button",
+  "--capture-backend",
   "--config",
   "--count",
   "--crop-on",
@@ -57,10 +58,10 @@ const VALUE_FLAGS: ReadonlyArray<string> = [
   "--duration-ms",
   "-e",
   "--env",
+  "--form",
   "--fps",
   "--from",
   "--geo-location",
-  "--github-actions-artifact",
   "--header",
   "--hold-ms",
   "--host",
@@ -84,11 +85,14 @@ const VALUE_FLAGS: ReadonlyArray<string> = [
   "--level",
   "--listen-host",
   "--locale",
+  "--max-minutes",
   "--max-passes",
   "--max-steps",
+  "--max-usd",
   "--metro-host",
   "--metro-kind",
   "--metro-port",
+  "--needs",
   "--network-profile",
   "--on-error",
   "--os",
@@ -126,6 +130,7 @@ const VALUE_FLAGS: ReadonlyArray<string> = [
   "--public-base-url",
   "--public-origin",
   "--quality",
+  "--reason",
   "--record-as",
   "--remote-config",
   "--reporter",
@@ -137,6 +142,7 @@ const VALUE_FLAGS: ReadonlyArray<string> = [
   "-s",
   "--scale",
   "--scope",
+  "--screen-mask",
   "--search-path",
   "--serial",
   "--session",
@@ -159,8 +165,10 @@ const VALUE_FLAGS: ReadonlyArray<string> = [
   "--threshold",
   "--timeout",
   "--timezone",
+  "--ttl-ms",
   "--udid",
   "--until",
+  "--vendor",
   "--wait",
 ];
 

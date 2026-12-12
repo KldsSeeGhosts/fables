@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Mocks the plain Node signing hook's process boundary.
+// oxlint-disable effecttsgo/node-builtin-import -- Mocks the plain Node signing hook's process boundary.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeUtil from "node:util";
 

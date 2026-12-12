@@ -3,7 +3,6 @@ import type { MessageResolver } from "~/i18n/messages";
 import { useNativeFileDrag } from "../../useNativeFileDrag";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { documentChipKindForFileName } from "~/pierre-icons";
-import { isSvgAttachment } from "@t3tools/shared/image";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { ReadOnlySourcePreview } from "../files/AttachmentFilePreview";
 import { beginLayoutContentDrag } from "~/layout/layoutDrag";
@@ -116,6 +115,20 @@ function UserMessageMentionChip(props: {
         </>
       }
       className="pointer-events-auto"
+    />
+  );
+}
+
+function UserMessageThreadChip(props: {
+  record: Extract<KnownComposerContextRecord, { kind: "thread" }>;
+  copyMarkdown: string;
+}) {
+  const { activeThreadEnvironmentId } = use(TimelineRowCtx);
+  return (
+    <ThreadContextChip
+      record={props.record}
+      copyMarkdown={props.copyMarkdown}
+      fromEnvironmentId={activeThreadEnvironmentId}
     />
   );
 }
@@ -286,11 +299,9 @@ function UserMessageElementDetails({
 }
 
 interface UserMessageContextRenderContext {
-  environmentId: import("@t3tools/contracts").EnvironmentId;
   reference: ChatMarkdownContextReference;
   annotationImage: ChatImageAttachment | null;
   attachment: ChatImageAttachment | ChatFileAttachment | null;
-  resolvedTheme: "light" | "dark";
   copyMarkdown: string;
   onExpandImage: (image: ChatImageAttachment) => void;
   onExpandVideo: (file: ChatFileAttachment) => void;
@@ -341,11 +352,7 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
       canRender: (record) => record.kind === "thread",
       render: (record, context) =>
         record.kind === "thread" ? (
-          <ThreadContextChip
-            record={record}
-            copyMarkdown={context.copyMarkdown}
-            fromEnvironmentId={context.environmentId}
-          />
+          <UserMessageThreadChip record={record} copyMarkdown={context.copyMarkdown} />
         ) : (
           <UnavailableUserMessageContextChip {...context} />
         ),
@@ -393,7 +400,6 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
         return (
           <ImageChipButton
             name={record.name}
-            previewUrl={attachment.previewUrl}
             size={formatAttachmentSize(record.sizeBytes, context.m, context.locale)}
             data-markdown-copy={context.copyMarkdown}
             onClick={() => context.onExpandImage(attachment)}
@@ -425,14 +431,7 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
         return (
           <FileChip
             name={label}
-            svgPreview={
-              isSvgAttachment(attachment)
-                ? { environmentId: context.environmentId, attachmentId: attachment.id }
-                : undefined
-            }
-            size={size}
             isVideo={isVideo}
-            theme={context.resolvedTheme}
             disabled={disabled}
             accessibleLabel={
               isVideo
@@ -575,7 +574,6 @@ export function UserMessageContextReferenceChip(props: {
   onExpandVideo: (file: ChatFileAttachment) => void;
   onOpenFile: (file: ChatFileAttachment) => void;
 }) {
-  const { resolvedTheme, activeThreadEnvironmentId } = use(TimelineRowCtx);
   const m = useMessages();
   const locale = useFormattingLocale();
   const copyMarkdown = formatComposerContextReference({
@@ -584,11 +582,9 @@ export function UserMessageContextReferenceChip(props: {
     label: props.reference.label,
   });
   return userMessageContextPresentationRegistry.render(props.reference.kind, props.record, {
-    environmentId: activeThreadEnvironmentId,
     reference: props.reference,
     annotationImage: props.annotationImage,
     attachment: props.attachment,
-    resolvedTheme,
     copyMarkdown,
     onExpandImage: props.onExpandImage,
     onExpandVideo: props.onExpandVideo,

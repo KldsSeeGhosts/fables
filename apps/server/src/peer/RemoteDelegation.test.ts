@@ -1001,14 +1001,17 @@ const makeLaptop = (
             ? [adapter]
             : [adapter, { ...adapter, instanceId: boxClaude.instanceId, driver: boxClaude.driver }],
         ),
-        { databaseLayer: layerDatabase, runEffectWorker: false },
-      ),
-    ).pipe(
-      Layer.provide(
-        Layer.succeed(ProviderContinuationRequests.ProviderContinuationRequests, {
-          offer: (request) => SubscriptionRef.update(offers, (seen) => [...seen, request]),
-          take: Effect.never,
-        }),
+        {
+          databaseLayer: layerDatabase,
+          runEffectWorker: false,
+          continuationRequests: Layer.succeed(
+            ProviderContinuationRequests.ProviderContinuationRequests,
+            {
+              offer: (request) => SubscriptionRef.update(offers, (seen) => [...seen, request]),
+              take: Effect.never,
+            },
+          ),
+        },
       ),
     );
     const layerThreads = ThreadManagement.layer.pipe(
@@ -1432,7 +1435,6 @@ const serveSoloBoxOn = Effect.fnUntraced(function* (descriptor: ExecutionEnviron
     layerIds,
     WorktreeSetupTracker.layer,
     DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer)),
-    NodeCrypto.layer,
     ProjectionStore.layer.pipe(Layer.provide(Layer.merge(database, NodeCrypto.layerDigest))),
     RepositoryIdentityResolver.layer.pipe(Layer.provide(NodeServices.layer)),
     Layer.mock(SourceControlRepositoryService.SourceControlRepositoryService)({}),
@@ -1440,7 +1442,7 @@ const serveSoloBoxOn = Effect.fnUntraced(function* (descriptor: ExecutionEnviron
     receipts,
     threads,
     database,
-  );
+  ).pipe(Layer.provideMerge(NodeCrypto.layer));
   const services = yield* Layer.build(
     Layer.merge(ThreadLaunch.layer, DuetSoloJournal.layer).pipe(Layer.provideMerge(layerServices)),
   );

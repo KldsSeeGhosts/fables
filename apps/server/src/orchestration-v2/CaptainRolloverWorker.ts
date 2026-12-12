@@ -67,6 +67,7 @@ export const layer = Layer.effectDiscard(
       threadId: ThreadId,
     ) => {
       const retryLater = drain(threadId, false).pipe(
+        // oxlint-disable-next-line t3code/no-unbounded-retry -- durable resend rows must not be dropped; this per-thread fiber retries until the handoff resolves or shutdown interrupts it
         Effect.retry({
           schedule: Schedule.spaced(RESEND_RETRY_INTERVAL),
           while: (cause) => cause !== HANDOFF_NEEDS_NOTES_ROOM,
@@ -160,6 +161,7 @@ export const layer = Layer.effectDiscard(
         Effect.tapError((cause) =>
           Effect.logWarning("Could not restore Duet rollover resends.", { cause }),
         ),
+        // oxlint-disable-next-line t3code/no-unbounded-retry -- startup recovery must restore durable resends; it stops when storage answers or the service scope closes
         Effect.retry({ schedule: Schedule.spaced(RESEND_RETRY_INTERVAL) }),
       ),
     );

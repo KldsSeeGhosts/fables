@@ -83,15 +83,18 @@ export function PageEmptyState({
 export function PageEmptyTiles({
   title,
   narrow = false,
+  wide = false,
   children,
 }: {
   title?: string;
   /** Match the 420px text column instead of the full empty state. */
   narrow?: boolean;
+  /** Upstream-compatible explicit full width; KSG page empties already default to it. */
+  wide?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className={cn("flex w-full flex-col gap-2 text-left", narrow && "max-w-105")}>
+    <div className={cn("flex w-full flex-col gap-2 text-left", narrow && !wide && "max-w-105")}>
       {/* Settings section rhythm: the title starts on the tile edge in a 28px row, 8px above
           the tiles, which sit 12px apart like the other settings tile grids. */}
       {title ? (

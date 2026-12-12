@@ -204,9 +204,13 @@ describe("chat route commands", () => {
       );
     const pressDiff = () =>
       act(() =>
-        toggleThreadSurfaceTab(threadRef, "diff", () =>
-          useRightPanelStore.getState().toggle(threadRef, "diff"),
-        ),
+        toggleThreadSurfaceTab(threadRef, "diff", () => {
+          const store = useRightPanelStore.getState();
+          const panel = selectThreadRightPanelState(store.byThreadKey, threadRef);
+          const active = panel.surfaces.find((surface) => surface.id === panel.activeSurfaceId);
+          if (panel.isOpen && active?.kind === "diff") store.close(threadRef);
+          else store.open(threadRef, "diff");
+        }),
       );
 
     await pressDiff();

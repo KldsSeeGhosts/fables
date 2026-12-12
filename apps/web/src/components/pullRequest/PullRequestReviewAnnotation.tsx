@@ -26,6 +26,7 @@ import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime
 import { RelativeTime } from "~/components/RelativeTime";
 import { m } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
+import { markdownProseDirection } from "~/textDirection";
 import { SpeechTextField, TextFieldSpeechControls } from "~/speech/useTextFieldSpeech";
 
 import { Button, InlineButton } from "../ui/button";
@@ -39,6 +40,7 @@ import { Badge } from "../ui/badge";
 import {
   editPullRequestThreadComment,
   mergePullRequestThreadComments,
+  trimCommentBody,
   visibleBody,
 } from "./pullRequestDetail.logic";
 import {
@@ -170,7 +172,12 @@ export function PendingReviewCommentCard({
           </Button>
         }
       />
-      <p className="mt-1.5 whitespace-pre-wrap leading-relaxed">{comment.body}</p>
+      <p
+        className="mt-1.5 whitespace-pre-wrap leading-relaxed"
+        dir={markdownProseDirection(comment.body)}
+      >
+        {comment.body}
+      </p>
     </div>
   );
 }
@@ -407,7 +414,7 @@ export function ReviewThreadCard({
   };
 
   const send = async (text: string) => {
-    const trimmed = text.trim();
+    const trimmed = trimCommentBody(text);
     if (trimmed.length === 0 || pending || sendingRef.current) return;
     const submittedDraft = reply;
     sendingRef.current = true;

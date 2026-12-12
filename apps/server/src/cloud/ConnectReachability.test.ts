@@ -1,12 +1,13 @@
-// @effect-diagnostics nodeBuiltinImport:off - reads the user guide to check its anchors.
-import * as NodeFS from "node:fs";
 import { T3_CONNECT_TROUBLESHOOTING_SECTIONS } from "@t3tools/contracts";
 import * as NodeNet from "node:net";
+import * as NodeURL from "node:url";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { SpawnExecutableResolution, type SpawnExecutableResolver } from "@t3tools/shared/shell";
 import { describe, expect, it } from "@effect/vitest";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
@@ -249,27 +250,31 @@ describe("ConnectReachability DNS failures", () => {
 });
 
 describe("T3 Connect troubleshooting links", () => {
-  it("each section has a link target in the user guide", () => {
-    const guide = NodeFS.readFileSync(
-      new URL("../../../../docs/user/t3-connect-troubleshooting.md", import.meta.url),
-      "utf8",
-    );
-    // GitHub's heading anchors: lowercase, drop punctuation, spaces become hyphens.
-    const anchors = new Set(
-      [...guide.matchAll(/^#{2,3} (.+)$/gm)].map(([, heading]) =>
-        heading!
-          .toLowerCase()
-          .replace(/[^\p{L}\p{N} _-]/gu, "")
-          .replace(/ /g, "-"),
-      ),
-    );
-    for (const [, anchor] of guide.matchAll(/<a name="([^"]+)"><\/a>/g)) {
-      anchors.add(anchor!);
-    }
-    for (const section of T3_CONNECT_TROUBLESHOOTING_SECTIONS) {
-      expect(anchors, section).toContain(section);
-    }
-  });
+  it.effect("each section has a link target in the user guide", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const guide = yield* fileSystem.readFileString(
+        NodeURL.fileURLToPath(
+          new URL("../../../../docs/user/t3-connect-troubleshooting.md", import.meta.url),
+        ),
+      );
+      // GitHub's heading anchors: lowercase, drop punctuation, spaces become hyphens.
+      const anchors = new Set(
+        [...guide.matchAll(/^#{2,3} (.+)$/gm)].map(([, heading]) =>
+          heading!
+            .toLowerCase()
+            .replace(/[^\p{L}\p{N} _-]/gu, "")
+            .replace(/ /g, "-"),
+        ),
+      );
+      for (const [, anchor] of guide.matchAll(/<a name="([^"]+)"><\/a>/g)) {
+        anchors.add(anchor!);
+      }
+      for (const section of T3_CONNECT_TROUBLESHOOTING_SECTIONS) {
+        expect(anchors, section).toContain(section);
+      }
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 });
 
 describe("ConnectReachability tailscale and edge probes", () => {

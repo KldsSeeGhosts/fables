@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Expo resolves its config before an Effect runtime exists.
+// oxlint-disable effecttsgo/node-builtin-import -- Expo resolves its config before an Effect runtime exists.
 import type { ExpoConfig } from "expo/config";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";

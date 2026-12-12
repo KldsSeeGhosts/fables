@@ -586,7 +586,7 @@ function UsageMeter({
     <span
       data-usage-meter-track
       className={cn(
-        "relative block h-1 rounded-full bg-(--usage-meter-track,color-mix(in_oklab,var(--contrast-muted-foreground)_20%,transparent))",
+        "relative block h-1 rounded-full bg-(--usage-meter-track,color-mix(in_oklab,var(--contrast-muted-foreground)_20%,transparent)) forced-colors:outline",
         className,
       )}
     >
@@ -594,6 +594,7 @@ function UsageMeter({
         <span
           className={cn(
             "absolute inset-y-0 left-0 rounded-full",
+            "forced-colors:bg-[Highlight]",
             tone === "error"
               ? "bg-error"
               : tone === "warning"

@@ -5,7 +5,6 @@ import {
   secretRequestDisplay,
   secretRequestFailureMessage,
   secretRequestInputs,
-  secretRequestLink,
   secretRequestPrivacyNote,
   secretRequestReasonParts,
   secretRequestReference,
@@ -87,7 +86,7 @@ export function SecretRequestCard(props: {
 const NO_SOURCES: ReadonlyArray<SecretRequestSource> = [];
 
 /** A label written as an environment variable name, the only kind worth repeating as a prefix. */
-const VARIABLE_NAME = /^[A-Z][A-Z0-9_]{1,47}$/;
+const VARIABLE_NAME = /^[A-Z_][A-Z0-9_]{0,47}$/;
 
 // A tooltip above the link would cover the reason being read, so it opens to the side instead.
 const TOOLTIP_ROOM_BELOW_PX = 48;
@@ -208,7 +207,6 @@ function PendingSecretRequestForm(props: {
       void send({ type: "reference", source, reference });
     }
   };
-  const link = secretRequestLink(item);
   const field = (input: SecretRequestInput, index: number, prefix?: string | null) => (
     <SecretRequestField
       key={input.key}
@@ -252,9 +250,16 @@ function PendingSecretRequestForm(props: {
     >
       <div className="flex min-h-9 min-w-0 items-center gap-2 px-2.5 pb-1">
         <KeyRoundIcon aria-hidden className="size-4 shrink-0 text-warning-foreground" />
-        <label htmlFor={inputId(0)} className="min-w-0 flex-1 text-label text-foreground">
-          {item.label}
-        </label>
+        {multiple ? (
+          <p className="min-w-0 flex-1 text-label wrap-anywhere text-foreground">{item.label}</p>
+        ) : (
+          <label
+            htmlFor={inputId(0)}
+            className="min-w-0 flex-1 text-label wrap-anywhere text-foreground"
+          >
+            {item.label}
+          </label>
+        )}
         <Tooltip>
           <TooltipTrigger
             render={
@@ -279,17 +284,12 @@ function PendingSecretRequestForm(props: {
       {/* Flat paints wells and secondary buttons with the composer fill, so this box takes the tray fill. */}
       <div className="flex min-w-0 flex-col gap-2.5 rounded-lg surface-composer px-2.5 pt-2 pb-2.5 in-data-[surface-style=flat]:[--composer-fill:var(--tray-fill)]">
         {reason.before !== "" || reason.link !== null ? (
-          <p className="min-w-0 px-1 text-body text-muted-foreground">
+          <p className="min-w-0 px-1 text-body wrap-anywhere whitespace-pre-line text-muted-foreground">
             {reason.before}
             {reason.link !== null ? (
               <HostLink href={reason.link.href} host={reason.link.host} />
             ) : null}
             {reason.after}
-          </p>
-        ) : null}
-        {reason.link === null && link !== null ? (
-          <p className="min-w-0 px-1 text-body">
-            <HostLink href={link.href} host={link.host} />
           </p>
         ) : null}
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -335,7 +335,7 @@ function PendingSecretRequestForm(props: {
             )}
           </div>
           {/* One group, so a narrow pane wraps both buttons together. */}
-          <div className="ms-auto flex shrink-0 items-center gap-1">
+          <div className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-1">
             {saveButton}
             <Button
               type="button"
@@ -437,7 +437,7 @@ function SecretRequestField(props: {
   if (props.label === undefined) return control;
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={props.id} className="text-label text-muted-foreground">
+      <label htmlFor={props.id} className="px-1 text-label wrap-anywhere text-muted-foreground">
         {props.label}
       </label>
       {control}

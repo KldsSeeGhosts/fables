@@ -3,9 +3,10 @@ import type { VoiceInputState } from "@t3tools/client-runtime/voice-input";
 import { useNavigate } from "@tanstack/react-router";
 import { speechModelDownloadPercent } from "@t3tools/shared/speech";
 import { msg, useGT, useMessages } from "gt-react";
-import { CircleAlertIcon, MicIcon } from "lucide-react";
+import { CircleAlertIcon, MicIcon, XIcon } from "lucide-react";
 import {
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type KeyboardEvent,
@@ -18,11 +19,20 @@ import {
   COMPOSER_PILL_SLOT_BUTTON_CLASS_NAME,
   COMPOSER_PILL_SLOT_BUTTON_UNAVAILABLE_CLASS_NAME,
 } from "./ComposerPrimaryActions";
+import { VoiceInputErrorPill } from "./VoiceInputErrorPill";
+import { VoiceLevelLine } from "./VoiceLevelLine";
+import { VoiceInputPill } from "./VoiceInputPill";
 import { contextMenuSourceOf } from "~/contextMenuSource";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { m, type MessageResolver } from "~/i18n/messages";
 import { readLocalApi } from "~/localApi";
 import { cn } from "~/lib/utils";
+import { useVoiceTranscriptionDestination } from "~/speech/useEnvironmentSpeechInput";
+import {
+  SILENT_LEVEL_HISTORY,
+  useRetainedVoiceInputSession,
+  useVoiceInputSessionActivity,
+} from "~/speech/voiceInputSession";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -66,6 +76,22 @@ export function resolveSpeechPresentation(
     case "post-processing":
       return { status: resolve(msg("Cleaning up…")), active: true };
   }
+}
+
+/** The recording-stop square, the same shape as the composer's Interrupt glyph. */
+export function StopGlyph() {
+  return (
+    <svg
+      width="12"
+      height="12"
+      viewBox="0 0 12 12"
+      fill="currentColor"
+      aria-hidden="true"
+      className="size-3 text-destructive"
+    >
+      <rect x="2" y="2" width="8" height="8" rx="1.5" />
+    </svg>
+  );
 }
 
 // Each bar reads the level a sample apart, so the three never move in lockstep, and the
@@ -160,25 +186,36 @@ function ComposerSpeechBars(props: { level: number; inPill: boolean }) {
  * or an alert. Clicking it starts, finishes, skips cleanup or retries; Esc and its context menu
  * cancel or dismiss. In the send pill it is one 32px slot; elsewhere a quiet icon button.
  */
-export function ComposerSpeechButton(props: {
-  inPill?: boolean;
+export type ComposerSpeechDictation = {
+  level: number;
+  recordingStartedAt?: number | null | undefined;
+  recordingLimitSeconds?: number | undefined;
+  onStop(): void;
+  onCancel(): void;
+  onSkipPostProcessing(): void;
+};
+
+type ComposerSpeechButtonProps = {
+  inPill?: boolean | undefined;
   state: VoiceInputState;
-  shortcutLabel?: string | null;
-  disabled?: boolean;
+  shortcutLabel?: string | null | undefined;
+  disabled?: boolean | undefined;
   /** Compact matches the `xs` buttons beside text-field editors. */
-  size?: "default" | "compact" | "round";
+  size?: "default" | "compact" | "round" | undefined;
   /** Set when voice input cannot start here yet: the mic shows dimmed and the tooltip says why. */
   unavailableReason?: string | null | undefined;
-  dictation: {
-    level: number;
-    recordingStartedAt?: number | null | undefined;
-    recordingLimitSeconds?: number | undefined;
-    onStop(): void;
-    onCancel(): void;
-    onSkipPostProcessing(): void;
-  };
+  /**
+   * Errors, a model download and transcript cleanup report in `ComposerSpeechNotice`, floating
+   * beside this control, so the control keeps one size in every state.
+   */
+  floatingStatus?: boolean | undefined;
+  /** A first-use model download in progress: the mic waits as a spinner until it ends. */
+  download?: DownloadProgress | undefined;
+  dictation: ComposerSpeechDictation;
   onStart(): void;
-}) {
+};
+
+export function ComposerSpeechButton(props: ComposerSpeechButtonProps) {
   const gt = useGT();
   const messages = useMessages();
   const navigate = useNavigate();
@@ -186,32 +223,48 @@ export function ComposerSpeechButton(props: {
   const { state, dictation } = props;
   const { phase } = state;
 
-  const unavailable = phase === "idle" ? (props.unavailableReason ?? null) : null;
-  const isError = phase === "error";
+  const download = props.download ?? null;
+  const downloading = phase === "idle" && download !== null;
+  const unavailable = phase === "idle" && !downloading ? (props.unavailableReason ?? null) : null;
+  const floatingError = phase === "error" && props.floatingStatus === true;
+  const isError = phase === "error" && !floatingError;
   const isRecording = phase === "recording";
-  const isBusy = phase === "preparing" || phase === "transcribing";
-  const isActive = phase !== "idle" && !isError;
+  const isBusy = phase === "preparing" || phase === "transcribing" || downloading;
+  const waitsForNotice = phase === "post-processing" && props.floatingStatus === true;
+  const isActive = downloading || (phase !== "idle" && phase !== "error");
   const openSettings = isError && state.errorAction === "settings";
   const errorMessage = state.error ?? gt`Voice input failed`;
+  const presentationState: VoiceInputState = downloading ? { ...state, phase: "preparing" } : state;
+  const downloadStatus = downloading
+    ? resolveSpeechPresentation(presentationState, download, messages).status
+    : null;
 
   const label = isRecording
     ? gt`Finish voice input`
-    : phase === "preparing"
-      ? gt`Preparing voice input`
-      : phase === "transcribing"
-        ? gt`Transcribing`
-        : phase === "post-processing"
-          ? gt`Skip post-processing`
-          : openSettings
-            ? gt`Open voice settings`
-            : isError
-              ? state.errorCode === "transcription-failed"
-                ? gt`Retry transcription`
-                : gt`Record again`
-              : gt`Start voice input`;
-  const showsShortcut = (phase === "idle" || isRecording) && !unavailable;
-  const cancelLabel = isError ? gt`Dismiss voice input error` : gt`Cancel voice input`;
+    : downloading
+      ? (downloadStatus ?? gt`Preparing voice input`)
+      : phase === "preparing"
+        ? gt`Preparing voice input`
+        : phase === "transcribing"
+          ? gt`Transcribing`
+          : phase === "post-processing"
+            ? props.floatingStatus
+              ? (resolveSpeechPresentation(state, null, messages).status ?? gt`Cleaning up…`)
+              : gt`Skip post-processing`
+            : openSettings
+              ? gt`Open voice settings`
+              : phase === "error"
+                ? state.errorCode === "transcription-failed"
+                  ? gt`Retry transcription`
+                  : floatingError
+                    ? gt`Start voice input`
+                    : gt`Record again`
+                : gt`Start voice input`;
+  const showsShortcut =
+    ((phase === "idle" && !downloading) || floatingError || isRecording) && !unavailable;
+  const cancelLabel = phase === "error" ? gt`Dismiss voice input error` : gt`Cancel voice input`;
 
+  const showsMic = (phase === "idle" && !downloading) || floatingError;
   const glyph = isRecording ? (
     <ComposerSpeechBars level={dictation.level} inPill={inPill} />
   ) : isError ? (
@@ -219,7 +272,7 @@ export function ComposerSpeechButton(props: {
       aria-hidden
       className={cn("text-destructive-foreground", inPill ? "size-3.5" : "size-4")}
     />
-  ) : phase === "idle" ? (
+  ) : showsMic ? (
     <MicIcon
       aria-hidden
       className={cn(
@@ -235,16 +288,22 @@ export function ComposerSpeechButton(props: {
   );
   const accessibilityProps = unavailable
     ? ({ "aria-disabled": true, "aria-label": unavailable } as const)
-    : isBusy
-      ? ({ "aria-disabled": true, "aria-label": label } as const)
+    : isBusy || waitsForNotice
+      ? ({ "aria-disabled": true, "aria-busy": true, "aria-label": label } as const)
       : { "aria-label": label };
   const onClick = () => {
     if (isRecording) dictation.onStop();
-    else if (phase === "post-processing") dictation.onSkipPostProcessing();
+    else if (phase === "post-processing" && !props.floatingStatus) dictation.onSkipPostProcessing();
     else if (openSettings) {
       dictation.onCancel();
       void navigate({ to: "/settings/voice" });
-    } else if ((phase === "idle" || isError) && !props.disabled && !unavailable) props.onStart();
+    } else if (
+      ((phase === "idle" && !downloading) || phase === "error") &&
+      !props.disabled &&
+      !unavailable
+    ) {
+      props.onStart();
+    }
   };
   // Right-click or long-press reaches cancel without a second button in the pill.
   const onContextMenu = async (event: MouseEvent) => {
@@ -263,7 +322,8 @@ export function ComposerSpeechButton(props: {
     if (clicked === "finish") dictation.onStop();
     else if (clicked === "cancel") dictation.onCancel();
   };
-  const disabled = ((phase === "idle" || isError) && props.disabled) || isBusy;
+  const disabled =
+    ((phase === "idle" || phase === "error") && props.disabled) || isBusy || waitsForNotice;
   // Focus on the mic itself keeps Esc meaningful wherever it sits, even without a window shortcut.
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Escape" || phase === "idle") return;
@@ -342,12 +402,237 @@ export function ComposerSpeechButton(props: {
       </SharedTooltipTrigger>
       {/* The button's name says what a click does; this says what is happening. */}
       <span role="status" className="sr-only">
-        {isError
-          ? errorMessage
-          : isBusy || phase === "post-processing"
-            ? resolveSpeechPresentation(state, null, messages).status
-            : ""}
+        {props.floatingStatus
+          ? ""
+          : isError
+            ? errorMessage
+            : isBusy || phase === "post-processing"
+              ? resolveSpeechPresentation(presentationState, download, messages).status
+              : ""}
       </span>
     </>
   );
+}
+
+type SpeechControlsProps = {
+  inPill?: boolean | undefined;
+  state: VoiceInputState;
+  shortcutLabel?: string | null | undefined;
+  disabled?: boolean | undefined;
+  /** Compact matches the `xs` buttons beside text-field editors. */
+  size?: "default" | "compact" | "round" | undefined;
+  /** Set when voice input cannot start here yet: the mic shows dimmed and the tooltip says why. */
+  unavailableReason?: string | null | undefined;
+  /**
+   * Errors, a model download and transcript cleanup report in `ComposerSpeechNotice`, floating
+   * beside this control, so the control keeps one size in every state.
+   */
+  floatingStatus?: boolean | undefined;
+  /** A first-use model download in progress: the mic waits as a spinner until it ends. */
+  download?: DownloadProgress | undefined;
+  /** The current microphone level when the caller already subscribes to dictation activity. */
+  level?: number | undefined;
+  recordingStartedAt?: number | null | undefined;
+  recordingLimitSeconds?: number | undefined;
+  onStart(): void;
+  onStop?: (() => void) | undefined;
+  onCancel?: (() => void) | undefined;
+  onSkipPostProcessing?: (() => void) | undefined;
+  /** KSG callers can keep passing the unified control's callback group. */
+  dictation?: ComposerSpeechDictation | undefined;
+};
+
+const noop = () => {};
+
+/** Every dictation state for one editor, rendered through KSG's single dictation control. */
+export function ComposerSpeechControls(props: SpeechControlsProps) {
+  const onStop = props.dictation?.onStop ?? props.onStop ?? noop;
+  const onCancel = props.dictation?.onCancel ?? props.onCancel ?? noop;
+  const onSkipPostProcessing =
+    props.dictation?.onSkipPostProcessing ?? props.onSkipPostProcessing ?? noop;
+  return (
+    <ComposerSpeechButton
+      inPill={props.inPill}
+      state={props.state}
+      shortcutLabel={props.shortcutLabel}
+      disabled={props.disabled}
+      size={props.size}
+      unavailableReason={props.unavailableReason}
+      floatingStatus={props.floatingStatus}
+      download={props.download}
+      dictation={{
+        level: props.level ?? props.dictation?.level ?? 0,
+        recordingStartedAt: props.recordingStartedAt ?? props.dictation?.recordingStartedAt,
+        recordingLimitSeconds:
+          props.recordingLimitSeconds ?? props.dictation?.recordingLimitSeconds,
+        onStop,
+        onCancel,
+        onSkipPostProcessing,
+      }}
+      onStart={props.onStart}
+    />
+  );
+}
+
+/** A first-use model download, reported where the mic sits until dictation can start. */
+function ComposerSpeechDownload(props: {
+  progress: NonNullable<DownloadProgress>;
+  onCancel(): void;
+}) {
+  const gt = useGT();
+  const messages = useMessages();
+  const { status } = resolveSpeechPresentation(
+    { phase: "preparing", error: null, errorAction: null },
+    props.progress,
+    messages,
+  );
+  return (
+    <VoiceInputPill>
+      <SharedTooltipTrigger
+        render={
+          <Button
+            type="button"
+            size="icon-sm-pill"
+            variant="ghost"
+            aria-label={gt`Cancel download`}
+            onPointerDown={keepFocus}
+            onClick={props.onCancel}
+            className="shrink-0"
+          />
+        }
+        label={gt`Cancel download`}
+      >
+        <XIcon />
+      </SharedTooltipTrigger>
+      <div role="status" className="flex min-w-0 items-center gap-2 pe-2.5">
+        <Spinner aria-hidden size="sm" tone="muted" className="shrink-0" />
+        <span className="min-w-0 truncate text-body text-muted-foreground">{status}</span>
+      </div>
+    </VoiceInputPill>
+  );
+}
+
+/**
+ * While a draft records, a full row of level bars stands in for its text. It subscribes to the
+ * level itself, so the editor around it does not re-render many times a second.
+ */
+export function ComposerDictationLevel(props: {
+  ownerKey: string;
+  live: boolean;
+  /** `row` fills an empty draft; `pill` is the short meter that floats above a draft with text. */
+  size?: "row" | "pill";
+}) {
+  const session = useRetainedVoiceInputSession(useVoiceTranscriptionDestination());
+  const { levels } = useVoiceInputSessionActivity(session, props.ownerKey);
+  // After Stop the bars hold their last shape, dimmed, until the transcript takes their place.
+  return (
+    <VoiceLevelLine
+      revision={levels}
+      history={session?.getLevelHistory() ?? SILENT_LEVEL_HISTORY}
+      fadeEdges
+      className={cn(
+        "text-foreground",
+        props.size === "pill" ? "h-5 w-40 shrink-0" : "h-8 w-full",
+        !props.live && "opacity-50",
+      )}
+    />
+  );
+}
+
+/**
+ * The level meter for a draft that already had text when dictation began. It floats above the
+ * composer, so the text stays readable while its transcript is on the way.
+ */
+export function ComposerDictationLevelPill(props: { ownerKey: string; live: boolean }) {
+  return (
+    // The capsule is translucent; this backs it so the conversation under it does not show through.
+    <div className="rounded-full bg-popover shadow-lg">
+      <VoiceInputPill>
+        <span className="flex items-center px-3">
+          <ComposerDictationLevel size="pill" ownerKey={props.ownerKey} live={props.live} />
+        </span>
+      </VoiceInputPill>
+    </div>
+  );
+}
+
+/**
+ * Silence is not a failure: its note is quiet and clears itself. True while `state` is that note,
+ * which `onDismiss` ends after a moment.
+ */
+export function useQuietNoSpeech(state: VoiceInputState, onDismiss: () => void): boolean {
+  const heardNothing = state.phase === "error" && state.errorCode === "no-speech";
+  const dismiss = useEffectEvent(onDismiss);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a timer clears the "no speech" note
+  useEffect(() => {
+    if (!heardNothing) return;
+    const timer = window.setTimeout(dismiss, 2_500);
+    return () => window.clearTimeout(timer);
+  }, [heardNothing]);
+  return heardNothing;
+}
+
+/**
+ * What dictation has to say while its control stays put: a failure and how to recover, a model
+ * download with its cancel, or transcript cleanup with Skip. Null when there is nothing to say.
+ */
+export function ComposerSpeechNotice(props: {
+  state: VoiceInputState;
+  download: DownloadProgress;
+  disabled?: boolean | undefined;
+  onStart(): void;
+  onCancel(): void;
+  onCancelDownload(): void;
+  onSkipPostProcessing(): void;
+}) {
+  const gt = useGT();
+  const messages = useMessages();
+  const { phase } = props.state;
+  const heardNothing = useQuietNoSpeech(props.state, props.onCancel);
+
+  const content =
+    phase === "idle" && props.download ? (
+      <ComposerSpeechDownload progress={props.download} onCancel={props.onCancelDownload} />
+    ) : heardNothing ? (
+      <VoiceInputPill>
+        <span role="status" className="px-3 text-body text-muted-foreground">
+          {gt`No speech heard`}
+        </span>
+      </VoiceInputPill>
+    ) : phase === "error" ? (
+      <VoiceInputErrorPill
+        error={props.state.error}
+        errorAction={props.state.errorAction}
+        errorCode={props.state.errorCode}
+        disabled={props.disabled ?? false}
+        cancelShortcutLabel="Esc"
+        onRetry={props.onStart}
+        onDismiss={props.onCancel}
+      />
+    ) : phase === "post-processing" ? (
+      <VoiceInputPill>
+        <div role="status" className="flex min-w-0 items-center gap-2 ps-3">
+          <Spinner aria-hidden size="sm" tone="muted" className="shrink-0" />
+          <span className="min-w-0 truncate text-body text-muted-foreground">
+            {resolveSpeechPresentation(props.state, null, messages).status}
+          </span>
+        </div>
+        <Button
+          type="button"
+          size="sm-pill"
+          variant="ghost"
+          onPointerDown={keepFocus}
+          onClick={props.onSkipPostProcessing}
+          className="shrink-0"
+        >
+          {gt({ context: "verb, skips cleaning up the transcript" })`Skip`}
+        </Button>
+      </VoiceInputPill>
+    ) : null;
+  // The capsules are translucent; this backs them so text under the notice does not show through.
+  return content ? (
+    <div className="absolute end-0 bottom-full z-20 mb-2 w-max max-w-[min(22rem,100%)] rounded-full bg-popover shadow-lg">
+      {content}
+    </div>
+  ) : null;
 }

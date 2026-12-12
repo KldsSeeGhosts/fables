@@ -1,5 +1,5 @@
-// @effect-diagnostics nodeBuiltinImport:off
-// @effect-diagnostics globalTimers:off
+// oxlint-disable effecttsgo/node-builtin-import -- the launcher must survive unloadable server versions, so it uses Node built-ins without Effect
+// oxlint-disable effecttsgo/global-timers -- the launcher has no Effect runtime; its kill grace, lock retries and polls are plain timers
 // The launcher must survive unloadable server versions; use Node built-ins without Effect.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
@@ -426,10 +426,10 @@ const DB_BACKUP_AMBIGUOUS_REASON = "db-backup-ambiguous";
 const DB_BACKUP_CONFLICT_REASON = "db-backup-conflict";
 const WINDOWS_TARGET_CONFLICT_SUFFIXES = ["-wal", DB_ROLLBACK_JOURNAL_SUFFIX] as const;
 
-// @effect-diagnostics-next-line extendsNativeError:off - the standalone launcher loads no Effect runtime; this is a local control-flow type.
+// oxlint-disable-next-line effecttsgo/extends-native-error -- the standalone launcher loads no Effect runtime; this is a local control-flow type.
 class DatabaseLayoutConflictError extends Error {}
 
-// @effect-diagnostics-next-line extendsNativeError:off - the standalone launcher loads no Effect runtime; this is a local control-flow type.
+// oxlint-disable-next-line effecttsgo/extends-native-error -- the standalone launcher loads no Effect runtime; this is a local control-flow type.
 class DatabaseBackupProvenanceError extends Error {}
 
 const isBackupRefusal = (cause: unknown) =>

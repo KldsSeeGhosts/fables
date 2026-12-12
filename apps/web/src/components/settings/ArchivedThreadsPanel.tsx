@@ -365,10 +365,9 @@ export function ArchivedThreadsPanel() {
     );
   };
 
+  const empty = allArchivedGroups.length === 0 && !isLoadingArchive && !archiveError;
   return (
-    <SettingsPageContainer
-      centered={allArchivedGroups.length === 0 && !isLoadingArchive && !archiveError}
-    >
+    <SettingsPageContainer className={empty ? "min-h-full" : ""}>
       {allArchivedGroups.length > 0 ? (
         <SettingsToolbar>
           <SettingsSearchField
@@ -405,8 +404,14 @@ export function ArchivedThreadsPanel() {
             />
           )}
         </SettingsSection>
-      ) : allArchivedGroups.length === 0 ? (
-        <section id={searchableSetting("archive").id} tabIndex={-1} className="pt-19">
+      ) : empty ? (
+        <SettingsSection
+          id={searchableSetting("archive").id}
+          title={searchableSetting("archive").title}
+          hideTitle
+          variant="plain"
+          className="flex flex-1 flex-col justify-center pt-20"
+        >
           <SettingsEmptyState
             icon={<ArchiveIcon />}
             title={gt`No archived threads`}
@@ -425,7 +430,7 @@ export function ArchivedThreadsPanel() {
               />
             </SettingsEmptyTiles>
           </SettingsEmptyState>
-        </section>
+        </SettingsSection>
       ) : (
         archivedGroups.map(({ key, project, title, firstRow, threads: projectThreads }, index) => (
           <SettingsSection

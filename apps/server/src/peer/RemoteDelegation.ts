@@ -1109,6 +1109,7 @@ const make = Effect.gen(function* () {
         }).pipe(
           Effect.mapError(
             () =>
+              // oxlint-disable-next-line t3code/require-error-cause -- MCP wire failure with no cause field; agents receive only this safe detail
               new OrchestratorMcpFailure({
                 code: "invalid_request",
                 message: "The linked Solo launch arguments exceed the supported limits.",
@@ -1160,6 +1161,7 @@ const make = Effect.gen(function* () {
       const parent = yield* threads.getThreadRecords(scope.thread.threadId, ["runs"]).pipe(
         Effect.mapError(
           () =>
+            // oxlint-disable-next-line t3code/require-error-cause -- MCP wire failure with no cause field; any failed read is reported as thread not found
             new OrchestratorMcpFailure({
               code: "thread_not_found",
               message: "The calling thread was not found.",
@@ -1247,43 +1249,49 @@ const make = Effect.gen(function* () {
           });
         }
       }
-      const lineage =
-        input.restartFromClientRequestId === undefined
-          ? undefined
-          : yield* Effect.gen(function* () {
-              const invalidRestart = new OrchestratorMcpFailure({
-                code: "invalid_request",
-                message:
-                  "Use a new key and a different host with worktree isolation to restart an accepted Solo for the same Duet project.",
-              });
-              if (
-                scopedDuet === undefined ||
-                isolation !== "worktree" ||
-                key === input.restartFromClientRequestId
-              )
-                return yield* invalidRestart;
-              const previous = yield* soloJournal.findIntent(
-                scopedDuet.id,
-                input.restartFromClientRequestId!,
-              );
-              if (previous === undefined || previous.status === "refused")
-                return yield* invalidRestart;
-              const { intent, receipt } = yield* soloJournal.getIntent(previous.commandId);
-              if (
-                receipt === null ||
-                intent.sourceProjectId !== duetProjectId ||
-                intent.environmentId === target.environmentId
-              )
-                return yield* invalidRestart;
-              return {
-                assignmentId: intent.lineage?.assignmentId ?? receipt.threadId,
-                previous: {
-                  environmentId: intent.environmentId,
-                  threadId: receipt.threadId,
-                  runId: receipt.runId,
-                },
-              };
-            });
+      let lineage:
+        | {
+            readonly assignmentId: ThreadId;
+            readonly previous: {
+              readonly environmentId: EnvironmentId;
+              readonly threadId: ThreadId;
+              readonly runId: RunId | null;
+            };
+          }
+        | undefined;
+      if (input.restartFromClientRequestId !== undefined) {
+        const invalidRestart = new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message:
+            "Use a new key and a different host with worktree isolation to restart an accepted Solo for the same Duet project.",
+        });
+        if (
+          scopedDuet === undefined ||
+          isolation !== "worktree" ||
+          key === input.restartFromClientRequestId
+        )
+          return yield* invalidRestart;
+        const previous = yield* soloJournal.findIntent(
+          scopedDuet.id,
+          input.restartFromClientRequestId,
+        );
+        if (previous === undefined || previous.status === "refused") return yield* invalidRestart;
+        const { intent, receipt } = yield* soloJournal.getIntent(previous.commandId);
+        if (
+          receipt === null ||
+          intent.sourceProjectId !== duetProjectId ||
+          intent.environmentId === target.environmentId
+        )
+          return yield* invalidRestart;
+        lineage = {
+          assignmentId: intent.lineage?.assignmentId ?? receipt.threadId,
+          previous: {
+            environmentId: intent.environmentId,
+            threadId: receipt.threadId,
+            runId: receipt.runId,
+          },
+        };
+      }
       const sourceCheckout =
         duetProjectId === undefined ? undefined : yield* readSourceCheckout(duetProjectId);
       const repositoryMatch =
@@ -1435,6 +1443,7 @@ const make = Effect.gen(function* () {
                       Effect.timeout("2 seconds"),
                       Effect.mapError(
                         () =>
+                          // oxlint-disable-next-line t3code/require-error-cause -- MCP wire failure with no cause field; agents receive only this safe detail
                           new OrchestratorMcpFailure({
                             code: "invalid_request",
                             message:
@@ -1455,6 +1464,7 @@ const make = Effect.gen(function* () {
             }).pipe(
               Effect.mapError(
                 () =>
+                  // oxlint-disable-next-line t3code/require-error-cause -- MCP wire failure with no cause field; agents receive only this safe detail
                   new OrchestratorMcpFailure({
                     code: "invalid_request",
                     message: "The linked Solo launch arguments exceed the supported limits.",

@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- simulate a worker that stops responding to resize requests.
 import * as NodeWorkerThreads from "node:worker_threads";
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";

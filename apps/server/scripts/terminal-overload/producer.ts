@@ -15,7 +15,7 @@ if (process.argv[2] === "echo") {
   let written = 0;
   for (let tick = 1; tick <= ticks; tick++) {
     await new Promise<void>((resolve) =>
-      // @effect-diagnostics-next-line globalTimers:off -- The fixture's independent process owns its write cadence.
+      // oxlint-disable-next-line effecttsgo/global-timers -- The fixture's independent process owns its write cadence.
       setTimeout(resolve, Math.max(0, start + tick * 10 - performance.now())),
     );
     const target = Math.floor((tick * rate) / 100 / line.length) * line.length;

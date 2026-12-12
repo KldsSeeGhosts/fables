@@ -34,6 +34,8 @@ const nightlyMigrations = [
   [158, "WorkflowRunResultPreviews"],
   [159, "DropCommandReceiptSequenceIndex"],
   [160, "StripStoredToolOutputImageBytes"],
+  [161, "RefreshLinkLabelSearchText"],
+  [162, "ScheduledTaskGateScript"],
 ] as const;
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);

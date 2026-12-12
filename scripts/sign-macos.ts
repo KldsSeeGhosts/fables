@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - electron-builder calls this hook as a plain async function.
+// oxlint-disable effecttsgo/node-builtin-import -- electron-builder calls this hook as a plain async function.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeUtil from "node:util";
 

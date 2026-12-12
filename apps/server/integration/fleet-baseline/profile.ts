@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Inspect query plans on the closed disposable database.
 import * as NodeSqlite from "node:sqlite";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
