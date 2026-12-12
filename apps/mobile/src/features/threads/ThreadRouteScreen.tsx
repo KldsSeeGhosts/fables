@@ -75,7 +75,10 @@ import { connectionRetryLabel } from "./floating-working-status";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useThreadShell } from "../../state/entities";
 import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
-import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
+import {
+  NativeWorkspaceInspectorContext,
+  NativeWorkspaceTabActivityContext,
+} from "../../native/v5-workspace-context";
 import { connectionTone } from "../connection/connectionTone";
 import { runtimeConnectionErrorText } from "../connection/environmentStatusText";
 import { useRetryEnvironment } from "../connection/useRetryEnvironment";
@@ -108,6 +111,7 @@ import { NewTaskDraftRouteScreen, type NewTaskDraftRouteParams } from "./NewTask
 import { GitOverviewSheet } from "./git/GitOverviewSheet";
 import type { DuetDetailsInspector, DuetDetailsPage } from "../captains/CaptainBriefSheet";
 import { ThreadAgentsSheet, useThreadHasSubagents } from "./ThreadAgentsSheet";
+import { threadAgentsInspectorVisible } from "./threadAgentsPresentation";
 import { useHardwareKeyboardCommand } from "../keyboard/hardwareKeyboardCommands";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useSelectedThreadGitActions } from "../../state/use-selected-thread-git-actions";
@@ -1786,7 +1790,16 @@ function ThreadAgentsInspectorWhileVisible(props: {
 }) {
   const { panes } = useWorkspacePaneState();
   const closeInspectorSheet = use(InspectorSheetContext);
-  if (!props.active || (!panes.auxiliaryPaneVisible && closeInspectorSheet === null)) return null;
+  const nativeInspector = use(NativeWorkspaceInspectorContext);
+  if (
+    !threadAgentsInspectorVisible({
+      active: props.active,
+      adaptsInNativeSplit: nativeInspector.adaptsInNativeSplit === true,
+      auxiliaryPaneVisible: panes.auxiliaryPaneVisible,
+      sheetPresentation: closeInspectorSheet !== null,
+    })
+  )
+    return null;
   return (
     <ThreadAgentsSheet
       presentation="inspector"

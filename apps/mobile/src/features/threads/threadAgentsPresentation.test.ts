@@ -18,6 +18,7 @@ import {
   resolveSubagentRowPresentation,
   resolveThreadAgentsPillSegment,
   threadAgentRoster,
+  threadAgentsInspectorVisible,
   workflowRail,
 } from "./threadAgentsPresentation";
 
@@ -69,6 +70,49 @@ describe("resolveThreadAgentsPillSegment", () => {
     expect(segment?.label).toBe("1/2");
     expect(segment?.tint).toBeUndefined();
   });
+});
+
+it("keeps a native adaptive Agents pane mounted while UIKit finishes closing it", () => {
+  expect(
+    threadAgentsInspectorVisible({
+      active: true,
+      adaptsInNativeSplit: true,
+      auxiliaryPaneVisible: false,
+      sheetPresentation: false,
+    }),
+  ).toBe(true);
+  expect(
+    threadAgentsInspectorVisible({
+      active: true,
+      adaptsInNativeSplit: false,
+      auxiliaryPaneVisible: false,
+      sheetPresentation: false,
+    }),
+  ).toBe(false);
+  expect(
+    threadAgentsInspectorVisible({
+      active: true,
+      adaptsInNativeSplit: false,
+      auxiliaryPaneVisible: true,
+      sheetPresentation: false,
+    }),
+  ).toBe(true);
+  expect(
+    threadAgentsInspectorVisible({
+      active: true,
+      adaptsInNativeSplit: false,
+      auxiliaryPaneVisible: false,
+      sheetPresentation: true,
+    }),
+  ).toBe(true);
+  expect(
+    threadAgentsInspectorVisible({
+      active: false,
+      adaptsInNativeSplit: true,
+      auxiliaryPaneVisible: true,
+      sheetPresentation: true,
+    }),
+  ).toBe(false);
 });
 
 it("opens the same Duet details from the header and Agents routes, including a standalone fallback", () => {

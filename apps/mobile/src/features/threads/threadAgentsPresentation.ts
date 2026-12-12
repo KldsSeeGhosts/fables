@@ -45,6 +45,18 @@ export interface DuetSolosCounts {
   readonly needsInput: number;
 }
 
+export function threadAgentsInspectorVisible(input: {
+  readonly active: boolean;
+  readonly adaptsInNativeSplit: boolean;
+  readonly auxiliaryPaneVisible: boolean;
+  readonly sheetPresentation: boolean;
+}): boolean {
+  return (
+    input.active &&
+    (input.adaptsInNativeSplit || input.auxiliaryPaneVisible || input.sheetPresentation)
+  );
+}
+
 export function resolveThreadAgentsPillSegment(
   input: {
     readonly turn: ThreadTurnSubagents | null;
