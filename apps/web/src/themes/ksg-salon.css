@@ -5,18 +5,17 @@ html:root[data-theme-id="ksg-salon"] {
   --duet-hairline: #e3e1f2;
   --duet-row-active: #e2def7;
   --duet-sidebar-border: #e6e4f3;
-  --duet-chrome-icon: #55536f;
-  --duet-user-bubble: #dfd9fa;
-  --duet-user-bubble-foreground: #1b1840;
+  --duet-chrome-icon: #535f7b;
+  --duet-user-bubble: #e1e4ff;
+  --duet-user-bubble-foreground: #1d223b;
   --duet-user-bubble-chip-tint: #000000;
-  --duet-assistant-bubble: #ecebf6;
   --duet-ready: #1e7d2c;
   --duet-ready-text: #1d7a2b;
   --duet-needs-input: #9f7832;
   --duet-needs-input-ring: #a98546;
   --duet-working: #6c5fe0;
   --duet-link: #3b55c4;
-  --duet-meta: #55536f;
+  --duet-meta: #535f7b;
   --chat-link-foreground: var(--duet-link);
   --chat-muted-foreground: var(--duet-meta);
   --duet-quiet-pill-foreground: #38365a;
@@ -30,7 +29,7 @@ html:root[data-theme-id="ksg-salon"] {
   --duet-panel-fill: #fbfbfe;
   --duet-panel-border: #e1dff0;
   --duet-panel-shadow: 0 1px 2px rgb(20 18 60 / 5%), 0 10px 28px -14px rgb(40 30 120 / 18%);
-  --duet-details-popover-muted: #55536f;
+  --duet-details-popover-muted: #535f7b;
   --duet-composer-fill: #fbfbfe;
   --duet-overview-fill: #fbfbfe;
   --duet-details-tray-fill: #eeedf8;
@@ -42,7 +41,7 @@ html:root[data-theme-id="ksg-salon"] {
      its scaled pixels into LED dots. Veils are the share of the surface colour laid over
      it: deep enough that text holds 4.5:1 over the aurora's brightest band. */
   --fables-sky-art: url("../assets/fables-sky/sky-light.png");
-  --fables-sky-ink: #f6f6fc;
+  --fables-sky-ink: #fcfdff;
   --fables-sky-width: max(1920px, 100vw, 100dvh * 16 / 9);
   --fables-sky-dot: calc(var(--fables-sky-width) / 480);
   --fables-sky-glow: #5b4fd0;
@@ -50,7 +49,13 @@ html:root[data-theme-id="ksg-salon"] {
   --fables-veil-header: 74%;
   --fables-veil-header-fade: 0.5;
   --fables-veil-thread: 86%;
+  --fables-veil-thread-edge: 88%;
+  --fables-veil-thread-center: 94%;
   --fables-veil-sidebar: 86%;
+  --fables-day-edge: #dceaff;
+  --fables-day-reading: #fcfdff;
+  --fables-day-text: #1d223b;
+  --fables-day-secondary: #535f7b;
   --fables-sky-image:
     linear-gradient(90deg, var(--fables-sky-ink) 1px, transparent 0),
     linear-gradient(0deg, var(--fables-sky-ink) 1px, transparent 0), var(--fables-sky-art);
@@ -67,10 +72,9 @@ html:root[data-theme-id="ksg-salon"] {
     --duet-track: #1a1840;
     --duet-hairline: #1b1936;
     --duet-row-active: #231f52;
-    --duet-user-bubble: #2a2463;
+    --duet-user-bubble: #111027ec;
     --duet-user-bubble-foreground: #f1f0ff;
     --duet-user-bubble-chip-tint: #ffffff;
-    --duet-assistant-bubble: #121029;
     --duet-ready: #57b565;
     --duet-ready-text: var(--duet-ready);
     --duet-needs-input: #e3b866;
@@ -110,6 +114,8 @@ html:root[data-theme-id="ksg-salon"] {
       --fables-veil-header: 92%;
       --fables-veil-header-fade: 1;
       --fables-veil-thread: 97%;
+      --fables-veil-thread-edge: 96%;
+      --fables-veil-thread-center: 98%;
       --fables-veil-sidebar: 96%;
     }
   }
@@ -156,6 +162,32 @@ html:root[data-theme-id="ksg-salon"] {
         & > * {
           image-rendering: auto;
         }
+      }
+    }
+  }
+
+  [data-chat-column]:not([data-chat-hero-layout]) {
+    @variant light {
+      --fables-veil: linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--fables-day-edge) var(--fables-veil-thread-edge), transparent),
+        color-mix(in srgb, var(--fables-day-edge) var(--fables-veil-thread-edge), transparent)
+          max(2rem, calc(50% - (var(--chat-content-max-width) / 2) - 2rem)),
+        color-mix(in srgb, var(--fables-day-reading) var(--fables-veil-thread-center), transparent)
+          max(4rem, calc(50% - (var(--chat-content-max-width) / 2))),
+        color-mix(in srgb, var(--fables-day-reading) var(--fables-veil-thread-center), transparent)
+          min(calc(100% - 4rem), calc(50% + (var(--chat-content-max-width) / 2))),
+        color-mix(in srgb, var(--fables-day-edge) var(--fables-veil-thread-edge), transparent)
+          min(calc(100% - 2rem), calc(50% + (var(--chat-content-max-width) / 2) + 2rem)),
+        color-mix(in srgb, var(--fables-day-edge) var(--fables-veil-thread-edge), transparent)
+      );
+
+      & .messages-timeline-scroll {
+        --foreground: var(--fables-day-text);
+        --contrast-foreground: var(--fables-day-text);
+        --muted-foreground: var(--fables-day-secondary);
+        --contrast-muted-foreground: var(--fables-day-secondary);
+        color: var(--fables-day-text);
       }
     }
   }
@@ -222,7 +254,18 @@ html:root[data-theme-id="ksg-salon"] {
   }
 
   [data-chat-bubbles] .duet-user-bubble {
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fables-sky-glow) 18%, transparent);
+    --bubble-fill: linear-gradient(100deg, #e1e4ff, #edf3ff);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fables-sky-glow) 10%, transparent);
+  }
+
+  @variant dark {
+    [data-chat-bubbles] .duet-user-bubble {
+      --bubble-fill: linear-gradient(100deg, #887bec40, #7187fa0c), #111027ec;
+      box-shadow:
+        inset 0 0 0 1px color-mix(in srgb, var(--fables-sky-glow) 18%, transparent),
+        inset 0 -14px 22px -16px #7864ff8c,
+        inset 0 1px 0 #ffffff0a;
+    }
   }
 
   [data-chat-composer-main-surface] {
@@ -241,9 +284,6 @@ html:root[data-theme-id="ksg-salon"] {
 /* Duet's header is opaque so messages hide under it. It repeats the column's pinned sky,
    so the two read as one surface; Classic's header is already see-through. */
 html:root[data-theme-id="ksg-salon"][data-app-shell="duet"] [data-chat-column] [data-chat-header] {
-  --fables-veil: linear-gradient(
-    color-mix(in srgb, var(--background) var(--fables-veil-thread), transparent) 0 0
-  );
   background-image: var(--fables-veil), var(--fables-sky-image);
   background-size: var(--fables-sky-size);
   background-position: var(--fables-sky-position);

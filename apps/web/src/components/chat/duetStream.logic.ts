@@ -294,7 +294,7 @@ const inlineThreadLinkCaches = new WeakMap<ReadonlyMap<string, string>, Map<stri
 
 /**
  * Rewrites thread links as ordinary inline links for the channel stream. Their click is handled
- * by the assistant bubble, so they never become chips inside a Duet reply.
+ * by the assistant row, so they never become chips inside a Duet reply.
  */
 export function inlineDuetThreadLinks(
   markdown: string,

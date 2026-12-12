@@ -1374,7 +1374,7 @@ const KSG_SALON_THEME: ThemeDefinition = {
   label: "KSG Salon",
   appearance: "light",
   colors: {
-    canvas: "#f6f6fc",
+    canvas: "#fcfdff",
     chrome: "#f3f2fb",
     toolbar: "#f6f6fc",
     toolbarForeground: "#1d223b",
@@ -1506,7 +1506,7 @@ const KSG_SALON_THEME: ThemeDefinition = {
     chromeUsesCanvas: true,
     duet: {
       light: {
-        background: "#f6f6fc",
+        background: "#fcfdff",
         sidebar: "#f3f2fb",
         foreground: "#1d223b",
         muted: "#535f7b",

@@ -1,45 +1,26 @@
-import { converter } from "culori/fn";
 import { BUILT_IN_THEME_IDS } from "@t3tools/shared/themePalettes";
-import { expect, it } from "vite-plus/test";
+import type { ReactNode } from "react";
+import { expect, it, vi } from "vite-plus/test";
+import { cdp, page } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { applyThemePalette } from "~/themePalette";
+import {
+  captureElementPixels,
+  compositeChannels,
+  contrastRatio,
+  cssChannels,
+  cssRgbChannels,
+  relativeLuminance,
+  samplePaintedPixels,
+  type PaintedPixels,
+  type RgbChannels,
+  type RgbaChannels,
+} from "../../../test/paintedContrast";
 import { render } from "../../../test/render";
 import { ContextChip, ContextChipLabel } from "../ContextChip";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 
-const toRgb = converter("rgb");
-
-function channels(color: string): number[] {
-  const rgb = toRgb(color)!;
-  return [rgb.r, rgb.g, rgb.b].map((channel) => channel * 255);
-}
-
-function contrast(first: readonly number[], second: readonly number[]): number {
-  const luminance = (rgb: readonly number[]) => {
-    const [r, g, b] = rgb.map((channel) => {
-      const srgb = Math.min(1, Math.max(0, channel / 255));
-      return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
-    });
-    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-  };
-  const [high, low] = [luminance(first), luminance(second)].sort((a, b) => b - a);
-  return (high! + 0.05) / (low! + 0.05);
-}
-
-/** The bubble's painted fill, read through a probe so gradients and vars resolve. */
-function fillOf(bubble: Element, variable = "--bubble-fill"): number[] {
-  const probe = document.createElement("div");
-  probe.style.backgroundColor = `var(${variable})`;
-  bubble.append(probe);
-  try {
-    return channels(getComputedStyle(probe).backgroundColor);
-  } finally {
-    probe.remove();
-  }
-}
-
-/** Restores the default theme when the test that switched it ends. */
 function themeSwitch(): Disposable {
   return {
     [Symbol.dispose]() {
@@ -49,74 +30,323 @@ function themeSwitch(): Disposable {
   };
 }
 
-function Bubble(props: { readonly kind: "user" | "assistant" }) {
+function Bubble() {
   return (
-    <div
-      data-bubble-kind={props.kind}
-      className={
-        props.kind === "user" ? "surface-bubble duet-user-bubble" : "duet-assistant-bubble"
-      }
-      style={
-        props.kind === "assistant" ? { background: "var(--duet-assistant-bubble)" } : undefined
-      }
-    >
+    <div className="surface-bubble duet-user-bubble" data-user-message-bubble="">
       <div className="chat-markdown">
         <p>
-          Review PR{" "}
-          <ContextChip kind="pr-open" render={<button type="button" />}>
+          <span data-bubble-body>Body copy.</span> Review PR{" "}
+          <ContextChip kind="pr-open">
             <PullRequestGlyph.pullRequest />
-            <ContextChipLabel>#36</ContextChipLabel>
+            <ContextChipLabel>#123</ContextChipLabel>
           </ContextChip>{" "}
-          and <a href="https://example.com">the notes</a> with <code>vp test</code>.
+          with <a href="https://example.com">a link</a> and <code>inline code</code>.
         </p>
-        <blockquote>
-          <p>A quoted line</p>
-        </blockquote>
+        <blockquote>Quoted guidance stays readable.</blockquote>
       </div>
     </div>
   );
 }
 
+function ChatFixture({ children }: { readonly children: ReactNode }) {
+  return (
+    <div data-chat-column="" className="min-h-[520px]">
+      <div className="messages-timeline-scroll h-full">
+        <div data-chat-bubbles="">
+          <style>{"* { transition: none !important; }"}</style>
+          <div className="chat-content-lane py-6">{children}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function fillSamplesOf(bubble: HTMLElement, fills: readonly RgbChannels[]) {
+  const chip = bubble.querySelector<HTMLElement>('[data-slot="context-chip"]')!;
+  const label = chip.querySelector<HTMLElement>('[data-slot="context-chip-label"]')!;
+  const icon = chip.querySelector("svg")!;
+  const code = bubble.querySelector<HTMLElement>("code")!;
+  const entries = [
+    ["body", bubble.querySelector<HTMLElement>("[data-bubble-body]")!, undefined],
+    ["PR label", label, chip],
+    ["PR icon", icon, chip],
+    ["link", bubble.querySelector<HTMLElement>("a")!, undefined],
+    ["code", code, code],
+    ["quote", bubble.querySelector<HTMLElement>("blockquote")!, undefined],
+  ] as const;
+  return entries.map(([part, element, surfaceElement]) => {
+    const ink = cssRgbChannels(getComputedStyle(element).color);
+    const overlay = surfaceElement
+      ? cssChannels(getComputedStyle(surfaceElement).backgroundColor)
+      : undefined;
+    const ratios = fills.map((fill) =>
+      contrastRatio(ink, overlay ? compositeChannels(overlay, fill) : fill),
+    );
+    return [part, Math.min(...ratios)] as const;
+  });
+}
+
 // Salon's rust user bubble once drew PR references in their green state tone.
 it.each(["system", ...BUILT_IN_THEME_IDS])(
-  "keeps PR references, links and code readable on both bubbles in %s",
+  "keeps body text, PR references, links and code readable on the user bubble in %s",
   async (theme) => {
     using _theme = themeSwitch();
     await using screen = await render(
-      <div data-chat-bubbles="">
-        {/* Theme switches would otherwise be read mid colour transition. */}
-        <style>{"* { transition: none !important; }"}</style>
-        <Bubble kind="user" />
-        <Bubble kind="assistant" />
-      </div>,
+      <ChatFixture>
+        <Bubble />
+        <div
+          aria-hidden
+          data-bubble-swatch
+          className="surface-bubble duet-user-bubble mt-4 h-21 w-80"
+        />
+      </ChatFixture>,
     );
+    void screen;
+    const bubble = document.querySelector<HTMLElement>(".duet-user-bubble")!;
+    const swatch = document.querySelector<HTMLElement>("[data-bubble-swatch]")!;
     for (const appearance of ["light", "dark"] as const) {
       document.documentElement.classList.toggle("dark", appearance === "dark");
       applyThemePalette(theme, appearance);
-      for (const kind of ["user", "assistant"] as const) {
-        const bubble = screen.container.querySelector(`[data-bubble-kind="${kind}"]`)!;
-        const fill =
-          kind === "user" ? fillOf(bubble) : channels(getComputedStyle(bubble).backgroundColor);
-        const where = `${theme} ${appearance} ${kind}`;
-        const chip = bubble.querySelector<HTMLElement>('[data-slot="context-chip"]')!;
-        const label = chip.querySelector('[data-slot="context-chip-label"]')!;
-        const icon = chip.querySelector("svg")!;
-        for (const [part, element] of [
-          ["PR label", label],
-          ["PR icon", icon],
-          ["link", bubble.querySelector("a")!],
-          ["code", bubble.querySelector("code")!],
-          ["quote", bubble.querySelector("blockquote")!],
-        ] as const) {
-          const ink = channels(getComputedStyle(element).color);
-          expect(contrast(ink, fill), `${where} ${part}`).toBeGreaterThanOrEqual(4.5);
-        }
-        if (kind === "user") {
-          const chipFill = channels(getComputedStyle(chip).backgroundColor);
-          const labelInk = channels(getComputedStyle(label).color);
-          expect(contrast(labelInk, chipFill), `${where} PR chip fill`).toBeGreaterThanOrEqual(4.5);
-        }
+      const painted = await captureElementPixels(swatch);
+      const fills = samplePaintedPixels(painted, [
+        [0.12, 0.25],
+        [0.5, 0.25],
+        [0.88, 0.25],
+        [0.12, 0.55],
+        [0.5, 0.55],
+        [0.88, 0.55],
+        [0.12, 0.85],
+        [0.5, 0.85],
+        [0.88, 0.85],
+      ]);
+      const where = `${theme} ${appearance}`;
+      for (const [part, ratio] of fillSamplesOf(bubble, fills)) {
+        expect(ratio, `${where} ${part}`).toBeGreaterThanOrEqual(4.5);
       }
     }
   },
 );
+
+function AssistantProbe() {
+  return (
+    <ChatFixture>
+      <div data-assistant-probe="" className="duet-assistant-prose invisible">
+        <div className="chat-markdown">
+          <p>
+            <span data-assistant-body>Agent body copy</span> with{" "}
+            <a data-assistant-link href="https://example.com">
+              a link
+            </a>
+            , <code data-assistant-code>inline code</code>
+            <code
+              aria-hidden
+              data-assistant-code-swatch=""
+              className="inline-block h-5 w-16"
+            /> and{" "}
+            <ContextChip kind="pr-open">
+              <PullRequestGlyph.pullRequest />
+              <ContextChipLabel>#123</ContextChipLabel>
+            </ContextChip>
+            .
+          </p>
+          <blockquote data-assistant-quote>Quoted guidance stays readable.</blockquote>
+        </div>
+        <div className="mt-1 flex items-center gap-2">
+          <p
+            data-assistant-timestamp
+            className="font-medium text-xs text-(--chat-muted-foreground) tabular-nums"
+          >
+            10:42 PM
+          </p>
+        </div>
+      </div>
+    </ChatFixture>
+  );
+}
+
+function minimumContrastInRegion(
+  pixels: PaintedPixels,
+  outer: DOMRect,
+  region: DOMRect,
+  ink: RgbChannels,
+  overlay?: RgbaChannels,
+): number {
+  const scaleX = pixels.width / outer.width;
+  const scaleY = pixels.height / outer.height;
+  const left = Math.max(0, Math.floor((region.left - outer.left) * scaleX));
+  const top = Math.max(0, Math.floor((region.top - outer.top) * scaleY));
+  const right = Math.min(pixels.width, Math.ceil((region.right - outer.left) * scaleX));
+  const bottom = Math.min(pixels.height, Math.ceil((region.bottom - outer.top) * scaleY));
+  const ratios = new Map<number, number>();
+  let count = 0;
+  let minimum = Infinity;
+  for (let y = top; y < bottom; y += 1) {
+    for (let x = left; x < right; x += 1) {
+      const offset = (y * pixels.width + x) * 4;
+      const red = pixels.data[offset]!;
+      const green = pixels.data[offset + 1]!;
+      const blue = pixels.data[offset + 2]!;
+      const key = (red << 16) | (green << 8) | blue;
+      let ratio = ratios.get(key);
+      if (ratio === undefined) {
+        const backdrop = [red, green, blue] as const;
+        ratio = contrastRatio(ink, overlay ? compositeChannels(overlay, backdrop) : backdrop);
+        ratios.set(key, ratio);
+      }
+      minimum = Math.min(minimum, ratio);
+      count += 1;
+    }
+  }
+  if (count === 0) throw new Error("Contrast region had no painted pixels");
+  return minimum;
+}
+
+async function expectAssistantReadability(appearance: "light" | "dark") {
+  const column = document.querySelector<HTMLElement>("[data-chat-column]")!;
+  const probe = document.querySelector<HTMLElement>("[data-assistant-probe]")!;
+  expect(getComputedStyle(column).backgroundImage).toContain("linear-gradient");
+  const backdrop = await captureElementPixels(column);
+  probe.style.visibility = "visible";
+  const outer = column.getBoundingClientRect();
+  const bodyElement = probe.querySelector<HTMLElement>("[data-assistant-body]")!;
+  const timestampElement = probe.querySelector<HTMLElement>("[data-assistant-timestamp]")!;
+  if (appearance === "light") {
+    expect(getComputedStyle(bodyElement).color).toBe("rgb(29, 34, 59)");
+    expect(getComputedStyle(timestampElement).color).toBe("rgb(83, 95, 123)");
+  }
+  const chip = probe.querySelector<HTMLElement>('[data-slot="context-chip"]')!;
+  const chipLabel = chip.querySelector<HTMLElement>('[data-slot="context-chip-label"]')!;
+  const chipIcon = chip.querySelector("svg")!;
+  const entries = [
+    ["body", bodyElement, undefined],
+    ["link", probe.querySelector<HTMLElement>("[data-assistant-link]")!, undefined],
+    ["timestamp", probe.querySelector<HTMLElement>("[data-assistant-timestamp]")!, undefined],
+    ["PR label", chipLabel, chip],
+    ["PR icon", chipIcon, chip],
+    ["quote", probe.querySelector<HTMLElement>("[data-assistant-quote]")!, undefined],
+  ] as const;
+  for (const [part, element, surfaceElement] of entries) {
+    const ink = cssRgbChannels(getComputedStyle(element).color);
+    const overlay = surfaceElement
+      ? cssChannels(getComputedStyle(surfaceElement).backgroundColor)
+      : undefined;
+    const ratio = minimumContrastInRegion(
+      backdrop,
+      outer,
+      element.getBoundingClientRect(),
+      ink,
+      overlay,
+    );
+    expect(ratio, `${appearance} ${part}`).toBeGreaterThanOrEqual(4.5);
+  }
+
+  const code = probe.querySelector<HTMLElement>("[data-assistant-code]")!;
+  const codeSwatch = probe.querySelector<HTMLElement>("[data-assistant-code-swatch]")!;
+  const codeInk = cssRgbChannels(getComputedStyle(code).color);
+  const codePaint = await captureElementPixels(codeSwatch);
+  const codeRatios = samplePaintedPixels(codePaint, [
+    [0.2, 0.25],
+    [0.5, 0.5],
+    [0.8, 0.75],
+  ]).map((surface) => contrastRatio(codeInk, surface));
+  expect(Math.min(...codeRatios), `${appearance} inline code`).toBeGreaterThanOrEqual(4.5);
+
+  for (const [part, element] of [
+    ["body", bodyElement],
+    ["link", probe.querySelector<HTMLElement>("[data-assistant-link]")!],
+    ["timestamp", timestampElement],
+    ["PR label", chipLabel],
+  ] as const) {
+    const ink = cssRgbChannels(getComputedStyle(element).color);
+    const ratio = minimumContrastInRegion(backdrop, outer, outer, ink);
+    expect(ratio, `${appearance} ${part} at sky extreme`).toBeGreaterThanOrEqual(4.5);
+  }
+}
+
+it.each(["light", "dark"] as const)(
+  "keeps unboxed assistant prose readable over the Fables sky in %s",
+  async (appearance) => {
+    using _theme = themeSwitch();
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    await page.viewport(1280, 800);
+    await using _viewport = {
+      [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+    };
+    document.documentElement.classList.toggle("dark", appearance === "dark");
+    applyThemePalette("ksg-salon", appearance);
+    await using screen = await render(<AssistantProbe />);
+    void screen;
+    await expectAssistantReadability(appearance);
+  },
+);
+
+it("keeps daylight assistant prose readable at a mobile pane width", async () => {
+  using _theme = themeSwitch();
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(390, 800);
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+  };
+  document.documentElement.classList.remove("dark");
+  applyThemePalette("ksg-salon", "light");
+  await using screen = await render(<AssistantProbe />);
+  void screen;
+  await expectAssistantReadability("light");
+});
+
+it.each([900, 500, 390])("keeps the daylight sky stronger at pane edges at %spx", async (width) => {
+  using _theme = themeSwitch();
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(width, 800);
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+  };
+  document.documentElement.classList.remove("dark");
+  applyThemePalette("ksg-salon", "light");
+  await using screen = await render(<AssistantProbe />);
+  void screen;
+  const column = document.querySelector<HTMLElement>("[data-chat-column]")!;
+  expect(getComputedStyle(column).backgroundImage).toContain("linear-gradient");
+  const painted = await captureElementPixels(column);
+  const rows = [0.2, 0.5, 0.8] as const;
+  const samplesAt = (x: number) =>
+    samplePaintedPixels(
+      painted,
+      rows.map((y) => [x, y] as const),
+    );
+  const meanLuminance = (samples: readonly RgbChannels[]) =>
+    samples.reduce((total, sample) => total + relativeLuminance(sample), 0) / samples.length;
+  const edgeLuminance = (meanLuminance(samplesAt(0.01)) + meanLuminance(samplesAt(0.99))) / 2;
+  const centerLuminance = meanLuminance(samplesAt(0.5));
+  expect(centerLuminance - edgeLuminance, `${width}px edge contrast`).toBeGreaterThan(0.02);
+});
+
+it("keeps daylight text readable with reduced transparency and high contrast", async () => {
+  using _theme = themeSwitch();
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(1280, 800);
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+  };
+  document.documentElement.classList.remove("dark");
+  applyThemePalette("ksg-salon", "light");
+  await using screen = await render(<AssistantProbe />);
+  void screen;
+  const session = cdp();
+  await session.send("Emulation.setEmulatedMedia", {
+    features: [
+      { name: "prefers-reduced-transparency", value: "reduce" },
+      { name: "prefers-contrast", value: "more" },
+    ],
+  });
+  try {
+    await vi.waitFor(() => {
+      const style = getComputedStyle(document.documentElement);
+      expect(style.getPropertyValue("--fables-veil-thread-edge").trim()).toBe("96%");
+      expect(style.getPropertyValue("--fables-veil-thread-center").trim()).toBe("98%");
+    });
+    await expectAssistantReadability("light");
+  } finally {
+    await session.send("Emulation.setEmulatedMedia", { features: [] });
+  }
+});

@@ -2936,20 +2936,20 @@
     }
 
     @variant ksg-salon-light {
-      --color-screen: #f6f6fc;
+      --color-screen: #fcfdff;
       --color-sheet: rgba(243, 242, 251, 0.98);
       --color-sheet-solid: #f3f2fb;
       --color-card: #ffffff;
       --color-grouped-card: #eeedf9;
       --color-card-alt: #ffffff;
       --color-card-translucent: rgba(255, 255, 255, 0.8);
-      --color-thread-canvas: #f6f6fc;
+      --color-thread-canvas: #fcfdff;
       --color-thread-selected: #e2def7;
       --color-thread-selected-foreground: #1d223b;
       --color-thread-selected-foreground-muted: #535f7b;
       --color-thread-hover: #ecebf8;
       --color-row-hover: #ebe9f8;
-      --color-composer-panel: rgba(246, 246, 252, 0.88);
+      --color-composer-panel: rgba(252, 253, 255, 0.88);
       --color-composer-surface: rgba(238, 237, 249, 0.94);
       --color-composer-border: rgba(227, 225, 242, 0.8);
       --color-foreground: #1d223b;
@@ -2993,13 +2993,13 @@
       --color-icon: #1d223b;
       --color-icon-muted: #625f82;
       --color-icon-subtle: #535f7b;
-      --color-header: #f6f6fc;
+      --color-header: #fcfdff;
       --color-header-foreground: #1d223b;
       --color-header-border: #e3e1f2;
       --color-glass-surface: rgba(255, 255, 255, 0.74);
       --color-glass-fallback: rgba(238, 237, 249, 0.94);
       --color-glass-tint: rgba(255, 255, 255, 0.22);
-      --color-status-bar: #f6f6fc;
+      --color-status-bar: #fcfdff;
       --color-md-body: #1d223b;
       --color-md-strong: #1d223b;
       --color-md-link: #5b4fd0;
@@ -3017,7 +3017,7 @@
       --color-user-bubble-foreground-muted: rgba(29, 34, 59, 0.78);
       --color-user-bubble-skill-foreground: #5b4fd0;
       --color-backdrop: rgba(0, 0, 0, 0.22);
-      --color-drawer: #f6f6fc;
+      --color-drawer: #fcfdff;
       --color-drawer-foreground: #1d223b;
       --color-drawer-foreground-muted: #535f7b;
       --color-drawer-border: #e3e1f2;

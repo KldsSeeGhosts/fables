@@ -16,7 +16,7 @@ describe("duetTokens", () => {
         getMobileThemeRuntimeVariables("ksg-salon", "light", "ios"),
       ),
     ).toMatchObject({
-      background: "#f6f6fc",
+      background: "#fcfdff",
       card: "#eeedf8",
       cardHover: "#e8e6f6",
       cardActive: "#e2def7",
