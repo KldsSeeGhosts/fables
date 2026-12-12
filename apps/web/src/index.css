@@ -2669,6 +2669,17 @@ html[data-theme-id]:not([data-theme-id=""]):not(.black-chrome) {
     padding-inline: 0;
   }
 
+  /* Replaces Tailwind's peer-focus-visible:visible, whose :is(:where(.peer):is(...) ~ *)
+     selector makes Blink invalidate whole subtrees on unrelated DOM removals. */
+  [data-color-picker-axis-label] {
+    visibility: hidden;
+  }
+
+  [data-color-picker-axis]:is(:focus-visible, [data-focus-preview])
+    + [data-color-picker-axis-label] {
+    visibility: visible;
+  }
+
   .settings-slider {
     --settings-slider-progress: 0%;
     --settings-slider-fill-offset: 0.5rem;

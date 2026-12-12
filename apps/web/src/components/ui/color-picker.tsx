@@ -155,7 +155,8 @@ export function ColorSaturationValuePlane({
             aria-label={axisLabel}
             aria-describedby={instructionsId}
             aria-valuetext={`${Math.round(value[axis] * 100)}%`}
-            className="peer sr-only"
+            data-color-picker-axis=""
+            className="sr-only"
             onKeyDown={(event) => handleKeyDown(event, axis)}
             onChange={(event) =>
               onChange({ ...value, [axis]: event.currentTarget.valueAsNumber / 100 })
@@ -163,7 +164,8 @@ export function ColorSaturationValuePlane({
           />
           <span
             aria-hidden
-            className="pointer-events-none invisible absolute bottom-2 left-2 z-10 rounded bg-popover px-1.5 py-0.5 text-meta text-popover-foreground peer-focus-visible:visible"
+            data-color-picker-axis-label=""
+            className="pointer-events-none absolute bottom-2 left-2 z-10 rounded bg-popover px-1.5 py-0.5 text-meta text-popover-foreground"
           >
             {axisValueText}
           </span>

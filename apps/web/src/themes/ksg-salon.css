@@ -192,7 +192,7 @@ html:root[data-theme-id="ksg-salon"] {
   /* Rows stay translucent so the sky shows through. Selection lifts with a lavender rim;
      hover is only a faint wash, so the two never read alike. */
   [data-app-sidebar],
-  div:has(> [data-duet-sidebar-sky]) {
+  div[data-duet-sidebar-sky-host] {
     --sidebar-row-hover: color-mix(in srgb, var(--fables-sky-glow) 6%, transparent);
     --sidebar-row-active: color-mix(in srgb, var(--fables-sky-glow) 15%, transparent);
     --sidebar-row-selected: color-mix(in srgb, var(--fables-sky-glow) 11%, transparent);
