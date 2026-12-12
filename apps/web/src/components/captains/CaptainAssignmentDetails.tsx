@@ -1,6 +1,7 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   assignmentEvidenceAvailability,
+  captainAssignmentCanClearPeerHandoff,
   isStaleAssignmentRevision,
   parseAssignmentLanding,
   type CaptainAssignmentCard,
@@ -29,6 +30,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { toastManager } from "../ui/toast";
+import { CaptainPeerHandoffClearAction } from "./CaptainPeerHandoffClearAction";
 
 type ExecutionRecord = NonNullable<CaptainAssignmentExecution["record"]>;
 type Change = CaptainAssignmentRecordInput["change"];
@@ -395,19 +397,25 @@ export function CaptainAssignmentDetails({
   const gt = useGT();
   const [open, setOpen] = useState(false);
   const { threadId, runId } = assignment;
-  if (threadId === null || runId === null) return null;
+  const hasResultTarget = threadId !== null && runId !== null;
+  if (!hasResultTarget && !captainAssignmentCanClearPeerHandoff(assignment)) return null;
   return (
     <div className="pl-5.5 duet:pl-6.5">
-      <Button
-        size="micro"
-        variant="ghost-muted"
-        aria-expanded={open}
-        aria-label={gt`Result for ${{ title: assignment.title }}`}
-        onClick={() => setOpen((value) => !value)}
-      >
-        {open ? <T>Hide result</T> : <T>Result</T>}
-      </Button>
-      {open ? (
+      <div className="flex flex-wrap items-center gap-1">
+        {hasResultTarget ? (
+          <Button
+            size="micro"
+            variant="ghost-muted"
+            aria-expanded={open}
+            aria-label={gt`Result for ${{ title: assignment.title }}`}
+            onClick={() => setOpen((value) => !value)}
+          >
+            {open ? <T>Hide result</T> : <T>Result</T>}
+          </Button>
+        ) : null}
+        <CaptainPeerHandoffClearAction assignment={assignment} />
+      </div>
+      {open && threadId !== null && runId !== null ? (
         <div className="mt-1 flex flex-col gap-1.5 text-meta text-muted-foreground">
           <ExecutionDetails assignment={assignment} threadId={threadId} runId={runId} />
         </div>

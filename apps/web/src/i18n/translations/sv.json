@@ -25236,5 +25236,11 @@
   "23e0d50bd6a67f83": "Idle Duets",
   "e2342e69bdfc6cb9": "No Duet is working right now.",
   "85d14ede1192ac1e": "Waiting to start",
-  "26ebf66d1cef18d6": "Idle"
+  "26ebf66d1cef18d6": "Idle",
+  "5c8e5cc4897d799b": "Could not clear the handoff.",
+  "4f113bb0bc732b3d": "Clear",
+  "32ae06fd54e58db1": "Clear this handoff?",
+  "f963a1dc7ee07f3d": "This removes the handoff from Waiting to start and cancels it if it is still queued. Work that already started is not cancelled. The handoff stays in history.",
+  "51d0afc86ccc5438": "Clearing…",
+  "796962e763390af6": "Clear handoff"
 }

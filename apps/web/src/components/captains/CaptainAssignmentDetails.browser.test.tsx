@@ -24,6 +24,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock(import("../../state/session"), async (importOriginal) => ({
   ...(await importOriginal()),
+  useEnvironmentScope: () => true,
   usePreparedConnection: (() =>
     Option.some({
       target: { _tag: state.relay ? "RelayConnectionTarget" : "DirectConnectionTarget" },
@@ -177,4 +178,23 @@ it("records a complete landing receipt after a conflicting attempt", async () =>
       },
     },
   });
+});
+
+it("offers Clear for a peer handoff with no recipient run", async () => {
+  state.relay = false;
+  state.conflicted = false;
+  const staleHandoff: CaptainAssignmentCard = {
+    ...assignment,
+    cardKey: "stale-peer",
+    id: "peer:stale-peer-message",
+    receiptKey: "peer:stale-peer-message",
+    threadId: null,
+    runId: null,
+    execution: "queued",
+    settlement: "none",
+    title: "Audit the release checklist",
+  };
+  await using screen = await render(<CaptainAssignmentDetails assignment={staleHandoff} />);
+  await expect.element(screen.getByRole("button", { name: "Clear", exact: true })).toBeVisible();
+  expect(screen.container.querySelector('button[aria-label^="Result for"]')).toBeNull();
 });

@@ -1,4 +1,5 @@
 import {
+  captainAssignmentCanClearPeerHandoff,
   captainAssignmentState,
   captainAssignmentStateLabel,
   captainAssignmentTaskStatus,
@@ -18,6 +19,7 @@ import { useQuietThreadProjection } from "../../state/entities";
 import { useEnvironment } from "../../state/environments";
 import { Badge } from "../ui/badge";
 import { ContentButton } from "../ui/button";
+import { CaptainPeerHandoffClearAction } from "./CaptainPeerHandoffClearAction";
 import { useCaptainTaskStatusLabel } from "./CaptainTaskRing";
 import { SoloMoon, useProviderInstanceDriver } from "../chat/SoloMoon";
 import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
@@ -290,22 +292,63 @@ function OverviewAssignmentRow({
   );
   const machine = useEnvironment(local ? null : assignment.environmentId)?.label;
   const state = captainAssignmentState(assignment);
+  const status = captainAssignmentTaskStatus(state);
+  const taskStatusLabel = useCaptainTaskStatusLabel(status);
+  const statusLabel =
+    status === "working" ? null : (captainAssignmentStateLabel(state, messages) ?? taskStatusLabel);
+  const meta = statusLabel !== null || machine;
+  const clearable = captainAssignmentCanClearPeerHandoff(assignment);
+  const open = () => {
+    if (threadId === null) return;
+    if (local) onOpen(threadId);
+    else opener?.open("primary");
+  };
   return (
-    <OverviewTaskRow
-      status={captainAssignmentTaskStatus(state)}
-      driver={null}
-      stateLabel={captainAssignmentStateLabel(state, messages)}
-      title={title}
-      captainName={captainName}
-      machine={machine}
-      elapsed={elapsedAt(Date.parse(assignment.updatedAt) || nowMs, nowMs, messages)}
-      disabled={threadId === null || (!local && opener === null)}
-      onOpen={() => {
-        if (threadId === null) return;
-        if (local) onOpen(threadId);
-        else opener?.open("primary");
-      }}
-    />
+    <li className={clearable ? "flex items-start gap-1" : undefined}>
+      <ContentButton
+        variant="inset-row-multiline"
+        data-duet-overview-task-row=""
+        disabled={threadId === null || (!local && opener === null)}
+        className={clearable ? "min-w-0 flex-1 items-start" : "items-start"}
+        onClick={open}
+      >
+        <SoloMoon
+          driver={null}
+          state={soloMoonState(status)}
+          disc
+          size={18}
+          className="mt-px size-4.5"
+        />
+        <span className="min-w-0 flex-1">
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span className="min-w-0 flex-1 text-label break-words text-foreground">{title}</span>
+            {captainName === undefined ? null : (
+              <Badge size="sm" variant="secondary" className="max-w-28 self-center">
+                <span className="truncate">{captainName}</span>
+              </Badge>
+            )}
+            <span className="shrink-0 text-meta whitespace-nowrap text-muted-foreground tabular-nums">
+              {elapsedAt(Date.parse(assignment.updatedAt) || nowMs, nowMs, messages)}
+            </span>
+          </span>
+          {meta ? (
+            <span className="flex min-w-0 flex-wrap gap-x-2 text-meta text-muted-foreground">
+              {statusLabel === null ? null : (
+                <span data-duet-task-status={status} className="whitespace-nowrap">
+                  {statusLabel}
+                </span>
+              )}
+              {machine ? <span className="min-w-0 break-words">{machine}</span> : null}
+            </span>
+          ) : null}
+        </span>
+      </ContentButton>
+      {clearable ? (
+        <div className="shrink-0 pt-0.5">
+          <CaptainPeerHandoffClearAction assignment={assignment} />
+        </div>
+      ) : null}
+    </li>
   );
 }
 
