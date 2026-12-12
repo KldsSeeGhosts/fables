@@ -1,0 +1,35 @@
+@custom-variant dark (&:is(.dark, .dark *, :where(.black-chrome [data-chrome-scope], .black-chrome [data-chrome-scope] *)));
+
+/* Duets overview: each working Duet's lane carries its emblem's ink, and a lane or count that
+   needs the user takes the needs-input hue instead. */
+[data-duet-overview-group] {
+  border-color: color-mix(in oklab, var(--duet-ink) 26%, var(--duet-hairline, var(--border)));
+  background: color-mix(in oklab, var(--duet-ink) 5%, var(--duet-overview-fill, var(--card)));
+}
+
+@variant dark {
+  [data-duet-overview-group] {
+    border-color: color-mix(in oklab, var(--duet-ink) 32%, var(--duet-hairline, var(--border)));
+    background: color-mix(in oklab, var(--duet-ink) 8%, var(--duet-overview-fill, var(--card)));
+  }
+}
+
+[data-duet-overview-group="waiting"] {
+  border-style: dashed;
+}
+
+[data-duet-overview-group][data-duet-lane-attention] {
+  border-color: var(--duet-needs-input-ring, var(--warning));
+}
+
+[data-duet-summary-stat="working"] {
+  color: var(--duet-working-text, var(--info-foreground));
+}
+
+[data-duet-summary-stat="needs-you"] {
+  color: var(--duet-needs-input-text, var(--warning-foreground));
+}
+
+[data-duet-summary-stat] > [aria-hidden] {
+  opacity: 1;
+}

@@ -62,40 +62,48 @@ function OverviewTaskRow({
   readonly onOpen: () => void;
 }) {
   const taskStatusLabel = useCaptainTaskStatusLabel(status);
-  const statusLabel = stateLabel ?? taskStatusLabel;
+  // Running is the normal case and its Duet already counts it, so only exceptions get a word.
+  const statusLabel = status === "working" ? null : (stateLabel ?? taskStatusLabel);
+  const meta = statusLabel !== null || machine || detail;
   return (
     <li>
       <ContentButton
         variant="inset-row-multiline"
         data-duet-overview-task-row=""
         disabled={disabled}
-        className="min-h-10 items-start"
+        className="items-start"
         onClick={onOpen}
       >
         <SoloMoon
           driver={driver}
           state={soloMoonState(status)}
           disc
-          size={20}
-          className="mt-0.5 size-5"
+          size={18}
+          className="mt-px size-4.5"
         />
         <span className="min-w-0 flex-1">
-          <span className="flex min-w-0 items-start gap-2">
+          <span className="flex min-w-0 items-baseline gap-2">
             <span className="min-w-0 flex-1 text-label break-words text-foreground">{title}</span>
             {captainName === undefined ? null : (
-              <Badge size="sm" variant="secondary" className="max-w-28">
+              <Badge size="sm" variant="secondary" className="max-w-28 self-center">
                 <span className="truncate">{captainName}</span>
               </Badge>
             )}
-          </span>
-          <span className="mt-0.5 flex min-w-0 flex-wrap gap-x-2 text-meta text-muted-foreground">
-            <span data-duet-task-status={status} className="whitespace-nowrap">
-              {statusLabel}
+            <span className="shrink-0 text-meta whitespace-nowrap text-muted-foreground tabular-nums">
+              {elapsed}
             </span>
-            <span className="whitespace-nowrap tabular-nums">{elapsed}</span>
-            {machine ? <span className="min-w-0 break-words">{machine}</span> : null}
-            {detail ? <span className="min-w-0 break-words">{detail}</span> : null}
           </span>
+          {meta ? (
+            <span className="flex min-w-0 flex-wrap gap-x-2 text-meta text-muted-foreground">
+              {statusLabel === null ? null : (
+                <span data-duet-task-status={status} className="whitespace-nowrap">
+                  {statusLabel}
+                </span>
+              )}
+              {machine ? <span className="min-w-0 break-words">{machine}</span> : null}
+              {detail ? <span className="min-w-0 break-words">{detail}</span> : null}
+            </span>
+          ) : null}
         </span>
       </ContentButton>
     </li>
@@ -387,7 +395,9 @@ export function OverviewTaskList({
 }) {
   return (
     <>
-      <ul className="peer flex flex-col gap-1">{children}</ul>
+      <ul className="peer grid gap-x-6 gap-y-0.5 @min-[56rem]/duets-page:grid-cols-2">
+        {children}
+      </ul>
       <p className="hidden text-body text-muted-foreground peer-empty:block">{empty}</p>
     </>
   );

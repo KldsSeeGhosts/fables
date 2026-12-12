@@ -232,7 +232,6 @@ it("lays out Duets, active work and a markdown brief, and opens cards in the con
   await expect.element(screen.getByText("1 needs you")).toBeVisible();
   await expect.element(screen.getByRole("heading", { name: "Needs you" })).toBeVisible();
   await expect.element(screen.getByText("Review release")).toBeVisible();
-  await expect.element(screen.getByText("Working", { exact: true })).toBeVisible();
   await expect.element(screen.getByRole("heading", { name: "Today" })).toBeVisible();
   await expect.element(screen.getByText(/Shipped the release candidate\./)).toBeVisible();
 
