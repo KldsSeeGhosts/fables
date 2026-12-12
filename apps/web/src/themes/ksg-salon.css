@@ -668,6 +668,11 @@ html:root[data-theme-id="ksg-salon"][data-app-shell="duet"] [data-chat-column] [
   background-position: var(--fables-sky-position);
   background-repeat: var(--fables-sky-repeat);
   background-attachment: var(--fables-sky-attachment);
+  image-rendering: var(--fables-sky-rendering, pixelated);
+
+  & > * {
+    image-rendering: auto;
+  }
 }
 
 html:root[data-theme-id="ksg-salon"] [data-chat-column][data-chat-hero-layout] [data-chat-header] {
