@@ -10367,10 +10367,13 @@
   "26ebf66d1cef18d6": "Idle",
   "62bd1633d2f9441d": "Finalizados recientemente",
   "3a55040c055ab2b3": "No delegated tasks finished recently.",
+  "912931392d22e78c": "Show older tasks",
   "ec278bb637f6aaf6": "Recaps",
   "7c40cc76bb6ba142": "Create a Duet to delegate work and get recaps.",
   "1772e093ed82c73b": ["Hide details for ", ["title"]],
   "958e2fc57cee41dc": ["Show details for ", ["title"]],
+  "153dca26049e2574": "Finished",
+  "3fcc6d818e54c464": "No summary available",
   "4fb3dbc570848aa9": "All workspace",
   "b33918910369c1aa": [
     [
@@ -10532,6 +10535,8 @@
   "b1494a3f9bfc08bb": "Yesterday",
   "480fcd5a21cc775a": "Hide the rest of the digest",
   "1b39138f3aca3715": "Rest of the digest",
+  "f4fec75e5137ef42": "Hide recap",
+  "f11edaa8e4cc84c8": "Show recap",
   "fde1c5772a8ef5ba": "Loading the recap…",
   "1358ffd9d5bdf456": "The recap could not be loaded.",
   "21b8239b2e073b65": "Nothing new since the last recap.",
