@@ -60,6 +60,8 @@ export const CaptainAvatar = Schema.Struct({
   color: CaptainAvatarColor,
   // Older clients decode color as a closed set and drop this optional palette id.
   palette: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(32))),
+  // Duet emblems outgrew the closed preset set; older clients drop this and read the preset.
+  emblem: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(32))),
 });
 export type CaptainAvatar = typeof CaptainAvatar.Type;
 

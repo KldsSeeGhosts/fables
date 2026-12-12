@@ -53,7 +53,7 @@ it("sweeps on hover, runs one phased beacon per layer while working and settles 
   const row = (state: CaptainAvatarState) => (
     <button type="button">
       <CaptainAvatar
-        avatar={duetAvatar("prism")}
+        avatar={duetAvatar("lighthouse")}
         captainId="duet-beacon"
         size="sidebar"
         state={state}

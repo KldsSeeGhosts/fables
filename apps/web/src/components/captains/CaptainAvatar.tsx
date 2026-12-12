@@ -152,7 +152,7 @@ function EmblemStage({
         <span
           data-emblem-stage=""
           className="absolute inset-0"
-          style={emblem === "orb" ? { transformOrigin: "50% 6.25%" } : undefined}
+          style={emblem === "lantern" ? { transformOrigin: "50% 6.25%" } : undefined}
         >
           {layered && !stopped ? (
             LAYERS[emblem]?.map(({ name, origin, opacity, src }) => (
