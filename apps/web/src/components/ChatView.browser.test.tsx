@@ -2198,7 +2198,7 @@ it("keeps the Duet composer footer in bounds and usable at narrow widths", async
   await vi.waitFor(() => assertComposerFooterBounds(composer));
 });
 
-it("fits live HTML to Duet and Chorus panes without widening their messages", async () => {
+it("respects live HTML width in Duet, Chorus and regular chats without covering page controls", async () => {
   await using _viewport = await appViewport(2000, 900);
   useLayoutStore.getState().reset();
   using _layout = { [Symbol.dispose]: () => useLayoutStore.getState().reset() };
@@ -2370,11 +2370,9 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
       const bounds = frameElement.getBoundingClientRect();
       const renderRow = frameElement.closest("[data-timeline-row-kind]")!;
       const scroller = renderRow.closest(".messages-timeline-scroll")!;
-      const controlRail = parseFloat(getComputedStyle(frameElement.parentElement!).marginInlineEnd);
-      const narrowRail = window.innerWidth < 40 * rem ? 2 * rem : 0;
-      expect(controlRail).toBeCloseTo(narrowRail, 0);
+      expect(screen.getByRole("button", { name: "Open full screen" }).query()).toBeNull();
       expect(renderRow.parentElement).toHaveStyle({ overflowX: "visible" });
-      expect(bounds.width).toBeCloseTo(width - 8 - controlRail, 0);
+      expect(bounds.width).toBeCloseTo(width - 8, 0);
       expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
     };
     return {
@@ -2392,7 +2390,7 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
   root.dataset.htmlPreviewWidth = "chat";
   const duetLayout = await openConversation(duet.id, true);
   duetLayout.assertWidth(50 * rem);
-  await vi.waitFor(() => duetLayout.assertRenderWidth(duetLayout.wideDuetHtmlWidth()));
+  await vi.waitFor(() => duetLayout.assertRenderWidth(50 * rem));
   const scroller = duetLayout.frame.element().closest<HTMLElement>(".messages-timeline-scroll")!;
   const overlay = duetLayout.canvas.querySelector<HTMLElement>("[data-chat-composer-overlay]")!;
   scroller.scrollTop = scroller.scrollHeight;
@@ -2409,7 +2407,7 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
   await page.viewport(2000, 900);
   await vi.waitFor(() => {
     duetLayout.assertWidth(72 * rem);
-    duetLayout.assertRenderWidth(duetLayout.wideDuetHtmlWidth());
+    duetLayout.assertRenderWidth(72 * rem);
   });
   root.dataset.chatWidth = "full";
   await vi.waitFor(() => {
@@ -2454,28 +2452,7 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
     expect(previewRow.clientWidth).toBeLessThan(600);
     assertProfileBounds();
   });
-  const expand = screen.getByRole("button", { name: "Open full screen" });
-  const control = expand.element().parentElement!;
   const frame = profileLayout.frame;
-  const controlOpacity = () => Number(getComputedStyle(control).opacity);
-  await vi.waitFor(() => expect(controlOpacity()).toBe(0));
-  const hiddenControlCenter = () => {
-    const bounds = expand.element().getBoundingClientRect();
-    return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
-  };
-  const hiddenPoint = hiddenControlCenter();
-  expect(expand.element().contains(document.elementFromPoint(hiddenPoint.x, hiddenPoint.y))).toBe(
-    false,
-  );
-  await userEvent.hover(frame);
-  await vi.waitFor(() => expect(controlOpacity()).toBe(1));
-  const visiblePoint = hiddenControlCenter();
-  expect(expand.element().contains(document.elementFromPoint(visiblePoint.x, visiblePoint.y))).toBe(
-    true,
-  );
-  const expandBounds = expand.element().getBoundingClientRect();
-  const frameBounds = frame.element().getBoundingClientRect();
-  expect(expandBounds.left).toBeGreaterThanOrEqual(frameBounds.right);
   const seedClicks: string[] = [];
   const onSeedClick = (event: MessageEvent) => {
     if (event.data?.type === "seed-click") seedClicks.push(event.data.seed);
@@ -2486,16 +2463,6 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
   const reportFrame = page.frameLocator(frame);
   await reportFrame.getByRole("button", { name: "4175153" }).click({ position: { x: 70, y: 14 } });
   await vi.waitFor(() => expect(seedClicks).toEqual(["4175153"]));
-  const expanded = page.getByRole("dialog", { name: "Expanded Wide report preview" });
-  await userEvent.hover(profileLayout.answer);
-  await vi.waitFor(() => expect(controlOpacity()).toBe(0));
-  expand.element().focus();
-  await vi.waitFor(() => expect(controlOpacity()).toBe(1));
-  await userEvent.keyboard("{Enter}");
-  await expect.element(expanded.getByTitle("Wide report")).toBeVisible();
-  await expanded.getByRole("button", { name: "Close" }).click();
-  await expect.element(expanded).not.toBeInTheDocument();
-
   await screen.getByRole("button", { name: "Toggle details" }).click();
   await page.viewport(2000, 900);
   for (const [thread, duetLayout] of [
@@ -2509,9 +2476,7 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
       await expect.element(screen.getByRole("button", { name: "Stop generation" })).toBeEnabled();
       expect(conversation.canvas.querySelector("[data-duet-task-status]")).toBeNull();
     }
-    await vi.waitFor(() =>
-      conversation.assertRenderWidth(duetLayout ? conversation.wideDuetHtmlWidth() : 50 * rem),
-    );
+    await vi.waitFor(() => conversation.assertRenderWidth(50 * rem));
   }
   const regularLayout = await openConversation(regular.id, false);
   root.dataset.htmlPreviewWidth = "wide";
@@ -2522,56 +2487,11 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
 
   await page.viewport(500, 900);
   await vi.waitFor(() => regularLayout.assertRenderWidth(regularLayout.availableWidth()));
-  const narrowExpand = screen.getByRole("button", { name: "Open full screen" });
-  const narrowControl = narrowExpand.element().parentElement!;
-  const narrowControlOpacity = () => Number(getComputedStyle(narrowControl).opacity);
-  await userEvent.hover(regularLayout.frame);
-  await vi.waitFor(() => expect(narrowControlOpacity()).toBe(1));
-  const narrowExpandBounds = narrowExpand.element().getBoundingClientRect();
-  const narrowFrameBounds = regularLayout.frame.element().getBoundingClientRect();
-  expect(narrowExpandBounds.left).toBeGreaterThanOrEqual(narrowFrameBounds.right);
-  const narrowPoint = {
-    x: narrowExpandBounds.left + narrowExpandBounds.width / 2,
-    y: narrowExpandBounds.top + narrowExpandBounds.height / 2,
-  };
-  expect(
-    narrowExpand.element().contains(document.elementFromPoint(narrowPoint.x, narrowPoint.y)),
-  ).toBe(true);
   const narrowReportFrame = page.frameLocator(regularLayout.frame);
   await narrowReportFrame
     .getByRole("button", { name: "4175153" })
     .click({ position: { x: 70, y: 14 } });
   await vi.waitFor(() => expect(seedClicks).toEqual(["4175153", "4175153"]));
-  await userEvent.hover(regularLayout.answer);
-  await vi.waitFor(() => expect(narrowControlOpacity()).toBe(0));
-
-  const touch = cdp();
-  await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
-  try {
-    expect(window.matchMedia("(pointer: coarse)").matches).toBe(true);
-    await vi.waitFor(() => expect(narrowControlOpacity()).toBe(1));
-    const touchBounds = narrowExpand.element().getBoundingClientRect();
-    const touchPoint = {
-      x: touchBounds.left + touchBounds.width / 2,
-      y: touchBounds.top + touchBounds.height / 2,
-    };
-    expect(
-      narrowExpand.element().contains(document.elementFromPoint(touchPoint.x, touchPoint.y)),
-    ).toBe(true);
-    const testFrame = window.frameElement?.getBoundingClientRect();
-    await touch.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [
-        { x: touchPoint.x + (testFrame?.left ?? 0), y: touchPoint.y + (testFrame?.top ?? 0) },
-      ],
-    });
-    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await expect.element(expanded.getByTitle("Wide report")).toBeVisible();
-    await expanded.getByRole("button", { name: "Close" }).click();
-    await expect.element(expanded).not.toBeInTheDocument();
-  } finally {
-    await touch.send("Emulation.setTouchEmulationEnabled", { enabled: false });
-  }
   await page.viewport(2000, 900);
 
   for (const [thread, duetLayout] of [

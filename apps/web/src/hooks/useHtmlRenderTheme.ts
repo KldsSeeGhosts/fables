@@ -8,12 +8,15 @@ import { useServerConfigs } from "../state/entities";
 import { previewEnvironment } from "../state/preview";
 import {
   getStockThemeColors,
+  getThemeColorVariable,
   getThemeColorsForMode,
   getThemeDefinition,
   resolveThemeHalf,
   subscribeToCustomThemes,
   themeColorToHex,
+  THEME_COLOR_ROLES,
   type ThemeAppearance,
+  type ThemeColors,
   type ThemeHalves,
   type ThemePreference,
 } from "../themePalette";
@@ -31,6 +34,18 @@ function resolveActiveThemeColors(
     : (getThemeColorsForMode(definition, appearance) ?? definition.colors);
 }
 
+function renderColors(colors: ThemeColors) {
+  // Web Daylight overrides the shared mobile palette in ksg-salon.css.
+  const root = typeof document === "undefined" ? undefined : document.documentElement;
+  const styles = root?.dataset.themeId === "ksg-salon" ? getComputedStyle(root) : undefined;
+  return Object.fromEntries(
+    THEME_COLOR_ROLES.map((role) => {
+      const color = styles?.getPropertyValue(getThemeColorVariable(role)).trim() || colors[role];
+      return [role, themeColorToHex(color) ?? colors[role]];
+    }),
+  ) as ThemeColors;
+}
+
 export function useHtmlRenderTheme() {
   const { theme, resolvedTheme, themeHalves } = useTheme();
   // Custom and published palettes can be edited in place, under an unchanged preference.
@@ -41,16 +56,10 @@ export function useHtmlRenderTheme() {
   );
   const sans = useClientSettings((settings) => settings.fontFamilySans);
   const mono = useClientSettings((settings) => settings.fontFamilyCode);
-  return htmlRenderTheme(
-    Object.fromEntries(
-      Object.entries(colors).map(([role, color]) => [role, themeColorToHex(color) ?? color]),
-    ) as typeof colors,
-    resolvedTheme,
-    {
-      sans: appearanceFontStack(sans, HTML_RENDER_DEFAULT_FONTS.sans),
-      mono: appearanceFontStack(mono, HTML_RENDER_DEFAULT_FONTS.mono),
-    },
-  );
+  return htmlRenderTheme(renderColors(colors), resolvedTheme, {
+    sans: appearanceFontStack(sans, HTML_RENDER_DEFAULT_FONTS.sans),
+    mono: appearanceFontStack(mono, HTML_RENDER_DEFAULT_FONTS.mono),
+  });
 }
 
 export function useThreadHtmlPreviewTheme(threadRef: ScopedThreadRef) {

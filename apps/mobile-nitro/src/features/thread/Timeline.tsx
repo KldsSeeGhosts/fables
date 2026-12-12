@@ -1691,13 +1691,7 @@ function HtmlRenderEntry(props: {
   readonly entry: Extract<ThreadFeedEntry, { type: "html-render" }>;
 }) {
   const { threadRef } = useActions();
-  return (
-    <TimelineHtmlRender
-      environmentId={threadRef.environmentId}
-      threadId={threadRef.threadId}
-      render={props.entry.render}
-    />
-  );
+  return <TimelineHtmlRender environmentId={threadRef.environmentId} render={props.entry.render} />;
 }
 
 function McpAppEntry(props: { readonly entry: Extract<ThreadFeedEntry, { type: "mcp-app" }> }) {

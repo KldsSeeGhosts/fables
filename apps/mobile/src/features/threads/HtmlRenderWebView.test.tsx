@@ -1,4 +1,4 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -9,6 +9,8 @@ const harness = vi.hoisted(() => ({
   openWindow: null as ((event: { nativeEvent: { targetUrl: string } }) => void) | null,
   message: null as ((event: { nativeEvent: { data: string } }) => void) | null,
   injectedJavaScript: "",
+  uri: "",
+  appearance: "light" as "light" | "dark",
   preview: null as unknown,
 }));
 
@@ -24,9 +26,11 @@ vi.mock("react-native-webview", () => ({
     onOpenWindow: typeof harness.openWindow;
     onMessage: typeof harness.message;
     injectedJavaScript: string;
+    source: { uri: string };
   }) => {
     harness.openWindow = props.onOpenWindow;
     harness.message = props.onMessage;
+    harness.uri = props.source.uri;
     harness.injectedJavaScript = props.injectedJavaScript;
     return null;
   },
@@ -38,18 +42,19 @@ vi.mock("../../components/ui/FilePreviewModal", () => ({
   },
 }));
 vi.mock("../../components/ui/AppActivityIndicator", () => ({ AppActivityIndicator: () => null }));
-vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
 vi.mock("../../components/ui/AppText", () => ({
   AppText: ({ children }: Children) => <span>{children}</span>,
 }));
-vi.mock("../../lib/htmlRenderTheme", () => ({
-  mobileHtmlRenderTheme: () => ({ variables: {} }),
-}));
 vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
-  useAppearancePreferences: () => ({}),
+  useAppearancePreferences: () => ({
+    themeId: "ksg-salon",
+    themeAppearance: harness.appearance,
+    themeVariables: getMobileThemeVariables("ksg-salon", harness.appearance),
+    systemColorsActive: false,
+  }),
 }));
 vi.mock("../../state/assets", () => ({
-  useAssetUrlState: () => ({ _tag: "Initial" }),
+  useAssetUrlState: () => ({ _tag: "Success", url: "https://assets.test/render.html" }),
   useRefreshAssetUrl: () => async () => null,
 }));
 vi.mock("../../native/useOpenPullRequest", () => ({
@@ -58,13 +63,13 @@ vi.mock("../../native/useOpenPullRequest", () => ({
     return true;
   },
 }));
-vi.mock("@react-navigation/native", () => ({ useNavigation: () => ({}) }));
 vi.mock("gt-react-native", () => ({
   T: ({ children }: Children) => children,
   useGT: () => (text: string) => text,
 }));
 
 import { HTML_RENDER_CONTRAST_SCRIPT } from "../../lib/htmlRenderWebViewScripts";
+import { getMobileThemeVariables } from "../../lib/mobileTheme";
 import { HtmlRenderWebView, ThreadHtmlRender } from "./HtmlRenderWebView";
 
 it("opens a render's issue link the way the thread's own links open", async () => {
@@ -112,25 +117,39 @@ it("opens a tapped render image in the image viewer with the page's other images
   await act(async () => root.unmount());
 });
 
-it("shows an inline render on the thread background, not on a card", async () => {
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  const container = document.createElement("div");
-  const root = createRoot(container);
-  await act(async () =>
-    root.render(
-      <ThreadHtmlRender
-        environmentId={"env" as EnvironmentId}
-        threadId={"thread" as ThreadId}
-        render={{ attachmentId: "att-1", title: "Comparison", height: 320 }}
-        frameWidth={360}
-        iconColor="#888"
-      />,
-    ),
-  );
+it.each(["light", "dark"] as const)(
+  "uses the %s Fables palette on a transparent thread frame",
+  async (appearance) => {
+    harness.appearance = appearance;
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    await act(async () =>
+      root.render(
+        <ThreadHtmlRender
+          environmentId={"env" as EnvironmentId}
+          render={{ attachmentId: "att-1", title: "Comparison", height: 320 }}
+          frameWidth={360}
+        />,
+      ),
+    );
 
-  expect(container.querySelector("[class*='bg-card'], [class*='border']")).toBeNull();
-  await act(async () => root.unmount());
-});
+    const palette = getMobileThemeVariables("ksg-salon", appearance);
+    const fragment = new URLSearchParams(new URL(harness.uri).hash.slice(1));
+    expect(JSON.parse(fragment.get("t3-theme")!)).toMatchObject({
+      appearance,
+      variables: {
+        "--background": "transparent",
+        "--t3-canvas": palette["--color-screen"],
+        "--foreground": palette["--color-foreground"],
+        "--chart-1": palette["--color-primary"],
+      },
+    });
+    expect(harness.injectedJavaScript).toContain("t3-html-render-layout");
+    expect(container.querySelector("[class*='bg-card'], [class*='border']")).toBeNull();
+    await act(async () => root.unmount());
+  },
+);
 
 afterEach(() => {
   document.getElementById("t3-theme")?.remove();
@@ -184,6 +203,14 @@ describe("mobile HTML contrast", () => {
     render(vi.fn());
 
     expect(rule.style.color).toBe(color);
+  });
+
+  it("leaves the saved page's transparent root alone after layout", () => {
+    const rule = themeRule("transparent");
+    rule.style.background = "transparent";
+    render(vi.fn());
+    expect(rule.style.background).toBe("transparent");
+    expect(rule.style.color).toBe("var(--foreground)");
   });
 
   it("keeps the theme foreground when the page uses the theme background", () => {

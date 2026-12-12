@@ -1,18 +1,17 @@
 import {
   FILE_PREVIEW_SCROLL_SCRIPT,
-  HTML_RENDER_ESCAPE_SCRIPT,
   injectHtmlRenderBootstrap,
   readFilePreviewScroll,
 } from "@t3tools/shared/htmlRender";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { describe, expect, it, vi } from "vite-plus/test";
-import { cdp, page, userEvent } from "vite-plus/test/browser";
+import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
+import { cdp, page } from "vite-plus/test/browser";
 
 import "~/index.css";
+import { setAppearanceMode, setTheme } from "~/hooks/useTheme";
 import { render } from "../../../test/render";
 
-import { HtmlRenderDialog } from "../chat/HtmlRenderDialog";
 import { BrowserDocumentFrame, HtmlRenderDocument } from "./BrowserDocumentFrame";
 
 const links = vi.hoisted(() => ({
@@ -42,43 +41,76 @@ const sizeChanged = (height: number) => ({
 });
 
 describe("HtmlRenderDocument", () => {
-  it("focuses the fullscreen document and closes on an unhandled Escape", async () => {
+  it("keeps the thread visible through an inline page across Daylight and Nyx", async () => {
+    setTheme("ksg-salon");
+    setAppearanceMode("light");
+    onTestFinished(() => {
+      setTheme("system");
+      setAppearanceMode("system");
+    });
+    const html = injectHtmlRenderBootstrap(`
+      <a href="https://example.com">Source</a>
+      <button style="background:var(--background);color:var(--foreground)">Filter</button>
+      <svg><text>Label</text><rect fill="orange"/></svg>
+      <div style="background:white;color:black">Paper</div>
+      <script>
+        function report() {
+          const root = getComputedStyle(document.documentElement);
+          const style = selector => getComputedStyle(document.querySelector(selector));
+          parent.postMessage({
+            canvas: root.backgroundColor, body: style("body").backgroundColor,
+            scheme: root.colorScheme, text: root.color, link: style("a").color,
+            chart: style("text").fill, bar: style("rect").fill,
+            button: style("button").backgroundColor, paper: style("div").backgroundColor,
+            gutter: root.paddingLeft, value: document.querySelector("button").textContent
+          }, "*");
+        }
+        document.querySelector("button").onclick = event => event.target.textContent = "Selected";
+        report();
+        addEventListener("message", report);
+      </script>
+    `);
+    const src = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    using _url = { [Symbol.dispose]: () => URL.revokeObjectURL(src) };
     const reported = vi.fn();
     const listener = new AbortController();
     using _listener = { [Symbol.dispose]: () => listener.abort() };
     window.addEventListener("message", (event) => reported(event.data), {
       signal: listener.signal,
     });
-    const html =
-      injectHtmlRenderBootstrap(`<!doctype html><html><body><script>
-      parent.postMessage("Preview loaded", "*");
-      document.addEventListener("keydown", (event) => {
-        if (event.key !== "Escape" || document.body.dataset.escaped) return;
-        event.preventDefault();
-        document.body.dataset.escaped = "true";
-        parent.postMessage("Preview handled Escape", "*");
-      });
-    </script></body></html>`) + HTML_RENDER_ESCAPE_SCRIPT;
-    const src = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-    using _url = { [Symbol.dispose]: () => URL.revokeObjectURL(src) };
-    const onClose = vi.fn();
-    await using _screen = await render(
-      <HtmlRenderDialog
-        src={src}
-        htmlRender={{ attachmentId: "report", title: "Report", height: 300 }}
-        onClose={onClose}
-      />,
+    await using screen = await render(<HtmlRenderDocument src={src} title="Chart" containScroll />);
+    const frame = screen.getByTitle("Chart");
+    const common = {
+      canvas: "rgba(0, 0, 0, 0)",
+      body: "rgba(0, 0, 0, 0)",
+      bar: "rgb(255, 165, 0)",
+      paper: "rgb(255, 255, 255)",
+      gutter: "8px",
+    };
+    await vi.waitFor(() =>
+      expect(reported).toHaveBeenCalledWith({
+        ...common,
+        scheme: "light",
+        text: "rgb(27, 42, 46)",
+        link: "rgb(43, 97, 104)",
+        chart: "rgb(27, 42, 46)",
+        button: "rgb(245, 242, 232)",
+        value: "Filter",
+      }),
     );
-
-    const frame = page.getByRole("dialog").getByTitle("Report");
-    await vi.waitFor(() => expect(reported).toHaveBeenCalledWith("Preview loaded"));
-    await expect.element(frame).toHaveFocus();
-    await userEvent.keyboard("{Escape}");
-    await vi.waitFor(() => expect(reported).toHaveBeenCalledWith("Preview handled Escape"));
-    expect(onClose).not.toHaveBeenCalled();
-
-    await userEvent.keyboard("{Escape}");
-    await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    await page.frameLocator(frame).getByRole("button").click();
+    setAppearanceMode("dark");
+    await vi.waitFor(() =>
+      expect(reported).toHaveBeenCalledWith({
+        ...common,
+        scheme: "dark",
+        text: "rgb(239, 238, 251)",
+        link: "rgb(169, 159, 255)",
+        chart: "rgb(239, 238, 251)",
+        button: "rgb(7, 7, 26)",
+        value: "Selected",
+      }),
+    );
   });
 
   it("reports the page's first height and ignores messages from other windows", async () => {
@@ -216,7 +248,7 @@ describe("HtmlRenderDocument", () => {
     await expect
       .element(page.getByRole("dialog").getByRole("img", { name: "Riviera" }))
       .toBeVisible();
-    await page.getByRole("button", { name: "Close image preview" }).click();
+    await page.getByRole("button", { name: "Back, close image preview" }).click();
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 
     await frame.getByAltText("Top").click();

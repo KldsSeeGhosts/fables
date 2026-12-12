@@ -134,7 +134,7 @@ export function ChatCanvas({
           <div
             ref={htmlPreviewWidthProbeRef}
             aria-hidden
-            className="pointer-events-none invisible absolute h-0 w-(--html-preview-max-width) in-data-duet-conversation:w-full in-data-duet-conversation:ps-(--html-preview-gutter)"
+            className="pointer-events-none invisible absolute h-0 w-(--html-preview-max-width) in-data-duet-conversation:ps-(--html-preview-gutter)"
           />
           {children}
         </div>

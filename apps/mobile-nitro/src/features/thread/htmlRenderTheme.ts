@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   HTML_RENDER_DEFAULT_FONTS,
   htmlRenderTheme,
+  inlineHtmlRenderTheme,
   type HtmlRenderTheme,
 } from "@t3tools/shared/htmlRender";
 import {
@@ -26,8 +27,12 @@ const cache = new Map<string, HtmlRenderTheme>();
  * apps. WebViews cannot load bundled fonts, so it uses system stacks.
  * One object per theme, so a changed identity means a changed theme.
  */
-function themeFor(themeId: ThemeId, appearance: MobileThemeAppearance): HtmlRenderTheme {
-  const key = `${themeId}:${appearance}`;
+function themeFor(
+  themeId: ThemeId,
+  appearance: MobileThemeAppearance,
+  inline: boolean,
+): HtmlRenderTheme {
+  const key = `${themeId}:${appearance}:${inline}`;
   let theme = cache.get(key);
   if (theme === undefined) {
     const systemPalette =
@@ -57,16 +62,18 @@ function themeFor(themeId: ThemeId, appearance: MobileThemeAppearance): HtmlRend
       appearance,
       HTML_RENDER_DEFAULT_FONTS,
     );
+    if (inline) theme = inlineHtmlRenderTheme(theme);
     cache.set(key, theme);
   }
   return theme;
 }
 
-export function useHtmlRenderTheme(): HtmlRenderTheme {
+export function useHtmlRenderTheme(inline = false): HtmlRenderTheme {
   const appearance = useTheme().appearance;
   const preferences = useAtomValue(preferencesAtom);
   return themeFor(
     appearance === "dark" ? preferences.darkThemeId : preferences.lightThemeId,
     appearance,
+    inline,
   );
 }

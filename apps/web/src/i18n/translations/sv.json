@@ -11210,10 +11210,7 @@
   "21d0ab2cb7685f9c": "Inte nu",
   "599ad83173ef7607": "Flytta",
   "8d565e4ae2a09706": "Länka och flytta",
-  "7a8be2a02eeeb420": ["Expanderad förhandsvisning av ", ["title"]],
   "f4dee37d2c7da429": "Återställ zoom",
-  "5ccfc760cd68a2d6": "Öppna i helskärm",
-  "2fe2e8bfed08e676": "Sidan är inte tillgänglig",
   "4488906ebf9bef95": [
     "Det gick inte att läsa in ",
     {
@@ -11221,7 +11218,6 @@
       "v": "v"
     }
   ],
-  "f66c9318201502e0": "Öppna i helskärm",
   "578398896f46bdc1": "Temafärg",
   "a907c8bc300025c5": "Röd",
   "1f72c99a5d039dd0": "Orange",

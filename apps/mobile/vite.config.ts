@@ -19,6 +19,7 @@ const reactTests = [
   "src/features/captains/useCaptainHeaderActions.test.tsx",
   "src/features/captains/useCaptainEarlierConversations.test.tsx",
   "src/features/threads/ThreadHeader.test.tsx",
+  "src/features/threads/HtmlRenderWebView.test.tsx",
   "src/features/threads/ThreadRouteScreen.rollover.test.tsx",
   "src/features/threads/AgentMessageFoldHeader.test.tsx",
   "src/features/threads/PendingUserInputCard.test.tsx",
