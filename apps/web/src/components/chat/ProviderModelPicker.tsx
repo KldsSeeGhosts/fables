@@ -88,8 +88,12 @@ function lockBackgroundScroll(popup: HTMLElement | null) {
   };
 }
 
-/** What a docked effort column needs from its picker: the model it serves. */
-export const DockedPickerContext = createContext<{ modelLabel: string }>({ modelLabel: "" });
+/** What a docked effort column needs from its picker: the model it serves and a way to finish. */
+export const DockedPickerContext = createContext<{
+  modelLabel: string;
+  close?: () => void;
+  compact?: boolean;
+}>({ modelLabel: "" });
 
 export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   environmentId: EnvironmentId | null;
@@ -165,6 +169,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   const isCoarsePointer = useMediaQuery({ pointer: "coarse" });
   const size = props.size ?? "sm";
   const docked = props.effortColumn !== undefined;
+  const compactChatPicker = props.isComposerOwned === true && props.onToggleModel === undefined;
 
   const activeEntry =
     props.instanceEntries.find((entry) => entry.instanceId === props.activeInstanceId) ?? null;
@@ -217,7 +222,13 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
     const row =
       level ??
       (rows === "any"
-        ? column?.querySelector<HTMLElement>("[data-effort-row]:not(:disabled)")
+        ? (column?.querySelector<HTMLElement>("[data-effort-row]:not(:disabled)") ??
+          popupRef.current?.querySelector<HTMLElement>(
+            '[data-model-picker-footer] [data-segmented-row][data-checked="true"]',
+          ) ??
+          popupRef.current?.querySelector<HTMLElement>(
+            "[data-model-picker-footer] [data-segmented-row]:not(:disabled)",
+          ))
         : null);
     row?.focus({ preventScroll: true });
     row?.scrollIntoView({ block: "nearest" });
@@ -356,14 +367,17 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
           : (props.getModelDisabledReason?.(instanceId, model) ?? null)
       }
       onInstanceModelChange={handleInstanceModelChange}
+      {...(compactChatPicker ? { providerLayout: "horizontal" as const } : {})}
       {...(docked
         ? {
             docked,
             onFocusEffort: () => void focusEffort("any"),
+          }
+        : {})}
+      {...(props.selectedModels === undefined && (docked || compactChatPicker)
+        ? {
             // Inside the fixed height, so switching to or from a ChatGPT plan never resizes it.
-            ...(props.selectedModels === undefined
-              ? { listFooter: <ChatGptSharingControl provider={activeEntry?.snapshot ?? null} /> }
-              : {}),
+            listFooter: <ChatGptSharingControl provider={activeEntry?.snapshot ?? null} />,
           }
         : {})}
     />
@@ -381,7 +395,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
       }}
       onOpenChangeComplete={(open) => {
         const target = takeOpenTarget(triggerRef.current);
-        if (open && docked && target) openTarget(target);
+        if (open && (docked || compactChatPicker) && target) openTarget(target);
       }}
     >
       <PopoverTrigger
@@ -400,7 +414,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
             data-composer-shortcut={props.triggerShortcuts}
             {...compactTriggerTooltip}
             onClick={(event) => {
-              if (!isMenuOpen || !docked) return;
+              if (!isMenuOpen || (!docked && !compactChatPicker)) return;
               const target = takeOpenTarget(triggerRef.current);
               if (!target) return;
               // A shortcut aimed at the open picker moves within it instead of closing it.
@@ -513,15 +527,49 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
         align={props.popupAlign ?? "start"}
         // Docked, the popup opens above the composer and slides over it when that space is short,
         // so a short window gets its full height (Floating UI sizes to the viewport) instead of a sliver.
-        {...(docked
+        {...(docked || compactChatPicker
           ? { side: "top" as const, collisionAvoidance: { side: "shift", align: "shift" } as const }
           : {})}
         className="before:hidden"
         padding="none"
         touchBackdrop
       >
-        {props.effortColumn ? (
-          <DockedPickerContext value={{ modelLabel: triggerTitle }}>
+        {compactChatPicker ? (
+          <DockedPickerContext
+            value={{ modelLabel: triggerTitle, close: () => setIsMenuOpen(false), compact: true }}
+          >
+            {/* One fixed height, so a model with more options never resizes the popup. Short
+                windows shrink it and keep the footer. */}
+            <div
+              className="flex h-88 min-h-0 w-96 flex-col"
+              style={{
+                maxWidth: "min(24rem, var(--available-width, 100vw))",
+                maxHeight: "min(22rem, var(--available-height, 100vh))",
+              }}
+            >
+              {picker}
+              {props.effortColumn ? (
+                <div
+                  data-model-picker-effort
+                  className="flex max-h-40 min-h-0 flex-col overflow-y-auto overscroll-contain border-t border-border/70 empty:hidden"
+                  onKeyDown={(event) => {
+                    if (event.key !== "ArrowLeft" || event.altKey || event.ctrlKey || event.metaKey)
+                      return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    searchInputRef.current?.focus();
+                  }}
+                >
+                  {props.effortColumn}
+                </div>
+              ) : null}
+              {props.footer ? <div className="shrink-0">{props.footer}</div> : null}
+            </div>
+          </DockedPickerContext>
+        ) : props.effortColumn ? (
+          <DockedPickerContext
+            value={{ modelLabel: triggerTitle, close: () => setIsMenuOpen(false) }}
+          >
             <div className="flex max-h-(--available-height) flex-col">
               {/* One fixed height, so a model with more options never resizes the popup. Short
                   windows shrink it and keep the footer. */}
@@ -547,7 +595,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
         ) : (
           picker
         )}
-        {props.selectedModels === undefined && !docked ? (
+        {props.selectedModels === undefined && !docked && !compactChatPicker ? (
           <ChatGptSharingControl provider={activeEntry?.snapshot ?? null} />
         ) : null}
         {props.popupFooter}

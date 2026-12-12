@@ -4,11 +4,18 @@ import {
   isReasoningControl,
   selectableProviderOptionChoices,
 } from "@t3tools/client-runtime/model-traits";
-import type { ProviderOptionDescriptor } from "@t3tools/contracts";
+import type { ProviderOptionDescriptor, RuntimeMode } from "@t3tools/contracts";
 import type { EffortDisplay } from "@t3tools/contracts/settings";
 import { getProviderOptionCurrentLabel } from "@t3tools/shared/model";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { CheckIcon, ChevronRightIcon, GaugeIcon, WorkflowIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
+  GaugeIcon,
+  WorkflowIcon,
+  ZapIcon,
+} from "lucide-react";
 import { type KeyboardEvent, type ReactNode, use, useRef, useState } from "react";
 
 import { m, type MessageResolver } from "~/i18n/messages";
@@ -24,7 +31,12 @@ import {
 import { Switch } from "../ui/switch";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { ComposerControl, type ComposerControlSize } from "./ComposerControl";
-import { composerFloatingLayerProps, takeOpenTarget } from "./composerEventScope";
+import { ComposerPermissionsSection, type RuntimeModeOption } from "./ComposerFooterControls";
+import {
+  composerFloatingLayerProps,
+  focusRequestedPermission,
+  takeOpenTarget,
+} from "./composerEventScope";
 import { EffortGlyph, resolveEffortGlyph } from "./EffortGlyph";
 import { useComposerMenuState } from "./useComposerMenuState";
 import { DockedPickerContext } from "./ProviderModelPicker";
@@ -56,6 +68,23 @@ function splitSpeed(
       (descriptor) => descriptor !== fastToggle && descriptor !== ultracodeToggle,
     ),
   };
+}
+
+function binaryFastSpeedSelect(descriptor: SelectDescriptor | null) {
+  if (!descriptor) return null;
+  const choices = selectableProviderOptionChoices(descriptor);
+  if (choices.length !== 2) return null;
+  const standard =
+    choices.find((choice) => choice.id === "standard" || choice.id === "default") ??
+    choices.find((choice) => choice.isDefault);
+  const fast = standard ? choices.find((choice) => choice !== standard) : undefined;
+  return standard && fast ? { descriptor, standard, fast } : null;
+}
+
+function controlHasChoices(control: ColumnControl) {
+  return (
+    control.kind === "boolean" || selectableProviderOptionChoices(control.descriptor).length > 0
+  );
 }
 
 type ColumnControl =
@@ -176,6 +205,24 @@ export function hasComposerModelOptions(input: TraitsSelectionInput | null) {
   );
 }
 
+/** Reasoning, Fast, or another editable model option belongs in the compact picker's lower deck. */
+export function hasComposerPickerControls(input: TraitsSelectionInput | null) {
+  if (!input) return false;
+  const visibility = getTraitsSectionVisibility(input);
+  const controls = columnControls(visibility.selectDescriptors, visibility.booleanDescriptors);
+  const { fastToggle, speedSelect } = splitSpeed(
+    visibility.selectDescriptors,
+    visibility.booleanDescriptors,
+  );
+  return (
+    (controls.effort !== null && controlHasChoices(controls.effort)) ||
+    controls.others.some(controlHasChoices) ||
+    fastToggle !== null ||
+    binaryFastSpeedSelect(speedSelect) !== null ||
+    (visibility.modelIsUnavailable && visibility.descriptors.length > 0)
+  );
+}
+
 /** A separate reasoning menu, with the canvas's Fast mode section below the levels. */
 export function ComposerReasoningPicker(props: {
   traits: TraitsSelectionInput;
@@ -235,9 +282,49 @@ const COLUMN_ROW =
   "flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 rounded-sm px-2 text-left text-label text-foreground outline-none hover:bg-foreground/[0.09] focus-visible:bg-foreground/[0.09] disabled:cursor-not-allowed disabled:opacity-64";
 const COLUMN_LABEL = "px-2 pt-1.5 pb-1 text-muted-foreground text-meta";
 
+const SEGMENTED_GROUP_CLASS =
+  "flex max-w-full flex-wrap items-center gap-0.5 rounded-composer-pill p-px surface-well";
+const SEGMENTED_KEY_CLASS =
+  "h-6 min-w-0 max-w-32 shrink-0 rounded-item px-2.5 transition-colors motion-reduce:transition-none data-checked:surface-raised data-checked:text-foreground data-pressed:surface-raised data-pressed:text-foreground";
+const COMPACT_OPTION_ROW = cn(COLUMN_ROW, "h-auto min-h-8 py-1");
+
+function focusEffortRow(row: HTMLElement) {
+  row.focus({ preventScroll: true });
+  row.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+/** Left and Right stay inside one segmented group; Home and End land on its edges. */
+function moveWithinSegmentedGroup(event: KeyboardEvent<HTMLElement>) {
+  if (
+    event.key !== "ArrowLeft" &&
+    event.key !== "ArrowRight" &&
+    event.key !== "Home" &&
+    event.key !== "End"
+  )
+    return;
+  if (!(event.target instanceof Element)) return;
+  const group = event.target.closest("[data-segmented-choice-group]");
+  if (!group || !event.currentTarget.contains(group)) return;
+  const rows = Array.from(
+    group.querySelectorAll<HTMLElement>("[data-segmented-row]:not(:disabled)"),
+  );
+  const index = rows.findIndex((row) => row === document.activeElement);
+  if (index < 0) return;
+  const next =
+    event.key === "Home"
+      ? rows[0]
+      : event.key === "End"
+        ? rows.at(-1)
+        : rows[(index + (event.key === "ArrowRight" ? 1 : -1) + rows.length) % rows.length];
+  if (!next) return;
+  event.preventDefault();
+  event.stopPropagation();
+  focusEffortRow(next);
+}
+
 function ColumnRow(props: {
   label: string;
-  /** Shown on hover; the column is too narrow to print it under the label. */
+  /** Shown on hover; the row is too narrow to print it under the label. */
   description?: string | undefined;
   selected: boolean;
   /** The column's one tab stop: the selected level, else the first when none shows as selected. */
@@ -247,6 +334,9 @@ function ColumnRow(props: {
   onPick: () => void;
 }) {
   const gt = useGT();
+  const picker = use(DockedPickerContext);
+  const compact = picker.compact === true;
+  const defaultLabel = gt({ context: "marks the default option" })`Default`;
   const rowProps = {
     type: "button",
     role: "radio",
@@ -257,23 +347,45 @@ function ColumnRow(props: {
     "data-effort-level": props.label,
     // Up and Down move between rows.
     tabIndex: props.tabStop ? 0 : -1,
-    className: COLUMN_ROW,
+    className: compact ? cn(SEGMENTED_KEY_CLASS, "grow shrink min-w-16 max-w-none") : COLUMN_ROW,
     onClick: props.onPick,
+    ...(compact
+      ? {
+          "aria-label": props.isDefault ? `${props.label}, ${defaultLabel}` : undefined,
+          "data-checked": props.selected || undefined,
+          "data-segmented-row": true,
+        }
+      : {}),
   } as const;
+
+  if (compact) {
+    const content = <span className="min-w-0 truncate">{props.label}</span>;
+    const button = (
+      <ComposerControl size="xs" {...rowProps}>
+        {content}
+      </ComposerControl>
+    );
+    const tooltip = [props.description, props.isDefault ? defaultLabel : null]
+      .filter(Boolean)
+      .join("\n");
+    if (!tooltip) return button;
+    return (
+      <SharedTooltipTrigger render={button} label={tooltip} side="top" className="max-w-56">
+        {content}
+      </SharedTooltipTrigger>
+    );
+  }
+
   const content = (
     <>
       <span className="min-w-0 flex-1 truncate">{props.label}</span>
       {props.selected ? (
         <>
-          {props.isDefault ? (
-            <span className="sr-only">{gt({ context: "marks the default option" })`Default`}</span>
-          ) : null}
+          {props.isDefault ? <span className="sr-only">{defaultLabel}</span> : null}
           <CheckIcon aria-hidden="true" className="size-3.5" />
         </>
       ) : props.isDefault ? (
-        <span className="text-muted-foreground/70 text-meta">
-          {gt({ context: "marks the default option" })`Default`}
-        </span>
+        <span className="text-muted-foreground/70 text-meta">{defaultLabel}</span>
       ) : null}
     </>
   );
@@ -291,6 +403,8 @@ function ColumnRow(props: {
 }
 
 function moveBetweenRows(event: KeyboardEvent<HTMLElement>) {
+  moveWithinSegmentedGroup(event);
+  if (event.defaultPrevented) return;
   const arrow = event.key === "ArrowDown" || event.key === "ArrowUp";
   if (
     !arrow &&
@@ -316,42 +430,190 @@ function moveBetweenRows(event: KeyboardEvent<HTMLElement>) {
   if (!next) return;
   event.preventDefault();
   event.stopPropagation();
-  next.focus();
-  next.scrollIntoView({ block: "nearest" });
+  focusEffortRow(next);
+}
+
+function CompactToggleKey(props: {
+  label: string;
+  pressed: boolean;
+  tabStop: boolean;
+  icon?: ReactNode;
+  fast?: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <span className={SEGMENTED_GROUP_CLASS}>
+      <ComposerControl
+        size="xs"
+        type="button"
+        aria-pressed={props.pressed}
+        data-pressed={props.pressed || undefined}
+        data-segmented-row
+        data-effort-row
+        data-effort-level={props.label}
+        {...(props.fast ? { "data-fast-key": true } : {})}
+        tabIndex={props.tabStop ? 0 : -1}
+        className={SEGMENTED_KEY_CLASS}
+        onClick={props.onToggle}
+      >
+        {props.icon}
+        <span className="min-w-0 truncate">{props.label}</span>
+      </ComposerControl>
+    </span>
+  );
+}
+
+function FastToggleKey(props: {
+  descriptor: BooleanDescriptor;
+  traits: TraitsSelection;
+  tabStop: boolean;
+}) {
+  const gt = useGT();
+  const pressed = props.descriptor.currentValue === true;
+  return (
+    <CompactToggleKey
+      label={gt({ context: "model speed tier" })`Fast`}
+      pressed={pressed}
+      tabStop={props.tabStop}
+      fast
+      icon={<ZapIcon aria-hidden="true" className="size-3" />}
+      onToggle={() => props.traits.changeBoolean(props.descriptor.id, !pressed)}
+    />
+  );
+}
+
+function ServiceTierFastKey(props: {
+  descriptor: SelectDescriptor;
+  traits: TraitsSelection;
+  tabStop: boolean;
+}) {
+  const control = binaryFastSpeedSelect(props.descriptor);
+  if (!control) return null;
+  const pressed = props.traits.selectValue(props.descriptor) === control.fast.id;
+  return (
+    <CompactToggleKey
+      label={control.fast.label}
+      pressed={pressed}
+      tabStop={props.tabStop}
+      fast
+      icon={<ZapIcon aria-hidden="true" className="size-3" />}
+      onToggle={() =>
+        props.traits.changeSelect(props.descriptor, pressed ? control.standard.id : control.fast.id)
+      }
+    />
+  );
 }
 
 function EffortLevels(props: { traits: TraitsSelectionInput; optionsOnly?: boolean }) {
   const traits = useTraitsSelection(props.traits);
-  const { effort: reasoning, others } = columnControls(
+  const picker = use(DockedPickerContext);
+  const compact = picker.compact === true;
+  const { effort: reasoning, others: allOthers } = columnControls(
     traits.selectDescriptors,
     traits.booleanDescriptors,
   );
-  const effort = props.optionsOnly ? null : reasoning;
+  const others =
+    compact && !traits.modelIsUnavailable ? allOthers.filter(controlHasChoices) : allOthers;
+  const { fastToggle, speedSelect } = splitSpeed(
+    traits.selectDescriptors,
+    traits.booleanDescriptors,
+  );
+  const fastSelect = binaryFastSpeedSelect(speedSelect);
+  const reasoningControl = props.optionsOnly ? null : reasoning;
+  const effort =
+    reasoningControl && (!compact || controlHasChoices(reasoningControl)) ? reasoningControl : null;
   if (traits.modelIsUnavailable) {
-    return (
-      <>
-        {traits.descriptors
-          .filter(
-            (descriptor) =>
-              !props.optionsOnly ||
-              others.some((control) => control.descriptor.id === descriptor.id),
-          )
-          .map((descriptor) => {
+    const rows = traits.descriptors.filter(
+      (descriptor) =>
+        !props.optionsOnly || others.some((control) => control.descriptor.id === descriptor.id),
+    );
+    if (rows.length === 0) return null;
+    if (compact) {
+      return (
+        <div className="grid gap-1">
+          {rows.map((descriptor) => {
             const value = traits.currentLabel(descriptor);
             return value ? (
-              <div key={descriptor.id}>
-                <div className={COLUMN_LABEL}>{descriptor.label}</div>
-                <div className="px-2 pb-1.5 text-muted-foreground/80 text-meta">{value}</div>
+              <div key={descriptor.id} className="flex min-w-0 items-baseline gap-2 px-1 text-meta">
+                <span className="shrink-0 text-strong-foreground">{descriptor.label}</span>
+                <span className="min-w-0 flex-1 truncate text-right text-foreground">{value}</span>
               </div>
             ) : null;
           })}
+        </div>
+      );
+    }
+    return (
+      <>
+        {rows.map((descriptor) => {
+          const value = traits.currentLabel(descriptor);
+          return value ? (
+            <div key={descriptor.id}>
+              <div className={COLUMN_LABEL}>{descriptor.label}</div>
+              <div className="px-2 pb-1.5 text-muted-foreground/80 text-meta">{value}</div>
+            </div>
+          ) : null;
+        })}
       </>
     );
   }
-  if (!effort && others.length === 0) return <NoEffortRow />;
+  if (!effort && others.length === 0 && (!compact || (!fastToggle && !fastSelect))) {
+    return compact ? null : <NoEffortRow />;
+  }
   // Ultrathink in the prompt locks the levels; the first option then holds the tab stop.
   const locked =
     effort?.descriptor.id === traits.primarySelectDescriptor?.id && traits.ultrathinkInBodyText;
+
+  if (compact) {
+    const fastTabStop = (!effort || locked) && (fastToggle !== null || fastSelect !== null);
+    const firstOtherTabStop = (!effort || locked) && fastToggle === null && fastSelect === null;
+    return (
+      <>
+        {effort || fastToggle || fastSelect ? (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+            {effort ? <EffortRows control={effort} traits={traits} locked={locked} /> : null}
+            {fastToggle ? (
+              <FastToggleKey descriptor={fastToggle} traits={traits} tabStop={fastTabStop} />
+            ) : null}
+            {fastSelect ? (
+              <ServiceTierFastKey
+                descriptor={fastSelect.descriptor}
+                traits={traits}
+                tabStop={fastTabStop}
+              />
+            ) : null}
+          </div>
+        ) : null}
+        {others.length > 0 ? (
+          <div
+            className={cn(
+              "flex flex-col gap-0.5",
+              (effort || fastToggle || fastSelect) && "mt-0.5 border-t border-border/70 pt-1",
+            )}
+          >
+            {others.map((control, index) =>
+              control.kind === "boolean" ? (
+                <OptionSwitchRow
+                  key={control.descriptor.id}
+                  descriptor={control.descriptor}
+                  traits={traits}
+                  tabStop={firstOtherTabStop && index === 0}
+                />
+              ) : (
+                <OptionMenuRow
+                  key={control.descriptor.id}
+                  descriptor={control.descriptor}
+                  traits={traits}
+                  tabStop={firstOtherTabStop && index === 0}
+                />
+              ),
+            )}
+          </div>
+        ) : null}
+      </>
+    );
+  }
+
   return (
     <>
       {effort ? <EffortRows control={effort} traits={traits} locked={locked} /> : null}
@@ -387,9 +649,22 @@ type TraitsSelection = ReturnType<typeof useTraitsSelection>;
 function EffortRows(props: { control: ColumnControl; traits: TraitsSelection; locked: boolean }) {
   const gt = useGT();
   const messages = useMessages();
+  const picker = use(DockedPickerContext);
+  const compact = picker.compact === true;
   const { control, traits } = props;
   const { descriptor } = control;
   if (control.kind === "boolean") {
+    const pressed = control.descriptor.currentValue === true;
+    if (compact) {
+      return (
+        <CompactToggleKey
+          label={descriptor.label}
+          pressed={pressed}
+          tabStop
+          onToggle={() => traits.changeBoolean(descriptor.id, !pressed)}
+        />
+      );
+    }
     return (
       <div role="radiogroup" aria-label={descriptor.label} className="flex flex-col gap-0.5">
         {([true, false] as const).map((value) => (
@@ -409,8 +684,45 @@ function EffortRows(props: { control: ColumnControl; traits: TraitsSelection; lo
   const { locked } = props;
   const value = traits.selectValue(control.descriptor);
   const choices = selectableProviderOptionChoices(control.descriptor);
-  // An "Ultrathink:" prefix selects a level the column does not offer.
+  // An "Ultrathink:" prefix selects a level the picker does not offer.
   const shown = choices.some((option) => option.id === value);
+  const rows = choices.map((option, index) => (
+    <ColumnRow
+      key={option.id}
+      label={option.label}
+      selected={option.id === value}
+      tabStop={
+        compact
+          ? !locked && (shown ? option.id === value : index === 0)
+          : shown
+            ? option.id === value
+            : index === 0
+      }
+      description={option.description}
+      isDefault={option.isDefault}
+      disabled={locked}
+      onPick={() => traits.changeSelect(control.descriptor, option.id)}
+    />
+  ));
+  if (compact) {
+    return (
+      <div className="min-w-52 max-w-full flex-1">
+        {locked ? (
+          <div className="mb-1 max-w-full text-strong-foreground text-meta">
+            {messages(ULTRATHINK_IN_BODY_NOTE)}
+          </div>
+        ) : null}
+        <div
+          role="radiogroup"
+          aria-label={descriptor.label}
+          data-segmented-choice-group
+          className={cn(SEGMENTED_GROUP_CLASS, "w-full")}
+        >
+          {rows}
+        </div>
+      </div>
+    );
+  }
   return (
     <div role="radiogroup" aria-label={descriptor.label} className="flex flex-col gap-0.5">
       {locked ? (
@@ -418,26 +730,26 @@ function EffortRows(props: { control: ColumnControl; traits: TraitsSelection; lo
           {messages(ULTRATHINK_IN_BODY_NOTE)}
         </div>
       ) : null}
-      {choices.map((option, index) => (
-        <ColumnRow
-          key={option.id}
-          label={option.label}
-          selected={option.id === value}
-          tabStop={shown ? option.id === value : index === 0}
-          description={option.description}
-          isDefault={option.isDefault}
-          disabled={locked}
-          onPick={() => traits.changeSelect(control.descriptor, option.id)}
-        />
-      ))}
+      {rows}
     </div>
   );
 }
 
 const OPTION_ROW = cn(COLUMN_ROW, "h-auto py-1");
 
-/** An option's name over its current value. */
+/** An option's name next to its current value in the compact deck, or over it in the column. */
 function OptionRowText(props: { label: string; value: string }) {
+  const picker = use(DockedPickerContext);
+  if (picker.compact) {
+    return (
+      <span className="flex min-w-0 flex-1 items-center gap-3">
+        <span className="min-w-0 flex-1 truncate">{props.label}</span>
+        <span className="max-w-28 truncate text-right text-strong-foreground text-meta">
+          {props.value}
+        </span>
+      </span>
+    );
+  }
   return (
     <span className="flex min-w-0 flex-1 flex-col">
       <span className="truncate text-muted-foreground text-meta">{props.label}</span>
@@ -457,6 +769,7 @@ function OptionMenuRow(props: {
   tabStop: boolean;
 }) {
   const gt = useGT();
+  const picker = use(DockedPickerContext);
   const { descriptor, traits } = props;
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -490,7 +803,7 @@ function OptionMenuRow(props: {
             tabIndex={props.tabStop ? 0 : -1}
             aria-label={`${descriptor.label}: ${current}`}
             className={cn(
-              OPTION_ROW,
+              picker.compact ? COMPACT_OPTION_ROW : OPTION_ROW,
               "justify-start whitespace-normal sm:h-auto data-popup-open:bg-foreground/[0.09]",
             )}
             onKeyDown={(event) => {
@@ -577,10 +890,16 @@ function OptionSwitchRow(props: {
   tabStop: boolean;
 }) {
   const gt = useGT();
+  const picker = use(DockedPickerContext);
   const { descriptor, traits } = props;
   const checked = descriptor.currentValue === true;
   return (
-    <label className={cn(OPTION_ROW, "has-focus-visible:bg-foreground/[0.09]")}>
+    <label
+      className={cn(
+        picker.compact ? COMPACT_OPTION_ROW : OPTION_ROW,
+        "has-focus-visible:bg-foreground/[0.09]",
+      )}
+    >
       <OptionRowText
         label={descriptor.label}
         value={checked ? gt({ context: "option state" })`On` : gt({ context: "option state" })`Off`}
@@ -605,7 +924,7 @@ function NoEffortRow() {
   );
 }
 
-/** The model picker's effort column: the selected model's levels and its other options. */
+/** The model picker's effort column or compact lower deck: levels and other model options. */
 export function ComposerEffortColumn(props: {
   traits: TraitsSelectionInput | null;
   optionsOnly?: boolean;
@@ -620,36 +939,246 @@ export function ComposerEffortColumn(props: {
     props.traits && visibility
       ? columnControls(visibility.selectDescriptors, visibility.booleanDescriptors)
       : null;
+
+  if (!picker.compact) {
+    return (
+      <>
+        {/* Matches the search row's box, so one rule runs across the top of the popup. */}
+        <div className="shrink-0 px-3 pt-2.5">
+          <div className="flex h-8.25 -translate-y-px items-center gap-2 border-b border-border/70 pb-1.5 text-label">
+            <span className="text-muted-foreground">
+              {props.optionsOnly
+                ? gt({ context: "heading for model options" })`Options`
+                : (controls?.effort?.descriptor.label ??
+                  (controls?.others.length
+                    ? gt({ context: "heading for model options" })`Options`
+                    : gt({ context: "heading for reasoning effort levels" })`Effort`))}
+            </span>
+            <span className="ms-auto min-w-0 truncate text-muted-foreground text-meta">
+              {picker.modelLabel}
+            </span>
+          </div>
+        </div>
+        {/* pt-2.5 puts the first level on the same line as the first model. */}
+        <div
+          className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-2 pt-2.5 pb-1.5"
+          // Capture, so Up and Down on an option row move rows instead of opening its menu.
+          onKeyDownCapture={moveBetweenRows}
+        >
+          {props.traits ? (
+            <EffortLevels traits={props.traits} optionsOnly={props.optionsOnly === true} />
+          ) : (
+            <NoEffortRow />
+          )}
+        </div>
+      </>
+    );
+  }
+
+  const speed =
+    props.traits && visibility
+      ? splitSpeed(visibility.selectDescriptors, visibility.booleanDescriptors)
+      : null;
+  const fastSelect = binaryFastSpeedSelect(speed?.speedSelect ?? null);
+  const reasoningControl = props.optionsOnly ? null : controls?.effort;
+  const effort = reasoningControl && controlHasChoices(reasoningControl) ? reasoningControl : null;
+  const unavailableRows = visibility?.modelIsUnavailable
+    ? visibility.descriptors.filter(
+        (descriptor) =>
+          !props.optionsOnly ||
+          controls?.others.some((control) => control.descriptor.id === descriptor.id),
+      )
+    : [];
+  if (
+    !props.traits ||
+    !visibility ||
+    (!effort &&
+      !speed?.fastToggle &&
+      !fastSelect &&
+      !controls?.others.some(controlHasChoices) &&
+      unavailableRows.length === 0)
+  ) {
+    return null;
+  }
+
   return (
     <>
-      {/* Matches the search row's box, so one rule runs across the top of the popup. */}
-      <div className="shrink-0 px-3 pt-2.5">
-        <div className="flex h-8.25 -translate-y-px items-center gap-2 border-b border-border/70 pb-1.5 text-label">
-          <span className="text-muted-foreground">
-            {props.optionsOnly
-              ? gt({ context: "heading for model options" })`Options`
-              : (controls?.effort?.descriptor.label ??
-                (controls?.others.length
-                  ? gt({ context: "heading for model options" })`Options`
-                  : gt({ context: "heading for reasoning effort levels" })`Effort`))}
-          </span>
-          <span className="ms-auto min-w-0 truncate text-muted-foreground text-meta">
-            {picker.modelLabel}
-          </span>
-        </div>
+      <div className="flex shrink-0 items-center px-3 pt-2 [@media(max-height:20rem)]:hidden">
+        <span className="min-w-0 flex-1 truncate text-strong-foreground text-meta">
+          {picker.modelLabel}
+        </span>
       </div>
-      {/* pt-2.5 puts the first level on the same line as the first model. */}
       <div
-        className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-2 pt-2.5 pb-1.5"
+        className="flex shrink-0 flex-col gap-1.5 px-2 pt-1.5 pb-2"
         // Capture, so Up and Down on an option row move rows instead of opening its menu.
         onKeyDownCapture={moveBetweenRows}
       >
-        {props.traits ? (
-          <EffortLevels traits={props.traits} optionsOnly={props.optionsOnly === true} />
-        ) : (
-          <NoEffortRow />
-        )}
+        <EffortLevels traits={props.traits} optionsOnly={props.optionsOnly === true} />
       </div>
     </>
+  );
+}
+
+function FooterRadioKey(props: {
+  label: string;
+  selected: boolean;
+  tabStop: boolean;
+  fast?: boolean;
+  description?: string | undefined;
+  onPick: () => void;
+}) {
+  const button = (
+    <ComposerControl
+      size="xs"
+      type="button"
+      role="radio"
+      aria-checked={props.selected}
+      data-checked={props.selected || undefined}
+      data-segmented-row
+      tabIndex={props.tabStop ? 0 : -1}
+      className={SEGMENTED_KEY_CLASS}
+      onClick={props.onPick}
+    >
+      {props.fast ? (
+        <ZapIcon aria-hidden="true" className="size-3" data-composer-control-icon />
+      ) : null}
+      <span className="min-w-0 truncate">{props.label}</span>
+    </ComposerControl>
+  );
+  if (!props.description) return button;
+  return (
+    <SharedTooltipTrigger
+      render={button}
+      label={props.description}
+      side="top"
+      className="max-w-56"
+    />
+  );
+}
+
+function SpeedControl(props: { traits: TraitsSelectionInput }) {
+  const traits = useTraitsSelection(props.traits);
+  const { speedSelect } = splitSpeed(traits.selectDescriptors, traits.booleanDescriptors);
+  if (traits.modelIsUnavailable || !speedSelect || binaryFastSpeedSelect(speedSelect)) return null;
+  const choices = selectableProviderOptionChoices(speedSelect);
+  if (choices.length === 0) return null;
+  const value = traits.selectValue(speedSelect);
+  const shown = choices.some((option) => option.id === value);
+  const standard = choices.find(
+    (option) => option.id === "standard" || option.id === "default" || option.isDefault,
+  );
+  return (
+    <div
+      role="radiogroup"
+      aria-label={speedSelect.label}
+      data-segmented-choice-group
+      className={SEGMENTED_GROUP_CLASS}
+      onKeyDown={moveWithinSegmentedGroup}
+    >
+      {choices.map((option, index) => (
+        <FooterRadioKey
+          key={option.id}
+          label={option.label}
+          selected={option.id === value}
+          tabStop={shown ? option.id === value : index === 0}
+          fast={standard !== undefined && option !== standard}
+          description={option.description}
+          onPick={() => traits.changeSelect(speedSelect, option.id)}
+        />
+      ))}
+    </div>
+  );
+}
+
+function UltracodeControl(props: { traits: TraitsSelectionInput }) {
+  const traits = useTraitsSelection(props.traits);
+  const { ultracodeToggle } = splitSpeed(traits.selectDescriptors, traits.booleanDescriptors);
+  if (traits.modelIsUnavailable || !ultracodeToggle) return null;
+  const pressed = ultracodeToggle.currentValue === true;
+  return (
+    <span className={SEGMENTED_GROUP_CLASS}>
+      <ComposerControl
+        size="xs"
+        type="button"
+        aria-pressed={pressed}
+        data-pressed={pressed || undefined}
+        data-segmented-row
+        className={SEGMENTED_KEY_CLASS}
+        onClick={() => traits.changeBoolean(ultracodeToggle.id, !pressed)}
+      >
+        <WorkflowIcon aria-hidden="true" className="size-3" />
+        <span className="min-w-0 truncate">{ultracodeToggle.label}</span>
+      </ComposerControl>
+    </span>
+  );
+}
+
+/** Permissions change rarely, so the footer names the mode and nests the choice in a menu. */
+function PermissionsMenu(props: {
+  runtimeMode: RuntimeMode;
+  options: ReadonlyArray<RuntimeModeOption>;
+  onChange: (mode: RuntimeMode) => void;
+}) {
+  const gt = useGT();
+  const picker = use(DockedPickerContext);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const current = props.options.find((option) => option.mode === props.runtimeMode);
+  if (!current) return null;
+  const CurrentIcon = current.icon;
+  return (
+    <Menu
+      // Any pick, even the current mode, ends the job; a change also hands focus to the prompt.
+      onOpenChange={(open, details) => {
+        if (!open && details.reason === "item-press") picker.close?.();
+      }}
+      onOpenChangeComplete={(open) => focusRequestedPermission(open, triggerRef.current)}
+    >
+      <MenuTrigger
+        render={
+          <ComposerControl
+            size="xs"
+            ref={triggerRef}
+            type="button"
+            data-composer-permissions-trigger
+            aria-label={gt`Permissions: ${{ mode: current.label }}`}
+            className="ms-auto h-7 max-w-full text-strong-foreground data-popup-open:surface-ghost-hover data-popup-open:text-foreground"
+          />
+        }
+      >
+        <CurrentIcon aria-hidden="true" className="size-3.5 shrink-0" />
+        <span className="min-w-0 truncate">{current.label}</span>
+        <ChevronUpIcon aria-hidden="true" className="size-3 shrink-0" />
+      </MenuTrigger>
+      <MenuPopup side="top" align="end" {...composerFloatingLayerProps}>
+        <ComposerPermissionsSection
+          runtimeMode={props.runtimeMode}
+          runtimeModeOptions={props.options}
+          onRuntimeModeChange={props.onChange}
+        />
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+/** The model picker's footer: speed and Ultracode stay one click away, permissions one menu deeper. */
+export function ComposerPickerFooter(props: {
+  traits: TraitsSelectionInput | null;
+  runtimeMode: RuntimeMode;
+  runtimeModeOptions: ReadonlyArray<RuntimeModeOption>;
+  onRuntimeModeChange: (mode: RuntimeMode) => void;
+}) {
+  return (
+    <div
+      data-model-picker-footer
+      className="flex flex-wrap items-center gap-1.5 border-t border-border/70 px-3 py-2"
+    >
+      {props.traits ? <SpeedControl traits={props.traits} /> : null}
+      {props.traits ? <UltracodeControl traits={props.traits} /> : null}
+      <PermissionsMenu
+        runtimeMode={props.runtimeMode}
+        options={props.runtimeModeOptions}
+        onChange={props.onRuntimeModeChange}
+      />
+    </div>
   );
 }
