@@ -92,6 +92,8 @@ import {
   CheckpointScopeId,
   CheckpointId,
   EnvironmentId,
+  ContextBreakdown,
+  ThreadTokenUsageSnapshot,
   ThreadId,
   TurnItemId,
   NodeId,
@@ -1714,8 +1716,26 @@ const decodeSubagentPayload = Schema.decodeUnknownEffect(
 const decodeProviderSessionPayload = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2ProviderSessionJsonSchema),
 );
+// Older projections stored an estimate label instead of a context category.
+const storedContextEntry = ContextBreakdown.value.mapFields((fields) => ({
+  ...fields,
+  kind: Schema.Union([fields.kind, Schema.Literal("estimated").transform("other")]),
+}));
+const storedContextUsage = ThreadTokenUsageSnapshot.mapFields((fields) => ({
+  ...fields,
+  breakdown: Schema.optional(
+    Schema.Array(storedContextEntry).pipe(Schema.decodeTo(ContextBreakdown)),
+  ),
+}));
 const decodeProviderThreadPayload = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(OrchestrationV2ProviderThreadJsonSchema),
+  Schema.fromJsonString(
+    OrchestrationV2ProviderThreadJsonSchema.mapFields((fields) => ({
+      ...fields,
+      contextUsage: Schema.optional(Schema.NullOr(storedContextUsage)).pipe(
+        Schema.withDecodingDefault(Effect.succeed(null)),
+      ),
+    })),
+  ),
 );
 const decodeProviderTurnPayload = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2ProviderTurnJsonSchema),
