@@ -148,6 +148,7 @@ import { duetSoloTokens } from "./duetDetailsSolo.logic";
 import { ThreadDetailsStopButton } from "./ThreadDetailsStopButton";
 import { useSubagentStop } from "./useSubagentStop";
 import { formatRelativeElapsed } from "../../timestampFormat";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 import { openSideThread, resolveThreadOpenRoute } from "../../lib/sideChatPane";
 
 import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuTrigger } from "../ui/menu";
@@ -912,6 +913,7 @@ function useThreadLineage(props: {
       : null;
   const parentProjection = useQuietThreadProjection(parentRef)?.projection;
   const navigate = useNavigate();
+  const view = useOwnerWindow();
   const trigger = useSideThreadTrigger();
   const mergeBack = useAtomCommand(threadEnvironment.mergeBack);
   const stopSession = useAtomCommand(threadEnvironment.stopSession);
@@ -1212,6 +1214,7 @@ function useThreadLineage(props: {
     const routeRef = resolveThreadOpenRoute(
       scopeThreadRef(props.environmentId, threadId),
       graph.nodes.get(threadId)?.thread ?? null,
+      view !== window,
     );
     if (routeRef.threadId === ref.threadId) return;
     const open = () =>

@@ -7,6 +7,7 @@ import type {
   IssueListSort,
   IssueScopeRef,
   IssueTrackerSummary,
+  ProjectId,
   SourceControlProviderKind,
 } from "@t3tools/contracts";
 
@@ -400,6 +401,74 @@ export function unofferedIssueFilters(
     labels: filters.labels.filter((name) => !offered.labels.some((label) => label.name === name)),
     assignee: offered.assignees.some((actor) => actor.login === login) ? null : filters.assignee,
   };
+}
+
+/** A single project selected in an issue list's project filter. */
+export interface IssueProjectFilter {
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+}
+
+interface IssueFilterProject {
+  readonly id: ProjectId;
+  readonly environmentId: EnvironmentId;
+  readonly title: string;
+  readonly workspaceRoot: string;
+}
+
+function distinguishIssueProjectTitles<Project extends IssueFilterProject>(
+  projects: ReadonlyArray<Project>,
+  suffix: (project: Project) => string,
+) {
+  const counts = new Map<string, number>();
+  for (const project of projects) {
+    counts.set(project.title, (counts.get(project.title) ?? 0) + 1);
+  }
+  return projects.map((project) =>
+    (counts.get(project.title) ?? 0) > 1
+      ? { ...project, title: `${project.title} · ${suffix(project)}` }
+      : project,
+  );
+}
+
+function issueFilterProjects<Project extends IssueFilterProject>(
+  projects: ReadonlyArray<Project>,
+  environmentLabels: ReadonlyMap<EnvironmentId, string>,
+) {
+  const byServer = distinguishIssueProjectTitles(
+    projects,
+    (project) => environmentLabels.get(project.environmentId) ?? project.environmentId,
+  );
+  const byPath = distinguishIssueProjectTitles(byServer, (project) => project.workspaceRoot);
+  const byEnvironment = distinguishIssueProjectTitles(byPath, (project) => project.environmentId);
+  return distinguishIssueProjectTitles(byEnvironment, (project) => project.id).sort((left, right) =>
+    left.title.localeCompare(right.title),
+  );
+}
+
+export function issueProjectChoiceKey(environmentId: EnvironmentId, projectId: ProjectId): string {
+  return JSON.stringify([environmentId, projectId]);
+}
+
+/**
+ * One choice per project on an issues-capable environment: projects on one repository can read
+ * different Linear or Jira bindings, and scratch projects stay since Settings can bind one.
+ */
+export function issueProjectChoices<Project extends IssueFilterProject>(
+  projects: ReadonlyArray<Project>,
+  input: {
+    readonly environmentLabels: ReadonlyMap<EnvironmentId, string>;
+    readonly servesIssues: (environmentId: EnvironmentId) => boolean;
+    readonly selected?: IssueProjectFilter | null | undefined;
+  },
+) {
+  const isSelected = (project: Project) =>
+    project.id === input.selected?.projectId &&
+    project.environmentId === input.selected?.environmentId;
+  return issueFilterProjects(
+    projects.filter((project) => input.servesIssues(project.environmentId) || isSelected(project)),
+    input.environmentLabels,
+  );
 }
 
 /** A pasted wall of text searches by its start rather than failing the server's 200-unit limit. */

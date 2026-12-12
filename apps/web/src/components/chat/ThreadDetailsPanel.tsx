@@ -222,7 +222,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
         // Popups the details open bubble here through React; they, fields, links, and selected
         // text keep their own menus.
         const target = event.target;
-        const selection = window.getSelection();
+        const selection = event.currentTarget.ownerDocument.getSelection();
         if (
           !(target instanceof Element) ||
           !event.currentTarget.contains(target) ||

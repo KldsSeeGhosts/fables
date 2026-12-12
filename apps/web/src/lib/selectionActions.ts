@@ -213,7 +213,19 @@ export function observeSelectionActions({
     selectionChanged() {
       if (isActionTarget(document.activeElement)) return;
       // A caret (typing elsewhere) shows nothing, and with no actions open there is nothing to dismiss.
-      if (getActionElement && !getActionElement() && document.getSelection()?.isCollapsed) return;
+      // Focus inside the observed surface defeats the caret test: a shadow-DOM editor (Pierre) keeps
+      // its selection internal, invisible to document.getSelection(), so keyboard selection there
+      // must still be resolved.
+      const activeElement = document.activeElement;
+      const focusInside =
+        activeElement !== null && (element === activeElement || element.contains(activeElement));
+      if (
+        getActionElement &&
+        !getActionElement() &&
+        !focusInside &&
+        document.getSelection()?.isCollapsed
+      )
+        return;
       if (pointerDown || gestureActive) {
         onDismiss("cancel");
       } else if (!dismissed && timer === null && frame === null) {

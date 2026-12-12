@@ -39,9 +39,11 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { useDiffPanelStore } from "../../diffPanelStore";
 import {
+  selectSelectedRightPanelSurface,
   selectThreadRightPanelState,
   type RightPanelSurface,
   useRightPanelStore,
+  withPullRequestUrlHost,
 } from "../../rightPanelStore";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { isThreadDetailsShown } from "../../layout/threadDetailsSlot";
@@ -51,10 +53,12 @@ import { setActivePreviewTab } from "../../previewStateStore";
 import { isBrowserSettingsReadError } from "../../browser/openFileInPreview";
 import { addBrowserSurface } from "../preview/addBrowserSurface";
 import { focusTerminal } from "../../lib/terminalFocus";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 import { subscribePreviewAction } from "../preview/previewActionBus";
 import {
   dockFloatingPreviewInPanel,
   floatPanelSurfaceOnClose,
+  panelBrowserTabId,
   panelSurfaceMiniPlayerSource,
 } from "../preview/agentOpenedPreviews";
 import { getClientSettings } from "../../hooks/useSettings";
@@ -130,7 +134,24 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     activeThreadRef?.environmentId ?? null,
     AuthTerminalOperateScope,
   );
+  // The window that shows this chat, whose panel and focus these actions move.
+  const view = useOwnerWindow();
   const openPreview = useAtomCommand(previewEnvironment.open, { reportFailure: false });
+  const toggleSingletonSurface = (
+    threadRef: ScopedThreadRef,
+    kind: "diff" | "pull-requests" | "captain-brief",
+    beforeOpen?: () => void,
+  ) => {
+    const store = useRightPanelStore.getState();
+    const state = selectThreadRightPanelState(store.byThreadKey, threadRef);
+    const active = state.surfaces.find((surface) => surface.id === state.activeSurfaceId);
+    if (state.isOpen && active?.kind === kind) {
+      store.close(threadRef);
+      return;
+    }
+    beforeOpen?.();
+    store.open(threadRef, kind);
+  };
   const onToggleDiff = () => {
     if (!activeThreadRef) return;
     const { byThreadKey } = useRightPanelStore.getState();
@@ -141,14 +162,15 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
         "tool-call";
     if (!diffAvailable && !diffOpen && !retainsToolCallDiff) return;
     toggleThreadSurfaceTab(activeThreadRef, "diff", () => {
-      if (!diffOpen) onDiffPanelOpen?.();
-      useRightPanelStore.getState().toggle(activeThreadRef, "diff");
+      toggleSingletonSurface(activeThreadRef, "diff", () => {
+        if (!diffOpen) onDiffPanelOpen?.();
+      });
     });
   };
   const onTogglePullRequests = () => {
     if (!isServerThread || !activeThreadRef) return;
     toggleThreadSurfaceTab(activeThreadRef, "pull-requests", () => {
-      useRightPanelStore.getState().toggle(activeThreadRef, "pull-requests");
+      toggleSingletonSurface(activeThreadRef, "pull-requests");
     });
   };
   const createBrowserSurface = (profileId?: string, duplicateFrom?: PreviewSessionSnapshot) => {
@@ -181,7 +203,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   const createBrowserSurfaceStable = useStableCallback(createBrowserSurface);
   const addDiffSurface = () => {
     if (!activeThreadRef || !diffAvailable) return;
-    useDiffPanelStore.getState().selectGitScope(activeThreadRef, "branch");
+    useDiffPanelStore.getState().selectDefaultScope(activeThreadRef);
     useRightPanelStore.getState().open(activeThreadRef, "diff");
     onDiffPanelOpen?.();
   };
@@ -236,9 +258,16 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
       return;
     }
     if (!canOperatePreview) return;
-    const activeTabId = activePreviewState.activeTabId;
-    if (activeTabId) {
-      useRightPanelStore.getState().openBrowser(activeThreadRef, activeTabId);
+    const panelSurface = selectSelectedRightPanelSurface(
+      useRightPanelStore.getState().byThreadKey,
+      activeThreadRef,
+    );
+    const tabId = panelBrowserTabId(
+      activePreviewState,
+      panelSurface?.kind === "preview" ? panelSurface.resourceId : null,
+    );
+    if (tabId) {
+      useRightPanelStore.getState().openBrowser(activeThreadRef, tabId);
       dockFloatingPreviewInPanel(activeThreadRef);
     } else {
       createBrowserSurface();
@@ -278,18 +307,20 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     if (!activeThreadRef) return;
     if (!isThreadDetailsShown(activeThreadRef)) {
       appAtomRegistry.set(threadDetailsViewAtom(activeThreadRef), "details");
-    } else if (document.activeElement?.closest('[data-workspace-area="details"]')) {
-      requestWorkspaceContentFocus();
+    } else if (view.document.activeElement?.closest('[data-workspace-area="details"]')) {
+      requestWorkspaceContentFocus(view.document);
     }
     toggleThreadSurfaceTab(activeThreadRef, "captain-brief", () =>
-      useRightPanelStore.getState().toggle(activeThreadRef, "captain-brief"),
+      toggleSingletonSurface(activeThreadRef, "captain-brief"),
     );
   };
   const toggleThreadPanelStable = useStableCallback(toggleThreadPanel);
   const addPullRequestSurface = () => {
     if (!supportsPullRequests || activeThreadRef === null || pullRequestPanelTarget === null)
       return;
-    useRightPanelStore.getState().openPullRequest(activeThreadRef, pullRequestPanelTarget);
+    useRightPanelStore
+      .getState()
+      .openPullRequest(activeThreadRef, withPullRequestUrlHost(pullRequestPanelTarget));
   };
   const addPullRequestSurfaceStable = useStableCallback(addPullRequestSurface);
   const moveRightPanelSurfaces = (surfaceIds: readonly string[], targetId: string) => {
@@ -405,11 +436,13 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to the preview action bus to toggle the preview panel
   useEffect(
     () =>
-      subscribePreviewAction((action) => {
-        if (embedded || !layoutPaneOwnsThreadRef.current) return;
-        if (action === "toggle-panel") togglePreviewPanelStable();
-      }),
-    [embedded, togglePreviewPanelStable, layoutPaneOwnsThreadRef],
+      embedded
+        ? undefined
+        : subscribePreviewAction((action) => {
+            if (!layoutPaneOwnsThreadRef.current) return;
+            if (action === "toggle-panel") togglePreviewPanelStable();
+          }, view),
+    [embedded, togglePreviewPanelStable, layoutPaneOwnsThreadRef, view],
   );
 
   const toggleSidePane = () => {

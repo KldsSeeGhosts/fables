@@ -1,6 +1,6 @@
 import { page, userEvent } from "vite-plus/test/browser";
 import { AppRouteModal } from "~/components/AppRouteModal";
-import { createElement } from "react";
+import { createElement, type ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import JSZip from "jszip";
 import "~/index.css";
@@ -458,9 +458,10 @@ it("Escape cancels a column resize without closing the panel sheet", async () =>
   );
   const bytes = await archive.generateAsync({ type: "arraybuffer" });
   await using _screen = await render(
-    createElement(AppRouteModal, {
-      label: "Workspace panel",
-      children: createElement(
+    createElement(
+      AppRouteModal,
+      { label: "Workspace panel" } as ComponentProps<typeof AppRouteModal>,
+      createElement(
         "div",
         { style: { display: "flex", width: "300px", height: "300px" } },
         createElement(Spreadsheet, {
@@ -470,7 +471,7 @@ it("Escape cancels a column resize without closing the panel sheet", async () =>
           onError: vi.fn(),
         }),
       ),
-    }),
+    ),
   );
   const grid = page.getByRole("grid", { name: "Sample" });
   await expect.element(grid).toBeVisible();

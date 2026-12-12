@@ -685,6 +685,7 @@ function decodeSettingsFile(
           defaultRuntimeMode: "approval-required",
           sidebarAutoSettleAfterDays: null,
           sidebarAutoSettleOnMerge: false,
+          promptSuggestionsEnabled: false,
         };
   return { settings, legacy: Exit.isSuccess(legacy) ? legacy.value : undefined, failure };
 }
@@ -1781,14 +1782,11 @@ const make = Effect.gen(function* () {
     managedPolicy,
     start,
     ready: Deferred.await(startedDeferred),
-    getSettings: getMaterializedSettings.pipe(
-      Effect.flatMap((settings) =>
-        Ref.get(legacyLayoutRef).pipe(
-          Effect.map((legacyLayout) =>
-            legacyLayout === undefined ? settings : { ...settings, layout: legacyLayout },
-          ),
-        ),
-      ),
+    getSettings: Effect.zipWith(
+      getMaterializedSettings,
+      Ref.get(legacyLayoutRef),
+      (settings, legacyLayout) =>
+        legacyLayout === undefined ? settings : { ...settings, layout: legacyLayout },
     ),
     updateSettings: (patch) =>
       updateAndPersistSettings(patch, (current) =>

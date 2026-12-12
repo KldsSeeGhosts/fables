@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Load the three baseline blobs synchronously before any benchmarks start.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Load the three baseline blobs synchronously before any benchmarks start.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeModule from "node:module";
 

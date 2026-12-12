@@ -138,7 +138,7 @@ function senderPreviewLine(text: string): string {
     .replace(/^[\t #>+\-*]+/u, "")
     .replace(/`/gu, "")
     .replace(/\*\*/gu, "")
-    .replace(/(^|[\s.,;:!?(\["'])__([^_]+)__(?=$|[\s.,;:!?)\]"'])/gu, "$1$2")
+    .replace(/(^|[\s.,;:!?(["'])__([^_]+)__(?=$|[\s.,;:!?)\]"'])/gu, "$1$2")
     .replace(/^__+/u, "")
     .replace(/__+$/u, "")
     .trim();

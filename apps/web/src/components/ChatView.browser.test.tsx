@@ -56,7 +56,7 @@ import { useClosedViewStore } from "~/closedViewStore";
 // takes 6-11s; importing it here keeps that out of the test's timeout.
 import "~/components/ChatView";
 import { openThreadDetails } from "~/components/chat/threadDetailsTab";
-import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
+import { DraftId, readComposerDraftPrompt, useComposerDraftStore } from "~/composerDraftStore";
 import { resetConfirmDialogForTests } from "~/confirmDialog";
 import { selectThreadDiffPanelSelection, useDiffPanelStore } from "~/diffPanelStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
@@ -80,6 +80,7 @@ import { selectThreadTerminalUiState, useTerminalUiStateStore } from "~/terminal
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { installChatRouteCommands } from "~/shortcuts/chatRouteCommands";
 import { environmentThreadDetails } from "~/state/threads";
+import { openThreadPopout, threadPopoutWindow } from "~/threadPopoutStore";
 import {
   ENVIRONMENT_ID,
   PROJECT_ID,
@@ -1223,7 +1224,7 @@ it("retains each thread's diff selection when returning from another thread or S
     }),
   );
   await expect.element(page.getByText(`Answer 0 for ${b.id}.`)).toBeVisible();
-  expect(selectThreadDiffPanelSelection(useDiffPanelStore.getState().byThreadKey, bRef)).toEqual({
+  expect(selectThreadDiffPanelSelection(useDiffPanelStore.getState(), bRef)).toEqual({
     kind: "branch",
     baseRef: "origin/release",
   });
@@ -1234,7 +1235,7 @@ it("retains each thread's diff selection when returning from another thread or S
     }),
   );
   await expect.element(page.getByText(`Answer 0 for ${a.id}.`)).toBeVisible();
-  expect(selectThreadDiffPanelSelection(useDiffPanelStore.getState().byThreadKey, aRef)).toEqual({
+  expect(selectThreadDiffPanelSelection(useDiffPanelStore.getState(), aRef)).toEqual({
     kind: "unstaged",
   });
 
@@ -1250,9 +1251,7 @@ it("retains each thread's diff selection when returning from another thread or S
     }),
   );
   await expect.element(page.getByText(`Answer 0 for ${a.id}.`)).toBeVisible();
-  expect(
-    selectThreadDiffPanelSelection(useDiffPanelStore.getState().byThreadKey, aRef),
-  ).toMatchObject({
+  expect(selectThreadDiffPanelSelection(useDiffPanelStore.getState(), aRef)).toMatchObject({
     kind: "turn",
     turnId: a.runs[0]!.id,
   });
@@ -1942,6 +1941,44 @@ it.each([
       .toHaveTextContent("Check the touch composer tests");
   },
 );
+it("/side in a thread pop-out starts nothing and keeps the draft", async () => {
+  const thread = threadWithHistory("side-popout", 1);
+  const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
+  const prompt = "/side what is this?";
+  useComposerDraftStore.getState().setPrompt(threadRef, prompt);
+
+  expect(await openThreadPopout(threadRef)).toBe(true);
+  const popout = threadPopoutWindow(threadRef)!.document;
+  const send = await vi.waitFor(() => {
+    const button = popout.querySelector<HTMLButtonElement>('button[type="submit"]');
+    expect(button?.disabled).toBe(false);
+    return button!;
+  });
+  send.click();
+
+  // The text once went to the thread as an ordinary message.
+  await vi.waitFor(() =>
+    expect(`${document.body.textContent}${popout.body.textContent}`).toContain(
+      "Side chat not started",
+    ),
+  );
+  expect(dispatchedCommands().map((sent) => sent.type)).not.toContain("message.dispatch");
+  expect(readComposerDraftPrompt(threadRef)).toBe(prompt);
+});
 
 it("follows a live Duet rollover in a tab and opens a past conversation explicitly", async () => {
   useLayoutStore.getState().reset();
@@ -3741,6 +3778,33 @@ it("picking /clear while editing a queued message does not arm a fresh session",
   await expect
     .element(page.getByText("Your next message starts a fresh session"))
     .not.toBeInTheDocument();
+});
+
+it("opening the right panel keeps the chat on screen", async () => {
+  const thread = threadWithHistory("thread-panel", 1);
+  using _environment = installFakeEnvironment([thread]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  await page.viewport(1400, 900);
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  await expect.element(page.getByTestId("composer-editor")).toBeVisible();
+
+  act(() => useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "diff"));
+
+  // The chat once rendered forever here, and the app's error screen replaced both.
+  await vi.waitFor(() =>
+    expect(document.querySelector("[data-active-tab='true']")).toHaveTextContent("Diff"),
+  );
+  await expect.element(page.getByTestId("composer-editor")).toBeVisible();
 });
 
 it("highlights the top match when a second @ mention search resolves after kept results", async () => {

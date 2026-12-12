@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off - the portable test fixture needs a Windows junction.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- the portable test fixture needs a Windows junction.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";

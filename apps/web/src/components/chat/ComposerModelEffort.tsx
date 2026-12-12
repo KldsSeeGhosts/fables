@@ -321,7 +321,7 @@ const COLUMN_LABEL = "px-2 pt-1.5 pb-1 text-muted-foreground text-meta";
 const SEGMENTED_GROUP_CLASS =
   "flex max-w-full flex-wrap items-center gap-0.5 rounded-composer-pill p-px surface-well";
 const SEGMENTED_KEY_CLASS =
-  "h-6 min-w-0 max-w-32 shrink-0 rounded-item px-2.5 transition-colors motion-reduce:transition-none data-checked:surface-raised data-checked:text-foreground data-pressed:surface-raised data-pressed:text-foreground";
+  "h-6 min-w-0 max-w-32 shrink-0 rounded-item px-2.5 transition-colors motion-reduce:transition-none data-checked:surface-raised data-checked:text-foreground data-pressed:surface-raised data-pressed:text-foreground forced-colors:data-checked:outline-2 forced-colors:data-checked:outline-solid forced-colors:data-checked:-outline-offset-2 forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-dashed forced-colors:focus-visible:-outline-offset-2 forced-colors:data-checked:focus-visible:outline-4 forced-colors:data-checked:focus-visible:outline-double forced-colors:data-checked:focus-visible:-outline-offset-4";
 const COMPACT_OPTION_ROW = cn(COLUMN_ROW, "h-auto min-h-8 py-1");
 const STRIP_GROUP_CLASS = "grid w-full gap-0.5 rounded-card-inner p-0.75 surface-well";
 const STRIP_KEY_CLASS =

@@ -1,5 +1,5 @@
 /* eslint-disable t3code/no-global-process-runtime -- standalone benchmark launcher */
-// @effect-diagnostics nodeBuiltinImport:off globalFetch:off globalDate:off globalTimers:off globalConsole:off -- The benchmark uses child processes, raw SQLite, loopback HTTP, wall-clock timers, and console progress.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-fetch, effecttsgo/global-date, effecttsgo/global-timers, effecttsgo/global-console -- The benchmark uses child processes, raw SQLite, loopback HTTP, wall-clock timers, and console progress.
 import * as NodeAssert from "node:assert/strict";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";

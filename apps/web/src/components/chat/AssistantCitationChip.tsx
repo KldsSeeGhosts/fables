@@ -23,7 +23,9 @@ import {
   assistantCitationNavigation,
   assistantCitationRoute,
   type AssistantCitationScope,
+  openAssistantCitation,
 } from "../../lib/assistantCitationNavigation";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 import { cn } from "~/lib/utils";
 import { useQuietThreadShell } from "~/state/entities";
 import { ContextChip, ContextChipAction, ContextChipLabel } from "../ContextChip";
@@ -60,6 +62,17 @@ function useCitationSourceLinkProps(
 }
 
 const flat = (text: string) => text.replace(/\s+/g, " ");
+
+export const citationCardClassName =
+  "block min-w-0 cursor-pointer rounded-lg surface-bubble-quote px-2.5 py-1.5 text-start text-body text-inherit! no-underline! wrap-break-word focus-visible:outline-2 focus-visible:outline-ring";
+
+export function CitationCardTitle({ children }: { children: ReactNode }) {
+  return (
+    <span className="block truncate text-meta" dir="auto">
+      {children}
+    </span>
+  );
+}
 
 /**
  * The card a response shows as inside a message. Clicking it goes to the source; a comment follows
@@ -104,13 +117,9 @@ function ResponseCard({
         data-response-card
         aria-label={label}
         // The message's markdown styles colour and underline links; a card is neither.
-        className="block min-w-0 cursor-pointer rounded-lg surface-bubble-quote px-2.5 py-1.5 text-start text-body text-inherit! no-underline! wrap-break-word focus-visible:outline-2 focus-visible:outline-ring"
+        className={citationCardClassName}
       >
-        {title ? (
-          <span className="block truncate text-meta" dir="auto">
-            {title}
-          </span>
-        ) : null}
+        {title ? <CitationCardTitle>{title}</CitationCardTitle> : null}
         <span className="line-clamp-2 text-current/88" dir={textDirection(citation.text)}>
           {preview}
         </span>
@@ -211,6 +220,7 @@ export function AssistantCitationChip({
   const sourceThread = useQuietThreadShell(
     scopeThreadRef(citation.environmentId, citation.threadId),
   );
+  const view = useOwnerWindow();
   const sourceLinkProps = useCitationSourceLinkProps(citation);
   const commentInputRef = useRef<HTMLTextAreaElement>(null);
   const commentPopupRef = useRef<HTMLDivElement>(null);
@@ -255,7 +265,7 @@ export function AssistantCitationChip({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- observes the cited DOM source while the comment editor is open and reacts when it disappears
   useEffect(() => {
     if (!commentOpen || sourceAnchor === unavailableSourceAnchor) return;
-    const anchor = sourceAnchor ?? findAssistantCitationSourceAnchor(document, citation);
+    const anchor = sourceAnchor ?? findAssistantCitationSourceAnchor(view.document, citation);
     if (!anchor) return;
     const stopObserving = observeAssistantCitationCommentSource({
       anchor,
@@ -277,7 +287,7 @@ export function AssistantCitationChip({
       viewport.removeEventListener("scroll", checkInView, { capture: true });
       stopObserving();
     };
-  }, [citation, commentOpen, sourceAnchor, unavailableSourceAnchor]);
+  }, [citation, commentOpen, sourceAnchor, unavailableSourceAnchor, view]);
   const popupAnchor = activeSourceAnchor
     ? {
         contextElement: activeSourceAnchor.source,
@@ -378,7 +388,7 @@ export function AssistantCitationChip({
                 speechTarget={commentEditor.speechTarget}
                 onVoiceSetupOpenChange={setVoiceSetupOpen}
                 onViewSource={() => {
-                  void navigate(assistantCitationNavigation(citation, sourceThread));
+                  openAssistantCitation(navigate, citation, sourceThread);
                 }}
                 onDraftChange={(comment) => {
                   draftCommentRef.current = comment;

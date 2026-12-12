@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Runs in the bundled server and SQLite workers before Effect loads.
+// oxlint-disable effecttsgo/node-builtin-import -- Runs in the bundled server and SQLite workers before Effect loads.
 import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 import * as NodePerfHooks from "node:perf_hooks";
@@ -60,7 +60,7 @@ function instrumentSqlite(file: string) {
   const flush = () => {
     if (lines.length > 0) NodeFS.appendFileSync(file, `${lines.splice(0).join("\n")}\n`);
   };
-  // @effect-diagnostics-next-line globalTimers:off -- The SQLite workers do not load an Effect runtime.
+  // oxlint-disable-next-line effecttsgo/global-timers -- The SQLite workers do not load an Effect runtime.
   NodeTimers.setInterval(flush, 250).unref();
   process.once("exit", flush);
   const record = (sql: string, operation: string, ms: number, rows: number) => {

@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Create the disposable database that the profiler explains.
 import * as NodeSqlite from "node:sqlite";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";

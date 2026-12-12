@@ -38,7 +38,7 @@ import { Atom } from "effect/reactivity";
 import { environmentCatalog } from "../connection/catalog";
 import { serverEnvironment } from "./server";
 import { environmentShell } from "./shell";
-import { environmentThreadShells, threadEnvironment } from "./threads";
+import { environmentThreadShells, threadEnvironment, threadFamilies } from "./threads";
 
 const liveSnapshotAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get) =>
@@ -55,6 +55,8 @@ const liveThreadShells = createEnvironmentThreadShellAtoms({
   connectionPhaseAtom: environmentPresentations.connectionPhaseAtom,
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   snapshotAtom: liveSnapshotAtom,
+  shellStateAtom: environmentShell.stateValueAtom,
+  threadFamilyAtom: threadFamilies.familyAtom,
   hiddenThreadTagsAtom: () => NO_HIDDEN_TAGS_ATOM,
   threadGroupsEnabledAtom: serverEnvironment.threadGroupsEnabledAtom,
 });

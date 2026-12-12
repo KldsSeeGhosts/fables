@@ -2,7 +2,6 @@ import { workspaceAreaProps } from "../lib/workspaceFocus";
 import {
   Outlet,
   createFileRoute,
-  redirect,
   useLocation,
   useNavigate,
   useRouter,
@@ -26,6 +25,7 @@ import { SETTINGS_DEVICE_ONLY_PATHS } from "../components/settings/settingsScope
 import { SettingsPageContainer } from "../components/settings/settingsLayout";
 import { useRenderedSettingsPathname } from "../components/settings/useRenderedSettingsPathname";
 import {
+  redirectSettingsEntry,
   retainSettingsScope,
   validateSettingsRouteSearch,
 } from "../components/settings/settingsScopeNavigation";
@@ -33,7 +33,6 @@ import {
   getSettingsSearchTargetScope,
   getThreadAutoSettlementSearchAvailability,
   isSettingsSearchScopeAvailable,
-  movedSettingsPath,
 } from "../components/settings/settingsSearch";
 
 function SettingsScopeBoundary({ pathname, children }: { pathname: string; children: ReactNode }) {
@@ -222,12 +221,6 @@ function SettingsPage({ children }: { children?: ReactNode }) {
 export const Route = createFileRoute("/_chat/settings")({
   validateSearch: validateSettingsRouteSearch,
   search: { middlewares: [retainSettingsScope] },
-  beforeLoad: async ({ location }) => {
-    if (location.pathname === "/settings") {
-      throw redirect({ to: "/settings/general", replace: true });
-    }
-    const moved = movedSettingsPath(location.pathname, location.hash);
-    if (moved) throw redirect({ to: moved, search: true, hash: true, replace: true });
-  },
+  beforeLoad: redirectSettingsEntry,
   component: SettingsPage,
 });

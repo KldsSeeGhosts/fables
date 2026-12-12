@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalFetch:off -- The drill uses child IPC, SQLite WAL notifications and raw HTTP socket cuts.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-fetch -- The drill uses child IPC, SQLite WAL notifications and raw HTTP socket cuts.
 import * as NodeAssert from "node:assert/strict";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";

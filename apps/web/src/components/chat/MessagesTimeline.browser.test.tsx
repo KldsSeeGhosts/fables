@@ -3221,7 +3221,7 @@ describe("MessagesTimeline agent messages", () => {
     await click(linked!);
     expect(rows[1]!.textContent).toContain("Details.");
     expect(rows[1]!.textContent).not.toContain("approved");
-    expect(screen.text()).toContain(`${header}`);
+    expect(screen.text()).toContain(header);
   });
 
   it("leaves messages sent by Fables as full bubbles", async () => {

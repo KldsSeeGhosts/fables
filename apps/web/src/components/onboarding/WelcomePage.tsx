@@ -133,10 +133,13 @@ export function WelcomePage({
   environmentId,
   onDone,
   reviewProjects = false,
+  setupInstanceId,
 }: {
   readonly environmentId: EnvironmentId;
   readonly onDone: (projectRef?: ScopedProjectRef) => void | Promise<void>;
   readonly reviewProjects?: boolean;
+  // An agent a chat banner asked this page to start setting up.
+  readonly setupInstanceId?: ProviderInstanceId | undefined;
 }) {
   const { environments } = useEnvironments();
   const gt = useGT();
@@ -308,6 +311,7 @@ export function WelcomePage({
                 environmentId={environmentId}
                 label={label}
                 isPrimary={isPrimary}
+                setupInstanceId={setupInstanceId}
                 onImportSourceEnabled={() => scans[0]?.refresh()}
               />
               <div id={`projects:${environmentId}`}>
@@ -469,11 +473,13 @@ function AgentsSection({
   environmentId,
   label,
   isPrimary,
+  setupInstanceId,
   onImportSourceEnabled,
 }: {
   readonly environmentId: EnvironmentId;
   readonly label: string;
   readonly isPrimary: boolean;
+  readonly setupInstanceId: ProviderInstanceId | undefined;
   // The project scan only reads agents that are on, so turning one on can find more history.
   readonly onImportSourceEnabled: () => void;
 }) {
@@ -590,6 +596,47 @@ function AgentsSection({
     void refreshProviders({ environmentId, input: { instanceId: provider.instanceId } });
     if (isImportSource(provider.driver)) onImportSourceEnabled();
   };
+
+  // A chat banner's Set up opens the same setup surface as the agent row once status has loaded.
+  // Fables keeps the final command or sign-in choice visible instead of running it unattended.
+  const bannerTurnOnStartedRef = useRef(false);
+  const bannerSetupOpenedRef = useRef(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the setup a chat banner asked for once the agent's status has loaded
+  useEffect(() => {
+    if (setupInstanceId === undefined || !canManageProviders || serverConfig === null) return;
+    const provider = [...found, ...available].find(
+      (candidate) => candidate.instanceId === setupInstanceId,
+    );
+    if (provider === undefined) return;
+    if (stateOf(provider) === "disabled") {
+      if (!bannerTurnOnStartedRef.current) {
+        bannerTurnOnStartedRef.current = true;
+        void turnOn(provider);
+      }
+      return;
+    }
+    if (bannerSetupOpenedRef.current) return;
+    if (codexNeedsSetup(provider, serverConfig.settings)) {
+      bannerSetupOpenedRef.current = true;
+      // oxlint-disable-next-line react/set-state-in-effect -- the banner opens Codex's setup card after provider status arrives from the server.
+      setCodexSetupId(provider.instanceId);
+      return;
+    }
+    if (needsInstallOrSignIn(provider)) {
+      bannerSetupOpenedRef.current = true;
+      openTerminal(provider);
+    }
+  }, [
+    available,
+    canManageProviders,
+    found,
+    needsInstallOrSignIn,
+    openTerminal,
+    serverConfig,
+    setupInstanceId,
+    stateOf,
+    turnOn,
+  ]);
 
   // One action per agent, the same in the list and in the grid.
   const actionFor = (provider: ServerProvider) => {

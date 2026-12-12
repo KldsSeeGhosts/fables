@@ -3,8 +3,13 @@ import { resolveTranscriptCommit } from "@t3tools/client-runtime/voice-input";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import { ComposerSpeechButton } from "~/components/chat/ComposerSpeechButton";
+import {
+  ComposerDictationLevel,
+  ComposerDictationLevelPill,
+  ComposerSpeechControls,
+} from "~/components/chat/ComposerSpeechButton";
 import { VoiceInputSetup } from "~/components/chat/VoiceInputSetup";
+import { cn } from "~/lib/utils";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { useDictationShortcut } from "./useDictationShortcut";
 import {
@@ -43,6 +48,7 @@ export function useTextFieldSpeech(input: {
     persistentDraft: input.persistentDraft,
     disabled: input.disabled,
     offerSetup: false,
+    readsActivity: false,
     readDraft: () => {
       const field = latest.current.textareaRef.current;
       const cursor = field?.selectionStart ?? latest.current.text.length;
@@ -74,6 +80,7 @@ export function useTextFieldSpeech(input: {
   const unavailableReason = useSpeechUnavailableReason(speech);
   return {
     ...speech,
+    ownerKey: input.ownerKey,
     shortcutLabel,
     unavailableReason,
     /** The draft with the live transcript streamed in at the caret, as the field should show it. */
@@ -109,10 +116,10 @@ export function TextFieldSpeechControls({
   const showsMic = speech.available || speech.unavailableReason !== null;
   return (
     <>
-      {showsMic ? (
-        <ComposerSpeechButton
-          state={speech.state}
+      {showsMic || speech.state.phase !== "idle" ? (
+        <ComposerSpeechControls
           size="compact"
+          state={speech.state}
           shortcutLabel={speech.shortcutLabel}
           disabled={disabled}
           unavailableReason={speech.unavailableReason}
@@ -123,6 +130,10 @@ export function TextFieldSpeechControls({
             onSkipPostProcessing: speech.skipPostProcessing,
           }}
           onStart={() => void speech.start()}
+          onPrewarm={speech.prewarm}
+          onStop={() => void speech.stop()}
+          onCancel={speech.cancel}
+          onSkipPostProcessing={speech.skipPostProcessing}
         />
       ) : null}
       <VoiceInputSetup
@@ -141,6 +152,55 @@ export function TextFieldSpeechControls({
         onStartRecording={() => void speech.setup.startRecording()}
       />
     </>
+  );
+}
+
+/**
+ * Wraps a dictated textarea. From the start of a recording until its transcript lands, a row of
+ * level bars stands in for an empty field, which keeps its place and height underneath. A field
+ * that already had text stays readable. The compact citation popup puts its level next to Stop.
+ */
+export function TextFieldDictationCover({
+  speech,
+  inset = "field",
+  children,
+}: {
+  speech: TextFieldSpeech | undefined;
+  /** `field` lines the bars up with a Textarea's text; `flush` with a bare, unpadded textarea. */
+  inset?: "field" | "flush";
+  children: ReactNode;
+}) {
+  const phase = speech?.state.phase;
+  const hadText = speech?.draftHadText === true;
+  const covers =
+    !hadText && (phase === "recording" || phase === "transcribing" || phase === "post-processing");
+  const levelFloats =
+    inset === "field" && hadText && (phase === "recording" || phase === "transcribing");
+  return (
+    <div
+      className={cn(
+        "relative",
+        covers &&
+          "[&_textarea]:text-transparent [&_textarea]:caret-transparent [&_textarea]:placeholder:text-transparent",
+      )}
+    >
+      {children}
+      {speech && covers ? (
+        <div
+          className={cn(
+            "pointer-events-none absolute inset-0 flex items-center",
+            inset === "field" ? "px-3" : "px-1",
+          )}
+        >
+          <ComposerDictationLevel ownerKey={speech.ownerKey} live={phase === "recording"} />
+        </div>
+      ) : null}
+      {speech && levelFloats ? (
+        <div className="pointer-events-none absolute inset-x-0 bottom-full z-20 mb-1 flex justify-center">
+          <ComposerDictationLevelPill ownerKey={speech.ownerKey} live={phase === "recording"} />
+        </div>
+      ) : null}
+    </div>
   );
 }
 

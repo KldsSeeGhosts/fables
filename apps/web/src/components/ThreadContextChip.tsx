@@ -6,9 +6,11 @@ import { MessagesSquareIcon } from "lucide-react";
 import type { MouseEventHandler } from "react";
 import { useGT } from "gt-react";
 
+import { useOwnerWindow } from "~/lib/ownerWindow";
 import { openLinkedThreadRead, resolveThreadOpenRoute } from "~/lib/sideChatPane";
 import { useLinkedEnvironments } from "~/state/peerLinks";
 import { useConnectedEnvironmentIds } from "~/state/environments";
+import { textDirection } from "~/textDirection";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { useProject, useThreadShell } from "~/state/entities";
 import { orchestrationEnvironment } from "~/state/orchestration";
@@ -103,6 +105,7 @@ export function ThreadContextChip(props: {
       params: { environmentId, threadId: current.threadId },
     });
   };
+  const view = useOwnerWindow();
   return (
     <Tooltip>
       <TooltipTrigger
@@ -130,7 +133,7 @@ export function ThreadContextChip(props: {
                   void navigate({
                     to: "/$environmentId/$threadId",
                     params: buildThreadRouteParams(
-                      resolveThreadOpenRoute({ environmentId, threadId }, shell),
+                      resolveThreadOpenRoute({ environmentId, threadId }, shell, view !== window),
                     ),
                   });
                 }}
@@ -149,7 +152,7 @@ export function ThreadContextChip(props: {
             className="no-underline"
           >
             {icon}
-            <ContextChipLabel>{title}</ContextChipLabel>
+            <ContextChipLabel dir={textDirection(title)}>{title}</ContextChipLabel>
           </ContextChip>
         }
       />

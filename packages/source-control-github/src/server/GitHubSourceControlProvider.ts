@@ -471,7 +471,7 @@ const decodeRawRepository = decodeJsonResult(RawRepositorySchema);
 const decodeRepositoryId = decodeJsonResult(Schema.Struct({ id: Schema.Number }));
 
 function repositoryCloneUrls(
-  raw: Schema.Schema.Type<typeof RawRepositorySchema>,
+  raw: typeof RawRepositorySchema.Type,
 ): SourceControlRepositoryCloneUrls {
   return { nameWithOwner: raw.full_name, url: raw.html_url, sshUrl: raw.ssh_url };
 }
@@ -1318,7 +1318,7 @@ export const make = Effect.gen(function* () {
             input.repository,
           );
         }
-        const verify = (repository: Schema.Schema.Type<typeof RawRepositorySchema>) =>
+        const verify = (repository: typeof RawRepositorySchema.Type) =>
           repository.full_name.toLowerCase() ===
             `${locator?.owner}/${locator?.name}`.toLowerCase() &&
           repository.html_url.toLowerCase() ===

@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The decoder runs off the server thread, including in packaged builds.
 import * as NodeModule from "node:module";
 import * as NodeURL from "node:url";
 import * as NodeWorkerThreads from "node:worker_threads";

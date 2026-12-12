@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Build configs read the branch before an Effect runtime exists.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Build configs read the branch before an Effect runtime exists.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeZlib from "node:zlib";
 
@@ -420,13 +420,7 @@ export default defineConfig(({ command, mode }) => {
       : pkg.version);
   return {
     run: {
-      tasks: {
-        // A local tsbuildinfo is leftover build state, not a typecheck input.
-        typecheck: {
-          command: "effect-tsgo tsrs --noEmit",
-          cache: { input: [{ auto: true }, "!*.tsbuildinfo"] },
-        },
-      },
+      tasks: {},
     },
     assetsInclude: ["**/*.wasm"],
     plugins: [

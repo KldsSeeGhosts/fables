@@ -28,8 +28,8 @@ import type { FloatingStatusAction, FloatingWorkingStatus } from "./floating-wor
 import type { ThreadAgentsPillSegment } from "./threadAgentsPresentation";
 import { ShimmeringWorkContent } from "./thread-work-log";
 
-const CONTROL_HEIGHT = 38.5;
-const CONTROL_GAP = 8;
+const CONTROL_HEIGHT = 44;
+const CONTROL_GAP = 10;
 const COMPOSER_CAPSULE_INSET = 6;
 const GLASS_MERGE_SPACING = 12;
 const CONTROL_ENTERING = FadeIn.duration(180).reduceMotion(ReduceMotion.System);
@@ -81,7 +81,7 @@ export function FloatingWorkingControl(props: {
   const isAtEnd = useAtomValue(props.isAtEndAtom);
   const showScrollToEnd = props.canScrollToEnd && !isAtEnd;
   const largeScrollTarget = props.duetLayout && showScrollToEnd;
-  const scrollButtonSize = largeScrollTarget ? "size-[44px]" : "h-11 w-11";
+  const scrollButtonSize = largeScrollTarget ? "h-[44px] w-[44px]" : "h-11 w-11";
   const { width: windowWidth } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
   const [overlayWidth, setOverlayWidth] = useState(windowWidth);
@@ -411,7 +411,7 @@ export function FloatingWorkingControl(props: {
       ) : (
         <ControlPill
           accessibilityLabel={gt`Scroll to end`}
-          className="h-11 w-11 border border-border bg-glass-fallback shadow-md shadow-black/10"
+          className="h-11 w-11 android:h-11 android:w-11 border border-border bg-glass-fallback shadow-md shadow-black/10"
           icon={{ ios: "chevron.down", android: "keyboard_arrow_down" }}
           onPress={props.onScrollToEnd}
         />

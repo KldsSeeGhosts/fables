@@ -19,7 +19,8 @@ import {
 import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
 import type { MessageResolver } from "~/i18n/messages";
-import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { BoxIcon, CalendarRangeIcon, GaugeIcon, Minimize2Icon, TimerIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -239,7 +240,7 @@ export function ThreadDetailsContext({
 }: ThreadDetailsContextProps) {
   const gt = useGT();
   const m = useMessages();
-  const locale = useLocale();
+  const locale = useFormattingLocale();
   const [collapsed, setCollapsed] = useLocalStorage(
     "thread-details:collapsed:Context breakdown",
     true,
@@ -586,7 +587,7 @@ function UsageMeter({
     <span
       data-usage-meter-track
       className={cn(
-        "relative block h-1 rounded-full bg-(--usage-meter-track,color-mix(in_oklab,var(--contrast-muted-foreground)_20%,transparent))",
+        "relative block h-1 rounded-full bg-(--usage-meter-track,color-mix(in_oklab,var(--contrast-muted-foreground)_20%,transparent)) forced-colors:outline",
         className,
       )}
     >
@@ -594,6 +595,7 @@ function UsageMeter({
         <span
           className={cn(
             "absolute inset-y-0 left-0 rounded-full",
+            "forced-colors:bg-[Highlight]",
             tone === "error"
               ? "bg-error"
               : tone === "warning"

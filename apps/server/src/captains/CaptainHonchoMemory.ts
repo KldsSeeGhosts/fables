@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Honcho IDs need a small stable synchronous hash.
+// oxlint-disable effecttsgo/node-builtin-import -- Honcho IDs need a small stable synchronous hash.
 import {
   isCaptainThreadId,
   OrchestrationV2TurnItemJson,
@@ -87,6 +87,7 @@ class HonchoRequestError extends Schema.TaggedError<HonchoRequestError>()("Honch
     "invalid_response",
   ]),
   status: Schema.optional(Schema.Number),
+  cause: Schema.optional(Schema.Defect()),
 }) {}
 
 type MirrorJob =
@@ -151,7 +152,7 @@ const captainsByHonchoSession = (captains: ReadonlyArray<Captain>) => {
 };
 
 const honchoSearchResults = (
-  messages: ReadonlyArray<Schema.Schema.Type<typeof MessageSearchResponse>[number]>,
+  messages: ReadonlyArray<(typeof MessageSearchResponse.Type)[number]>,
   duetBySession: ReadonlyMap<string, CaptainId>,
 ): HonchoMemorySearch["results"] =>
   messages.flatMap(({ content, session_id, peer_id, id, created_at }) => {
@@ -472,8 +473,8 @@ const make = Effect.gen(function* () {
           duration,
           orElse: () => Effect.fail(new HonchoRequestError({ operation, reason: "timeout" })),
         }),
-        Effect.catchDefect(() =>
-          Effect.fail(new HonchoRequestError({ operation, reason: "transport" })),
+        Effect.catchDefect((cause) =>
+          Effect.fail(new HonchoRequestError({ operation, reason: "transport", cause })),
         ),
       ),
   );
@@ -486,7 +487,9 @@ const make = Effect.gen(function* () {
     request(operation, input, MEMORY_TIMEOUT, (response) =>
       response.json.pipe(
         Effect.flatMap(Schema.decodeEffect(schema)),
-        Effect.mapError(() => new HonchoRequestError({ operation, reason: "invalid_response" })),
+        Effect.mapError(
+          (cause) => new HonchoRequestError({ operation, reason: "invalid_response", cause }),
+        ),
       ),
     );
 

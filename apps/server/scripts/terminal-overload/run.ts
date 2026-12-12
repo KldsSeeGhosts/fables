@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- NodeHttpServer takes a native server factory.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- NodeHttpServer takes a native server factory.
 import * as NodeHttp from "node:http";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- The separate load client reports timings over Node IPC.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The separate load client reports timings over Node IPC.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeOS from "node:os";
 import * as NodePerfHooks from "node:perf_hooks";
@@ -359,7 +359,7 @@ export const run = Effect.fn("terminalOverload.run")(function* (
   yield* Effect.acquireRelease(
     Effect.sync(() => {
       timer.enable();
-      // @effect-diagnostics-next-line globalTimersInEffect:off -- Keep sampling the host even when publication stalls.
+      // oxlint-disable-next-line effecttsgo/global-timers-in-effect -- Keep sampling the host even when publication stalls.
       return setInterval(sample, 1000);
     }),
     (interval) =>

@@ -89,4 +89,5 @@ it("the new-thread project picker follows the manual sidebar project order", asy
         .map((row) => row.querySelector("button span[aria-label]")?.getAttribute("aria-label")),
     ).toEqual(["render", "beta", "alpha"]);
   });
+  await expect.element(page.getByRole("combobox", { name: "No project" })).toHaveFocus();
 });

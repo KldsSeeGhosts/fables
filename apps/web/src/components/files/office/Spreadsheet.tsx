@@ -24,6 +24,7 @@ import type { SheetLayout, SheetMethods, SheetFrameRequest, SheetTab } from "./s
 import {
   coverMerges,
   contains,
+  extendSelection,
   lastCell,
   selectCell,
   settleMerges,
@@ -234,6 +235,7 @@ export default function Spreadsheet(props: {
             onClick={() => show(tab.index)}
             variant={tab.index === opened.layout.info.activeSheet ? "secondary" : "ghost-muted"}
             size="xs"
+            className="shrink-0"
           >
             {tab.name}
           </Button>
@@ -315,6 +317,7 @@ function SpreadsheetGrid(props: {
     const range = () => coverMerges(normalizeRange(selection), layout.merges);
     const at = (cell: { row: number; col: number }) =>
       selectCell(cell, layout.merges, layout.hidden);
+    const extend = (from: Selection, cell: CellAddr) => extendSelection(from, cell, layout.merges);
     const schedule = () => {
       if (raf || controller.signal.aborted) return;
       raf = requestAnimationFrame(() => {
@@ -616,7 +619,7 @@ function SpreadsheetGrid(props: {
           anchor: { row: lastCell.row, col: found.cell.col },
           focus: { row: 0, col: found.cell.col },
         });
-      else select(event.shiftKey ? extendTo(selection, found.cell) : at(found.cell));
+      else select(event.shiftKey ? extend(selection, found.cell) : at(found.cell));
     };
     const pointerMove = (event: PointerEvent) => {
       if (resizing) {
@@ -632,7 +635,7 @@ function SpreadsheetGrid(props: {
       const found = hit(event);
       if (found && header !== "all")
         select(
-          extendTo(selection, {
+          (header ? extendTo : extend)(selection, {
             row: header === "column" ? 0 : found.cell.row,
             col: header === "row" ? 0 : found.cell.col,
           }),

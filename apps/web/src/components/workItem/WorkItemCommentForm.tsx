@@ -11,6 +11,7 @@ import {
   type PullRequestCompletionScope,
 } from "../pullRequest/PullRequestMarkdownTextarea";
 import { PullRequestSubmitKeyHint } from "../pullRequest/PullRequestSubmitKeyHint";
+import { trimCommentBody } from "../pullRequest/pullRequestDetail.logic";
 
 /**
  * A comment on a pull request or an issue: markdown with dictation, posted with the button or
@@ -59,7 +60,7 @@ export function useWorkItemCommentForm<Action extends string = never>({
   }, [active, cancel]);
 
   const submit = async (action: Action | "comment", text: string) => {
-    const trimmed = text.trim();
+    const trimmed = trimCommentBody(text);
     if (trimmed.length === 0 || locked) return;
     setSubmitting(action);
     const posted = await onSubmit(action, trimmed);

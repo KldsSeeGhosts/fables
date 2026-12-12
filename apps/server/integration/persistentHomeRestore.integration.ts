@@ -1,15 +1,15 @@
 import * as NodeAssert from "node:assert/strict";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- The drill owns and signals real child PIDs.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The drill owns and signals real child PIDs.
 import * as NodeChildProcess from "node:child_process";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Fixture credentials and SQL hashes are local to this CLI.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Fixture credentials and SQL hashes are local to this CLI.
 import * as NodeCrypto from "node:crypto";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Watch writes from other processes, including SQLite WAL.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Watch writes from other processes, including SQLite WAL.
 import * as NodeFS from "node:fs";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Profile setup and cleanup run outside the Effect scope.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Profile setup and cleanup run outside the Effect scope.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- This CLI passes native paths to Node SQLite and child processes.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- This CLI passes native paths to Node SQLite and child processes.
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeURL from "node:url";
@@ -78,7 +78,7 @@ function watchValue<A>(directory: string, read: () => Promise<A | undefined>, la
 }
 
 async function http<A>(url: string, schema: Schema.Decoder<A>, token?: string, payload?: object) {
-  // @effect-diagnostics-next-line globalFetch:off -- Node-side launcher setup uses the same HTTP helper as the drill.
+  // oxlint-disable-next-line effecttsgo/global-fetch -- Node-side launcher setup uses the same HTTP helper as the drill.
   const response = await fetch(url, {
     ...(token ? { headers: { authorization: `Bearer ${token}` } } : {}),
     ...(payload === undefined

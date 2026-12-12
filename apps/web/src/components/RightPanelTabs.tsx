@@ -75,7 +75,11 @@ import { isElectron } from "~/env";
 import type { DesktopPreviewOverlay } from "~/previewStateStore";
 import { isPreviewFileSurface, type RightPanelSurface } from "~/rightPanelStore";
 import { cn } from "~/lib/utils";
-import { resolveShortcutCommand, type ShortcutMatchContext } from "~/keybindings";
+import {
+  resolveShortcutCommand,
+  shortcutLabelForCommand,
+  type ShortcutMatchContext,
+} from "~/keybindings";
 import { readLocalApi } from "~/localApi";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { Button } from "~/components/ui/button";
@@ -109,6 +113,8 @@ import { previewBridge } from "./preview/previewBridge";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
 import { preventThumbButtonFocus, takeThumbButtonNavigation } from "./preview/thumbButtons";
 import { observeResize } from "~/lib/observeResize";
+import { useOwnerWindow } from "~/lib/ownerWindow";
+import { textDirection } from "~/textDirection";
 import {
   previewFaviconOf,
   SurfaceIcon,
@@ -825,6 +831,7 @@ function RightPanelTab(
                 onClick={(event) => onActivate(surface, event.shiftKey)}
               >
                 <span
+                  dir={sideChatShell === null ? undefined : textDirection(title)}
                   className={
                     notched
                       ? cn(
@@ -976,7 +983,14 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     setAddSurfaceMenuOpen(false);
   }
 
-  const addSurfaceMenuBlocked = () => !addSurfaceMenuOpen && isSurfaceLauncherShortcutBlocked();
+  // The panel's own window: a thread pop-out's panel must not take the main window's keys.
+  const view = useOwnerWindow();
+  // The panel is open whenever this button shows, so the label resolves the binding as open.
+  const addSurfaceShortcutLabel = shortcutLabelForCommand(props.keybindings, "rightPanel.new", {
+    context: { rightPanelOpen: true, terminalFocus: false },
+  });
+  const addSurfaceMenuBlocked = () =>
+    !addSurfaceMenuOpen && isSurfaceLauncherShortcutBlocked(view.document);
   const onNewSurfaceKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing) return;
     const shortcutContext = props.getShortcutContext?.();
@@ -1003,13 +1017,15 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes document keydown and the desktop menu action (forwarded from a focused browser page) for the new surface shortcut while the panel is open
   useEffect(() => {
     if (props.open === false || !canAddPanelSurface) return;
-    document.addEventListener("keydown", onNewSurfaceKeyDown, true);
-    const unsubscribe = window.desktopBridge?.onMenuAction(onMenuAction);
+    view.document.addEventListener("keydown", onNewSurfaceKeyDown, true);
+    // The browser page that forwards the action is in the main window.
+    const unsubscribe =
+      view === window ? window.desktopBridge?.onMenuAction(onMenuAction) : undefined;
     return () => {
-      document.removeEventListener("keydown", onNewSurfaceKeyDown, true);
+      view.document.removeEventListener("keydown", onNewSurfaceKeyDown, true);
       unsubscribe?.();
     };
-  }, [props.open, canAddPanelSurface]);
+  }, [props.open, canAddPanelSurface, view]);
 
   const updateTabScrollState = (viewport: HTMLDivElement, availableWidth: number) => {
     // The arrows take up space in the strip only while the tabs overflow.
@@ -1338,23 +1354,34 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       <LayoutNewTabButton tabId={paneTabsId} />
     ) : canAddPanelSurface && (props.open !== false || props.surfaces.length > 0 || notched) ? (
       <Menu open={addSurfaceMenuOpen} onOpenChange={setAddSurfaceMenuOpen}>
-        <MenuTrigger
-          ref={addSurfaceTriggerRef}
+        <SharedTooltipTrigger
           render={
-            <Button
-              aria-label={gt`Add panel surface`}
-              className="shrink-0"
-              size="icon-xs"
-              variant="ghost-muted"
+            <MenuTrigger
+              ref={addSurfaceTriggerRef}
+              render={
+                <Button
+                  aria-label={gt`Add panel surface`}
+                  className="shrink-0"
+                  size="icon-xs"
+                  variant="ghost-muted"
+                />
+              }
             />
           }
+          label={
+            addSurfaceShortcutLabel
+              ? gt`Add panel surface (${{ shortcut: addSurfaceShortcutLabel }})`
+              : gt`Add panel surface`
+          }
+          side="bottom"
+          disabled={addSurfaceMenuOpen}
         >
           {duetTasksDrawer ? (
             <PanelsTopLeftIcon className="size-3.5" />
           ) : (
             <Plus className="size-3.5" />
           )}
-        </MenuTrigger>
+        </SharedTooltipTrigger>
         <MenuPopup
           align="start"
           side="bottom"
@@ -1414,7 +1441,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       onMouseUp={(event) =>
         takeThumbButtonNavigation(
           event,
-          focusedSurface?.kind === "preview" ? dispatchPreviewAction : undefined,
+          focusedSurface?.kind === "preview"
+            ? (action) => dispatchPreviewAction(action, view)
+            : undefined,
         )
       }
     >

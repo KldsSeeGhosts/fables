@@ -140,6 +140,7 @@ import { captainForThread } from "@t3tools/client-runtime/state/captains";
 import { useCaptains } from "./captains/useCaptain";
 import SideThreadPane from "./chat/SideThreadPane";
 import { m } from "../i18n/messages";
+import { useOwnerWindow } from "../lib/ownerWindow";
 import { confirmTerminalClose } from "../lib/terminalCloseConfirm";
 
 const PreviewPanel = lazy(() =>
@@ -581,6 +582,7 @@ function ThreadSurfacePane({
   const terminalLabels = useTerminalLabels(threadRef);
   const threadTitle = useThreadTitle(threadRef);
   const { visible, paneId } = useLayoutPane();
+  const ownerWindow = useOwnerWindow();
   const handleNewThread = useNewThreadHandler();
   const openSurfaceInMainView = useOpenSurfaceInMainView(threadRef);
   const { projectRef } = context;
@@ -617,7 +619,7 @@ function ThreadSurfacePane({
     if (visible && previewResourceId) setActivePreviewTab(threadRef, previewResourceId);
   }, [previewResourceId, threadRef, visible]);
   if (!surface) return null;
-  const close = () => void closeThreadSurface(threadRef, surface.id);
+  const close = () => void closeThreadSurface(threadRef, surface.id, { view: ownerWindow });
   return (
     <RightPanelTabs
       mode="embedded"
@@ -739,6 +741,7 @@ function ThreadSurfaceContent({
   };
 }) {
   const gt = useGT();
+  const ownerWindow = useOwnerWindow();
   const openSurfaceInMainView = useOpenSurfaceInMainView(threadRef);
   const bridge = useThreadChatBridge(threadRef);
   const { paneId } = useLayoutPane();
@@ -788,11 +791,11 @@ function ThreadSurfaceContent({
       panel.lineageThreadSurfaceId === surface.id &&
       !panel.surfaces.some((entry) => entry.id === "captain-brief");
     if (!returnToDetails) {
-      void closeThreadSurface(threadRef, surface.id);
+      void closeThreadSurface(threadRef, surface.id, { view: ownerWindow });
       return;
     }
     const detailsView = appAtomRegistry.get(threadDetailsViewAtom(threadRef));
-    void closeThreadSurface(threadRef, surface.id).then(() => {
+    void closeThreadSurface(threadRef, surface.id, { view: ownerWindow }).then(() => {
       const next = selectThreadRightPanelState(
         useRightPanelStore.getState().byThreadKey,
         threadRef,
@@ -816,7 +819,7 @@ function ThreadSurfaceContent({
       return (
         <ThreadDetailsPane
           threadRef={threadRef}
-          onClose={() => void closeThreadSurface(threadRef, surface.id)}
+          onClose={() => void closeThreadSurface(threadRef, surface.id, { view: ownerWindow })}
         />
       );
     case "thread": {
@@ -829,7 +832,7 @@ function ThreadSurfaceContent({
           parentPanel={sideChatParentPanel}
           headerActionsHost={hasDuetTaskHeader ? sideThreadActionsHost : undefined}
           hideSoloHeader={hasDuetTaskHeader}
-          onClose={() => void closeThreadSurface(threadRef, surface.id)}
+          onClose={() => void closeThreadSurface(threadRef, surface.id, { view: ownerWindow })}
           {...(openers.available.subagents
             ? { onBackToSubagents: () => openInPane("subagents") }
             : {})}
@@ -844,7 +847,7 @@ function ThreadSurfaceContent({
           channelName={captain?.name ?? null}
           actionsRef={setSideThreadActionsHost}
           onBack={closeLineageSurface}
-          onClose={() => void closeThreadSurface(threadRef, surface.id)}
+          onClose={() => void closeThreadSurface(threadRef, surface.id, { view: ownerWindow })}
         >
           {pane}
         </DuetTaskDrawerHeader>
@@ -857,7 +860,7 @@ function ThreadSurfaceContent({
           panelRef={threadRef}
           surface={surface}
           visible={visible}
-          onClose={() => void closeThreadSurface(threadRef, surface.id)}
+          onClose={() => void closeThreadSurface(threadRef, surface.id, { view: ownerWindow })}
           {...(backToSolos ? { onBackToSubagents: backToSolos } : {})}
           onOpenInMainView={() => openSurfaceInMainView(surface)}
         />
@@ -1255,8 +1258,9 @@ function readTerminalTabTitles(
 export async function closeThreadSurface(
   threadRef: ScopedThreadRef,
   surfaceId: string,
-  options: { bulk?: boolean } = {},
+  options: { bulk?: boolean; view?: Window } = {},
 ): Promise<void> {
+  const view = options.view ?? window;
   if (surfaceId === THREAD_TERMINAL_SURFACE_ID) {
     if (readEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope)) {
       const { terminalIds } = selectThreadTerminalUiState(
@@ -1265,7 +1269,7 @@ export async function closeThreadSurface(
       );
       const [first, ...rest] = readTerminalTabTitles(threadRef, terminalIds);
       if (first !== undefined) {
-        if (!options.bulk && !(await confirmTerminalClose([first, ...rest]))) return;
+        if (!options.bulk && !(await confirmTerminalClose([first, ...rest], view))) return;
         surfaceServices?.endTerminals(threadRef, terminalIds);
       }
     }
@@ -1304,7 +1308,7 @@ export async function closeThreadSurface(
       threadRef,
       surface.terminalIds,
     );
-    if (!(await confirmTerminalClose([first, ...rest]))) return;
+    if (!(await confirmTerminalClose([first, ...rest], view))) return;
   }
   finish();
 }

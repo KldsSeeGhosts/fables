@@ -461,7 +461,7 @@ export function DraftProjectGroupLabel({ children }: { readonly children: string
 const DRAFT_PROJECT_ROW_CLASS =
   "group/row relative flex h-8.5 shrink-0 items-center rounded-item not-data-disabled:hover:surface-ghost-hover has-[>button:focus-visible]:ring-2 has-[>button:focus-visible]:ring-inset has-[>button:focus-visible]:ring-ring data-selected:surface-selected-soft";
 const DRAFT_PROJECT_ROW_BUTTON_CLASS =
-  "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-item px-2.5 text-left outline-none disabled:cursor-default disabled:opacity-64";
+  "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-item px-2.5 text-left outline-none disabled:cursor-default disabled:opacity-64 forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:-outline-offset-2";
 const DRAFT_PROJECT_ROW_LABEL_CLASS =
   "min-w-0 shrink truncate font-medium text-label text-foreground group-data-selected/row:text-strong-foreground";
 const DRAFT_PROJECT_ROW_ACTION_CLASS =

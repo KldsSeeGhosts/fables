@@ -290,6 +290,8 @@ function CommandItem({
       automaticHighlight={false}
       className={cn(
         "rounded-lg py-1.5",
+        active &&
+          "forced-colors:bg-[Highlight]! forced-colors:text-[HighlightText]! forced-colors:forced-color-adjust-none forced-colors:[&_*]:text-[HighlightText]! forced-colors:[&_[data-slot=kbd]]:bg-transparent!",
         active === undefined
           ? "hover:surface-selected data-highlighted:surface-selected data-highlighted:text-strong-foreground data-selected:surface-selected data-selected:text-strong-foreground"
           : "cursor-pointer",
@@ -304,13 +306,13 @@ function CommandItem({
 }
 
 function CommandShortcut({ className, children, ...props }: React.ComponentProps<"kbd">) {
-  const keys = typeof children === "string" ? children.split(/\+(?!$)|(?<=[⌃⌥⇧⌘])/) : [children];
+  // "Ctrl+Shift+N" and "⌘⇧N" become one key each; a trailing "+" is the plus key itself.
+  const keys = typeof children === "string" ? children.split(/\+(?!$)|(?<=[⌃⌥⇧⌘])/) : null;
   return (
     <KbdGroup className={cn("ms-auto", className)} data-slot="command-shortcut" {...props}>
-      {keys.map((key, index) => {
-        // oxlint-disable-next-line react/no-array-index-key -- Shortcut tokens can repeat; key badges have no local state.
-        return <Kbd key={index}>{key}</Kbd>;
-      })}
+      {keys
+        ? keys.map((key, index) => <Kbd key={index === keys.length - 1 ? "key" : key}>{key}</Kbd>)
+        : children}
     </KbdGroup>
   );
 }

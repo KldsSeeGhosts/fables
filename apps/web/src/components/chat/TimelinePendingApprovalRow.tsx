@@ -368,6 +368,9 @@ export function TimelineApprovalCard({
           <ApprovalText
             text={detail || m(presentation.label)}
             label={m(presentation.detailLabel)}
+            {...(approval.requestKind === "command"
+              ? {}
+              : { className: "font-sans text-muted-foreground" })}
           />
         )}
       </div>
@@ -387,7 +390,12 @@ export function TimelineApprovalCard({
       ) : null}
 
       {onRespond ? (
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <div
+          className={cn(
+            "flex min-w-0 flex-wrap items-center gap-2",
+            hasDiff ? "justify-between" : "justify-end",
+          )}
+        >
           {hasDiff ? (
             <Button
               size="sm"
