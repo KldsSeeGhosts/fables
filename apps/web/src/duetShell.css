@@ -20,7 +20,6 @@ html:root[data-app-shell="duet"] {
   --duet-row-active: var(--sidebar-row-active);
   --duet-sidebar-border: var(--sidebar-border);
   --duet-chrome-icon: var(--sidebar-muted-foreground);
-  --duet-assistant-bubble: var(--message-surface);
   --duet-ready: var(--success-foreground);
   --duet-ready-text: color-mix(in srgb, var(--duet-ready) 65%, var(--foreground));
   --duet-needs-input: var(--warning-foreground);
@@ -55,11 +54,6 @@ html:root[data-app-shell="duet"] {
   --details-group-fill: var(--duet-card);
   --details-group-rim: transparent;
   --details-group-line: color-mix(in srgb, var(--foreground) 7%, transparent);
-
-  /* The light message surface is nearly the page colour; tint it so the bubble separates. */
-  @variant light {
-    --duet-assistant-bubble: color-mix(in srgb, var(--foreground) 5%, var(--background));
-  }
 }
 
 html:root[data-app-shell="duet"] {

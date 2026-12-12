@@ -49,17 +49,9 @@ function themeSwitch(): Disposable {
   };
 }
 
-function Bubble(props: { readonly kind: "user" | "assistant" }) {
+function Bubble() {
   return (
-    <div
-      data-bubble-kind={props.kind}
-      className={
-        props.kind === "user" ? "surface-bubble duet-user-bubble" : "duet-assistant-bubble"
-      }
-      style={
-        props.kind === "assistant" ? { background: "var(--duet-assistant-bubble)" } : undefined
-      }
-    >
+    <div className="surface-bubble duet-user-bubble">
       <div className="chat-markdown">
         <p>
           Review PR{" "}
@@ -79,44 +71,38 @@ function Bubble(props: { readonly kind: "user" | "assistant" }) {
 
 // Salon's rust user bubble once drew PR references in their green state tone.
 it.each(["system", ...BUILT_IN_THEME_IDS])(
-  "keeps PR references, links and code readable on both bubbles in %s",
+  "keeps PR references, links and code readable on the user bubble in %s",
   async (theme) => {
     using _theme = themeSwitch();
     await using screen = await render(
       <div data-chat-bubbles="">
         {/* Theme switches would otherwise be read mid colour transition. */}
         <style>{"* { transition: none !important; }"}</style>
-        <Bubble kind="user" />
-        <Bubble kind="assistant" />
+        <Bubble />
       </div>,
     );
     for (const appearance of ["light", "dark"] as const) {
       document.documentElement.classList.toggle("dark", appearance === "dark");
       applyThemePalette(theme, appearance);
-      for (const kind of ["user", "assistant"] as const) {
-        const bubble = screen.container.querySelector(`[data-bubble-kind="${kind}"]`)!;
-        const fill =
-          kind === "user" ? fillOf(bubble) : channels(getComputedStyle(bubble).backgroundColor);
-        const where = `${theme} ${appearance} ${kind}`;
-        const chip = bubble.querySelector<HTMLElement>('[data-slot="context-chip"]')!;
-        const label = chip.querySelector('[data-slot="context-chip-label"]')!;
-        const icon = chip.querySelector("svg")!;
-        for (const [part, element] of [
-          ["PR label", label],
-          ["PR icon", icon],
-          ["link", bubble.querySelector("a")!],
-          ["code", bubble.querySelector("code")!],
-          ["quote", bubble.querySelector("blockquote")!],
-        ] as const) {
-          const ink = channels(getComputedStyle(element).color);
-          expect(contrast(ink, fill), `${where} ${part}`).toBeGreaterThanOrEqual(4.5);
-        }
-        if (kind === "user") {
-          const chipFill = channels(getComputedStyle(chip).backgroundColor);
-          const labelInk = channels(getComputedStyle(label).color);
-          expect(contrast(labelInk, chipFill), `${where} PR chip fill`).toBeGreaterThanOrEqual(4.5);
-        }
+      const bubble = screen.container.querySelector(".duet-user-bubble")!;
+      const fill = fillOf(bubble);
+      const where = `${theme} ${appearance}`;
+      const chip = bubble.querySelector<HTMLElement>('[data-slot="context-chip"]')!;
+      const label = chip.querySelector('[data-slot="context-chip-label"]')!;
+      const icon = chip.querySelector("svg")!;
+      for (const [part, element] of [
+        ["PR label", label],
+        ["PR icon", icon],
+        ["link", bubble.querySelector("a")!],
+        ["code", bubble.querySelector("code")!],
+        ["quote", bubble.querySelector("blockquote")!],
+      ] as const) {
+        const ink = channels(getComputedStyle(element).color);
+        expect(contrast(ink, fill), `${where} ${part}`).toBeGreaterThanOrEqual(4.5);
       }
+      const chipFill = channels(getComputedStyle(chip).backgroundColor);
+      const labelInk = channels(getComputedStyle(label).color);
+      expect(contrast(labelInk, chipFill), `${where} PR chip fill`).toBeGreaterThanOrEqual(4.5);
     }
   },
 );

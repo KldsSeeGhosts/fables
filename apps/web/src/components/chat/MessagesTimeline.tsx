@@ -2174,7 +2174,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
             <AudioPreviewUnmountContext value={onAudioUnmount}>
               <TimelineRowContent
                 row={item}
-                joinsPrevious={joinsAssistant(item, rows[index - 1])}
                 joinsNext={joinsAssistant(item, rows[index + 1])}
                 byline={bylineRowIds.has(item.id)}
               />
@@ -2527,12 +2526,10 @@ function getItemType(item: MessagesTimelineRow) {
 
 const TimelineRowContent = memo(function TimelineRowContent({
   row,
-  joinsPrevious,
   joinsNext,
   byline,
 }: {
   row: TimelineRow;
-  joinsPrevious: boolean;
   joinsNext: boolean;
   byline: boolean;
 }) {
@@ -2648,7 +2645,7 @@ const TimelineRowContent = memo(function TimelineRowContent({
         <UserMessageRow row={row} />
       ) : null}
       {row.kind === "message" && row.message.role === "assistant" ? (
-        <AssistantTimelineRow row={row} joinsPrevious={joinsPrevious} byline={byline} />
+        <AssistantTimelineRow row={row} byline={byline} />
       ) : null}
       {row.kind === "assistant-meta" ? <AssistantMetaTimelineRow row={row} /> : null}
       {row.kind === "proposed-plan" ? <ProposedPlanTimelineRow row={row} /> : null}

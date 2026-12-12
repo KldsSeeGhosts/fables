@@ -9,7 +9,6 @@ html:root[data-theme-id="ksg-salon"] {
   --duet-user-bubble: #dfd9fa;
   --duet-user-bubble-foreground: #1b1840;
   --duet-user-bubble-chip-tint: #000000;
-  --duet-assistant-bubble: #ecebf6;
   --duet-ready: #1e7d2c;
   --duet-ready-text: #1d7a2b;
   --duet-needs-input: #9f7832;
@@ -70,7 +69,6 @@ html:root[data-theme-id="ksg-salon"] {
     --duet-user-bubble: #2a2463;
     --duet-user-bubble-foreground: #f1f0ff;
     --duet-user-bubble-chip-tint: #ffffff;
-    --duet-assistant-bubble: #121029;
     --duet-ready: #57b565;
     --duet-ready-text: var(--duet-ready);
     --duet-needs-input: #e3b866;

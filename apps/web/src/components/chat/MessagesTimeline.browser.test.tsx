@@ -4809,7 +4809,7 @@ describe("MessagesTimeline work rows", () => {
   });
 });
 
-it("fills the agent's bubble across the chat column and keeps the user's bubble", async () => {
+it("keeps the user's bubble and draws agent replies as full-width page markdown", async () => {
   setDuetShellForTest(true);
   environmentQuery.data = { captains: [], documents: [], memories: [] };
   onTestFinished(() => {
@@ -4823,10 +4823,26 @@ it("fills the agent's bubble across the chat column and keeps the user's bubble"
     runId: null,
     htmlRender: { attachmentId: "visual", title: "Visual", height: 80 },
   };
+  const answer = [
+    "Short reply with [the notes](https://example.com) and `vp test`.",
+    "> A quoted line",
+    "```ts\nconst answer = 42;\n```",
+  ].join("\n\n");
+  const answerRunId = RunId.make("answer-run");
+  const userEntry = message(
+    "Summarize it",
+    { runId: answerRunId, inputIntent: "turn_start" },
+    "bubble-user",
+  );
   const entries = [
-    message("Summarize it", {}, "bubble-user"),
+    userEntry,
     frame,
-    message("Short reply.", { role: "assistant" }, "bubble-assistant"),
+    message(answer, { role: "assistant", runId: answerRunId }, "bubble-assistant"),
+    message(
+      "Streaming reply.",
+      { role: "assistant", runId: RunId.make("stream-run"), streaming: true },
+      "streaming-assistant",
+    ),
   ];
   await using screen = await renderElement(
     <div data-chat-bubbles="">
@@ -4835,6 +4851,8 @@ it("fills the agent's bubble across the chat column and keeps the user's bubble"
         renderHtmlRender={() => <div data-test-frame="" className="h-20 w-full" />}
         timelineEntries={entries as Entry[]}
         duetConversation
+        supportsConversationRollback
+        threadStartCheckpointAvailable
         routeThreadKey="environment-local:captain:maria:0"
       />
     </div>,
@@ -4844,26 +4862,68 @@ it("fills the agent's bubble across the chat column and keeps the user's bubble"
   const userBubble = document.querySelector<HTMLElement>(".duet-user-bubble")!;
   expect(getComputedStyle(userBubble).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
   const reply = document.querySelector<HTMLElement>(
-    '[data-message-role="assistant"] .duet-assistant-bubble',
+    '[data-message-id="bubble-assistant"] [data-thread-find-text]',
   )!;
-  expect(getComputedStyle(reply).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
-  // A short reply still spans the column instead of hugging its text.
-  expect(reply.getBoundingClientRect().width).toBe(
-    reply.parentElement!.getBoundingClientRect().width,
-  );
+  const replyStyle = getComputedStyle(reply);
+  expect(replyStyle.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  expect(replyStyle.padding).toBe("0px");
+  expect(replyStyle.borderRadius).toBe("0px");
+
+  const parentStyle = getComputedStyle(reply.parentElement!);
+  const parentWidth = reply.parentElement!.getBoundingClientRect().width;
+  const horizontalPadding =
+    Number.parseFloat(parentStyle.paddingInlineStart) +
+    Number.parseFloat(parentStyle.paddingInlineEnd);
+  const expectNear = (actual: number, expected: number, tolerance = 1) =>
+    expect(Math.abs(actual - expected)).toBeLessThanOrEqual(tolerance);
+  expectNear(reply.getBoundingClientRect().width, parentWidth - horizontalPadding);
   expect(reply.getBoundingClientRect().width).toBeGreaterThan(
     userBubble.getBoundingClientRect().width,
   );
-  // HTML renders are their own rows on the same column edges, never nested in the bubble.
+
+  const streaming = document.querySelector<HTMLElement>(
+    '[data-message-id="streaming-assistant"] [data-thread-find-text]',
+  )!;
+  expect(getComputedStyle(streaming).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  expectNear(streaming.getBoundingClientRect().width, reply.getBoundingClientRect().width);
+
+  const codeBlock = reply.querySelector<HTMLElement>(".chat-markdown-codeblock");
+  const quote = reply.querySelector<HTMLElement>("blockquote");
+  expect(codeBlock).not.toBeNull();
+  expect(quote).not.toBeNull();
+  expectNear(codeBlock!.getBoundingClientRect().left, reply.getBoundingClientRect().left);
+  expectNear(quote!.getBoundingClientRect().left, reply.getBoundingClientRect().left);
+
+  // HTML renders are their own rows on the same column edges, never nested in the prose.
   const htmlFrame = await vi.waitFor(() => {
     const element = document.querySelector<HTMLElement>("[data-test-frame]");
     expect(element).not.toBeNull();
     return element!;
   });
-  expect(htmlFrame.closest(".duet-assistant-bubble")).toBeNull();
-  const lane = htmlFrame.closest<HTMLElement>(".html-preview-lane")!.getBoundingClientRect();
-  expect(lane.left).toBe(reply.getBoundingClientRect().left);
-  expect(lane.right).toBe(reply.getBoundingClientRect().right);
+  expect(htmlFrame.closest('[data-message-role="assistant"]')).toBeNull();
+  const htmlLane = htmlFrame.closest<HTMLElement>(".chat-content-lane")!;
+  const replyLane = reply.closest<HTMLElement>(".chat-content-lane")!;
+  expect(htmlLane.getBoundingClientRect().left).toBe(replyLane.getBoundingClientRect().left);
+  expect(htmlLane.getBoundingClientRect().right).toBe(replyLane.getBoundingClientRect().right);
+
+  expect(screen.buttons("Copy message").length).toBeGreaterThanOrEqual(2);
+  expect(screen.buttons("Edit from here")).toHaveLength(1);
+
+  for (const width of [900, 500]) {
+    screen.container.style.width = `${width}px`;
+    await vi.waitFor(() => {
+      const laneBox = replyLane.getBoundingClientRect();
+      const laneStyle = getComputedStyle(replyLane);
+      const laneContentRight = laneBox.right - Number.parseFloat(laneStyle.paddingInlineEnd);
+      const laneContentWidth =
+        laneBox.width -
+        Number.parseFloat(laneStyle.paddingInlineStart) -
+        Number.parseFloat(laneStyle.paddingInlineEnd);
+      const bubbleBox = userBubble.getBoundingClientRect();
+      expect(bubbleBox.width).toBeLessThanOrEqual(laneContentWidth * 0.85 + 1);
+      expect(Math.abs(bubbleBox.right - laneContentRight)).toBeLessThanOrEqual(1);
+    });
+  }
 });
 
 it("renders a Captain conversation as a Duet channel stream", async () => {
