@@ -162,9 +162,9 @@ function MorningBrief({
           } as CSSProperties
         }
         aria-labelledby={nameId}
-        className="flex min-w-0 flex-col gap-3 @min-[80rem]/duets-page:-ms-50 @min-[80rem]/duets-page:grid @min-[80rem]/duets-page:grid-cols-[11rem_minmax(0,1fr)] @min-[80rem]/duets-page:gap-x-6 @min-[80rem]/duets-page:gap-y-0"
+        className="flex min-w-0 flex-col gap-3 @min-[56rem]/duets-page:grid @min-[56rem]/duets-page:grid-cols-[11rem_minmax(0,1fr)] @min-[56rem]/duets-page:gap-x-6 @min-[56rem]/duets-page:gap-y-0"
       >
-        <header className="flex min-w-0 items-center gap-3 @min-[80rem]/duets-page:flex-col @min-[80rem]/duets-page:items-start @min-[80rem]/duets-page:gap-0.5">
+        <header className="flex min-w-0 items-center gap-3 @min-[56rem]/duets-page:flex-col @min-[56rem]/duets-page:items-start @min-[56rem]/duets-page:gap-0.5">
           <div className="-ms-2 w-fit min-w-0 max-w-full">
             <ContentButton
               variant="inset-row-multiline"
@@ -190,14 +190,14 @@ function MorningBrief({
             </ContentButton>
           </div>
           {document !== undefined && details.error === null ? (
-            <span className="ms-auto shrink-0 @min-[80rem]/duets-page:ms-0 @min-[80rem]/duets-page:ps-6.5">
+            <span className="ms-auto shrink-0 @min-[56rem]/duets-page:ms-0 @min-[56rem]/duets-page:ps-6.5">
               <Freshness updatedAt={document.updatedAt} now={now} />
             </span>
           ) : null}
         </header>
         <div
           data-duet-brief-body=""
-          className="ms-2 min-w-0 border-s-2 border-border ps-4 @min-[80rem]/duets-page:ms-0"
+          className="ms-2 min-w-0 border-s-2 border-border ps-4 @min-[56rem]/duets-page:ms-0"
         >
           {loading ? (
             <Text variant="body" tone="muted" render={<p />}>

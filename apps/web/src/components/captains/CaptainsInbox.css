@@ -1,0 +1,119 @@
+@custom-variant dark (&:is(.dark, .dark *, :where(.black-chrome [data-chrome-scope], .black-chrome [data-chrome-scope] *)));
+
+/* Duets overview: a working Duet's card carries its emblem's ink as a top rule and a soft wash,
+   and a card or count that needs the user takes the needs-input hue instead. Kept in the
+   components layer so the row hover fills still win. */
+@layer components {
+  [data-duet-overview-group] {
+    position: relative;
+    overflow: hidden;
+    border-color: color-mix(in oklab, var(--duet-ink) 26%, var(--duet-hairline, var(--border)));
+    background: color-mix(in oklab, var(--duet-ink) 5%, var(--duet-overview-fill, var(--card)));
+    box-shadow: var(--duet-panel-shadow, none);
+  }
+
+  [data-duet-overview-group]::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    height: 2px;
+    background: var(--duet-ink);
+  }
+
+  @variant dark {
+    [data-duet-overview-group] {
+      border-color: color-mix(in oklab, var(--duet-ink) 34%, var(--duet-hairline, var(--border)));
+      background: color-mix(in oklab, var(--duet-ink) 9%, var(--duet-overview-fill, var(--card)));
+    }
+  }
+
+  /* Work that has not started yet stays flat and dashed, without the Duet's rule. */
+  [data-duet-overview-group="waiting"] {
+    border-style: dashed;
+    box-shadow: none;
+  }
+
+  [data-duet-overview-group="waiting"]::before {
+    content: none;
+  }
+
+  [data-duet-overview-group][data-duet-lane-attention] {
+    border-color: var(--duet-needs-input-ring, var(--warning));
+  }
+
+  [data-duet-overview-group][data-duet-lane-attention]::before {
+    background: var(--duet-needs-input-ring, var(--warning));
+  }
+
+  /* The tasks are the card's body, under a hairline of the same ink. */
+  [data-duet-overview-tasks] {
+    border-top: 1px solid color-mix(in oklab, var(--duet-ink) 16%, transparent);
+    padding-top: 0.125rem;
+  }
+
+  [data-duet-overview-count] {
+    border-radius: 9999px;
+    padding-inline: 0.5rem;
+    padding-block: 0.125rem;
+    background: color-mix(in oklab, var(--duet-ink) 14%, transparent);
+  }
+
+  [data-duet-overview-count="waiting"] {
+    background: color-mix(in oklab, var(--foreground) 7%, transparent);
+  }
+
+  /* Idle Duets stay small: a hairline chip around the emblem and the name. */
+  [data-duet-overview-idle] {
+    border: 1px solid var(--duet-hairline, var(--border));
+    border-radius: var(--radius-item);
+    background: color-mix(in oklab, var(--foreground) 2%, transparent);
+  }
+}
+
+[data-duet-summary-stat="working"] {
+  color: var(--duet-working-text, var(--info-foreground));
+}
+
+[data-duet-summary-stat="needs-you"] {
+  color: var(--duet-needs-input-text, var(--warning-foreground));
+}
+
+[data-duet-summary-stat] > [aria-hidden] {
+  opacity: 1;
+}
+
+/* Task rows inside a card are a dense list: they keep their height from the title's line count
+   and give the padding back, so a busy Duet stays a card rather than a column of commands. Left
+   unlayered on purpose, to beat the row button's own padding utility. */
+[data-duet-overview-tasks] [data-duet-overview-task-row] {
+  padding-block: 0.125rem;
+}
+
+/* The cards space their own row buttons. Unlayered, to beat the button variant's padding and
+   gap; the fills and borders above stay layered so hover still wins. */
+[data-duet-overview-header] {
+  gap: 0.25rem 0.75rem;
+  padding: 0.375rem 0.625rem;
+}
+
+[data-duet-overview-header="waiting"] {
+  gap: 0.125rem 0.625rem;
+  padding: 0.25rem 0.5rem;
+}
+
+/* A row that folds its progress behind a control leaves that control room at its end. Unlayered,
+   to beat the button variant's padding. */
+[data-duet-overview-task-row][data-duet-overview-folded] {
+  padding-inline-end: 1.75rem;
+
+  @media (width < 40rem) {
+    padding-inline-end: 2rem;
+  }
+}
+
+[data-duet-overview-fold],
+[data-duet-overview-idle] {
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+}

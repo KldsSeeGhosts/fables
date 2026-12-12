@@ -20,6 +20,8 @@ import {
   type CaptainInboxItem,
 } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { captainEmblemOf } from "@t3tools/client-runtime/state/captain-palette";
+import { CHORUS_ACCENT, DUET_EMBLEM_ACCENT } from "@t3tools/client-runtime/state/night-sky";
 import type {
   Captain,
   CaptainAssignmentsPage,
@@ -29,13 +31,23 @@ import type {
   ScopedThreadRef,
 } from "@t3tools/contracts";
 import { msg, T, useGT, useLocale, useMessages, plural, part } from "gt-react";
-import { GitForkIcon, MessageCircleQuestionIcon, PlusIcon, ShieldAlertIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import {
+  ChevronDownIcon,
+  GitForkIcon,
+  MessageCircleQuestionIcon,
+  PlusIcon,
+  ShieldAlertIcon,
+} from "lucide-react";
+import { useId, useState, type CSSProperties, type ReactNode } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useTimeOfDayGreeting } from "../chat/ChatHero";
 import { duetTurnFailed, resolveDuetOrbState } from "../chat/duetStatus.logic";
-import { SIDEBAR_STATUSES, SidebarStatusLabel } from "../sidebar/SidebarThreadRow";
+import {
+  RelativeTimeLabel,
+  SIDEBAR_STATUSES,
+  SidebarStatusLabel,
+} from "../sidebar/SidebarThreadRow";
 import { Button, ContentButton } from "../ui/button";
 import { Text } from "../ui/text";
 import { ApprovalBoundaryCard } from "./ApprovalBoundaryCard";
@@ -51,7 +63,9 @@ import {
   overviewWorkKey,
   useOverviewDelegations,
 } from "./CaptainsOverviewTasks";
+import { cn } from "../../lib/utils";
 import { MorningBriefs } from "./MorningBriefs";
+import "./CaptainsInbox.css";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { useConnectedEnvironmentIds } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
@@ -61,6 +75,9 @@ import { serverEnvironment } from "../../state/server";
 const DETAILED_CAPTAINS = 3;
 
 const FINISHED_PER_CAPTAIN = 3;
+
+/** Tasks one card shows before it folds the rest behind a row that opens them in place. */
+const CARD_TASK_LIMIT = 6;
 
 function DuetSection({
   title,
@@ -75,9 +92,9 @@ function DuetSection({
   children: ReactNode;
 }) {
   return (
-    <section className="space-y-3 border-t border-border pt-6 first:border-t-0 first:pt-0">
+    <section className="flex min-w-0 flex-col gap-1.5">
       <div className="flex items-baseline gap-2">
-        <Text variant="title" render={<h3 />}>
+        <Text variant="label" emphasis render={<h3 />}>
           {title}
         </Text>
         {count !== undefined && count > 0 ? (
@@ -154,7 +171,7 @@ function LaterNeedsYou({
         <ReviewCard key={assignment.cardKey} assignment={assignment} />
       ))}
       {next !== null || query.isPending || query.error !== null ? (
-        <div>
+        <div className="col-span-full">
           <Button variant="secondary" size="sm" disabled={query.isPending} onClick={more}>
             {query.error === null ? <T>Show older results</T> : <T>Try again</T>}
           </Button>
@@ -252,7 +269,16 @@ function duetOrbState(row: OverviewDuet, waiting: boolean) {
   });
 }
 
-/** One Duet's open work: its name opens the conversation, its tasks open where they run. */
+function duetInk(captain: Captain) {
+  return captain.kind === "chorus"
+    ? CHORUS_ACCENT
+    : DUET_EMBLEM_ACCENT[captainEmblemOf(captain.avatar)];
+}
+
+/**
+ * One Duet's open work as a card tinted with its emblem's ink: its header opens the
+ * conversation, its tasks open where they run.
+ */
 function DuetWorkGroup({
   row,
   lane,
@@ -266,11 +292,16 @@ function DuetWorkGroup({
 }) {
   const gt = useGT();
   const messages = useMessages();
+  const activityId = useId();
+  const listId = useId();
+  const [expanded, setExpanded] = useState(false);
   const { environmentId, captain, work } = row;
   const waiting = lane === "waiting";
   const state = duetOrbState(row, waiting);
   const parent = scopeThreadRef(environmentId, captain.primaryThreadId);
   const tasks = waiting ? work.waiting : [...work.running, ...work.open];
+  const hiddenCount = Math.max(0, tasks.length - CARD_TASK_LIMIT);
+  const visible = expanded ? tasks : tasks.slice(0, CARD_TASK_LIMIT);
   const count = waiting
     ? work.waiting.length > 0
       ? gt`${plural({ count: work.waiting.length }, { one: part`${{ count: work.waiting.length }} waiting to start`, other: part`${{ count: work.waiting.length }} waiting to start` })}`
@@ -278,24 +309,34 @@ function DuetWorkGroup({
     : work.running.length > 0
       ? gt`${{ count: work.running.length }} running`
       : null;
-  const background = work.background.filter((line): line is string => line !== null);
   const offline = row.connected
     ? null
     : gt({ context: "Duet status: its machine is unreachable" })`Offline`;
   const status = [count, offline].filter(Boolean).join(", ");
-  const activity = waiting
+  // Background work is counted, never quoted: its descriptions are the raw shell commands the
+  // agents ran, which buried the tasks they belong to.
+  const backgroundCount = work.background.length;
+  const backgroundJobs =
+    backgroundCount === 0
+      ? null
+      : gt`${plural({ count: backgroundCount }, { one: part`${{ count: backgroundCount }} background job`, other: part`${{ count: backgroundCount }} background jobs` })}`;
+  // A Duet can hold a turn and leave work running behind it, so the count stays beside the word.
+  const conversation = waiting
     ? work.conversationQueued
       ? captainAssignmentStateLabel("source_queued", messages)
       : null
     : work.conversationWorking
       ? gt`Working in conversation`
-      : background.length > 0
-        ? gt`In the background: ${{ work: background.join(", ") }}`
-        : work.background.length > 0
-          ? gt`Background work running`
-          : null;
+      : null;
+  const background = waiting ? null : backgroundJobs;
+  const activity = conversation ?? background;
   return (
-    <li className="min-w-0" data-duet-overview-group={lane}>
+    <li
+      className={cn("flex min-w-0 flex-col gap-0.5 rounded-xl border", waiting ? "p-1" : "p-1.5")}
+      data-duet-overview-group={lane}
+      data-duet-lane-attention={row.activity.attention > 0 ? "" : undefined}
+      style={{ "--duet-ink": duetInk(captain) } as CSSProperties}
+    >
       <ContentButton
         variant="inset-row-multiline"
         aria-label={
@@ -303,43 +344,72 @@ function DuetWorkGroup({
             ? gt`Open ${{ name: captain.name }}`
             : gt`Open ${{ name: captain.name }}, ${{ status }}`
         }
+        aria-describedby={activity === null ? undefined : activityId}
         onClick={() => onOpenThread(parent)}
-        className="min-h-9"
+        data-duet-overview-header={waiting ? "waiting" : "active"}
+        className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center"
       >
         <CaptainAvatar
           avatar={captain.avatar}
           kind={captain.kind}
-          size="picker"
+          size={waiting ? "sidebar" : "hero"}
           captainId={captain.id}
           state={state}
+          className="row-span-2"
         />
-        <Text variant="label" emphasis render={<span className="min-w-0 break-words" />}>
-          {captain.name}
-        </Text>
-        {offline === null ? null : (
-          <Text variant="meta" tone="muted">
-            {offline}
+        <span className="flex min-w-0 items-baseline gap-x-2">
+          <Text
+            variant={waiting ? "label" : "title"}
+            emphasis={waiting}
+            render={<span className="min-w-0 break-words" />}
+          >
+            {captain.name}
           </Text>
-        )}
-        {count === null ? null : (
+          {offline === null ? null : (
+            <Text variant="meta" tone="muted">
+              {offline}
+            </Text>
+          )}
+          {count === null ? null : (
+            <Text
+              variant="meta"
+              numeric
+              tone={waiting ? "muted" : "inherit"}
+              render={
+                <span
+                  data-duet-overview-count={waiting ? "waiting" : "working"}
+                  className={cn("ms-auto shrink-0", !waiting && "text-(--duet-working-text)")}
+                />
+              }
+            >
+              {count}
+            </Text>
+          )}
+        </span>
+        {activity === null ? null : (
           <Text
             variant="meta"
-            numeric
-            tone={waiting ? "muted" : "inherit"}
-            render={<span className={waiting ? undefined : "text-(--duet-working-text)"} />}
+            tone="muted"
+            render={<span id={activityId} className="col-start-2 flex min-w-0 flex-wrap gap-x-2" />}
           >
-            {count}
+            {conversation === null ? null : (
+              <span
+                className={cn(
+                  "min-w-0",
+                  work.conversationWorking && !waiting && "text-(--duet-working-text)",
+                )}
+              >
+                {conversation}
+              </span>
+            )}
+            {/* Keeps the two labels apart in the header's accessible description. */}{" "}
+            {background === null ? null : <span className="min-w-0">{background}</span>}
           </Text>
         )}
       </ContentButton>
-      {activity === null ? null : (
-        <Text variant="meta" tone="muted" render={<p className="pl-9 break-words" />}>
-          {activity}
-        </Text>
-      )}
       {tasks.length > 0 ? (
-        <ul className="flex flex-col pl-7">
-          {tasks.map((task) => (
+        <ul data-duet-overview-tasks="" id={listId} className="flex min-w-0 flex-col">
+          {visible.map((task) => (
             <OverviewWorkRow
               key={overviewWorkKey(task)}
               parent={parent}
@@ -348,13 +418,32 @@ function DuetWorkGroup({
               onOpenThread={onOpenThread}
             />
           ))}
+          {hiddenCount > 0 ? (
+            <li>
+              <ContentButton
+                variant="inset-row-multiline"
+                aria-expanded={expanded}
+                aria-controls={listId}
+                data-duet-overview-fold=""
+                onClick={() => setExpanded((open) => !open)}
+              >
+                <ChevronDownIcon
+                  aria-hidden
+                  className={cn("size-3.5 transition-transform", expanded && "rotate-180")}
+                />
+                <Text variant="meta" tone="muted">
+                  {expanded ? <T>Show fewer</T> : gt`Show ${{ count: hiddenCount }} more`}
+                </Text>
+              </ContentButton>
+            </li>
+          ) : null}
         </ul>
       ) : null}
     </li>
   );
 }
 
-/** A Duet with nothing under way, one compact chip that opens its conversation. */
+/** A Duet with nothing under way: its emblem, name and last word, opening its conversation. */
 function IdleDuet({ row, onOpen }: { readonly row: OverviewDuet; readonly onOpen: () => void }) {
   const gt = useGT();
   const message = useMessages();
@@ -373,10 +462,11 @@ function IdleDuet({ row, onOpen }: { readonly row: OverviewDuet; readonly onOpen
     : replyKind === null
       ? null
       : message(SIDEBAR_STATUSES[replyKind]?.label ?? msg("Needs you"));
+  const lastActiveAt = activity.primary?.updatedAt ?? null;
   return (
     <li className="min-w-0">
       <ContentButton
-        variant="inset-row"
+        variant="inset-row-multiline"
         data-duet-overview-idle=""
         aria-label={
           replyLabel !== null
@@ -389,32 +479,58 @@ function IdleDuet({ row, onOpen }: { readonly row: OverviewDuet; readonly onOpen
         <CaptainAvatar
           avatar={captain.avatar}
           kind={captain.kind}
-          size="row"
+          size="chip"
           captainId={captain.id}
           state={state}
         />
-        <Text variant="label" truncate>
-          {captain.name}
-        </Text>
-        {!row.connected ? (
-          <Text variant="meta" tone="muted">
-            {replyLabel}
+        <span className="flex min-w-0 items-baseline gap-x-2">
+          <Text variant="label" truncate>
+            {captain.name}
           </Text>
-        ) : replyKind === null ? null : (
-          <SidebarStatusLabel
-            environmentId={environmentId}
-            compact
-            kind={replyKind}
-            label={replyLabel}
-            workingStartedAt={null}
-          />
-        )}
+          {!row.connected ? (
+            <Text variant="meta" tone="muted">
+              {replyLabel}
+            </Text>
+          ) : replyKind !== null ? (
+            <SidebarStatusLabel
+              environmentId={environmentId}
+              compact
+              kind={replyKind}
+              label={replyLabel}
+              workingStartedAt={null}
+            />
+          ) : lastActiveAt !== null ? (
+            <Text variant="meta" tone="muted" numeric>
+              <RelativeTimeLabel timestamp={lastActiveAt} />
+            </Text>
+          ) : null}
+        </span>
       </ContentButton>
     </li>
   );
 }
 
-/** What every Duet has waiting, running and recently done, in one editorial column. */
+function SummaryStat({
+  lit,
+  tone,
+  children,
+}: {
+  readonly lit: boolean;
+  readonly tone: "working" | "needs-you";
+  readonly children: ReactNode;
+}) {
+  return (
+    <span
+      data-duet-summary-stat={lit ? tone : undefined}
+      className="inline-flex items-center gap-1.5 tabular-nums"
+    >
+      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current opacity-40" />
+      {children}
+    </span>
+  );
+}
+
+/** What every Duet has waiting, running and recently done, laid out to read at a glance. */
 export function CaptainsInbox({
   environments,
   chorusHome,
@@ -520,9 +636,12 @@ export function CaptainsInbox({
     onOpenThread(scopeThreadRef(row.environmentId, row.captain.primaryThreadId));
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 pt-8 pb-20 sm:px-6">
-      <header className="flex flex-wrap items-end gap-x-4 gap-y-3">
-        <div className="min-w-0 flex-1 space-y-1.5">
+    <div className="mx-auto flex w-full max-w-[100rem] flex-col gap-4 px-4 pt-3 pb-16 sm:px-6 lg:px-8">
+      <header className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <Text variant="display" render={<h2 />}>
+            {hello}
+          </Text>
           <Text variant="meta" tone="muted" render={<p />}>
             {new Intl.DateTimeFormat(locale, {
               weekday: "long",
@@ -530,32 +649,23 @@ export function CaptainsInbox({
               day: "numeric",
             }).format(now)}
           </Text>
-          <Text variant="display" render={<h2 />}>
-            {hello}
-          </Text>
-          <p
-            data-duet-overview-summary=""
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground"
-          >
-            <span className="tabular-nums">
-              {gt`${plural({ count: summary.duetsWorking }, { one: part`${{ count: summary.duetsWorking }} Duet working`, other: part`${{ count: summary.duetsWorking }} Duets working` })}`}
-            </span>
-            <span className="tabular-nums">
-              {gt`${plural({ count: summary.tasksRunning }, { one: part`${{ count: summary.tasksRunning }} task running`, other: part`${{ count: summary.tasksRunning }} tasks running` })}`}
-            </span>
-            <span
-              className={
-                attentionCount > 0 || partial.size > 0
-                  ? "text-(--duet-needs-input-text) tabular-nums"
-                  : "tabular-nums"
-              }
-            >
-              {partial.size > 0
-                ? gt`${{ count: attentionCount }}+ need you`
-                : gt`${plural({ count: attentionCount }, { one: part`${{ count: attentionCount }} needs you`, other: part`${{ count: attentionCount }} need you` })}`}
-            </span>
-          </p>
         </div>
+        <p
+          data-duet-overview-summary=""
+          className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground sm:ms-auto"
+        >
+          <SummaryStat lit={summary.duetsWorking > 0} tone="working">
+            {gt`${plural({ count: summary.duetsWorking }, { one: part`${{ count: summary.duetsWorking }} Duet working`, other: part`${{ count: summary.duetsWorking }} Duets working` })}`}
+          </SummaryStat>
+          <SummaryStat lit={summary.tasksRunning > 0} tone="working">
+            {gt`${plural({ count: summary.tasksRunning }, { one: part`${{ count: summary.tasksRunning }} task running`, other: part`${{ count: summary.tasksRunning }} tasks running` })}`}
+          </SummaryStat>
+          <SummaryStat lit={showNeedsYou} tone="needs-you">
+            {partial.size > 0
+              ? gt`${{ count: attentionCount }}+ need you`
+              : gt`${plural({ count: attentionCount }, { one: part`${{ count: attentionCount }} needs you`, other: part`${{ count: attentionCount }} need you` })}`}
+          </SummaryStat>
+        </p>
         {onCreate ? (
           <Button variant="quiet-pill" size="sm" onClick={onCreate}>
             <PlusIcon aria-hidden />
@@ -566,7 +676,7 @@ export function CaptainsInbox({
 
       {showNeedsYou ? (
         <DuetSection title=<T>Needs you</T> count={attentionCount} partial={partial.size > 0}>
-          <div className="flex flex-col gap-2">
+          <div className="grid items-start gap-2 @min-[48rem]/duets-page:grid-cols-2 @min-[76rem]/duets-page:grid-cols-3">
             {items.map((item) => (
               <CaptainInboxCard
                 key={`${item.kind}:${item.threadRef.environmentId}:${item.threadRef.threadId}`}
@@ -605,7 +715,7 @@ export function CaptainsInbox({
                 <T>No Duet is working right now.</T>
               </Text>
             ) : (
-              <ul className="flex flex-col gap-3">
+              <ul className="grid items-start gap-3 @min-[40rem]/duets-page:grid-cols-2 @min-[62rem]/duets-page:grid-cols-3">
                 {inFlight.map((row) => (
                   <DuetWorkGroup
                     key={`${row.environmentId}:${row.captain.id}`}
@@ -621,7 +731,7 @@ export function CaptainsInbox({
 
           {waiting.length > 0 ? (
             <DuetSection title=<T>Waiting to start</T> count={summary.tasksWaiting}>
-              <ul className="flex flex-col gap-3">
+              <ul className="grid items-start gap-3 @min-[40rem]/duets-page:grid-cols-2 @min-[62rem]/duets-page:grid-cols-3">
                 {waiting.map((row) => (
                   <DuetWorkGroup
                     key={`${row.environmentId}:${row.captain.id}`}
@@ -637,7 +747,7 @@ export function CaptainsInbox({
 
           {idle.length > 0 ? (
             <DuetSection title=<T>Idle</T> count={idle.length}>
-              <ul className="flex flex-wrap gap-x-1 gap-y-0.5" aria-label={gt`Idle Duets`}>
+              <ul className="flex flex-wrap gap-2" aria-label={gt`Idle Duets`}>
                 {idle.map((row) => (
                   <IdleDuet
                     key={`${row.environmentId}:${row.captain.id}`}
@@ -651,52 +761,54 @@ export function CaptainsInbox({
         </>
       )}
 
-      <DuetSection title=<T>Recently finished</T>>
-        <OverviewTaskList empty=<T>No delegated tasks finished recently.</T>>
-          {active.map((row) => {
-            const { environmentId, captain, overview } = row;
-            const parent = scopeThreadRef(environmentId, captain.primaryThreadId);
-            return overview !== null ? (
-              <OverviewAssignmentRows
-                key={`${environmentId}:${captain.id}`}
-                parent={parent}
-                assignments={overview.finished}
-                captainName={captain.name}
-                nowMs={nowMs}
-                onOpen={open(environmentId)}
-              />
-            ) : detailed.some((detail) => detail.captain === captain) ? (
-              <OverviewFinishedTaskRows
-                key={`${environmentId}:${captain.id}`}
-                parent={parent}
-                delegations={row.delegations}
-                captainName={captain.name}
-                nowMs={nowMs}
-                limit={FINISHED_PER_CAPTAIN}
-                onOpen={open(environmentId)}
-              />
-            ) : null;
-          })}
-        </OverviewTaskList>
-      </DuetSection>
+      <div className="flex flex-col gap-7 border-t border-(--duet-hairline) pt-6">
+        <DuetSection title=<T>Recently finished</T>>
+          <OverviewTaskList empty=<T>No delegated tasks finished recently.</T>>
+            {active.map((row) => {
+              const { environmentId, captain, overview } = row;
+              const parent = scopeThreadRef(environmentId, captain.primaryThreadId);
+              return overview !== null ? (
+                <OverviewAssignmentRows
+                  key={`${environmentId}:${captain.id}`}
+                  parent={parent}
+                  assignments={overview.finished}
+                  captainName={captain.name}
+                  nowMs={nowMs}
+                  onOpen={open(environmentId)}
+                />
+              ) : detailed.some((detail) => detail.captain === captain) ? (
+                <OverviewFinishedTaskRows
+                  key={`${environmentId}:${captain.id}`}
+                  parent={parent}
+                  delegations={row.delegations}
+                  captainName={captain.name}
+                  nowMs={nowMs}
+                  limit={FINISHED_PER_CAPTAIN}
+                  onOpen={open(environmentId)}
+                />
+              ) : null;
+            })}
+          </OverviewTaskList>
+        </DuetSection>
 
-      <DuetSection title=<T>Recaps</T>>
-        {active.length > 0 ? (
-          <MorningBriefs
-            duets={active.map(({ environmentId, captain, work }) => ({
-              environmentId,
-              captain,
-              working: work.working,
-            }))}
-            now={now}
-            onOpenCaptain={onOpenCaptain}
-          />
-        ) : (
-          <Text variant="body" tone="muted" render={<p />}>
-            <T>Create a Duet to delegate work and get recaps.</T>
-          </Text>
-        )}
-      </DuetSection>
+        <DuetSection title=<T>Recaps</T>>
+          {active.length > 0 ? (
+            <MorningBriefs
+              duets={active.map(({ environmentId, captain, work }) => ({
+                environmentId,
+                captain,
+                working: work.working,
+              }))}
+              now={now}
+              onOpenCaptain={onOpenCaptain}
+            />
+          ) : (
+            <Text variant="body" tone="muted" render={<p />}>
+              <T>Create a Duet to delegate work and get recaps.</T>
+            </Text>
+          )}
+        </DuetSection>
+      </div>
     </div>
   );
 }

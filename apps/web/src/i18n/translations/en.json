@@ -10173,6 +10173,8 @@
   "3a55040c055ab2b3": "No delegated tasks finished recently.",
   "ec278bb637f6aaf6": "Recaps",
   "7c40cc76bb6ba142": "Create a Duet to delegate work and get recaps.",
+  "1772e093ed82c73b": ["Hide details for ", ["title"]],
+  "958e2fc57cee41dc": ["Show details for ", ["title"]],
   "4fb3dbc570848aa9": "All workspace",
   "b33918910369c1aa": [
     [
@@ -25041,8 +25043,13 @@
       }
     ]
   ],
-  "5bb7de2a0c5c3f3d": ["In the background: ", ["work"]],
-  "43f854691ff095d8": "Background work running",
+  "bff833c0d672b1fc": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " background job"], "other": [["count"], " background jobs"] }
+    ]
+  ],
   "42d4ffeaab7a522e": [
     [
       "count",
