@@ -316,15 +316,20 @@ function DuetWorkGroup({
   // Background work is counted, never quoted: its descriptions are the raw shell commands the
   // agents ran, which buried the tasks they belong to.
   const backgroundCount = work.background.length;
-  const activity = waiting
+  const backgroundJobs =
+    backgroundCount === 0
+      ? null
+      : gt`${plural({ count: backgroundCount }, { one: part`${{ count: backgroundCount }} background job`, other: part`${{ count: backgroundCount }} background jobs` })}`;
+  // A Duet can hold a turn and leave work running behind it, so the count stays beside the word.
+  const conversation = waiting
     ? work.conversationQueued
       ? captainAssignmentStateLabel("source_queued", messages)
       : null
     : work.conversationWorking
       ? gt`Working in conversation`
-      : backgroundCount > 0
-        ? gt`${plural({ count: backgroundCount }, { one: part`${{ count: backgroundCount }} background job`, other: part`${{ count: backgroundCount }} background jobs` })}`
-        : null;
+      : null;
+  const background = waiting ? null : backgroundJobs;
+  const activity = conversation ?? background;
   return (
     <li
       className={cn("flex min-w-0 flex-col gap-0.5 rounded-xl border", waiting ? "p-1" : "p-1.5")}
@@ -384,18 +389,21 @@ function DuetWorkGroup({
         {activity === null ? null : (
           <Text
             variant="meta"
-            tone={work.conversationWorking && !waiting ? "inherit" : "muted"}
-            render={
+            tone="muted"
+            render={<span id={activityId} className="col-start-2 flex min-w-0 flex-wrap gap-x-2" />}
+          >
+            {conversation === null ? null : (
               <span
-                id={activityId}
                 className={cn(
-                  "col-start-2 truncate",
+                  "min-w-0",
                   work.conversationWorking && !waiting && "text-(--duet-working-text)",
                 )}
-              />
-            }
-          >
-            {activity}
+              >
+                {conversation}
+              </span>
+            )}
+            {/* Keeps the two labels apart in the header's accessible description. */}{" "}
+            {background === null ? null : <span className="min-w-0">{background}</span>}
           </Text>
         )}
       </ContentButton>

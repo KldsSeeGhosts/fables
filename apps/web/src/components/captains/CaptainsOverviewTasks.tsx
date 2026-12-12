@@ -8,16 +8,27 @@ import {
   type CaptainOverviewTask,
 } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { OrchestrationV2Subagent, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import { resolveSubagentMetadata } from "@t3tools/client-runtime/state/subagent-display";
+import type {
+  EnvironmentId,
+  ModelSelection,
+  OrchestrationV2Subagent,
+  ScopedThreadRef,
+  ThreadId,
+} from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
 import { useGT, useMessages } from "gt-react";
-import type { ReactNode } from "react";
+import { ChevronDownIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
+import { cn } from "../../lib/utils";
 import { formatRelativeElapsed } from "../../timestampFormat";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { useQuietThreadProjection } from "../../state/entities";
 import { useEnvironment } from "../../state/environments";
+import { serverEnvironment } from "../../state/server";
 import { Badge } from "../ui/badge";
-import { ContentButton } from "../ui/button";
+import { Button, ContentButton } from "../ui/button";
 import { useCaptainTaskStatusLabel } from "./CaptainTaskRing";
 import { SoloMoon, useProviderInstanceDriver } from "../chat/SoloMoon";
 import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
@@ -42,6 +53,33 @@ const OPEN_TASK_STATUSES: ReadonlySet<CaptainTaskStatus> = new Set([
   "unknown",
 ]);
 
+/** The provider entry a Solo's instance resolves to; one selection, so a row re-renders once. */
+function useSoloProvider(environmentId: EnvironmentId, instanceId: string | null | undefined) {
+  return useAtomValue(
+    serverEnvironment.providersValueAtom(environmentId),
+    (providers) => providers?.find((provider) => provider.instanceId === instanceId) ?? null,
+  );
+}
+
+/**
+ * The model a Solo runs, as its provider names it, or null when nothing reports one. A Solo whose
+ * model is unknown says nothing rather than claiming one.
+ */
+function useSoloModel(input: {
+  readonly environmentId: EnvironmentId;
+  readonly instanceId: string | null | undefined;
+  readonly model?: string | null | undefined;
+  readonly modelSelection?: Pick<ModelSelection, "model"> | null | undefined;
+}) {
+  const messages = useMessages();
+  const provider = useSoloProvider(input.environmentId, input.instanceId);
+  const { modelSlug, modelLabel } = resolveSubagentMetadata(
+    { model: input.model ?? null, modelSelection: input.modelSelection ?? undefined, provider },
+    messages,
+  );
+  return modelSlug === null ? null : modelLabel;
+}
+
 function OverviewTaskRow({
   status,
   driver,
@@ -50,6 +88,7 @@ function OverviewTaskRow({
   machine,
   elapsed,
   detail,
+  model,
   stateLabel,
   disabled = false,
   onOpen,
@@ -64,61 +103,103 @@ function OverviewTaskRow({
   readonly machine?: string | null | undefined;
   readonly elapsed: string;
   readonly detail?: string | null;
+  /** The model the Solo runs, as its provider names it; null when nothing reports one. */
+  readonly model?: string | null;
   /** A durable assignment state, which says more than the task status. */
   readonly stateLabel?: string | undefined;
   readonly disabled?: boolean;
   readonly onOpen: () => void;
 }) {
+  const gt = useGT();
   const taskStatusLabel = useCaptainTaskStatusLabel(status);
+  const [foldedOpen, setFoldedOpen] = useState(false);
   // Running is the normal case and its Duet already counts it, so only exceptions get a word.
   const statusLabel = status === "working" ? null : (stateLabel ?? taskStatusLabel);
-  // Open work's detail is progress text or a branch, which reads as noise beside the title; a
-  // finished row keeps its result line.
-  const result = OPEN_TASK_STATUSES.has(status) ? null : detail;
-  const meta = statusLabel !== null || machine || result;
+  const open = OPEN_TASK_STATUSES.has(status);
+  // Open work's detail is progress text or a branch, which reads as noise beside the title, so it
+  // folds behind the row's own control; a finished row keeps its result line.
+  const result = open ? null : detail;
+  const folded = open ? (detail ?? null) : null;
+  const meta = statusLabel !== null || model || machine || result;
   return (
-    <li>
-      <ContentButton
-        variant="inset-row-multiline"
-        data-duet-overview-task-row=""
-        disabled={disabled}
-        className="items-start"
-        onClick={onOpen}
-      >
-        <SoloMoon
-          driver={driver}
-          state={soloMoonState(status)}
-          disc
-          size={18}
-          className="mt-px size-4.5"
-        />
-        <span className="min-w-0 flex-1">
-          <span className="flex min-w-0 items-baseline gap-2">
-            <span className="min-w-0 flex-1 text-label line-clamp-2 break-words text-foreground">
-              {title}
-            </span>
-            {captainName === undefined ? null : (
-              <Badge size="sm" variant="secondary" className="max-w-28 self-center">
-                <span className="truncate">{captainName}</span>
-              </Badge>
-            )}
-            <span className="shrink-0 text-meta whitespace-nowrap text-muted-foreground tabular-nums">
-              {elapsed}
-            </span>
-          </span>
-          {meta ? (
-            <span className="flex min-w-0 flex-wrap gap-x-2 text-meta text-muted-foreground">
-              {statusLabel === null ? null : (
-                <span data-duet-task-status={status} className="whitespace-nowrap">
-                  {statusLabel}
-                </span>
+    <li className="min-w-0">
+      <div className="relative">
+        <ContentButton
+          variant="inset-row-multiline"
+          data-duet-overview-task-row=""
+          data-duet-overview-folded={folded === null ? undefined : ""}
+          disabled={disabled}
+          className="items-start"
+          onClick={onOpen}
+        >
+          <SoloMoon
+            driver={driver}
+            state={soloMoonState(status)}
+            disc
+            size={22}
+            className="mt-px size-5.5"
+          />
+          <span className="min-w-0 flex-1">
+            <span className="flex min-w-0 items-baseline gap-2">
+              {/* A row spends two lines: the title keeps both when nothing else needs one. */}
+              <span
+                className={cn(
+                  "min-w-0 flex-1 text-label break-words text-foreground",
+                  meta ? "line-clamp-1" : "line-clamp-2",
+                )}
+              >
+                {title}
+              </span>
+              {captainName === undefined ? null : (
+                <Badge size="sm" variant="secondary" className="max-w-28 self-center">
+                  <span className="truncate">{captainName}</span>
+                </Badge>
               )}
-              {machine ? <span className="min-w-0 break-words">{machine}</span> : null}
-              {result ? <span className="min-w-0 basis-full truncate">{result}</span> : null}
+              <span className="shrink-0 text-meta whitespace-nowrap text-muted-foreground tabular-nums">
+                {elapsed}
+              </span>
             </span>
-          ) : null}
-        </span>
-      </ContentButton>
+            {meta ? (
+              <span className="flex min-w-0 flex-wrap gap-x-2 text-meta text-muted-foreground">
+                {statusLabel === null ? null : (
+                  <span data-duet-task-status={status} className="whitespace-nowrap">
+                    {statusLabel}
+                  </span>
+                )}
+                {model ? <span className="min-w-0 truncate">{model}</span> : null}
+                {machine ? <span className="min-w-0 break-words">{machine}</span> : null}
+                {result ? <span className="min-w-0 basis-full truncate">{result}</span> : null}
+              </span>
+            ) : null}
+          </span>
+        </ContentButton>
+        {folded === null ? null : (
+          <Button
+            size="icon-xs"
+            variant="ghost-muted"
+            data-duet-overview-detail-toggle=""
+            aria-expanded={foldedOpen}
+            aria-label={
+              foldedOpen ? gt`Hide details for ${{ title }}` : gt`Show details for ${{ title }}`
+            }
+            onClick={() => setFoldedOpen((shown) => !shown)}
+            className="absolute end-0.5 top-1/2 -translate-y-1/2"
+          >
+            <ChevronDownIcon
+              aria-hidden
+              className={cn("transition-transform", foldedOpen && "rotate-180")}
+            />
+          </Button>
+        )}
+      </div>
+      {folded !== null && foldedOpen ? (
+        <p
+          data-duet-overview-detail=""
+          className="pt-0.5 pb-1 ps-9.5 pe-7 text-meta break-words text-muted-foreground"
+        >
+          {folded}
+        </p>
+      ) : null}
     </li>
   );
 }
@@ -141,6 +222,11 @@ function OverviewLocalTaskRow({
   const messages = useMessages();
   const status = captainThreadTaskStatus(thread);
   const driver = useProviderInstanceDriver(thread.environmentId, thread.providerInstanceId);
+  const model = useSoloModel({
+    environmentId: thread.environmentId,
+    instanceId: thread.modelSelection?.instanceId ?? thread.providerInstanceId,
+    modelSelection: thread.modelSelection,
+  });
   const remote = thread.environmentId !== ownerEnvironmentId;
   const machine = useEnvironment(remote ? thread.environmentId : null)?.label;
   return (
@@ -150,6 +236,7 @@ function OverviewLocalTaskRow({
       title={thread.title}
       captainName={captainName}
       machine={machine}
+      model={model}
       stateLabel={stateLabel}
       elapsed={elapsedAt(captainTaskActivityMs({ status, thread }), nowMs, messages)}
       detail={captainTaskDetail({ status, thread })}
@@ -176,6 +263,13 @@ function OverviewRemoteSubagentRow({
   const child = task.remoteChild;
   const title = task.title ?? child?.title ?? child?.label ?? gt`Subagent`;
   const opener = useLinkedThreadOpener(parent, child, title);
+  const model = useSoloModel({
+    environmentId: child?.environmentId ?? parent.environmentId,
+    instanceId: task.modelSelection?.instanceId ?? task.providerInstanceId,
+    model: task.executedModel ?? task.model,
+    modelSelection: task.modelSelection,
+  });
+  const machine = useEnvironment(child?.environmentId ?? null)?.label ?? child?.label;
   if (!child) return null;
   const status = captainSubagentTaskStatus(task);
   return (
@@ -184,7 +278,8 @@ function OverviewRemoteSubagentRow({
       driver={task.driver}
       title={title}
       captainName={captainName}
-      machine={child.label}
+      machine={machine}
+      model={model}
       stateLabel={stateLabel}
       elapsed={elapsedAt(captainTaskActivityMs({ status, subagent: task }), nowMs, messages)}
       detail={captainTaskDetail({ status, subagent: task })}
@@ -195,11 +290,13 @@ function OverviewRemoteSubagentRow({
 }
 
 function OverviewFinishedLocalRow({
+  environmentId,
   task,
   captainName,
   nowMs,
   onOpen,
 }: {
+  readonly environmentId: EnvironmentId;
   readonly task: OrchestrationV2Subagent;
   readonly captainName: string;
   readonly nowMs: number;
@@ -209,12 +306,19 @@ function OverviewFinishedLocalRow({
   const messages = useMessages();
   const childThreadId = task.childThreadId;
   const status = captainSubagentTaskStatus(task);
+  const model = useSoloModel({
+    environmentId,
+    instanceId: task.modelSelection?.instanceId ?? task.providerInstanceId,
+    model: task.executedModel ?? task.model,
+    modelSelection: task.modelSelection,
+  });
   return (
     <OverviewTaskRow
       status={status}
       driver={task.driver}
       title={task.title ?? gt`Subagent`}
       captainName={captainName}
+      model={model}
       elapsed={elapsedAt(captainTaskActivityMs({ status, subagent: task }), nowMs, messages)}
       detail={captainTaskDetail({ status, subagent: task })}
       disabled={childThreadId === null}
@@ -269,6 +373,7 @@ export function OverviewFinishedTaskRows({
     ) : (
       <OverviewFinishedLocalRow
         key={task.id}
+        environmentId={parent.environmentId}
         task={task}
         captainName={captainName}
         nowMs={nowMs}

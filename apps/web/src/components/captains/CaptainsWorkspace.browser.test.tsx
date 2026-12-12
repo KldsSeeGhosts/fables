@@ -723,6 +723,102 @@ it("counts a Duet's background work without quoting the commands it ran", async 
   expect(text).not.toContain("PATH=");
 });
 
+it("keeps a working conversation's background work beside its word", async () => {
+  using _fixture = useFixture([captain], new Map());
+  fixture.shells = [
+    {
+      ...primaryShell,
+      hasPendingApprovals: false,
+      pendingRequestId: null,
+      runtime: { ...shells[1]!.runtime, activeRunId: RunId.make("maria-run") },
+      pendingBackgroundTasks: [backgroundCommand("vite"), backgroundCommand("tunnel")],
+    },
+  ];
+  await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
+
+  const header = screen.getByRole("button", { name: /^Open Maria/ });
+  await expect.element(header.getByText("Working in conversation")).toBeVisible();
+  await expect.element(header.getByText("2 background jobs")).toBeVisible();
+  const text = screen.container.textContent ?? "";
+  expect(text).not.toContain("/bin/zsh");
+  expect(text).not.toContain("PATH=");
+});
+
+it("names each Solo's model and folds its open progress behind the row's own control", async () => {
+  const ye = duet("Ye");
+  using _fixture = useFixture([ye], new Map());
+  fixture.shells = [
+    runningChild(ye, "Ship the release", { branch: "ksg/overview-solo-details" }),
+    runningChild(ye, "Quiet solo"),
+  ];
+  await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
+
+  await expect.element(screen.getByText("GPT-5.4").first()).toBeVisible();
+  // Nothing reports a branch for the second Solo, so its row says nothing about one.
+  expect(screen.container.querySelectorAll("[data-duet-overview-detail-toggle]")).toHaveLength(1);
+  await expect.element(screen.getByText("ksg/overview-solo-details")).not.toBeInTheDocument();
+
+  const row = screen.getByRole("button", { name: /^Ship the release/ });
+  const show = screen.getByRole("button", { name: "Show details for Ship the release" });
+  await expect.element(show).toHaveAttribute("aria-expanded", "false");
+
+  // The row stays one click to the chat, by keyboard and by pointer.
+  await activate(row);
+  expect(openThread).toHaveBeenLastCalledWith({
+    environmentId,
+    threadId: ThreadId.make("Ship the release"),
+  });
+  openThread.mockClear();
+  await row.click();
+  expect(openThread).toHaveBeenLastCalledWith({
+    environmentId,
+    threadId: ThreadId.make("Ship the release"),
+  });
+
+  await activate(show);
+  const hide = screen.getByRole("button", { name: "Hide details for Ship the release" });
+  await expect.element(hide).toHaveAttribute("aria-expanded", "true");
+  await expect.element(screen.getByText("ksg/overview-solo-details")).toBeVisible();
+  // The fold is its own control: opening it leaves the chat alone.
+  expect(openThread).toHaveBeenCalledTimes(1);
+
+  await hide.click();
+  await expect
+    .element(screen.getByRole("button", { name: "Show details for Ship the release" }))
+    .toHaveAttribute("aria-expanded", "false");
+  await expect.element(screen.getByText("ksg/overview-solo-details")).not.toBeInTheDocument();
+});
+
+it("names a linked Solo's machine and stays silent about a model nothing reports", async () => {
+  const caelestia = duet("Caelestia");
+  using _fixture = useFixture([caelestia], new Map());
+  fixture.shells = [];
+  fixture.subagents = new Map([
+    [
+      caelestia.primaryThreadId,
+      [
+        {
+          ...linkedTask("Remote build", "remote-build"),
+          model: "claude-sonnet-4-5",
+          progress: "Waiting on the fullscreen bounds pass",
+        },
+        linkedTask("Silent build", "silent-build"),
+      ],
+    ],
+  ]);
+  await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
+
+  await expect.element(screen.getByText("Claude Sonnet 4.5")).toBeVisible();
+  await expect.element(screen.getByText("Windows box").first()).toBeVisible();
+  const silent = screen.getByRole("button", { name: /^Silent build/ });
+  await expect.element(silent).toBeVisible();
+  expect(silent.element().textContent).not.toContain("Not reported");
+
+  const fold = screen.getByRole("button", { name: "Show details for Remote build" });
+  await activate(fold);
+  await expect.element(screen.getByText("Waiting on the fullscreen bounds pass")).toBeVisible();
+});
+
 it("folds a busy Duet's tasks behind a row that opens them in place", async () => {
   const ye = duet("Ye");
   using _fixture = useFixture([ye], new Map());

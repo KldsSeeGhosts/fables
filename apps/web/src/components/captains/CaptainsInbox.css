@@ -102,6 +102,16 @@
   padding: 0.25rem 0.5rem;
 }
 
+/* A row that folds its progress behind a control leaves that control room at its end. Unlayered,
+   to beat the button variant's padding. */
+[data-duet-overview-task-row][data-duet-overview-folded] {
+  padding-inline-end: 1.75rem;
+
+  @media (width < 40rem) {
+    padding-inline-end: 2rem;
+  }
+}
+
 [data-duet-overview-fold],
 [data-duet-overview-idle] {
   gap: 0.5rem;
