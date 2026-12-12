@@ -669,25 +669,21 @@ it.effect(
                 return { receipt: null } as typeof call.success.Type;
               }
               if (call.arguments.id === startedRemote.id) {
-                return yield* Effect.fail(
-                  PeerMcpClient.PeerCallRefusal.fromFailure(
-                    {
-                      code: "invalid_request",
-                      message: "This handoff already started, so it was not cleared.",
-                    },
-                    "tool_error",
-                  ),
+                return yield* PeerMcpClient.PeerCallRefusal.fromFailure(
+                  {
+                    code: "invalid_request",
+                    message: "This handoff already started, so it was not cleared.",
+                  },
+                  "tool_error",
                 );
               }
               if (call.arguments.id === cancelUnavailableRemote.id) {
-                return yield* Effect.fail(
-                  PeerMcpClient.PeerCallRefusal.fromFailure(
-                    {
-                      code: "orchestration_error",
-                      message: "The queued handoff could not be cancelled. Try again.",
-                    },
-                    "tool_error",
-                  ),
+                return yield* PeerMcpClient.PeerCallRefusal.fromFailure(
+                  {
+                    code: "orchestration_error",
+                    message: "The queued handoff could not be cancelled. Try again.",
+                  },
+                  "tool_error",
                 );
               }
               return {
