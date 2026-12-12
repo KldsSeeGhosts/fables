@@ -134,6 +134,9 @@ const fixture = vi.hoisted(() => ({
   duetNavigation: false,
   subagents: new Map<string, ReadonlyArray<unknown>>(),
 }));
+vi.mock(import("../../hooks/useNowMinute"), () => ({
+  useNowMinute: () => "2026-11-25T11:00",
+}));
 const openLinked = vi.hoisted(() => vi.fn());
 vi.mock(import("../../state/environments"), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -520,6 +523,56 @@ const workAssignment = (
   pendingRequest: null,
   updatedAt,
 });
+it("orders finished work across Duets and opens each result on its own host", async () => {
+  const iris = {
+    ...captain,
+    id: CaptainId.make("iris"),
+    name: "Iris",
+    primaryThreadId: ThreadId.make("captain:iris:0"),
+  };
+  using _fixture = useFixture([captain, iris], new Map([[captain.id, snapshot]]));
+  fixture.shells = [];
+  fixture.assignments = selectCaptainAssignments([
+    {
+      environmentId,
+      connected: true,
+      page: {
+        nextCursor: null,
+        assignments: [
+          { ...workAssignment(captain, "Local check", "running"), execution: "completed" },
+          {
+            ...workAssignment(iris, "Linked fix", "running", "2026-11-25T10:30:00.000Z"),
+            environmentId: studio,
+            execution: "completed",
+            resultPreview: "**Fixed** the login redirect.",
+          },
+          {
+            ...workAssignment(captain, "Old build", "running", "2026-10-01T10:00:00.000Z"),
+            execution: "failed",
+          },
+          {
+            ...workAssignment(iris, "Stopped build", "running", "2026-11-24T10:00:00.000Z"),
+            execution: "cancelled",
+          },
+        ],
+      },
+    },
+  ]);
+  await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
+  await expect.element(screen.getByText("Fixed the login redirect.")).toBeVisible();
+  const rows = screen.container.querySelectorAll("[data-duet-overview-task-row]");
+  expect(rows).toHaveLength(3);
+  expect(rows[0]?.textContent).toContain("Linked fix");
+  expect(rows[1]?.textContent).toContain("No summary available");
+  expect(rows[2]?.textContent).toContain("Cancelled");
+  await activate(screen.getByRole("button", { name: /^Linked fix/ }));
+  expect(openLinked).toHaveBeenCalledWith("primary");
+  await activate(screen.getByRole("button", { name: /^Local check/ }));
+  expect(openThread).toHaveBeenLastCalledWith({ environmentId, threadId: "worker-Local check" });
+  await activate(screen.getByRole("button", { name: "Show older tasks" }));
+  await expect.element(screen.getByRole("button", { name: /Old build.*Failed/ })).toBeVisible();
+});
+
 const linkedTask = (id: string, threadId: string) => ({
   id,
   origin: "app_owned",

@@ -4,7 +4,6 @@ import {
   captainAssignmentStateLabel,
   captainAssignmentTaskStatus,
   captainOverviewTaskState,
-  captainRecentlyFinishedTasks,
   type CaptainAssignmentCard,
   type CaptainOverviewTask,
 } from "@t3tools/client-runtime/state/captains";
@@ -28,7 +27,6 @@ import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { useQuietThreadProjection } from "../../state/entities";
 import { useEnvironment } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
-import { Badge } from "../ui/badge";
 import { Button, ContentButton } from "../ui/button";
 import { CaptainPeerHandoffClearAction } from "./CaptainPeerHandoffClearAction";
 import { useCaptainTaskStatusLabel } from "./CaptainTaskRing";
@@ -122,7 +120,15 @@ function OverviewTaskRow({
   const open = OPEN_TASK_STATUSES.has(status);
   // Open work's detail is progress text or a branch, which reads as noise beside the title, so it
   // folds behind the row's own control; a finished row keeps its result line.
-  const result = open ? null : detail;
+  const result = open
+    ? null
+    : detail
+        ?.slice(0, 320)
+        .replace(/!\[[^\]]*\]\([^)]*\)/gu, "")
+        .replace(/\[([^\]]+)\]\([^)]*\)/gu, "$1")
+        .replace(/^#{1,6}\s+|\*\*|`/gmu, "")
+        .replace(/\s+/gu, " ")
+        .trim();
   const folded = open ? (detail ?? null) : null;
   const meta = statusLabel !== null || model || machine || result;
   return (
@@ -132,6 +138,7 @@ function OverviewTaskRow({
           variant="inset-row-multiline"
           data-duet-overview-task-row=""
           data-duet-overview-folded={folded === null ? undefined : ""}
+          title={captainName === undefined ? undefined : title}
           disabled={disabled}
           className={cn("items-start", action && "min-w-0 flex-1")}
           onClick={onOpen}
@@ -149,30 +156,36 @@ function OverviewTaskRow({
               <span
                 className={cn(
                   "min-w-0 flex-1 text-label break-words text-foreground",
-                  meta ? "line-clamp-1" : "line-clamp-2",
+                  meta && captainName === undefined ? "line-clamp-1" : "line-clamp-2",
                 )}
               >
                 {title}
               </span>
-              {captainName === undefined ? null : (
-                <Badge size="sm" variant="secondary" className="max-w-28 self-center">
-                  <span className="truncate">{captainName}</span>
-                </Badge>
-              )}
               <span className="shrink-0 text-meta whitespace-nowrap text-muted-foreground tabular-nums">
                 {elapsed}
               </span>
             </span>
+            {result ? (
+              <span className="line-clamp-2 max-w-[90ch] text-body break-words text-foreground">
+                {result}
+              </span>
+            ) : null}
             {meta ? (
               <span className="flex min-w-0 flex-wrap gap-x-2 text-meta text-muted-foreground">
+                {captainName && <span className="min-w-0 truncate">{captainName}</span>}
                 {statusLabel === null ? null : (
-                  <span data-duet-task-status={status} className="whitespace-nowrap">
+                  <span
+                    data-duet-task-status={status}
+                    className={cn(
+                      "whitespace-nowrap",
+                      status === "failed" && "text-destructive-foreground",
+                    )}
+                  >
                     {statusLabel}
                   </span>
                 )}
                 {model ? <span className="min-w-0 truncate">{model}</span> : null}
                 {machine ? <span className="min-w-0 break-words">{machine}</span> : null}
-                {result ? <span className="min-w-0 basis-full truncate">{result}</span> : null}
               </span>
             ) : null}
           </span>
@@ -287,7 +300,9 @@ function OverviewRemoteSubagentRow({
       model={model}
       stateLabel={stateLabel}
       elapsed={elapsedAt(captainTaskActivityMs({ status, subagent: task }), nowMs, messages)}
-      detail={captainTaskDetail({ status, subagent: task })}
+      detail={
+        captainName === undefined ? captainTaskDetail({ status, subagent: task }) : task.result
+      }
       disabled={opener === null}
       onOpen={() => opener?.open("primary")}
     />
@@ -325,7 +340,7 @@ function OverviewFinishedLocalRow({
       captainName={captainName}
       model={model}
       elapsed={elapsedAt(captainTaskActivityMs({ status, subagent: task }), nowMs, messages)}
-      detail={captainTaskDetail({ status, subagent: task })}
+      detail={task.result}
       disabled={childThreadId === null}
       onOpen={() => {
         if (childThreadId !== null) onOpen(childThreadId);
@@ -350,41 +365,32 @@ export function useOverviewDelegations(
   return [delegatedTasks(first), delegatedTasks(second), delegatedTasks(third)];
 }
 
-/** Recently finished delegated tasks for one Captain, local and linked. */
-export function OverviewFinishedTaskRows({
+export function OverviewFinishedTaskRow({
   parent,
-  delegations,
+  task,
   captainName,
   nowMs,
-  limit,
   onOpen,
 }: {
   readonly parent: ScopedThreadRef;
-  readonly delegations: ReadonlyArray<OrchestrationV2Subagent>;
+  readonly task: OrchestrationV2Subagent | CaptainAssignmentCard;
   readonly captainName: string;
   readonly nowMs: number;
-  readonly limit: number;
   readonly onOpen: (threadId: ThreadId) => void;
 }) {
-  return captainRecentlyFinishedTasks(delegations, limit).map((task) =>
-    task.remoteChild ? (
-      <OverviewRemoteSubagentRow
-        key={task.id}
-        parent={parent}
-        task={task}
-        captainName={captainName}
-        nowMs={nowMs}
-      />
-    ) : (
-      <OverviewFinishedLocalRow
-        key={task.id}
-        environmentId={parent.environmentId}
-        task={task}
-        captainName={captainName}
-        nowMs={nowMs}
-        onOpen={onOpen}
-      />
-    ),
+  const props = { captainName, nowMs, onOpen };
+  if ("cardKey" in task) {
+    return <OverviewAssignmentRow {...props} parent={parent} assignment={task} />;
+  }
+  return task.remoteChild ? (
+    <OverviewRemoteSubagentRow
+      parent={parent}
+      task={task}
+      captainName={captainName}
+      nowMs={nowMs}
+    />
+  ) : (
+    <OverviewFinishedLocalRow {...props} environmentId={parent.environmentId} task={task} />
   );
 }
 
@@ -402,6 +408,7 @@ function OverviewAssignmentRow({
   readonly onOpen: (threadId: ThreadId) => void;
 }) {
   const messages = useMessages();
+  const gt = useGT();
   const { threadId, title } = assignment;
   const local = assignment.environmentId === parent.environmentId;
   const opener = useLinkedThreadOpener(
@@ -422,7 +429,14 @@ function OverviewAssignmentRow({
       }
       status={captainAssignmentTaskStatus(state)}
       driver={null}
-      stateLabel={captainAssignmentStateLabel(state, messages)}
+      stateLabel={
+        state === "completed"
+          ? assignment.resultPreview
+            ? gt`Finished`
+            : gt`No summary available`
+          : captainAssignmentStateLabel(state, messages)
+      }
+      detail={captainName ? (assignment.resultPreview ?? null) : null}
       title={title}
       captainName={captainName}
       machine={machine}
@@ -435,32 +449,6 @@ function OverviewAssignmentRow({
       }}
     />
   );
-}
-
-/** One Captain's assignment rows, opened directly on its host or through a linked read. */
-export function OverviewAssignmentRows({
-  parent,
-  assignments,
-  captainName,
-  nowMs,
-  onOpen,
-}: {
-  readonly parent: ScopedThreadRef;
-  readonly assignments: ReadonlyArray<CaptainAssignmentCard>;
-  readonly captainName: string;
-  readonly nowMs: number;
-  readonly onOpen: (threadId: ThreadId) => void;
-}) {
-  return assignments.map((assignment) => (
-    <OverviewAssignmentRow
-      key={assignment.cardKey}
-      parent={parent}
-      assignment={assignment}
-      captainName={captainName}
-      nowMs={nowMs}
-      onOpen={onOpen}
-    />
-  ));
 }
 
 export const overviewWorkKey = (task: CaptainOverviewTask) =>
@@ -510,23 +498,5 @@ export function OverviewWorkRow({
       stateLabel={stateLabel}
       nowMs={nowMs}
     />
-  );
-}
-
-/** A list whose quiet empty line appears only when none of its row components render. */
-export function OverviewTaskList({
-  empty,
-  children,
-}: {
-  readonly empty: ReactNode;
-  readonly children: ReactNode;
-}) {
-  return (
-    <>
-      <ul className="peer grid gap-x-6 gap-y-0.5 @min-[56rem]/duets-page:grid-cols-2">
-        {children}
-      </ul>
-      <p className="hidden text-body text-muted-foreground peer-empty:block">{empty}</p>
-    </>
   );
 }

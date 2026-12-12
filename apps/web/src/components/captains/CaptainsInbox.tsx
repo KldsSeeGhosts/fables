@@ -11,6 +11,7 @@ import {
   nextCaptainAttentionCursor,
   captainInboxItems,
   captainOverviewAssignments,
+  captainRecentlyFinishedTasks,
   captainOverviewSources,
   captainOverviewWork,
   captainThreadActivity,
@@ -19,6 +20,10 @@ import {
   summarizeCaptainOverview,
   type CaptainInboxItem,
 } from "@t3tools/client-runtime/state/captains";
+import {
+  captainTaskActivityMs,
+  captainSubagentTaskStatus,
+} from "@t3tools/client-runtime/state/captain-tasks";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { captainEmblemOf } from "@t3tools/client-runtime/state/captain-palette";
 import { CHORUS_ACCENT, DUET_EMBLEM_ACCENT } from "@t3tools/client-runtime/state/night-sky";
@@ -56,9 +61,7 @@ import { useDuetNavigation } from "../../hooks/useDuetNavigation";
 import { CaptainAssignmentDetails } from "./CaptainAssignmentDetails";
 import { useCaptainAssignments, type CaptainChannelEnvironment } from "./captainsDirectory";
 import {
-  OverviewAssignmentRows,
-  OverviewFinishedTaskRows,
-  OverviewTaskList,
+  OverviewFinishedTaskRow,
   OverviewWorkRow,
   overviewWorkKey,
   useOverviewDelegations,
@@ -74,7 +77,7 @@ import { serverEnvironment } from "../../state/server";
 /** Captains whose delegated tasks the page subscribes to; the rest show only local activity. */
 const DETAILED_CAPTAINS = 3;
 
-const FINISHED_PER_CAPTAIN = 3;
+const FINISHED_LIMIT = 5;
 
 /** Tasks one card shows before it folds the rest behind a row that opens them in place. */
 const CARD_TASK_LIMIT = 6;
@@ -588,7 +591,7 @@ export function CaptainsInbox({
                   assignments,
                   environmentId,
                   captain.id,
-                  FINISHED_PER_CAPTAIN,
+                  FINISHED_LIMIT,
                 ),
               },
             ]
@@ -630,8 +633,25 @@ export function CaptainsInbox({
   const summary = summarizeCaptainOverview(active.map(({ work }) => work));
   const { inFlight, waiting, idle } = partitionCaptainOverview(active, ({ work }) => work);
   const showNeedsYou = attentionCount > 0 || partial.size > 0;
-  const open = (environmentId: EnvironmentId) => (threadId: ScopedThreadRef["threadId"]) =>
-    onOpenThread(scopeThreadRef(environmentId, threadId));
+  const [showOlder, setShowOlder] = useState(false);
+  const finished = active
+    .flatMap((row) => {
+      const tasks =
+        row.overview?.finished ?? captainRecentlyFinishedTasks(row.delegations, FINISHED_LIMIT);
+      return tasks.map((task) => ({
+        row,
+        task,
+        time:
+          "cardKey" in task
+            ? Date.parse(task.updatedAt)
+            : captainTaskActivityMs({ status: captainSubagentTaskStatus(task), subagent: task }),
+      }));
+    })
+    .sort((a, b) => b.time - a.time);
+  const recent = finished
+    .slice(0, FINISHED_LIMIT)
+    .filter(({ time }) => nowMs - time < 7 * 86_400_000);
+  const visible = showOlder ? finished : recent;
   const openDuet = (row: OverviewDuet) =>
     onOpenThread(scopeThreadRef(row.environmentId, row.captain.primaryThreadId));
 
@@ -763,32 +783,34 @@ export function CaptainsInbox({
 
       <div className="flex flex-col gap-7 border-t border-(--duet-hairline) pt-6">
         <DuetSection title=<T>Recently finished</T>>
-          <OverviewTaskList empty=<T>No delegated tasks finished recently.</T>>
-            {active.map((row) => {
-              const { environmentId, captain, overview } = row;
-              const parent = scopeThreadRef(environmentId, captain.primaryThreadId);
-              return overview !== null ? (
-                <OverviewAssignmentRows
-                  key={`${environmentId}:${captain.id}`}
-                  parent={parent}
-                  assignments={overview.finished}
+          {visible.length === 0 ? (
+            <Text variant="body" tone="muted" render={<p />}>
+              <T>No delegated tasks finished recently.</T>
+            </Text>
+          ) : (
+            <ul className="grid min-w-0 divide-y divide-border">
+              {visible.map(({ row: { environmentId, captain }, task }) => (
+                <OverviewFinishedTaskRow
+                  key={`${environmentId}:${captain.id}:${"cardKey" in task ? task.cardKey : task.id}`}
+                  parent={scopeThreadRef(environmentId, captain.primaryThreadId)}
+                  task={task}
                   captainName={captain.name}
                   nowMs={nowMs}
-                  onOpen={open(environmentId)}
+                  onOpen={(threadId) => onOpenThread(scopeThreadRef(environmentId, threadId))}
                 />
-              ) : detailed.some((detail) => detail.captain === captain) ? (
-                <OverviewFinishedTaskRows
-                  key={`${environmentId}:${captain.id}`}
-                  parent={parent}
-                  delegations={row.delegations}
-                  captainName={captain.name}
-                  nowMs={nowMs}
-                  limit={FINISHED_PER_CAPTAIN}
-                  onOpen={open(environmentId)}
-                />
-              ) : null;
-            })}
-          </OverviewTaskList>
+              ))}
+            </ul>
+          )}
+          {recent.length < finished.length && (
+            <Button
+              variant="ghost-muted"
+              size="xs"
+              aria-expanded={showOlder}
+              onClick={() => setShowOlder(!showOlder)}
+            >
+              {showOlder ? <T>Show fewer</T> : <T>Show older tasks</T>}
+            </Button>
+          )}
         </DuetSection>
 
         <DuetSection title=<T>Recaps</T>>
