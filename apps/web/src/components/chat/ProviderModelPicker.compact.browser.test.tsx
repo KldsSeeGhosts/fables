@@ -51,29 +51,55 @@ function providerSnapshots(count: number): ReadonlyArray<ServerProvider> {
   return Array.from({ length: count }, (_, index) => snapshotFor(index));
 }
 
-function pickerModels(count: number) {
+function pickerModels(count: number, sharedName?: string) {
   return new Map(
     providerSnapshots(count).map((snapshot, index) => [
       snapshot.instanceId,
-      index === 0
-        ? [
-            {
-              slug: "opus",
-              name: "Claude Opus 4.7 with an intentionally long display name",
-            },
-            { slug: "sonnet", name: "Claude Sonnet 4.6" },
-          ]
-        : [
-            {
-              slug: `model-${index}`,
-              name: `Provider ${index} model with a long display name`,
-            },
-          ],
+      sharedName && index > 0
+        ? [{ slug: `model-${index}`, name: sharedName }]
+        : index === 0
+          ? [
+              {
+                slug: "opus",
+                name: "Claude Opus 4.7 with an intentionally long display name",
+              },
+              { slug: "sonnet", name: "Claude Sonnet 4.6" },
+            ]
+          : [
+              {
+                slug: `model-${index}`,
+                name: `Provider ${index} model with a long display name`,
+              },
+            ],
     ]),
   );
 }
 
-function effortModels(speed: "boolean" | "tier" | "multi"): ReadonlyArray<ServerProviderModel> {
+const SEVEN_LEVELS = [
+  { id: "low", label: "Low" },
+  { id: "medium", label: "Medium" },
+  { id: "high", label: "High" },
+  { id: "xhigh", label: "Extra High" },
+  { id: "max", label: "Max" },
+  { id: "ultra", label: "Ultra" },
+  { id: "persistent", label: "persistent" },
+];
+
+const cyberAccess: ProviderOptionDescriptor = {
+  id: "cyberAccessProgram",
+  label: "Cyber Access",
+  type: "select",
+  currentValue: "standard",
+  options: [
+    { id: "standard", label: "Standard", isDefault: true },
+    { id: "trusted", label: "Trusted" },
+  ],
+};
+
+function effortModels(
+  speed: "boolean" | "tier" | "multi",
+  codexLike = false,
+): ReadonlyArray<ServerProviderModel> {
   const speedDescriptors: ReadonlyArray<ProviderOptionDescriptor> =
     speed === "boolean"
       ? [{ id: "fastMode", label: "Fast Mode", type: "boolean", currentValue: false }]
@@ -98,14 +124,17 @@ function effortModels(speed: "boolean" | "tier" | "multi"): ReadonlyArray<Server
         type: "select",
         role: "reasoning",
         currentValue: "medium",
-        options: [
-          { id: "low", label: "Low" },
-          { id: "medium", label: "Medium" },
-          { id: "high", label: "High" },
-        ],
+        options: codexLike
+          ? SEVEN_LEVELS
+          : [
+              { id: "low", label: "Low" },
+              { id: "medium", label: "Medium" },
+              { id: "high", label: "High" },
+            ],
         promptInjectedValues: ["ultrathink"],
       },
       ...speedDescriptors,
+      ...(codexLike ? [cyberAccess] : []),
       { id: "ultracode", label: "Ultracode", type: "boolean", currentValue: false },
       {
         id: "contextWindow",
@@ -178,6 +207,8 @@ function CompactPickerFixture(props: {
   promptUltrathink?: PromptUltrathink;
   composerOwned?: boolean;
   chatGptSharing?: boolean;
+  codexLike?: boolean;
+  sharedModelName?: string;
 }) {
   const providerCount = props.providerCount ?? 3;
   const [model, setModel] = useState(props.initialModel ?? "opus");
@@ -199,7 +230,7 @@ function CompactPickerFixture(props: {
         ? noEffortModels
         : props.effort === "speedOnly"
           ? speedOnlyModels
-          : effortModels(props.speed ?? "boolean"),
+          : effortModels(props.speed ?? "boolean", props.codexLike),
     model,
     modelOptions,
     ...(props.promptUltrathink ? { promptUltrathink: props.promptUltrathink } : {}),
@@ -219,7 +250,7 @@ function CompactPickerFixture(props: {
         lockedProvider={null}
         instanceEntries={entries}
         keybindings={props.keybindings ?? []}
-        modelOptionsByInstance={pickerModels(providerCount)}
+        modelOptionsByInstance={pickerModels(providerCount, props.sharedModelName)}
         {...(composerOwned ? { isComposerOwned: true } : {})}
         triggerAriaLabel="Choose model"
         effortColumn={effortColumn}
@@ -415,7 +446,7 @@ it("lays out the compact chat picker with search, provider row, list, effort key
   expect(popup.offsetWidth).toBeGreaterThan(320);
   expect(
     document.querySelector<HTMLElement>("[data-model-picker-content]")!.parentElement!.offsetHeight,
-  ).toBe(352);
+  ).toBe(400);
 
   const toolbar = document.querySelector<HTMLElement>('[data-model-picker-sidebar="true"]')!;
   expect(toolbar.dataset.layout).toBe("horizontal");
@@ -495,6 +526,76 @@ it("keeps every supported dynamic option, including additional service tiers", a
   await expect.element(serviceTier).toBeVisible();
   await expect.element(serviceTier.getByRole("radio")).toHaveLength(3);
   await expect.element(page.getByRole("button", { name: "Ultracode" })).toBeVisible();
+});
+
+it("keeps Cyber Access and Fast out of the effort deck and lays seven levels in even rows", async () => {
+  await page.viewport(900, 800);
+  await using _screen = await render(<CompactPickerFixture codexLike speed="tier" />);
+  await page.getByRole("button", { name: "Choose model" }).click();
+  await settledPopupElement();
+
+  const effort = document.querySelector<HTMLElement>("[data-model-picker-effort]")!;
+  expect(effort.textContent).not.toContain("Cyber Access");
+  expect(effort.querySelector("[data-fast-key]")).toBeNull();
+  const fast = document.querySelector<HTMLElement>("[data-model-picker-footer] [data-fast-key]");
+  expect(fast).not.toBeNull();
+  const permissions = document.querySelector<HTMLElement>("[data-composer-permissions-trigger]")!;
+  expect(fast!.getBoundingClientRect().right).toBeLessThan(
+    permissions.getBoundingClientRect().left,
+  );
+
+  const group = page.getByRole("radiogroup", { name: "Effort" }).element();
+  const levels = Array.from(group.querySelectorAll<HTMLElement>('[role="radio"]'));
+  expect(levels).toHaveLength(7);
+  expect(new Set(levels.map((level) => Math.round(level.getBoundingClientRect().top))).size).toBe(
+    2,
+  );
+  expect(group.getBoundingClientRect().width).toBeGreaterThan(
+    effort.getBoundingClientRect().width - 32,
+  );
+  for (const level of levels) {
+    const label = level.querySelector("span")!;
+    expect(label.scrollWidth, level.textContent ?? "").toBeLessThanOrEqual(label.clientWidth);
+  }
+});
+
+it("keeps Cyber Access in the full effort column outside the compact popup", async () => {
+  await page.viewport(900, 800);
+  const traits: TraitsSelectionInput = {
+    provider: ProviderDriverKind.make("claude"),
+    instanceId: activeInstanceId,
+    models: effortModels("tier", true),
+    model: "opus",
+    modelOptions: [],
+    onModelOptionsChange: () => {},
+  };
+  await using screen = await render(<ComposerEffortColumn traits={traits} />);
+  await expect.element(screen.getByText("Cyber Access")).toBeVisible();
+});
+
+it("shows one-line model rows with a provider icon, naming the provider only for repeated names", async () => {
+  await page.viewport(900, 800);
+  await using _screen = await render(
+    <CompactPickerFixture providerCount={3} sharedModelName="Shared Model" />,
+  );
+  await page.getByRole("button", { name: "Choose model" }).click();
+  const search = page.getByPlaceholder("Search models...");
+  await search.fill("model");
+
+  const rows = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'));
+  const shared = rows.filter((row) => row.textContent?.includes("Shared Model"));
+  expect(shared).toHaveLength(2);
+  expect(shared[0]!.textContent).not.toBe(shared[1]!.textContent);
+  for (const row of rows) {
+    expect(
+      row.querySelector("svg, img, [data-provider-icon]"),
+      row.textContent ?? "",
+    ).not.toBeNull();
+    expect(row.getBoundingClientRect().height).toBeLessThanOrEqual(36);
+  }
+  await search.fill("sonnet");
+  const sonnet = page.getByRole("option", { name: /Claude Sonnet/ }).element();
+  expect(sonnet.textContent).not.toContain("Claude Sonnet 4.6Claude");
 });
 
 it("hides the effort deck when the selected model has no supported controls", async () => {
@@ -584,7 +685,7 @@ it("keeps the ChatGPT plan notice inside the fixed picker list", async () => {
   expect(notice.closest("[data-model-picker-content]")).not.toBeNull();
   expect(
     document.querySelector<HTMLElement>("[data-model-picker-content]")!.parentElement!.offsetHeight,
-  ).toBe(352);
+  ).toBe(400);
 });
 
 it("fits a narrow window while labels truncate and controls wrap inside the popup", async () => {

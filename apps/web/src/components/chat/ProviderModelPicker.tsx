@@ -541,10 +541,10 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
             {/* One fixed height, so a model with more options never resizes the popup. Short
                 windows shrink it and keep the footer. */}
             <div
-              className="flex h-88 min-h-0 w-96 flex-col"
+              className="flex h-100 min-h-0 w-96 flex-col"
               style={{
                 maxWidth: "min(24rem, var(--available-width, 100vw))",
-                maxHeight: "min(22rem, var(--available-height, 100vh))",
+                maxHeight: "min(25rem, var(--available-height, 100vh))",
               }}
             >
               {picker}

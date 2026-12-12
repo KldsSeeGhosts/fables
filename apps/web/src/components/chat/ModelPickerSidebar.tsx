@@ -287,7 +287,7 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
     <Toolbar.Root
       className={cn(
         horizontal
-          ? "flex h-9 w-full shrink-0 flex-row items-center overflow-hidden border-b border-border/70"
+          ? "flex h-10 w-full shrink-0 flex-row items-center overflow-hidden pb-0.5 [@media(max-height:20rem)]:h-9"
           : "flex w-11 shrink-0 flex-col overflow-hidden bg-(--model-picker-rail)",
       )}
       data-model-picker-sidebar="true"

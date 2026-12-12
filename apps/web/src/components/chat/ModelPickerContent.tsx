@@ -47,7 +47,7 @@ import {
   ComboboxItem,
   ComboboxListVirtualized,
 } from "../ui/combobox";
-import { ModelEsque } from "./providerIconUtils";
+import { getDisplayModelName, ModelEsque } from "./providerIconUtils";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { registerModelPickerContent } from "../../modelPickerVisibility";
 import { primaryServerKeybindingsAtom } from "../../state/server";
@@ -891,6 +891,16 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         (model) => [modelPickerModelKey(model.instanceId, model.slug), model] as const,
       ),
     ))();
+  // One-line compact rows name the provider only when two visible rows share a model name.
+  const ambiguousModelNames = (() => {
+    const seen = new Set<string>();
+    const repeated = new Set<string>();
+    for (const model of visibleModels) {
+      const name = getDisplayModelName(model);
+      (seen.has(name) ? repeated : seen).add(name);
+    }
+    return repeated;
+  })();
 
   const modelJumpLabelByKey = modelJumpLabelsByKey(
     modelJumpModelKeys,
@@ -988,7 +998,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         ref={pickerContentRef}
         className={cn(
           "relative flex w-screen flex-row overflow-hidden",
-          horizontalProviders ? "min-h-27.5 max-w-96 flex-1" : "max-w-90",
+          horizontalProviders ? "min-h-30 max-w-96 flex-1" : "max-w-90",
           RELAXED_PICKER_CLASS,
           props.docked && !horizontalProviders
             ? "max-sm:h-56 max-sm:w-full max-sm:max-w-none"
@@ -1067,8 +1077,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             )}
           >
             <ComboboxSearchInput
-              variant="inset"
-              separator={false}
+              variant={horizontalProviders ? "underline" : "inset"}
+              separator={horizontalProviders}
               ref={searchInputRef}
               placeholder={gt`Search models...`}
               value={searchQuery}
@@ -1256,7 +1266,13 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                         ? selectedModelKeySet.has(modelKey)
                         : modelKey === activeModelKey
                     }
-                    showProvider={rowsMixProviders || Boolean(model.subProvider)}
+                    showProvider={
+                      horizontalProviders
+                        ? ambiguousModelNames.has(getDisplayModelName(model)) ||
+                          Boolean(model.subProvider)
+                        : rowsMixProviders || Boolean(model.subProvider)
+                    }
+                    inline={horizontalProviders}
                     showNewBadge={model.badge === "new"}
                     unavailable={model.isUnavailable === true}
                     jumpLabel={modelJumpLabelByKey.get(modelKey) ?? null}

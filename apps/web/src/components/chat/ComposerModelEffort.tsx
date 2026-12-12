@@ -287,6 +287,22 @@ const SEGMENTED_GROUP_CLASS =
 const SEGMENTED_KEY_CLASS =
   "h-6 min-w-0 max-w-32 shrink-0 rounded-item px-2.5 transition-colors motion-reduce:transition-none data-checked:surface-raised data-checked:text-foreground data-pressed:surface-raised data-pressed:text-foreground";
 const COMPACT_OPTION_ROW = cn(COLUMN_ROW, "h-auto min-h-8 py-1");
+const STRIP_GROUP_CLASS = "grid w-full gap-0.5 rounded-card-inner p-0.75 surface-well";
+const STRIP_KEY_CLASS =
+  "h-7 [@media(max-height:20rem)]:h-6 w-full min-w-0 justify-center rounded-md px-1.5 @max-[20rem]/strip:px-0.5 @max-[20rem]/strip:text-caption text-muted-foreground transition-colors motion-reduce:transition-none hover:text-foreground data-checked:surface-raised data-checked:text-foreground data-checked:ring-1 data-checked:ring-inset data-checked:ring-primary/35 data-checked:shadow-sm";
+/** Up to five levels share one row; more split into two rows of up to four, never a lone straggler. */
+const STRIP_COLUMNS: Record<number, string> = {
+  1: "grid-cols-1",
+  2: "grid-cols-2",
+  3: "grid-cols-3",
+  4: "grid-cols-4",
+  5: "grid-cols-3 @[20rem]/strip:grid-cols-5",
+  6: "grid-cols-3",
+  7: "grid-cols-4",
+  8: "grid-cols-4",
+};
+/** The compact popup leaves rarely changed access programs to the full model settings. */
+const COMPACT_HIDDEN_OPTION_IDS = new Set(["cyberAccessProgram"]);
 
 function focusEffortRow(row: HTMLElement) {
   row.focus({ preventScroll: true });
@@ -347,7 +363,7 @@ function ColumnRow(props: {
     "data-effort-level": props.label,
     // Up and Down move between rows.
     tabIndex: props.tabStop ? 0 : -1,
-    className: compact ? cn(SEGMENTED_KEY_CLASS, "grow shrink min-w-16 max-w-none") : COLUMN_ROW,
+    className: compact ? STRIP_KEY_CLASS : COLUMN_ROW,
     onClick: props.onPick,
     ...(compact
       ? {
@@ -512,20 +528,21 @@ function EffortLevels(props: { traits: TraitsSelectionInput; optionsOnly?: boole
     traits.selectDescriptors,
     traits.booleanDescriptors,
   );
-  const others =
-    compact && !traits.modelIsUnavailable ? allOthers.filter(controlHasChoices) : allOthers;
-  const { fastToggle, speedSelect } = splitSpeed(
-    traits.selectDescriptors,
-    traits.booleanDescriptors,
-  );
-  const fastSelect = binaryFastSpeedSelect(speedSelect);
+  const others = compact
+    ? allOthers.filter(
+        (control) =>
+          !COMPACT_HIDDEN_OPTION_IDS.has(control.descriptor.id) &&
+          (traits.modelIsUnavailable || controlHasChoices(control)),
+      )
+    : allOthers;
   const reasoningControl = props.optionsOnly ? null : reasoning;
   const effort =
     reasoningControl && (!compact || controlHasChoices(reasoningControl)) ? reasoningControl : null;
   if (traits.modelIsUnavailable) {
     const rows = traits.descriptors.filter(
       (descriptor) =>
-        !props.optionsOnly || others.some((control) => control.descriptor.id === descriptor.id),
+        !(compact && COMPACT_HIDDEN_OPTION_IDS.has(descriptor.id)) &&
+        (!props.optionsOnly || others.some((control) => control.descriptor.id === descriptor.id)),
     );
     if (rows.length === 0) return null;
     if (compact) {
@@ -557,7 +574,7 @@ function EffortLevels(props: { traits: TraitsSelectionInput; optionsOnly?: boole
       </>
     );
   }
-  if (!effort && others.length === 0 && (!compact || (!fastToggle && !fastSelect))) {
+  if (!effort && others.length === 0) {
     return compact ? null : <NoEffortRow />;
   }
   // Ultrathink in the prompt locks the levels; the first option then holds the tab stop.
@@ -565,30 +582,14 @@ function EffortLevels(props: { traits: TraitsSelectionInput; optionsOnly?: boole
     effort?.descriptor.id === traits.primarySelectDescriptor?.id && traits.ultrathinkInBodyText;
 
   if (compact) {
-    const fastTabStop = (!effort || locked) && (fastToggle !== null || fastSelect !== null);
-    const firstOtherTabStop = (!effort || locked) && fastToggle === null && fastSelect === null;
     return (
       <>
-        {effort || fastToggle || fastSelect ? (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-            {effort ? <EffortRows control={effort} traits={traits} locked={locked} /> : null}
-            {fastToggle ? (
-              <FastToggleKey descriptor={fastToggle} traits={traits} tabStop={fastTabStop} />
-            ) : null}
-            {fastSelect ? (
-              <ServiceTierFastKey
-                descriptor={fastSelect.descriptor}
-                traits={traits}
-                tabStop={fastTabStop}
-              />
-            ) : null}
-          </div>
-        ) : null}
+        {effort ? <EffortRows control={effort} traits={traits} locked={locked} /> : null}
         {others.length > 0 ? (
           <div
             className={cn(
               "flex flex-col gap-0.5",
-              (effort || fastToggle || fastSelect) && "mt-0.5 border-t border-border/70 pt-1",
+              effort && "mt-0.5 border-t border-border/70 pt-1",
             )}
           >
             {others.map((control, index) =>
@@ -597,14 +598,14 @@ function EffortLevels(props: { traits: TraitsSelectionInput; optionsOnly?: boole
                   key={control.descriptor.id}
                   descriptor={control.descriptor}
                   traits={traits}
-                  tabStop={firstOtherTabStop && index === 0}
+                  tabStop={(!effort || locked) && index === 0}
                 />
               ) : (
                 <OptionMenuRow
                   key={control.descriptor.id}
                   descriptor={control.descriptor}
                   traits={traits}
-                  tabStop={firstOtherTabStop && index === 0}
+                  tabStop={(!effort || locked) && index === 0}
                 />
               ),
             )}
@@ -706,7 +707,7 @@ function EffortRows(props: { control: ColumnControl; traits: TraitsSelection; lo
   ));
   if (compact) {
     return (
-      <div className="min-w-52 max-w-full flex-1">
+      <div className="@container/strip w-full">
         {locked ? (
           <div className="mb-1 max-w-full text-strong-foreground text-meta">
             {messages(ULTRATHINK_IN_BODY_NOTE)}
@@ -716,7 +717,7 @@ function EffortRows(props: { control: ColumnControl; traits: TraitsSelection; lo
           role="radiogroup"
           aria-label={descriptor.label}
           data-segmented-choice-group
-          className={cn(SEGMENTED_GROUP_CLASS, "w-full")}
+          className={cn(STRIP_GROUP_CLASS, STRIP_COLUMNS[choices.length] ?? "grid-cols-4")}
         >
           {rows}
         </div>
@@ -975,41 +976,36 @@ export function ComposerEffortColumn(props: {
     );
   }
 
-  const speed =
-    props.traits && visibility
-      ? splitSpeed(visibility.selectDescriptors, visibility.booleanDescriptors)
-      : null;
-  const fastSelect = binaryFastSpeedSelect(speed?.speedSelect ?? null);
   const reasoningControl = props.optionsOnly ? null : controls?.effort;
   const effort = reasoningControl && controlHasChoices(reasoningControl) ? reasoningControl : null;
+  const compactOthers =
+    controls?.others.filter((control) => !COMPACT_HIDDEN_OPTION_IDS.has(control.descriptor.id)) ??
+    [];
   const unavailableRows = visibility?.modelIsUnavailable
     ? visibility.descriptors.filter(
         (descriptor) =>
-          !props.optionsOnly ||
-          controls?.others.some((control) => control.descriptor.id === descriptor.id),
+          !COMPACT_HIDDEN_OPTION_IDS.has(descriptor.id) &&
+          (!props.optionsOnly ||
+            compactOthers.some((control) => control.descriptor.id === descriptor.id)),
       )
     : [];
   if (
     !props.traits ||
     !visibility ||
-    (!effort &&
-      !speed?.fastToggle &&
-      !fastSelect &&
-      !controls?.others.some(controlHasChoices) &&
-      unavailableRows.length === 0)
+    (!effort && !compactOthers.some(controlHasChoices) && unavailableRows.length === 0)
   ) {
     return null;
   }
 
   return (
     <>
-      <div className="flex shrink-0 items-center px-3 pt-2 [@media(max-height:20rem)]:hidden">
+      <div className="flex shrink-0 items-center px-4 pt-2 [@media(max-height:20rem)]:hidden">
         <span className="min-w-0 flex-1 truncate text-strong-foreground text-meta">
           {picker.modelLabel}
         </span>
       </div>
       <div
-        className="flex shrink-0 flex-col gap-1.5 px-2 pt-1.5 pb-2"
+        className="flex shrink-0 flex-col gap-1.5 px-3 pt-1.5 pb-2.5 [@media(max-height:20rem)]:pt-1 [@media(max-height:20rem)]:pb-1.5"
         // Capture, so Up and Down on an option row move rows instead of opening its menu.
         onKeyDownCapture={moveBetweenRows}
       >
@@ -1141,7 +1137,7 @@ function PermissionsMenu(props: {
             type="button"
             data-composer-permissions-trigger
             aria-label={gt`Permissions: ${{ mode: current.label }}`}
-            className="ms-auto h-7 max-w-full text-strong-foreground data-popup-open:surface-ghost-hover data-popup-open:text-foreground"
+            className="ms-auto h-7 min-w-0 max-w-full text-strong-foreground data-popup-open:surface-ghost-hover data-popup-open:text-foreground"
           />
         }
       >
@@ -1160,6 +1156,21 @@ function PermissionsMenu(props: {
   );
 }
 
+/** Fast as one on/off key in the compact footer, so it never crowds the effort strip. */
+function CompactFastKey(props: { traits: TraitsSelectionInput }) {
+  const traits = useTraitsSelection(props.traits);
+  if (traits.modelIsUnavailable) return null;
+  const { fastToggle, speedSelect } = splitSpeed(
+    traits.selectDescriptors,
+    traits.booleanDescriptors,
+  );
+  if (fastToggle) return <FastToggleKey descriptor={fastToggle} traits={traits} tabStop />;
+  const fastSelect = binaryFastSpeedSelect(speedSelect);
+  return fastSelect ? (
+    <ServiceTierFastKey descriptor={fastSelect.descriptor} traits={traits} tabStop />
+  ) : null;
+}
+
 /** The model picker's footer: speed and Ultracode stay one click away, permissions one menu deeper. */
 export function ComposerPickerFooter(props: {
   traits: TraitsSelectionInput | null;
@@ -1168,21 +1179,39 @@ export function ComposerPickerFooter(props: {
   onRuntimeModeChange: (mode: RuntimeMode) => void;
 }) {
   const picker = use(DockedPickerContext);
+  const permissions = (
+    <PermissionsMenu
+      runtimeMode={props.runtimeMode}
+      options={props.runtimeModeOptions}
+      onChange={props.onRuntimeModeChange}
+    />
+  );
+  if (picker.compact) {
+    // One line: permissions truncate first, then speed keys scroll rather than wrap.
+    return (
+      <div
+        data-model-picker-footer
+        className="flex items-center gap-1.5 border-t border-border/70 px-2 py-1.5 [@media(max-height:20rem)]:py-1"
+      >
+        {props.traits ? (
+          <div className="flex min-w-0 shrink items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:max-w-none [&>*]:shrink-0">
+            <CompactFastKey traits={props.traits} />
+            <SpeedControl traits={props.traits} />
+            <UltracodeControl traits={props.traits} />
+          </div>
+        ) : null}
+        <div className="ms-auto flex min-w-16 shrink-[20] justify-end">{permissions}</div>
+      </div>
+    );
+  }
   return (
     <div
       data-model-picker-footer
-      className={cn(
-        "flex flex-wrap items-center gap-1.5 border-t border-border/70 px-3",
-        picker.compact ? "py-1.5" : "py-2",
-      )}
+      className="flex flex-wrap items-center gap-1.5 border-t border-border/70 px-3 py-2"
     >
       {props.traits ? <SpeedControl traits={props.traits} /> : null}
       {props.traits ? <UltracodeControl traits={props.traits} /> : null}
-      <PermissionsMenu
-        runtimeMode={props.runtimeMode}
-        options={props.runtimeModeOptions}
-        onChange={props.onRuntimeModeChange}
-      />
+      {permissions}
     </div>
   );
 }
