@@ -11341,10 +11341,7 @@
   "21d0ab2cb7685f9c": "Nicht jetzt",
   "599ad83173ef7607": "Verschieben",
   "8d565e4ae2a09706": "Verknüpfen und verschieben",
-  "7a8be2a02eeeb420": ["Vergrößerte Vorschau von ", ["title"]],
   "f4dee37d2c7da429": "Zoom zurücksetzen",
-  "5ccfc760cd68a2d6": "Vollbild öffnen",
-  "2fe2e8bfed08e676": "Seite nicht verfügbar",
   "4488906ebf9bef95": [
     {
       "i": 1,
@@ -11352,7 +11349,6 @@
     },
     " kann nicht geladen werden"
   ],
-  "f66c9318201502e0": "Vollbild öffnen",
   "578398896f46bdc1": "Designfarbe",
   "a907c8bc300025c5": "Rot",
   "1f72c99a5d039dd0": "Orange",

@@ -11110,10 +11110,7 @@
   "21d0ab2cb7685f9c": "Not now",
   "599ad83173ef7607": "Move",
   "8d565e4ae2a09706": "Link and move",
-  "7a8be2a02eeeb420": ["Expanded ", ["title"], " preview"],
   "f4dee37d2c7da429": "Reset zoom",
-  "5ccfc760cd68a2d6": "Open full screen",
-  "2fe2e8bfed08e676": "Page unavailable",
   "4488906ebf9bef95": [
     "Unable to load ",
     {
@@ -11121,7 +11118,6 @@
       "v": "v"
     }
   ],
-  "f66c9318201502e0": "Open full screen",
   "578398896f46bdc1": "Theme color",
   "a907c8bc300025c5": "Red",
   "1f72c99a5d039dd0": "Orange",

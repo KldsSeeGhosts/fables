@@ -11263,10 +11263,7 @@
   "21d0ab2cb7685f9c": "Ahora no",
   "599ad83173ef7607": "Mover",
   "8d565e4ae2a09706": "Vincular y mover",
-  "7a8be2a02eeeb420": ["Vista previa ampliada de ", ["title"]],
   "f4dee37d2c7da429": "Restablecer zoom",
-  "5ccfc760cd68a2d6": "Abrir a pantalla completa",
-  "2fe2e8bfed08e676": "Página no disponible",
   "4488906ebf9bef95": [
     "No se puede cargar ",
     {
@@ -11274,7 +11271,6 @@
       "v": "v"
     }
   ],
-  "f66c9318201502e0": "Abrir a pantalla completa",
   "578398896f46bdc1": "Color del tema",
   "a907c8bc300025c5": "Rojo",
   "1f72c99a5d039dd0": "Naranja",

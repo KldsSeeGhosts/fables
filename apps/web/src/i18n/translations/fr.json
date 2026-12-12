@@ -11333,10 +11333,7 @@
   "21d0ab2cb7685f9c": "Pas maintenant",
   "599ad83173ef7607": "Déplacer",
   "8d565e4ae2a09706": "Lier et déplacer",
-  "7a8be2a02eeeb420": ["Aperçu agrandi de ", ["title"]],
   "f4dee37d2c7da429": "Réinitialiser le zoom",
-  "5ccfc760cd68a2d6": "Ouvrir en plein écran",
-  "2fe2e8bfed08e676": "Page indisponible",
   "4488906ebf9bef95": [
     "Impossible de charger ",
     {
@@ -11344,7 +11341,6 @@
       "v": "v"
     }
   ],
-  "f66c9318201502e0": "Ouvrir en plein écran",
   "578398896f46bdc1": "Couleur du thème",
   "a907c8bc300025c5": "Rouge",
   "1f72c99a5d039dd0": "Orange",
