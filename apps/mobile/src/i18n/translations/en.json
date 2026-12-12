@@ -13614,20 +13614,8 @@
     ]
   ],
   "da53e8b2e6b0f117": "Opens this turn's subagents",
-  "9e446662a17928f3": "Opens History in the Duet profile",
-  "abdcf0cc942573ad": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " finished Solo"],
-        "other": [["count"], " finished Solos"]
-      }
-    ]
-  ],
   "721cb639ea5ceb9c": "Provider-managed agent. Its work appears in the transcript.",
   "4c0433f2ec281a32": "No agents in this turn.",
-  "ef96a0b18e7ff039": "No Solos are working right now.",
   "9f8dd2a1ed8088ef": ["Reorder ", ["title"]],
   "dc00611d101531f3": "Move up and Move down reorder within this section. Other actions move between sections.",
   "667bf02685203ecc": "Close arrange threads",

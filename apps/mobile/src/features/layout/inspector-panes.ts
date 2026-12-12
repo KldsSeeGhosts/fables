@@ -11,6 +11,8 @@ export interface InspectorPane {
 export interface InspectorContent {
   readonly panes: ReadonlyArray<InspectorPane>;
   readonly active: string;
+  /** A route with an inspector that can open by gesture and follow the window between sheet and column. */
+  readonly onSwipeOpen?: (() => void) | undefined;
   /** A failed pane renders again when one of these changes. */
   readonly resetKeys?: ReadonlyArray<unknown>;
 }

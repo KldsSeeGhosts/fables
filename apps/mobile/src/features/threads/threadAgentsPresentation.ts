@@ -12,20 +12,25 @@ import {
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import { REASONING_EFFORT_OPTION_IDS } from "@t3tools/client-runtime/state/thread-execution";
 import {
-  isActiveDuetSoloStatus,
-  type CaptainTaskRow,
-} from "@t3tools/client-runtime/state/captain-tasks";
-import {
   duetOtherTurnSubagents,
   isDuetOtherAgent,
   resolveSubagentPillSegment,
   type SubagentPillSegment,
   type ThreadTurnSubagents,
 } from "@t3tools/client-runtime/state/thread-subagents";
-import type { OrchestrationV2Subagent, ServerProvider } from "@t3tools/contracts";
+import {
+  isProviderNativeSubagentThread,
+  type Captain,
+  type OrchestrationV2Subagent,
+  type OrchestrationV2ThreadProjection,
+  type OrchestrationV2ThreadShell,
+  type ServerProvider,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import { resolveSelectableModel } from "@t3tools/shared/model";
 import { msg, plural, part } from "gt-react-native";
 
+import type { CaptainBriefParams } from "../captains/CaptainBriefSheet";
 import { m, type MessageResolver } from "../../i18n/messages";
 
 export interface ThreadAgentsPillSegment extends SubagentPillSegment {
@@ -94,28 +99,35 @@ export function resolveThreadAgentsPillSegment(
   };
 }
 
-/**
- * What the Agents sheet lists. A Duet's Solos list only the rows the pill counts; finished ones
- * fold into the profile's Lineage.
- */
-export function threadAgentsSheetList(input: {
-  readonly solos: { readonly rows: ReadonlyArray<CaptainTaskRow> } | null;
-  readonly turn: Pick<ThreadTurnSubagents, "subagents"> | null;
-}) {
-  const otherAgents = input.turn?.subagents ?? [];
-  if (input.solos === null) {
-    return { subagents: otherAgents, shellRows: [], finishedSolos: 0 };
-  }
-  const rows = input.solos.rows.filter(({ status }) => isActiveDuetSoloStatus(status));
-  const projected = rows.flatMap(({ subagent }) => (subagent == null ? [] : [subagent]));
-  const projectedIds = new Set(projected.map((agent) => agent.id));
+export function duetDetailsForAgents(
+  target: ScopedThreadRef,
+  captain: Pick<Captain, "id"> | null,
+  focus: "profile" | "solos" = "solos",
+): CaptainBriefParams | null {
+  return captain === null
+    ? null
+    : {
+        environmentId: target.environmentId,
+        captainId: captain.id,
+        conversationThreadId: target.threadId,
+        solosFirst: focus === "solos",
+      };
+}
+
+/** The Duet details already show assigned Solos, including progress and History. */
+export function threadAgentRoster(
+  source: Pick<OrchestrationV2ThreadProjection, "runs" | "subagents"> | null,
+  shells: ReadonlyArray<OrchestrationV2ThreadShell>,
+  providerAgentsOnly: boolean,
+) {
+  if (!providerAgentsOnly) return { projection: source, shells };
+  const subagents = source?.subagents.filter(isDuetOtherAgent) ?? [];
+  const threadIds = new Set(subagents.map((agent) => agent.childThreadId));
   return {
-    subagents: [
-      ...projected,
-      ...otherAgents.filter((agent) => isDuetOtherAgent(agent) && !projectedIds.has(agent.id)),
-    ],
-    shellRows: rows.filter(({ subagent }) => subagent == null),
-    finishedSolos: input.solos.rows.length - rows.length,
+    projection: { runs: source?.runs ?? [], subagents },
+    shells: shells.filter(
+      (shell) => threadIds.has(shell.id) || isProviderNativeSubagentThread(shell),
+    ),
   };
 }
 

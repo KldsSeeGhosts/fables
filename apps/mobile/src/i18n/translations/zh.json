@@ -12718,20 +12718,8 @@
     ]
   ],
   "da53e8b2e6b0f117": "打开此轮次的子智能体",
-  "9e446662a17928f3": "Opens History in the Duet profile",
-  "abdcf0cc942573ad": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " finished Solo"],
-        "other": [["count"], " finished Solos"]
-      }
-    ]
-  ],
   "721cb639ea5ceb9c": "由提供方管理的智能体。其工作会显示在对话记录中。",
   "4c0433f2ec281a32": "此轮次中没有智能体。",
-  "ef96a0b18e7ff039": "No Solos are working right now.",
   "9f8dd2a1ed8088ef": ["重新排序 ", ["title"]],
   "dc00611d101531f3": "“上移”和“下移”在此分区内重新排序。其他操作会在分区之间移动。",
   "667bf02685203ecc": "关闭整理会话",

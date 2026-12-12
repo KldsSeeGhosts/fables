@@ -13081,20 +13081,8 @@
     ]
   ],
   "da53e8b2e6b0f117": "このターンのサブエージェントを開きます",
-  "9e446662a17928f3": "Opens History in the Duet profile",
-  "abdcf0cc942573ad": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " finished Solo"],
-        "other": [["count"], " finished Solos"]
-      }
-    ]
-  ],
   "721cb639ea5ceb9c": "プロバイダーが管理するエージェントです。作業内容はトランスクリプトに表示されます。",
   "4c0433f2ec281a32": "このターンにエージェントはいません。",
-  "ef96a0b18e7ff039": "No Solos are working right now.",
   "9f8dd2a1ed8088ef": [["title"], " を並べ替え"],
   "dc00611d101531f3": "「上へ移動」と「下へ移動」はこのセクション内で並べ替えます。その他の操作ではセクション間を移動します。",
   "667bf02685203ecc": "スレッドの並べ替えを閉じる",

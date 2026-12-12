@@ -1,3 +1,4 @@
+import { useLeaveDuetDetails } from "./duet-details-navigation";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { threadFamilyRead, type ThreadFamilyRead } from "@t3tools/client-runtime/state/threads";
@@ -36,18 +37,24 @@ export function useCaptainDelegations(
 export function useOpenThreadFromSheet(closeSheet?: () => void) {
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
+  const leaveInspector = useLeaveDuetDetails();
   /** `request` is a pending request the thread shows first. */
   return (environmentId: EnvironmentId, threadId: ThreadId, request?: string | null) => {
-    if (closeSheet) closeSheet();
-    else if (navigation.canGoBack()) navigation.goBack();
-    selectDetail({
-      name: "Thread",
-      params: {
-        environmentId: String(environmentId),
-        threadId: String(threadId),
-        ...(request ? { request } : {}),
-      },
-    });
+    const open = () =>
+      selectDetail({
+        name: "Thread",
+        params: {
+          environmentId: String(environmentId),
+          threadId: String(threadId),
+          ...(request ? { request } : {}),
+        },
+      });
+    if (leaveInspector) leaveInspector(open);
+    else {
+      if (closeSheet) closeSheet();
+      else if (navigation.canGoBack()) navigation.goBack();
+      open();
+    }
   };
 }
 

@@ -1,3 +1,4 @@
+import { useLeaveDuetDetails } from "./duet-details-navigation";
 import { useAtomValue } from "@effect/atom-react";
 import { formatSoloDuration } from "@t3tools/client-runtime/soloRowMeta";
 import {
@@ -14,6 +15,7 @@ import {
   type Captain,
   type EnvironmentId,
   type ScopedThreadRef,
+  type ThreadId,
 } from "@t3tools/contracts";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { part, plural, useGT, useMessages } from "gt-react-native";
@@ -63,12 +65,13 @@ export function DuetDetailsSolos(props: {
   readonly environmentId: EnvironmentId;
   readonly captain: Captain;
   readonly hostAvailable: boolean;
+  readonly threadId?: ThreadId | undefined;
   readonly onOpenHistory: () => void;
 }) {
   const gt = useGT();
   const tokens = useDuetTokens();
   const { environmentId, captain } = props;
-  const solos = useDuetSolos(environmentId, captain);
+  const solos = useDuetSolos(environmentId, captain, props.threadId);
   const live = solos?.visible ?? [];
   const workingSolos = solos?.working ?? 0;
   return (
@@ -130,6 +133,7 @@ function DuetDetailsSoloRows(props: {
   const openThread = useOpenThreadFromSheet();
   const openLinkedRead = useOpenLinkedThreadRead();
   const openDuetSolo = useOpenDuetSolo();
+  const leaveInspector = useLeaveDuetDetails();
   return rows.map((row) => {
     const target = resolveTarget(row.target);
     const stopTarget = props.hostAvailable ? soloStopTarget(row) : null;
@@ -151,8 +155,12 @@ function DuetDetailsSoloRows(props: {
             ? undefined
             : () => {
                 if (openDuetSolo(target, row.title)) return;
-                if (target.linked) openLinkedRead(target, target.linked, row.title);
-                else openThread(target.environmentId, target.threadId);
+                if (target.linked) {
+                  const linked = target.linked;
+                  const open = () => openLinkedRead(target, linked, row.title);
+                  if (leaveInspector) leaveInspector(open);
+                  else open();
+                } else openThread(target.environmentId, target.threadId);
               }
         }
       />

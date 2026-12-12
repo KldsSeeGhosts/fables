@@ -1,3 +1,4 @@
+import { WorkspaceInspectorSwipe } from "./workspace-inspector-swipe";
 import { duetShellEnabled } from "../captains/duetShell";
 import { useGT } from "gt-react-native";
 import {
@@ -46,6 +47,7 @@ import { isSettingsRoute, settingsOpenIn } from "../settings/settings-navigation
 import { workspaceRoutesOf } from "./workspace-overlay-routes";
 import { setNativelyPoppingWorkspaceRoute } from "./workspace/workspace-detail-selection";
 import { useCollapsedSplitColumn } from "./useCollapsedSplitColumn";
+import { cachedContentSideInsets } from "../../lib/reserved-regions";
 import { useDeviceType, useNativeLayoutMetrics } from "../../native/native-layout-metrics";
 
 import { useAdaptiveWorkspaceLayout, useWorkspacePaneState } from "./AdaptiveWorkspaceLayout";
@@ -281,6 +283,7 @@ function WorkspaceColumns(
       keys: headerOnly ? new Set() : new Set(props.detail.map((route) => route.key)),
     });
   const inspector = use(NativeWorkspaceInspectorContext);
+  const rightInset = cachedContentSideInsets(useNativeLayoutMetrics()).right;
   const hideInspector = () => {
     if (inspector.visible) toggleAuxiliaryPane();
   };
@@ -336,7 +339,7 @@ function WorkspaceColumns(
   const primary = props.descriptors[props.primary.key];
   if (!primary) return null;
   const primaryColumnWidth = nativeSidebarColumnWidth(layout);
-  return (
+  const split = (
     <Split.Host
       ref={hostRef}
       testID="adaptive-workspace-layout"
@@ -484,6 +487,17 @@ function WorkspaceColumns(
         }
       />
     </Split.Host>
+  );
+  return (
+    <WorkspaceInspectorSwipe
+      direction="open"
+      onSwipe={inspector.onSwipeOpen}
+      rightInset={rightInset}
+    >
+      <View collapsable={false} style={{ flex: 1 }}>
+        {split}
+      </View>
+    </WorkspaceInspectorSwipe>
   );
 }
 

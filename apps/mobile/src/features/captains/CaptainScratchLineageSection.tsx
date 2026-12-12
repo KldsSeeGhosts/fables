@@ -1,3 +1,4 @@
+import { useLeaveDuetDetails } from "./duet-details-navigation";
 import { resolveLinkedThreadOpen } from "@t3tools/client-runtime/linked-thread";
 import {
   captainScratchStatusLabel,
@@ -40,6 +41,7 @@ export function CaptainScratchLineageSection(props: {
   const openThread = useOpenThreadFromSheet(props.closeSheet);
   const openLinkedRead = useOpenLinkedThreadRead();
   const openDuetSolo = useOpenDuetSolo();
+  const leaveInspector = useLeaveDuetDetails();
   if (rows.length === 0) return null;
   const open = (row: CaptainScratchLineageRow) => {
     const { destination, state } = row.entry;
@@ -57,13 +59,16 @@ export function CaptainScratchLineageSection(props: {
     if (throughLink) {
       const linked = { viaEnvironmentId: props.environmentId, label };
       if (openDuetSolo({ ...target, linked }, state.title)) return;
-      openLinkedRead(target, linked, state.title, {
-        replace: true,
-        source: {
-          environmentId: String(props.environmentId),
-          threadId: String(props.conversationThreadId),
-        },
-      });
+      const open = () =>
+        openLinkedRead(target, linked, state.title, {
+          replace: leaveInspector === null,
+          source: {
+            environmentId: String(props.environmentId),
+            threadId: String(props.conversationThreadId),
+          },
+        });
+      if (leaveInspector) leaveInspector(open);
+      else open();
       return;
     }
     if (!openDuetSolo(target, state.title))

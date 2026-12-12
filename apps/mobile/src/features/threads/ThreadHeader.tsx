@@ -10,6 +10,7 @@ import { shellEnvironment } from "../../state/shell";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useAtomSet } from "@effect/atom-react";
+import { useEffect } from "react";
 import { Platform, View } from "react-native";
 
 import { useBarInset } from "../../components/ui/useBarInset";
@@ -59,6 +60,7 @@ export function ThreadHeader(props: {
   readonly thread?: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
   readonly hasSubagents?: boolean;
   readonly onOpenAgentsInspector?: () => void;
+  readonly onOpenDuetProfile?: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -162,6 +164,7 @@ export function ThreadHeader(props: {
         workspaceMenu={workspaceMenu}
         actions={captainActions}
         onBack={goBack}
+        onOpenDuetProfile={props.onOpenDuetProfile}
         onReturnToThread={props.onReturnToThread}
       />
     );
@@ -205,6 +208,7 @@ function DuetConversationHeader(props: {
   readonly workspaceMenu: AppBarMenu;
   readonly actions: ReadonlyArray<AppBarAction>;
   readonly onBack: () => void;
+  readonly onOpenDuetProfile?: (() => void) | undefined;
   readonly onReturnToThread?: (() => void) | undefined;
 }) {
   const gt = useGT();
@@ -220,8 +224,15 @@ function DuetConversationHeader(props: {
   const top = useBarInset();
   const hasRightRail = isDuoDevice(useDeviceType());
   const profileLabel = gt`${{ name: captain.name }} profile`;
-  const openProfile = () => {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes workspace actions for the inspector, which may open from outside the header
+  useEffect(() => {
     setWorkspaceMenu(props.workspaceMenu);
+  }, [setWorkspaceMenu, props.workspaceMenu]);
+  const openProfile = () => {
+    if (props.onOpenDuetProfile) {
+      props.onOpenDuetProfile();
+      return;
+    }
     navigation.navigate("CaptainBrief", {
       environmentId: String(thread.environmentId),
       captainId: String(captain.id),

@@ -151,7 +151,7 @@ function setup(solos?: typeof state.solos) {
   state.navigate.mockReset();
 }
 
-async function mountHeader() {
+async function mountHeader(onOpenDuetProfile?: () => void) {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -166,11 +166,16 @@ async function mountHeader() {
         inspectorMode={null}
         onOpenFilesInspector={() => undefined}
         conversationCaptain={captain}
+        {...(onOpenDuetProfile ? { onOpenDuetProfile } : {})}
         thread={{ environmentId, threadId }}
       />,
     ),
   );
   return {
+    openProfile: () =>
+      act(() =>
+        container.querySelector<HTMLButtonElement>('[aria-label="Duet 1 profile"]')?.click(),
+      ),
     text: () => container.textContent ?? "",
     labels: () =>
       Array.from(container.querySelectorAll("button")).flatMap((button) => [
@@ -191,4 +196,14 @@ it("leaves the Solos to the composer's agents pill", async () => {
 
   // The Duet's Solos read from the floating pill, so the rail and header carry only the profile.
   expect(view.labels()).toEqual(["", "Duet 1 profile"]);
+});
+
+it("uses the workspace inspector for the Duet header profile", async () => {
+  setup();
+  const open = vi.fn();
+  await using view = await mountHeader(open);
+
+  await view.openProfile();
+  expect(open).toHaveBeenCalledOnce();
+  expect(state.navigate).not.toHaveBeenCalled();
 });

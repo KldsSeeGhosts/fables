@@ -106,6 +106,7 @@ import { ThreadScreenBinding, ThreadScreenFallback, ThreadScreenHost } from "./T
 import { draftRouteIdentity } from "./thread-route-state";
 import { NewTaskDraftRouteScreen, type NewTaskDraftRouteParams } from "./NewTaskDraftRouteScreen";
 import { GitOverviewSheet } from "./git/GitOverviewSheet";
+import type { DuetDetailsInspector, DuetDetailsPage } from "../captains/CaptainBriefSheet";
 import { ThreadAgentsSheet, useThreadHasSubagents } from "./ThreadAgentsSheet";
 import { useHardwareKeyboardCommand } from "../keyboard/hardwareKeyboardCommands";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -928,6 +929,11 @@ function ThreadRouteContent(
   // The chosen mode survives thread switches; "route" only applies while the route
   // supplies an inspector, which is also the default whenever it does.
   const [chosenInspectorMode, setChosenInspectorMode] = useState<ThreadInspectorMode | null>(null);
+  const [duetDetails, setDuetDetails] = useState<{
+    readonly threadIdentity: string | null;
+    readonly focus: "profile" | "solos";
+    readonly page: DuetDetailsPage | null;
+  } | null>(null);
   const previewTarget = props.inspectorPresentation ? undefined : params.inspector;
   const inspectorMode = (() => {
     if (previewTarget) return "preview";
@@ -939,7 +945,8 @@ function ThreadRouteContent(
         : chosenInspectorMode === null || chosenInspectorMode === "route"
           ? "route"
           : chosenInspectorMode;
-    return mode === "files" && selectedThreadCwd === null ? null : mode;
+    if (mode !== null && (mode !== "files" || selectedThreadCwd !== null)) return mode;
+    return conversationCaptain === null ? null : "agents";
   })();
   const revealPreview = useEffectEvent(() => showInspector());
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens the workspace navigator's inspector pane when route params bring a preview target
@@ -1029,14 +1036,18 @@ function ThreadRouteContent(
     setChosenInspectorMode(props.renderInspector === undefined ? "files" : "route");
     showInspector();
   };
-  const handleOpenAgentsInspector = () => {
+  const openAgentsInspector = (focus: "profile" | "solos") => {
     if (selectedThread === null) {
       return;
     }
     navigation.setParams({ inspector: undefined });
     setChosenInspectorMode("agents");
+    if (conversationCaptain !== null) {
+      setDuetDetails({ threadIdentity: routeThreadIdentity, focus, page: null });
+    }
     showInspector();
   };
+  const handleOpenAgentsInspector = () => openAgentsInspector("solos");
   useHardwareKeyboardCommand(
     props.inspectorPresentation ? EMPTY_THREAD_KEYBOARD_COMMANDS : AGENTS_THREAD_KEYBOARD_COMMANDS,
     () => {
@@ -1062,10 +1073,20 @@ function ThreadRouteContent(
       route={{ params: { environmentId: environmentId!, threadId: threadId! } }}
     />
   );
+  const activeDuetDetails =
+    duetDetails?.threadIdentity === routeThreadIdentity ? duetDetails : null;
+  const setDuetDetailsPage = (page: DuetDetailsPage | null) =>
+    setDuetDetails({
+      threadIdentity: routeThreadIdentity,
+      focus: activeDuetDetails?.focus ?? "solos",
+      page,
+    });
   const renderAgentsInspector = () =>
     environmentId !== null && threadId !== null ? (
       <ThreadAgentsInspectorWhileVisible
         active={inspectorMode === "agents"}
+        duetFocus={activeDuetDetails?.focus}
+        duetInspector={{ page: activeDuetDetails?.page ?? null, setPage: setDuetDetailsPage }}
         environmentId={environmentId}
         threadId={ThreadId.make(threadId)}
       />
@@ -1118,6 +1139,12 @@ function ThreadRouteContent(
       ? null
       : {
           active: inspectorMode,
+          onSwipeOpen:
+            conversationCaptain === null
+              ? undefined
+              : () => {
+                  if (navigation.isFocused()) handleOpenAgentsInspector();
+                },
           resetKeys: [routeThreadIdentity, selectedThreadCwd],
           panes: [
             ...(inspectorMode === "preview"
@@ -1607,6 +1634,7 @@ function ThreadRouteContent(
                 onOpenFilesInspector={handleOpenFilesInspector}
                 hasSubagents={hasSubagents}
                 onOpenAgentsInspector={handleOpenAgentsInspector}
+                onOpenDuetProfile={() => openAgentsInspector("profile")}
                 onReturnToThread={props.onReturnToThread}
                 conversationCaptain={conversationCaptain}
                 thread={{
@@ -1750,6 +1778,8 @@ function ThreadInspectorPreviewWhileVisible(props: Parameters<typeof ThreadInspe
 /** Avoids keeping overview derivations and live timers active while the Agents pane is detached or hidden. */
 function ThreadAgentsInspectorWhileVisible(props: {
   readonly active: boolean;
+  readonly duetFocus?: "profile" | "solos" | undefined;
+  readonly duetInspector: DuetDetailsInspector;
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
 }) {
@@ -1759,6 +1789,8 @@ function ThreadAgentsInspectorWhileVisible(props: {
   return (
     <ThreadAgentsSheet
       presentation="inspector"
+      duetFocus={props.duetFocus}
+      duetInspector={props.duetInspector}
       route={{ params: { environmentId: props.environmentId, threadId: props.threadId } }}
     />
   );

@@ -1,20 +1,23 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
-  summarizeDuetSolos,
-  type CaptainTaskRow,
-  type CaptainTaskStatus,
-} from "@t3tools/client-runtime/state/captain-tasks";
-import {
   deriveWorkflowGroups,
   projectedSubagentsToRuntime,
 } from "@t3tools/client-runtime/state/subagentRuntime";
-import { type OrchestrationV2SubagentWorkflow } from "@t3tools/contracts";
+import {
+  CaptainId,
+  EnvironmentId,
+  ThreadId,
+  type OrchestrationV2Subagent,
+  type OrchestrationV2SubagentWorkflow,
+  type OrchestrationV2ThreadShell,
+} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
 import {
+  duetDetailsForAgents,
   resolveSubagentRowPresentation,
   resolveThreadAgentsPillSegment,
-  threadAgentsSheetList,
+  threadAgentRoster,
   workflowRail,
 } from "./threadAgentsPresentation";
 
@@ -68,42 +71,63 @@ describe("resolveThreadAgentsPillSegment", () => {
   });
 });
 
-describe("threadAgentsSheetList", () => {
-  const solo = (key: string, status: CaptainTaskStatus, projected: boolean) =>
+it("opens the same Duet details from the header and Agents routes, including a standalone fallback", () => {
+  const target = {
+    environmentId: EnvironmentId.make("host"),
+    threadId: ThreadId.make("captain:duet:earlier"),
+  };
+  const captain = { id: CaptainId.make("duet") };
+  const profile = { ...target, captainId: captain.id };
+  const expected = {
+    environmentId: profile.environmentId,
+    captainId: profile.captainId,
+    conversationThreadId: profile.threadId,
+  };
+  expect(duetDetailsForAgents(target, captain, "profile")).toEqual({
+    ...expected,
+    solosFirst: false,
+  });
+  expect(duetDetailsForAgents(target, captain, "solos")).toEqual({
+    ...expected,
+    solosFirst: true,
+  });
+  expect(duetDetailsForAgents(target, captain)).toEqual({
+    ...expected,
+    solosFirst: true,
+  });
+  expect(duetDetailsForAgents(target, null)).toBeNull();
+});
+
+it("keeps provider agents and workflows in the Duet details without showing Solo rows again", () => {
+  const shell = (id: string, creationSource: "provider" | "mobile") =>
     ({
-      key,
-      title: key,
-      thread: null,
-      target: null,
-      status,
-      detail: null,
-      updatedAtMs: 0,
-      subagent: projected ? ({ id: key, status: "running" } as never) : null,
-    }) satisfies CaptainTaskRow;
+      id: ThreadId.make(id),
+      creationSource,
+      lineage: { relationshipToParent: "subagent" },
+    }) as OrchestrationV2ThreadShell;
+  const staleSolo = shell("earlier-solo", "mobile");
+  const liveSolo = shell("live-solo", "mobile");
+  const native = shell("native-agent", "provider");
+  const workflowChild = shell("workflow-child", "mobile");
+  const solo = {
+    origin: "app_owned",
+    childThreadId: liveSolo.id,
+    status: "running",
+  } as OrchestrationV2Subagent;
+  const agent = { origin: "provider_native", childThreadId: null } as OrchestrationV2Subagent;
+  const workflow: OrchestrationV2Subagent = {
+    ...solo,
+    childThreadId: workflowChild.id,
+    workflow: { phases: [], agents: [] },
+  };
+  const projection = { runs: [], subagents: [solo, agent, workflow] };
+  const shells = [staleSolo, liveSolo, native, workflowChild];
 
-  it("lists only the Solos the pill counts, leaving finished ones to Lineage", () => {
-    const rows = [
-      solo("working", "working", true),
-      solo("question", "needs-input", false),
-      solo("queued", "scheduled", false),
-      solo("done", "done", true),
-      solo("ready", "ready", false),
-      solo("failed", "failed", true),
-      solo("stopped", "stopped", false),
-    ];
-    const list = threadAgentsSheetList({ solos: { rows }, turn: null });
-    const { active } = summarizeDuetSolos(rows.map(({ status }) => status));
-
-    expect(list.subagents.map(({ id }) => id)).toEqual(["working"]);
-    expect(list.shellRows.map(({ key }) => key)).toEqual(["question", "queued"]);
-    expect(list.finishedSolos).toBe(4);
-    expect(active).toBe(list.subagents.length + list.shellRows.length);
+  expect(threadAgentRoster(projection, shells, true)).toEqual({
+    projection: { runs: [], subagents: [agent, workflow] },
+    shells: [native, workflowChild],
   });
-
-  it("keeps non-Duet threads' turn agents as they are", () => {
-    const subagents = [{ id: "a", status: "completed" }] as never;
-    expect(threadAgentsSheetList({ solos: null, turn: { subagents } }).subagents).toBe(subagents);
-  });
+  expect(threadAgentRoster(projection, shells, false)).toEqual({ projection, shells });
 });
 
 const base = {

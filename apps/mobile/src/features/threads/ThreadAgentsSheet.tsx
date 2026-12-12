@@ -25,10 +25,9 @@ import { Atom } from "effect/reactivity";
 import * as Haptics from "expo-haptics";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react-native";
 import { use } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppBar } from "../../components/ui/AppBar";
 import { ListSection } from "../../components/ui/ListSection";
 import { SheetHeader } from "../../components/ui/SheetHeader";
@@ -45,22 +44,22 @@ import {
 import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 import { SubagentMetadataSegments } from "./SubagentRow";
 import { SUBAGENT_TONE_TEXT_CLASS, SubagentStatusDot } from "./SubagentStatusDot";
-import { resolveSubagentRowPresentation } from "./threadAgentsPresentation";
+import {
+  duetDetailsForAgents,
+  resolveSubagentRowPresentation,
+  threadAgentRoster,
+} from "./threadAgentsPresentation";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
 import { useSubagentStop } from "./useSubagentStop";
 import { MetaSeparator, ThreadWorkflowGroup } from "./ThreadWorkflowGroup";
 import { ScreenContent } from "../../components/ui/ScreenContent";
-import { threadAgentsSheetList } from "./threadAgentsPresentation";
 import { useLinkedThreadReach } from "../../state/linkedThread";
 import { useCaptainConversationOfThread } from "../captains/useCaptainsDirectory";
-import { ProfileSoloRows } from "../captains/DuetBriefBody";
-import { useDuetSolos } from "../captains/useDuetSolos";
-import { useDuetTokens } from "../captains/useDuetTokens";
+import { CaptainBriefSheet, type DuetDetailsInspector } from "../captains/CaptainBriefSheet";
+import { Section } from "../captains/DuetProfileRows";
 
 import { useOpenThreadInspector } from "./thread-inspector-navigation";
-import { openDuetHistoryFromAgents } from "./duet-history-navigation";
 import { useOpenLinkedThreadRead } from "./useOpenLinkedThread";
-import { useOpenDuetSolo } from "./useOpenDuetSolo";
 
 type AgentNode = {
   readonly row: ThreadSubagentOverviewRow;
@@ -93,6 +92,8 @@ type AgentsTarget = { readonly environmentId: EnvironmentId; readonly threadId: 
 
 type ThreadAgentsSheetProps = StaticScreenProps<AgentsTarget> & {
   readonly presentation?: "sheet" | "inspector";
+  readonly duetFocus?: "profile" | "solos" | undefined;
+  readonly duetInspector?: DuetDetailsInspector | undefined;
 };
 
 const EMPTY_TURN_SUBAGENTS_ATOM = Atom.make<ThreadTurnSubagents | null>(null).pipe(
@@ -157,38 +158,50 @@ export function useThreadHasSubagents(target: AgentsTarget | null): boolean {
 
 export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
   const target = props.route.params;
-  const isInspector = props.presentation === "inspector";
+  const duet = useCaptainConversationOfThread(target.environmentId, target.threadId);
+  const profile = duetDetailsForAgents(target, duet, props.duetFocus);
+  if (profile !== null) {
+    return (
+      <CaptainBriefSheet
+        key={`${target.environmentId}:${target.threadId}:${props.duetFocus ?? "solos"}`}
+        route={{ params: profile }}
+        inspector={props.duetInspector}
+        providerAgents={
+          <ThreadAgentRoster
+            target={target}
+            inspector={props.presentation === "inspector"}
+            providerAgentsOnly
+          />
+        }
+      />
+    );
+  }
+  return <ThreadAgentRoster target={target} inspector={props.presentation === "inspector"} />;
+}
+
+function ThreadAgentRoster({
+  target,
+  inspector: isInspector,
+  providerAgentsOnly = false,
+}: {
+  readonly target: AgentsTarget;
+  readonly inspector: boolean;
+  readonly providerAgentsOnly?: boolean;
+}) {
   const navigation = useNavigation();
-  const captain = useCaptainConversationOfThread(target.environmentId, target.threadId);
-  const duet = captain?.archivedAt === null ? captain : null;
   const openInspector = useOpenThreadInspector();
   const openLinkedRead = useOpenLinkedThreadRead();
-  const openDuetSolo = useOpenDuetSolo();
   const closeInspectorSheet = use(InspectorSheetContext);
   const insets = useSafeAreaInsets();
-  const tokens = useDuetTokens();
   const gt = useGT();
   const messages = useMessages();
-
   useMountThreadFamily(target, "sheet");
 
-  const subagentsSource = useAtomValue(environmentThreadDetails.subagentsSourceAtom(target));
+  const source = useAtomValue(environmentThreadDetails.subagentsSourceAtom(target));
   const descendantShells = useAtomValue(environmentThreadShells.descendantSubagentsAtom(target));
-  const turn = useThreadTurnSubagents(duet === null ? null : target);
-  const solos = useDuetSolos(target.environmentId, duet, target.threadId);
-  const { subagents, shellRows, finishedSolos } = threadAgentsSheetList({ solos, turn });
-  const hiddenSoloIds = new Set(
-    solos?.rows
-      .filter((row) => !subagents.some((agent) => agent.id === row.subagent?.id))
-      .flatMap((row) =>
-        row.target?.environmentId === target.environmentId ? [row.target.threadId] : [],
-      ),
-  );
   const overview = deriveThreadSubagentsOverview({
     currentThreadId: target.threadId,
-    projection: duet === null ? subagentsSource : { runs: subagentsSource?.runs ?? [], subagents },
-    isThreadHidden: (threadId) => hiddenSoloIds.has(threadId),
-    shells: descendantShells,
+    ...threadAgentRoster(source, descendantShells, providerAgentsOnly),
     resolve: messages,
   });
   const reachSubagents = [
@@ -200,20 +213,8 @@ export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
   const reach = useLinkedThreadReach(target.environmentId, reachSubagents);
   const hasLiveAgent = overview.liveCount > 0;
 
-  const openProfile = (lineage: boolean) => {
-    if (duet === null) return;
-    const profile = {
-      environmentId: target.environmentId,
-      captainId: duet.id,
-      conversationThreadId: target.threadId,
-    };
-    if (lineage) openDuetHistoryFromAgents(navigation.dispatch, profile, closeInspectorSheet);
-    else navigation.dispatch(StackActions.replace("CaptainBrief", profile));
-  };
-
   const openChildThread = (child: SubagentThreadTarget, title: string | null = null) => {
     void Haptics.selectionAsync();
-    if (duet !== null && openDuetSolo(child, title)) return;
     if (child.linked !== undefined) {
       if (closeInspectorSheet !== null) {
         closeInspectorSheet(() =>
@@ -292,6 +293,43 @@ export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
     node.children.forEach((child) => addAgent(child));
   }
 
+  const rows = sections.map((section) => {
+    if (section.kind === "workflow") {
+      return (
+        <ThreadWorkflowGroup
+          key={section.node.row.key}
+          environmentId={target.environmentId}
+          subagent={section.subagent}
+          group={section.group}
+          memberDescendants={overview.workflowMemberDescendants}
+          renderDescendants={(rows) => (
+            <AgentBranches nodes={nestAgentRows(rows)} level={1} tree={tree} />
+          )}
+          onOpen={(threadId) => openChildThread({ environmentId: target.environmentId, threadId })}
+        />
+      );
+    }
+    return (
+      <ListSection key={section.nodes[0]!.row.key}>
+        {section.nodes.map((node, index) => (
+          <View
+            key={node.row.key}
+            className="border-border"
+            style={index === 0 ? undefined : { borderTopWidth: StyleSheet.hairlineWidth }}
+          >
+            <AgentSubtree node={node} level={0} branch={null} tree={tree} />
+          </View>
+        ))}
+      </ListSection>
+    );
+  });
+  if (providerAgentsOnly) {
+    return rows.length === 0 ? null : (
+      <Section title={gt`Agents`}>
+        <View className="gap-4">{rows}</View>
+      </Section>
+    );
+  }
   const content = (
     <ScrollView
       nestedScrollEnabled
@@ -301,65 +339,13 @@ export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
       contentContainerClassName="gap-4 px-5 pt-2 pb-6"
       contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
     >
-      {shellRows.length > 0 ? (
-        <ProfileSoloRows
-          environmentId={target.environmentId}
-          rows={shellRows}
-          section={null}
-          hostAvailable
-        />
-      ) : null}
-      {sections.length === 0 && shellRows.length === 0 ? (
+      {rows.length === 0 ? (
         <Text className="pt-6 text-center text-sm text-foreground-muted">
-          {duet === null ? <T>No agents in this turn.</T> : <T>No Solos are working right now.</T>}
+          <T>No agents in this turn.</T>
         </Text>
       ) : (
-        sections.map((section) => {
-          if (section.kind === "workflow") {
-            return (
-              <ThreadWorkflowGroup
-                key={section.node.row.key}
-                environmentId={target.environmentId}
-                subagent={section.subagent}
-                group={section.group}
-                memberDescendants={overview.workflowMemberDescendants}
-                renderDescendants={(rows) => (
-                  <AgentBranches nodes={nestAgentRows(rows)} level={1} tree={tree} />
-                )}
-                onOpen={(threadId) =>
-                  openChildThread({ environmentId: target.environmentId, threadId })
-                }
-              />
-            );
-          }
-          return (
-            <ListSection key={section.nodes[0]!.row.key}>
-              {section.nodes.map((node, index) => (
-                <View
-                  key={node.row.key}
-                  className="border-border"
-                  style={index === 0 ? undefined : { borderTopWidth: StyleSheet.hairlineWidth }}
-                >
-                  <AgentSubtree node={node} level={0} branch={null} tree={tree} />
-                </View>
-              ))}
-            </ListSection>
-          );
-        })
+        rows
       )}
-      {duet !== null && finishedSolos > 0 ? (
-        <Pressable
-          accessibilityRole="link"
-          accessibilityHint={gt`Opens History in the Duet profile`}
-          onPress={() => openProfile(true)}
-          className="flex-row items-center justify-center gap-1 py-4 active:opacity-70"
-        >
-          <Text className="text-sm text-foreground-muted">
-            {gt`${plural({ count: finishedSolos }, { one: part`${{ count: finishedSolos }} finished Solo`, other: part`${{ count: finishedSolos }} finished Solos` })}`}
-          </Text>
-          <SymbolView name="chevron.right" size={11} tintColor={tokens.icon} />
-        </Pressable>
-      ) : null}
     </ScrollView>
   );
 
@@ -379,22 +365,7 @@ export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
 
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
-      <SheetHeader
-        title={gt`Agents`}
-        subtitle={subtitle}
-        onClose={() => navigation.goBack()}
-        actions={
-          duet === null
-            ? undefined
-            : [
-                {
-                  icon: "person.crop.circle",
-                  accessibilityLabel: gt`${{ name: duet.name }} profile`,
-                  onPress: () => openProfile(false),
-                },
-              ]
-        }
-      />
+      <SheetHeader title={gt`Agents`} subtitle={subtitle} onClose={() => navigation.goBack()} />
       <ScreenContent>{content}</ScreenContent>
     </View>
   );

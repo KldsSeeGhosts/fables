@@ -202,6 +202,7 @@ const agentWorkThread = {
 function renderMarkup(
   agentWork: typeof agentWorkThread | null,
   bodyCaptain: Captain = captain,
+  solosFirst = false,
 ): string {
   return renderToStaticMarkup(
     <DuetBriefBody
@@ -217,6 +218,8 @@ function renderMarkup(
       onEdit={() => undefined}
       onOpenLineage={() => undefined}
       closeSheet={() => undefined}
+      solosFirst={solosFirst}
+      providerAgents={<div>provider roster marker</div>}
     />,
   );
 }
@@ -224,10 +227,11 @@ function renderMarkup(
 function renderBody(
   agentWork: typeof agentWorkThread | null,
   bodyCaptain: Captain = captain,
+  solosFirst = false,
 ): string {
   return (
-    new DOMParser().parseFromString(renderMarkup(agentWork, bodyCaptain), "text/html").body
-      .textContent ?? ""
+    new DOMParser().parseFromString(renderMarkup(agentWork, bodyCaptain, solosFirst), "text/html")
+      .body.textContent ?? ""
   );
 }
 
@@ -256,6 +260,19 @@ it("keeps Solos right after the meters when the Duet has no work thread of its o
   const text = renderBody(null);
   expect(text).not.toContain("agent work marker");
   expect(text.indexOf("context row marker")).toBeLessThan(text.indexOf("No Solos running"));
+});
+
+it("puts Solos first when opened from the pill and keeps profile and provider work below", () => {
+  const text = renderBody(agentWorkThread, captain, true);
+  const indexes = [
+    "No Solos running",
+    "context row marker",
+    "agent work marker",
+    "provider roster marker",
+  ].map((marker) => text.indexOf(marker));
+  expect(indexes.every((index) => index >= 0)).toBe(true);
+  expect([...indexes].sort((left, right) => left - right)).toEqual(indexes);
+  expect(text.match(/No Solos running/g)).toHaveLength(1);
 });
 
 it("moves a finished Solo directly to History and opens its result the same day", async () => {

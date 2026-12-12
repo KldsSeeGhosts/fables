@@ -13880,20 +13880,8 @@
     ]
   ],
   "da53e8b2e6b0f117": "Ouvre les sous-agents de ce tour",
-  "9e446662a17928f3": "Opens History in the Duet profile",
-  "abdcf0cc942573ad": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " finished Solo"],
-        "other": [["count"], " finished Solos"]
-      }
-    ]
-  ],
   "721cb639ea5ceb9c": "Agent géré par le fournisseur. Son travail apparaît dans la transcription.",
   "4c0433f2ec281a32": "Aucun agent dans ce tour.",
-  "ef96a0b18e7ff039": "No Solos are working right now.",
   "9f8dd2a1ed8088ef": ["Réordonner ", ["title"]],
   "dc00611d101531f3": "Monter et Descendre réordonnent dans cette section. Les autres actions déplacent entre les sections.",
   "667bf02685203ecc": "Fermer l’organisation des fils",

@@ -12999,20 +12999,8 @@
     ]
   ],
   "da53e8b2e6b0f117": "이 턴의 서브에이전트를 엽니다",
-  "9e446662a17928f3": "Opens History in the Duet profile",
-  "abdcf0cc942573ad": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " finished Solo"],
-        "other": [["count"], " finished Solos"]
-      }
-    ]
-  ],
   "721cb639ea5ceb9c": "제공자가 관리하는 에이전트입니다. 작업 내용은 대화 기록에 표시됩니다.",
   "4c0433f2ec281a32": "이 턴에 에이전트가 없습니다.",
-  "ef96a0b18e7ff039": "No Solos are working right now.",
   "9f8dd2a1ed8088ef": [["title"], " 순서 변경"],
   "dc00611d101531f3": "위로 이동과 아래로 이동은 이 섹션 안에서 순서를 바꿉니다. 다른 작업은 섹션 간에 이동합니다.",
   "667bf02685203ecc": "스레드 정렬 닫기",

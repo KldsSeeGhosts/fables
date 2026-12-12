@@ -20,6 +20,7 @@ import {
   type EnvironmentId,
   type ProjectId,
   type ScopedThreadRef,
+  type ThreadId,
 } from "@t3tools/contracts";
 import { soloStatusNamedBySection, type SoloSection } from "@t3tools/client-runtime/soloRowMeta";
 import { T, useGT } from "gt-react-native";
@@ -60,6 +61,7 @@ import {
 } from "./captainSheetSupport";
 import { useCaptainAvatarLabels } from "./captainAvatarLabels";
 import { DuetBriefAutomations } from "./DuetBriefAutomations";
+import { useLeaveDuetDetails } from "./duet-details-navigation";
 import { DuetDetailsSolos } from "./DuetDetailsSolos";
 import { duetProfileModel } from "./duetProfileModel";
 import { captainTaskSections } from "./captainTaskList";
@@ -104,6 +106,7 @@ export function ProfileSoloRows(props: {
   const openThread = useOpenThreadFromSheet(props.closeSheet);
   const openLinkedRead = useOpenLinkedThreadRead();
   const openDuetSolo = useOpenDuetSolo();
+  const leaveInspector = useLeaveDuetDetails();
   return rows.map((row) => {
     const target = resolveTarget(row.target);
     const model = row.thread?.modelSelection ?? row.subagent?.modelSelection;
@@ -143,8 +146,12 @@ export function ProfileSoloRows(props: {
                 ? undefined
                 : () => {
                     if (openDuetSolo(target, row.title)) return;
-                    if (target.linked) openLinkedRead(target, target.linked, row.title);
-                    else openThread(target.environmentId, target.threadId);
+                    if (target.linked) {
+                      const linked = target.linked;
+                      const open = () => openLinkedRead(target, linked, row.title);
+                      if (leaveInspector) leaveInspector(open);
+                      else open();
+                    } else openThread(target.environmentId, target.threadId);
                   }
             }
           />
@@ -209,6 +216,7 @@ export function DuetProfileLineage(props: {
   readonly hostAvailable: boolean;
   readonly machine: string | undefined;
   readonly closeSheet: () => void;
+  readonly conversationThreadId?: ThreadId | undefined;
 }) {
   const gt = useGT();
   const { captain, environmentId } = props;
@@ -217,7 +225,8 @@ export function DuetProfileLineage(props: {
   const groups = [{ environmentId, captains: [captain] }];
   useCaptainFamilies(groups);
   const assignments = useCaptainAssignments();
-  const subagents = useCaptainDelegations(environmentId, captain.primaryThreadId);
+  const conversationThreadId = props.conversationThreadId ?? captain.primaryThreadId;
+  const subagents = useCaptainDelegations(environmentId, conversationThreadId);
   const archivedShells = useCaptainArchivedShells(props.hostAvailable ? environmentId : null);
   const tasks = captainTaskGroups({
     environments: groups,
@@ -226,7 +235,7 @@ export function DuetProfileLineage(props: {
     range: "all",
     nowMs: 0,
     assignments,
-    lineage: { environmentId, threadId: captain.primaryThreadId, subagents },
+    lineage: { environmentId, threadId: conversationThreadId, subagents },
   }).flatMap(({ rows }) => rows);
   const finished =
     captainTaskSections(tasks).find((section) => section.kind === "finished")?.rows ?? [];
@@ -336,6 +345,8 @@ export function DuetBriefBody(props: {
   readonly onEdit: () => void;
   readonly onOpenLineage: () => void;
   readonly closeSheet: () => void;
+  readonly solosFirst?: boolean | undefined;
+  readonly providerAgents?: ReactNode;
 }) {
   const gt = useGT();
   const tokens = useDuetTokens();
@@ -345,8 +356,19 @@ export function DuetBriefBody(props: {
   const detailsSky = useDuetDetailsSky();
   const status = useDuetProfileStatus(environmentId, captain);
   const role = captain.role.trim() || (captain.kind === "chorus" ? gt`Fleet coordinator` : "");
+  const leaveInspector = useLeaveDuetDetails();
+  const solos = (
+    <DuetDetailsSolos
+      environmentId={environmentId}
+      captain={captain}
+      hostAvailable={hostAvailable}
+      threadId={props.agentWorkThread?.threadId}
+      onOpenHistory={props.onOpenLineage}
+    />
+  );
   return (
     <>
+      {props.solosFirst ? solos : null}
       <View className="flex-row items-center gap-3 pb-4 pt-1">
         <View className="relative">
           <NightSkyViewportItem>
@@ -440,14 +462,9 @@ export function DuetBriefBody(props: {
           </Text>
         )}
       </View>
-      {/* The Duet's own work leads; the Solos it delegates follow. */}
       {props.agentWorkThread ? <DuetProfileAgentWork threadRef={props.agentWorkThread} /> : null}
-      <DuetDetailsSolos
-        environmentId={environmentId}
-        captain={captain}
-        hostAvailable={hostAvailable}
-        onOpenHistory={props.onOpenLineage}
-      />
+      {props.solosFirst ? null : solos}
+      {props.providerAgents}
       {captain.kind === "chorus" ? <ProfileFleet /> : null}
       <Section title={gt({ context: "Duet profile section of scheduled tasks" })`Scheduled`}>
         <ProfileCard>
@@ -475,7 +492,11 @@ export function DuetBriefBody(props: {
           <ProfileRow
             icon="bell.badge"
             label={gt`Notifications`}
-            onPress={() => openSettings(navigation, "SettingsNotifications")}
+            onPress={() => {
+              const open = () => openSettings(navigation, "SettingsNotifications");
+              if (leaveInspector) leaveInspector(open);
+              else open();
+            }}
           />
         </ProfileCard>
       </View>
@@ -673,6 +694,7 @@ export function DuetProfileLibrary(props: {
   const shell = useQuietThreadShell(ref);
   const project = useProject(shell ? scopeProjectRef(environmentId, shell.projectId) : null);
   const openThread = useOpenThreadFromSheet();
+  const leaveInspector = useLeaveDuetDetails();
   const files = [];
   const links = new Set<string>();
   if ((props.document === undefined || props.document === "files") && turnItems !== undefined) {
@@ -735,14 +757,17 @@ export function DuetProfileLibrary(props: {
                     key={file.href}
                     name={file.name}
                     detail={gt`Document · ${{ extension: file.extension.toUpperCase() }}`}
-                    onOpen={() =>
-                      navigation.navigate("ThreadFile", {
-                        environmentId: String(environmentId),
-                        threadId: String(captain.primaryThreadId),
-                        path: fileRoutePathSegments(file.path),
-                        ...(file.line === undefined ? {} : { line: String(file.line) }),
-                      })
-                    }
+                    onOpen={() => {
+                      const open = () =>
+                        navigation.navigate("ThreadFile", {
+                          environmentId: String(environmentId),
+                          threadId: String(captain.primaryThreadId),
+                          path: fileRoutePathSegments(file.path),
+                          ...(file.line === undefined ? {} : { line: String(file.line) }),
+                        });
+                      if (leaveInspector) leaveInspector(open);
+                      else open();
+                    }}
                   />
                 ))}
           </Section>
@@ -779,6 +804,7 @@ export function DuetProfileComputer(props: {
   const shell = useQuietThreadShell(
     scopeThreadRef(props.environmentId, props.captain.primaryThreadId),
   );
+  const leaveInspector = useLeaveDuetDetails();
   const items = props.menu?.items.filter((item) => item.id !== "run-on") ?? [];
   const renderAction = (item: AppBarMenuItem) => {
     if ("items" in item) return <View key={item.id}>{item.items.map(renderAction)}</View>;
@@ -790,8 +816,11 @@ export function DuetProfileComputer(props: {
         disabled={!props.hostAvailable || item.disabled}
         separated
         onPress={() => {
-          props.closeSheet();
-          item.onPress();
+          if (leaveInspector) leaveInspector(item.onPress);
+          else {
+            props.closeSheet();
+            item.onPress();
+          }
         }}
       />
     );
@@ -806,7 +835,11 @@ export function DuetProfileComputer(props: {
               icon="desktopcomputer"
               label={props.machine ?? gt`Machine`}
               detail={props.hostAvailable ? gt`Online` : gt`Offline`}
-              onPress={() => openSettings(navigation, "SettingsEnvironments")}
+              onPress={() => {
+                const open = () => openSettings(navigation, "SettingsEnvironments");
+                if (leaveInspector) leaveInspector(open);
+                else open();
+              }}
             />
           </ProfileCard>
         </Section>
