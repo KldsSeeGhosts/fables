@@ -108,7 +108,12 @@ export function captainAssignmentCanClearPeerHandoff(
     return false;
   }
   const state = captainAssignmentState(assignment);
-  return state === "source_queued" || state === "destination_accepted" || state === "unknown";
+  return (
+    state === "source_queued" ||
+    state === "destination_accepted" ||
+    state === "delivered" ||
+    state === "unknown"
+  );
 }
 
 const escapeKeyPart = (value: string) =>

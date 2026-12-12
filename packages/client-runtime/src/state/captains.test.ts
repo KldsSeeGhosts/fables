@@ -153,6 +153,13 @@ it("identifies peer handoffs that may offer Clear without trusting started work"
   expect(
     captainAssignmentCanClearPeerHandoff({
       ...base,
+      execution: "completed",
+      runId: null,
+    }),
+  ).toBe(true);
+  expect(
+    captainAssignmentCanClearPeerHandoff({
+      ...base,
       delivery: "source_queued",
       statusAvailable: false,
     }),
