@@ -89,10 +89,10 @@ describe("duetTokens", () => {
     expect(resolveDuetTokens("ksg-salon", "light", theme)).not.toBe(first);
   });
 
-  it("keeps hardcoded hex colors out of every Duet component", () => {
+  it("keeps hardcoded hex colors out of every production Duet component", () => {
     const directory = NodePath.resolve(import.meta.dirname);
     const offenders = NodeFS.readdirSync(directory)
-      .filter((name) => name.endsWith(".tsx"))
+      .filter((name) => name.endsWith(".tsx") && !name.endsWith(".test.tsx"))
       .flatMap((name) => {
         const source = NodeFS.readFileSync(NodePath.join(directory, name), "utf8");
         return /#[0-9a-fA-F]{3,8}\b/.test(source) ? [name] : [];

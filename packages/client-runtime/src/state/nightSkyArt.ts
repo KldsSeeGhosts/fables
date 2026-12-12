@@ -313,4 +313,19 @@ export const DUET_EMBLEM_SVG = {
 
 export const CHORUS_EMBLEM_SVG = wholeEmblem("night-sky");
 
-export const SKY_DISC_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40"><defs><radialGradient id="night" cx="50%" cy="0%" r="120%"><stop offset="0" stop-color="#262a4a"/><stop offset=".6" stop-color="#12131f"/><stop offset="1" stop-color="#0b0b12"/></radialGradient></defs><circle cx="20" cy="20" r="20" fill="url(#night)"/><g fill="#fff"><circle cx="8.8" cy="12" r=".5" opacity=".6"/><circle cx="29.6" cy="8.8" r=".5" opacity=".47"/><circle cx="32" cy="28" r=".5" opacity=".4"/><circle cx="12" cy="31.2" r=".6" opacity=".33"/></g><circle cx="20" cy="20" r="19.5" fill="none" stroke="#fff" stroke-opacity=".063"/></svg>`;
+const DISC_STAR_GEOMETRY = 'cx="8.8" cy="12" r=".5"';
+const DISC_STAR_FILL = "#fff";
+
+function skyDisc(star: string): string {
+  return nightSkySvg(
+    `<defs><radialGradient id="night" cx="50%" cy="0%" r="120%"><stop offset="0" stop-color="#262a4a"/><stop offset=".6" stop-color="#12131f"/><stop offset="1" stop-color="#0b0b12"/></radialGradient></defs><circle cx="20" cy="20" r="20" fill="url(#night)"/><g fill="${DISC_STAR_FILL}">${star}<circle cx="29.6" cy="8.8" r=".5" opacity=".47"/><circle cx="32" cy="28" r=".5" opacity=".4"/><circle cx="12" cy="31.2" r=".6" opacity=".33"/></g><circle cx="20" cy="20" r="19.5" fill="none" stroke="#fff" stroke-opacity=".063"/>`,
+    40,
+  );
+}
+
+export const SKY_DISC_SVG = skyDisc(`<circle ${DISC_STAR_GEOMETRY} opacity=".6"/>`);
+export const SKY_DISC_WITHOUT_STAR_SVG = skyDisc("");
+export const SKY_DISC_STAR_SVG = nightSkySvg(
+  `<circle ${DISC_STAR_GEOMETRY} fill="${DISC_STAR_FILL}"/>`,
+  40,
+);

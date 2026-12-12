@@ -1,10 +1,11 @@
 import {
   NIGHT_SKY_FADE_MS,
   NIGHT_SKY_SHIVER,
+  SKY_DISC_STAR_SVG,
   SKY_DISC_SVG,
+  SKY_DISC_WITHOUT_STAR_SVG,
   SOLO_DISC_WINK,
   moonMotionPolicy,
-  nightSkySvg,
   nightSkyTrackEnd,
   skyTrack,
   soloMoonLayers,
@@ -23,10 +24,6 @@ import {
   useRelativeSkyClock,
   type NativeSkyClip,
 } from "./nightSkyAnimation";
-
-const DISC_STAR_BODY = '<circle cx="8.8" cy="12" r=".5" opacity=".6"/>';
-const DISC_WITHOUT_STAR = SKY_DISC_SVG.replace(DISC_STAR_BODY, "");
-const DISC_STAR = nightSkySvg('<circle cx="8.8" cy="12" r=".5" fill="#fff"/>', 40);
 
 type MoonProps = {
   readonly driver: string | null | undefined;
@@ -72,7 +69,7 @@ function MoonFrame({
       {disc ? (
         <View style={{ position: "absolute", inset: 0 }}>
           <SvgXml
-            xml={animatedDisc ? DISC_WITHOUT_STAR : SKY_DISC_SVG}
+            xml={animatedDisc ? SKY_DISC_WITHOUT_STAR_SVG : SKY_DISC_SVG}
             width={size}
             height={size}
           />
@@ -142,7 +139,7 @@ function MovingMoon(props: MoonProps & { readonly active: boolean }) {
             units={40}
             opacity={0.6}
             origin={[8.8, 12]}
-            xml={DISC_STAR}
+            xml={SKY_DISC_STAR_SVG}
             clips={[{ track: SOLO_DISC_WINK, clock: localTime, repeat: true, delay: entranceMs }]}
           />
         </View>
