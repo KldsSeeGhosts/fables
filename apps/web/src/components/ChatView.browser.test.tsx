@@ -69,7 +69,7 @@ import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelSto
 import { getRouter } from "~/router";
 import { buildAskAboutPullRequestHandoff } from "~/components/pullRequest/pullRequestDetail.logic";
 import { writeHandoffToComposer } from "~/components/pullRequest/usePullRequestActions";
-import { useLayoutStore } from "~/layout/layoutStore";
+import { readableLayoutColumnShare, useLayoutStore } from "~/layout/layoutStore";
 import {
   findLayoutChatForThread,
   findLayoutSurfaceTabs,
@@ -2540,7 +2540,7 @@ it("restores a revisited Duet timeline where the reader left it", async () => {
 });
 
 it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full tab", async () => {
-  await using _viewport = await appViewport(1920, 900);
+  await using _viewport = await appViewport(1100, 780);
   useLayoutStore.getState().reset();
   using _layout = { [Symbol.dispose]: () => useLayoutStore.getState().reset() };
   const history = threadWithHistory("captain:lineage-panel:0", 1);
@@ -2642,40 +2642,96 @@ it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full t
   );
   await screen.getByRole("button", { name: "Toggle details" }).click();
   const firstRow = profile.getByRole("button", { name: /Review the layout, Working/ });
+  const secondRow = profile.getByRole("button", { name: /Check keyboard navigation, Working/ });
+  const paneOf = (element: Element) => element.closest<HTMLElement>("[data-layout-pane-id]");
+  const chatPane = () => paneOf(primaryChat.element());
+  const sidePane = () => paneOf(openPane.element());
+  const detailsView = () =>
+    document.querySelector("[data-thread-details-pane]")?.getAttribute("data-thread-details-pane");
+  const expectBeside = (left: () => Element | null, right: () => Element | null) =>
+    vi.waitFor(() => {
+      const leftBox = left()?.getBoundingClientRect();
+      const rightBox = right()?.getBoundingClientRect();
+      if (!leftBox || !rightBox) throw new Error("Expected both panes to be mounted");
+      expect(Math.abs(rightBox.left - leftBox.right)).toBeLessThanOrEqual(1);
+      return { leftBox, rightBox };
+    });
+
+  await firstRow.click();
+  await expect.element(openPane).toHaveAttribute("data-side-chat-pane", first.id);
+  await expect.element(primaryChat).toBeVisible();
+  await expect.element(profile).not.toBeInTheDocument();
+  expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${duet.id}`);
+  await expectBeside(chatPane, sidePane);
+  await vi.waitFor(() => {
+    expect(chatPane()?.getBoundingClientRect().width).toBeGreaterThanOrEqual(420);
+    expect(sidePane()?.getBoundingClientRect().width).toBeGreaterThanOrEqual(360);
+  });
+  expect(
+    findLayoutChatForThread(useLayoutStore.getState().layout, threadRef)?.workspace.columns,
+  ).toHaveLength(2);
+
+  await screen.getByRole("button", { name: "Back to the Duet" }).click();
+  await expect.element(openPane).not.toBeInTheDocument();
+  await expect.element(profile).toBeVisible();
+  expect(detailsView()).toBe("details");
+
+  await page.viewport(1280, 728);
+  await profile.getByRole("button", { name: /^History/ }).click();
+  await page.getByRole("button", { name: /^Mar \d+/, expanded: false }).click();
+  const finishedRow = page.getByRole("button", { name: /^Verify contrast.*Ready for you/ });
+  await act(() => (finishedRow.element() as HTMLElement).focus());
+  await userEvent.keyboard("{Enter}");
+  await expect.element(openPane).toHaveAttribute("data-side-chat-pane", finished.id);
+  await expect.element(primaryChat).toBeVisible();
+  await expect.element(profile).not.toBeInTheDocument();
+  expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${duet.id}`);
+  await expectBeside(chatPane, sidePane);
+  expect(
+    findLayoutChatForThread(useLayoutStore.getState().layout, threadRef)?.workspace.columns,
+  ).toHaveLength(2);
+
+  await screen.getByRole("button", { name: "Back to the Duet" }).click();
+  await expect.element(openPane).not.toBeInTheDocument();
+  await vi.waitFor(() => {
+    const pane = document.querySelector("[data-thread-details-pane]");
+    expect(pane?.getAttribute("data-thread-details-pane")).toBe("history");
+    expect((pane as HTMLElement).getBoundingClientRect().width).toBeGreaterThan(0);
+  });
+
+  await page.getByRole("button", { name: "Back to details" }).click();
+  await page.viewport(1920, 900);
+  await vi.waitFor(() => expect(readableLayoutColumnShare()).toBeLessThan(1 / 3));
   await firstRow.click();
   await expect.element(openPane).toHaveAttribute("data-side-chat-pane", first.id);
   await expect.element(primaryChat).toBeVisible();
   await expect.element(profile).toBeVisible();
-  const profilePane = profile.element().closest("[data-layout-pane-id]")!;
-  const sidePane = openPane.element().closest("[data-layout-pane-id]");
+  expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${duet.id}`);
+  expect(
+    findLayoutChatForThread(useLayoutStore.getState().layout, threadRef)?.workspace.columns,
+  ).toHaveLength(3);
+  const profilePane = () => paneOf(profile.element());
+  await expectBeside(profilePane, sidePane);
+  const wideSidePane = sidePane();
   await vi.waitFor(() => {
-    const gap =
-      openPane.element().getBoundingClientRect().left - profilePane.getBoundingClientRect().right;
-    expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+    expect(chatPane()?.getBoundingClientRect().width).toBeGreaterThanOrEqual(420);
+    expect(sidePane()?.getBoundingClientRect().width).toBeGreaterThanOrEqual(420);
   });
 
-  const secondRow = profile.getByRole("button", { name: /Check keyboard navigation, Working/ });
   await secondRow.click();
   await expect.element(openPane).toHaveAttribute("data-side-chat-pane", second.id);
-  expect(openPane.element().closest("[data-layout-pane-id]")).toBe(sidePane);
+  expect(sidePane()).toBe(wideSidePane);
   expect(screen.container.querySelector(`[data-side-chat-pane="${first.id}"]`)).toBeNull();
 
-  await expect
-    .element(profile.getByRole("button", { name: /Verify contrast/ }))
-    .not.toBeInTheDocument();
-  await profile.getByRole("button", { name: /^History/ }).click();
-  await page.getByRole("button", { name: /^Mar \d+/, expanded: false }).click();
-  const finishedRow = page.getByRole("button", { name: /^Verify contrast.*Ready for you/ });
-  await finishedRow.click();
-  await expect.element(openPane).toHaveAttribute("data-side-chat-pane", finished.id);
-  expect(openPane.element().closest("[data-layout-pane-id]")).toBe(sidePane);
-  expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${duet.id}`);
-  const close = screen.getByRole("button", { name: `Close ${finished.title}`, exact: true });
+  const close = screen.getByRole("button", { name: `Close ${second.title}`, exact: true });
   await act(() => (close.element() as HTMLElement).focus());
   await userEvent.keyboard("{Enter}");
   await expect.element(openPane).not.toBeInTheDocument();
   await expect.element(primaryChat).toBeVisible();
+  await expect.element(profile).toBeVisible();
 
+  await profile.getByRole("button", { name: /^History/ }).click();
+  await page.getByRole("button", { name: /^Mar \d+/, expanded: false }).click();
   await finishedRow.click({ button: "middle" });
   await vi.waitFor(() =>
     expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${finished.id}`),

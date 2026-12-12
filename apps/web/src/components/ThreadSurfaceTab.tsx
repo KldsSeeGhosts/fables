@@ -1,6 +1,7 @@
 import type { SideChatParentPanel } from "~/lib/sideChatPane";
 import { useSideChat } from "./chat/useSideChat";
 import { ThreadDetailsPane } from "./chat/ThreadDetailsPane";
+import { openThreadDetails, threadDetailsViewAtom } from "./chat/threadDetailsTab";
 import { threadEnvironment } from "../state/threads";
 import { DEFAULT_RUNTIME_MODE } from "../types";
 /** Resolve surface context independently of ChatView so tabs remain usable after the chat closes,
@@ -775,6 +776,27 @@ function ThreadSurfaceContent({
     },
     runShellCommand: openers.runShellCommand,
   };
+  const closeLineageSurface = () => {
+    const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef);
+    const returnToDetails =
+      panel.lineageThreadSurfaceId === surface.id &&
+      !panel.surfaces.some((entry) => entry.id === "captain-brief");
+    if (!returnToDetails) {
+      void closeThreadSurface(threadRef, surface.id);
+      return;
+    }
+    const detailsView = appAtomRegistry.get(threadDetailsViewAtom(threadRef));
+    void closeThreadSurface(threadRef, surface.id).then(() => {
+      const next = selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        threadRef,
+      );
+      if (next.surfaces.some((entry) => entry.id === surface.id || entry.id === "captain-brief")) {
+        return;
+      }
+      openThreadDetails(threadRef, detailsView);
+    });
+  };
 
   switch (surface.kind) {
     case "captain-brief":
@@ -809,7 +831,7 @@ function ThreadSurfaceContent({
           childThreadId={surface.threadId}
           channelName={captain?.name ?? null}
           actionsRef={setSideThreadActionsHost}
-          onBack={() => void closeThreadSurface(threadRef, surface.id)}
+          onBack={closeLineageSurface}
           onClose={() => void closeThreadSurface(threadRef, surface.id)}
         >
           {pane}
