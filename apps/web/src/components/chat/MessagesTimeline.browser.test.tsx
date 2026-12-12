@@ -859,10 +859,7 @@ describe("MessagesTimeline work rows", () => {
     await expect
       .element(screen.getByRole("button", { name: "Jump to latest" }))
       .not.toBeInTheDocument();
-    await act(() => {
-      viewport.scrollTop = 0;
-      viewport.dispatchEvent(new Event("scroll"));
-    });
+    await act(() => props.listRef.current!.scrollToOffset({ offset: 0, animated: false }));
     await expect.element(screen.getByText("History answer 0", { exact: true })).toBeVisible();
     await vi.waitFor(() => expect(viewport.scrollTop).toBe(0));
     await screen.getByRole("button", { name: "Jump to latest" }).click();
@@ -1838,13 +1835,15 @@ describe("MessagesTimeline messages", () => {
 
     expect(screen.button("Next turn")).toBeDisabled();
 
-    viewport.scrollTop -= 30;
+    await act(() =>
+      props.listRef.current!.scrollToOffset({ offset: viewport.scrollTop - 30, animated: false }),
+    );
     await vi.waitFor(() => {
       expect(viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop).toBeGreaterThan(1);
       expect(screen.button("Next turn")).not.toBeDisabled();
     });
     // Legend keeps its initial end anchor until a scroll leaves the end, and re-pins on resize.
-    viewport.scrollTop = 0;
+    await act(() => props.listRef.current!.scrollToOffset({ offset: 0, animated: false }));
     await vi.waitFor(() => expect(strips()[0]?.dataset.inView).toBe("true"));
 
     // Shrinking a detached viewport moves the bottom away without a scroll event.
@@ -1852,6 +1851,7 @@ describe("MessagesTimeline messages", () => {
     await vi.waitFor(() => expect(screen.button("Next turn")).toBeDisabled());
     screen.container.style.height = "600px";
     await vi.waitFor(() => {
+      expect(viewport.clientHeight).toBeLessThan(700);
       expect(viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop).toBeGreaterThan(
         500,
       );
@@ -2558,17 +2558,17 @@ describe("MessagesTimeline messages", () => {
     await vi.waitFor(() => {
       expect(screen.text()).toContain("TOOL_INPUT_END");
       expect(disclosureHeight()).toBeGreaterThan(collapsedHeight);
+      expect(Math.abs(viewport.scrollTop - scrollTop)).toBeLessThanOrEqual(1);
+      expect(Math.abs(header().getBoundingClientRect().top - headerTop)).toBeLessThanOrEqual(1);
     });
-    expect(Math.abs(viewport.scrollTop - scrollTop)).toBeLessThanOrEqual(1);
-    expect(Math.abs(header().getBoundingClientRect().top - headerTop)).toBeLessThanOrEqual(1);
 
     await click(header());
     await vi.waitFor(() => {
       expect(screen.text()).not.toContain("TOOL_INPUT_END");
       expect(disclosureHeight()).toBeLessThanOrEqual(collapsedHeight + 1);
+      expect(Math.abs(viewport.scrollTop - scrollTop)).toBeLessThanOrEqual(1);
+      expect(Math.abs(header().getBoundingClientRect().top - headerTop)).toBeLessThanOrEqual(1);
     });
-    expect(Math.abs(viewport.scrollTop - scrollTop)).toBeLessThanOrEqual(1);
-    expect(Math.abs(header().getBoundingClientRect().top - headerTop)).toBeLessThanOrEqual(1);
   });
 });
 
