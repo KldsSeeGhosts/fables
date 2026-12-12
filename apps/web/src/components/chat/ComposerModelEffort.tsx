@@ -92,6 +92,27 @@ type ColumnControl =
   | { kind: "select"; descriptor: SelectDescriptor }
   | { kind: "boolean"; descriptor: BooleanDescriptor };
 
+/** Rarely changed access programs: quiet in the full column, omitted from compact and options-only popups. */
+const QUIET_COLUMN_OPTION_IDS = new Set(["cyberAccessProgram"]);
+
+function hidesQuietColumnControl(
+  descriptorId: string,
+  input: { compact: boolean; optionsOnly: boolean },
+) {
+  return QUIET_COLUMN_OPTION_IDS.has(descriptorId) && (input.compact || input.optionsOnly);
+}
+
+/** Whether another model option is visible in this picker presentation. */
+function showsColumnControl(
+  control: ColumnControl,
+  input: { compact: boolean; optionsOnly: boolean; modelIsUnavailable: boolean },
+) {
+  if (hidesQuietColumnControl(control.descriptor.id, input)) {
+    return false;
+  }
+  return !input.compact || input.modelIsUnavailable || controlHasChoices(control);
+}
+
 /**
  * The column lists the model's reasoning levels under the header that names it. Other options,
  * such as an agent's session mode, sit below as one row each.
@@ -198,11 +219,19 @@ export function describeComposerEffort(
 }
 
 /** Model-specific options stay beside the fixed-width model list. */
-export function hasComposerModelOptions(input: TraitsSelectionInput | null) {
+export function hasComposerModelOptions(
+  input: TraitsSelectionInput | null,
+  { optionsOnly = false }: { optionsOnly?: boolean } = {},
+) {
   if (!input) return false;
   const visibility = getTraitsSectionVisibility(input);
-  return (
-    columnControls(visibility.selectDescriptors, visibility.booleanDescriptors).others.length > 0
+  return columnControls(visibility.selectDescriptors, visibility.booleanDescriptors).others.some(
+    (control) =>
+      showsColumnControl(control, {
+        compact: false,
+        optionsOnly,
+        modelIsUnavailable: visibility.modelIsUnavailable,
+      }),
   );
 }
 
@@ -217,7 +246,13 @@ export function hasComposerPickerControls(input: TraitsSelectionInput | null) {
   );
   return (
     (controls.effort !== null && controlHasChoices(controls.effort)) ||
-    controls.others.some(controlHasChoices) ||
+    controls.others.some((control) =>
+      showsColumnControl(control, {
+        compact: true,
+        optionsOnly: false,
+        modelIsUnavailable: visibility.modelIsUnavailable,
+      }),
+    ) ||
     fastToggle !== null ||
     binaryFastSpeedSelect(speedSelect) !== null ||
     (visibility.modelIsUnavailable && visibility.descriptors.length > 0)
@@ -304,8 +339,6 @@ const STRIP_COLUMNS: Record<number, string> = {
 };
 /** Sustained reasoning: the compact footer offers it as a toggle beside Ultracode, not a level. */
 const PERSISTENT_EFFORT_ID = "persistent";
-/** Rarely changed access programs: left out of the compact popup, kept quiet in the column. */
-const COMPACT_HIDDEN_OPTION_IDS = new Set(["cyberAccessProgram"]);
 
 function focusEffortRow(row: HTMLElement) {
   row.focus({ preventScroll: true });
@@ -546,20 +579,23 @@ function EffortLevels(props: { traits: TraitsSelectionInput; optionsOnly?: boole
     traits.selectDescriptors,
     traits.booleanDescriptors,
   );
-  const others = compact
-    ? allOthers.filter(
-        (control) =>
-          !COMPACT_HIDDEN_OPTION_IDS.has(control.descriptor.id) &&
-          (traits.modelIsUnavailable || controlHasChoices(control)),
-      )
-    : allOthers;
+  const others = allOthers.filter((control) =>
+    showsColumnControl(control, {
+      compact,
+      optionsOnly: props.optionsOnly === true,
+      modelIsUnavailable: traits.modelIsUnavailable,
+    }),
+  );
   const reasoningControl = props.optionsOnly ? null : reasoning;
   const effort =
     reasoningControl && (!compact || controlHasChoices(reasoningControl)) ? reasoningControl : null;
   if (traits.modelIsUnavailable) {
     const rows = traits.descriptors.filter(
       (descriptor) =>
-        !(compact && COMPACT_HIDDEN_OPTION_IDS.has(descriptor.id)) &&
+        !hidesQuietColumnControl(descriptor.id, {
+          compact,
+          optionsOnly: props.optionsOnly === true,
+        }) &&
         (!props.optionsOnly || others.some((control) => control.descriptor.id === descriptor.id)),
     );
     if (rows.length === 0) return null;
@@ -633,7 +669,7 @@ function EffortLevels(props: { traits: TraitsSelectionInput; optionsOnly?: boole
     );
   }
 
-  const quiet = others.filter((control) => COMPACT_HIDDEN_OPTION_IDS.has(control.descriptor.id));
+  const quiet = others.filter((control) => QUIET_COLUMN_OPTION_IDS.has(control.descriptor.id));
   const listed = others.filter((control) => !quiet.includes(control));
   return (
     <>
@@ -1029,12 +1065,20 @@ export function ComposerEffortColumn(props: {
   const reasoningControl = props.optionsOnly ? null : controls?.effort;
   const effort = reasoningControl && controlHasChoices(reasoningControl) ? reasoningControl : null;
   const compactOthers =
-    controls?.others.filter((control) => !COMPACT_HIDDEN_OPTION_IDS.has(control.descriptor.id)) ??
-    [];
+    controls?.others.filter((control) =>
+      showsColumnControl(control, {
+        compact: true,
+        optionsOnly: props.optionsOnly === true,
+        modelIsUnavailable: visibility?.modelIsUnavailable === true,
+      }),
+    ) ?? [];
   const unavailableRows = visibility?.modelIsUnavailable
     ? visibility.descriptors.filter(
         (descriptor) =>
-          !COMPACT_HIDDEN_OPTION_IDS.has(descriptor.id) &&
+          !hidesQuietColumnControl(descriptor.id, {
+            compact: true,
+            optionsOnly: props.optionsOnly === true,
+          }) &&
           (!props.optionsOnly ||
             compactOthers.some((control) => control.descriptor.id === descriptor.id)),
       )

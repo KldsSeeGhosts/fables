@@ -3,6 +3,7 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   ThreadId,
+  type ProviderOptionDescriptor,
   type ServerProviderModel,
 } from "@t3tools/contracts";
 import { createModelCapabilities } from "@t3tools/shared/model";
@@ -21,7 +22,6 @@ import { ComposerControlsBar } from "./ComposerControlsBar";
 import { resolveRuntimeModeOption, runtimeModeOptions } from "./runtimeModeConfig";
 
 const environmentId = EnvironmentId.make("test-env");
-const instanceId = ProviderInstanceId.make("claude");
 const threadRef = { environmentId, threadId: ThreadId.make("thread") };
 const draftId = DraftId.make("draft");
 
@@ -50,31 +50,107 @@ const models: ReadonlyArray<ServerProviderModel> = [
   },
 ];
 
-const appModels: ReadonlyArray<AppModelOption> = models.map(({ slug, name, isCustom }) => ({
-  slug,
-  name,
-  isCustom,
-}));
+function astraLikeCapabilities(includeContextWindow = false) {
+  const optionDescriptors: ProviderOptionDescriptor[] = [
+    {
+      id: "reasoningEffort",
+      label: "Reasoning",
+      type: "select",
+      currentValue: "medium",
+      options: [
+        { id: "low", label: "Low" },
+        { id: "medium", label: "Medium" },
+        { id: "high", label: "High" },
+      ],
+    },
+    {
+      id: "serviceTier",
+      label: "Service Tier",
+      type: "select",
+      currentValue: "default",
+      options: [
+        { id: "default", label: "Standard" },
+        { id: "priority", label: "Fast" },
+      ],
+    },
+    {
+      id: "cyberAccessProgram",
+      label: "Cyber Access",
+      type: "select",
+      currentValue: "standard",
+      options: [
+        { id: "standard", label: "Standard", isDefault: true },
+        { id: "daybreakBlue", label: "Daybreak Blue" },
+      ],
+    },
+  ];
+  if (includeContextWindow) {
+    optionDescriptors.push({
+      id: "contextWindow",
+      label: "Context Window",
+      type: "select",
+      currentValue: "200k",
+      options: [
+        { id: "200k", label: "200K" },
+        { id: "1m", label: "1M" },
+      ],
+    });
+  }
+  return createModelCapabilities({ optionDescriptors });
+}
 
-const instanceEntries = deriveProviderInstanceEntries([
-  {
-    instanceId,
-    driver: ProviderDriverKind.make("claude"),
-    enabled: true,
-    installed: true,
-    version: null,
-    status: "ready",
-    auth: { status: "authenticated" },
-    checkedAt: "2026-01-01T00:00:00.000Z",
-    models,
-    slashCommands: [],
-    skills: [],
-  },
-]);
+function astraLikeModel(
+  slug: string,
+  name: string,
+  includeContextWindow = false,
+): ServerProviderModel {
+  return {
+    slug,
+    name,
+    isCustom: false,
+    capabilities: astraLikeCapabilities(includeContextWindow),
+  };
+}
 
-function Harness(props: { multipleModelsEnabled: boolean }) {
+const astraLikeModels: ReadonlyArray<ServerProviderModel> = [
+  astraLikeModel("gpt-6-astra", "GPT-6 Astra"),
+  astraLikeModel("gpt-6-astra-context", "GPT-6 Astra Context", true),
+];
+
+function Harness(props: {
+  multipleModelsEnabled: boolean;
+  provider?: ProviderDriverKind;
+  models?: ReadonlyArray<ServerProviderModel>;
+  model?: string;
+}) {
   const [open, setOpen] = useState(false);
-  const selection = createModelSelection(instanceId, "opus");
+  const provider = props.provider ?? ProviderDriverKind.make("claude");
+  const harnessInstanceId = ProviderInstanceId.make(provider);
+  const harnessModels = props.models ?? models;
+  const selectedModel = props.model ?? "opus";
+  const harnessAppModels: ReadonlyArray<AppModelOption> = harnessModels.map(
+    ({ slug, name, isCustom }) => ({
+      slug,
+      name,
+      isCustom,
+    }),
+  );
+  const harnessInstanceEntries = deriveProviderInstanceEntries([
+    {
+      instanceId: harnessInstanceId,
+      driver: provider,
+      enabled: true,
+      installed: true,
+      version: null,
+      status: "ready",
+      auth: { status: "authenticated" },
+      checkedAt: "2026-01-01T00:00:00.000Z",
+      models: harnessModels,
+      slashCommands: [],
+      skills: [],
+    },
+  ]);
+  const selection = createModelSelection(harnessInstanceId, selectedModel);
   return (
     <ComposerControlsBar
       environmentId={environmentId}
@@ -82,10 +158,10 @@ function Harness(props: { multipleModelsEnabled: boolean }) {
       routeKind="draft"
       routeThreadRef={threadRef}
       draftId={draftId}
-      selectedProvider={ProviderDriverKind.make("claude")}
-      selectedInstanceId={instanceId}
-      selectedModel="opus"
-      selectedProviderModels={models}
+      selectedProvider={provider}
+      selectedInstanceId={harnessInstanceId}
+      selectedModel={selectedModel}
+      selectedProviderModels={harnessModels}
       composerModelOptions={null}
       reportedModelSelection={null}
       promptUltrathink="none"
@@ -113,12 +189,12 @@ function Harness(props: { multipleModelsEnabled: boolean }) {
       selectedModelSelection={selection}
       onProviderModelSelect={() => {}}
       activeThreadModelSelection={null}
-      selectedModelForPickerWithCustomFallback="opus"
+      selectedModelForPickerWithCustomFallback={selectedModel}
       lockedProvider={null}
       lockedContinuationGroupKey={null}
-      providerInstanceEntries={instanceEntries}
+      providerInstanceEntries={harnessInstanceEntries}
       keybindings={[]}
-      modelOptionsByInstance={new Map([[instanceId, appModels]])}
+      modelOptionsByInstance={new Map([[harnessInstanceId, harnessAppModels]])}
       terminalOpen={false}
       modelPickerOpen={open}
       onModelPickerOpenChange={setOpen}
@@ -155,4 +231,37 @@ it("keeps the separate reasoning control and vertical picker in multi-model mode
   await expect.element(page.getByPlaceholder("Search models...")).toBeVisible();
   expect(toolbar?.dataset.layout).toBe("vertical");
   expect(document.querySelector("[data-model-picker-footer]")).toBeNull();
+});
+
+it("collapses the options-only column unless another editable option remains", async () => {
+  await page.viewport(900, 800);
+  await using screen = await render(
+    <Harness
+      multipleModelsEnabled={true}
+      provider={ProviderDriverKind.make("codex")}
+      models={astraLikeModels}
+      model="gpt-6-astra"
+    />,
+  );
+  await expect.element(screen.getByRole("button", { name: /Reasoning: Medium/ })).toBeVisible();
+
+  await screen.getByRole("button", { name: /GPT-6 Astra/ }).click();
+  await expect.element(page.getByPlaceholder("Search models...")).toBeVisible();
+  expect(document.querySelector("[data-model-picker-effort]")).toBeNull();
+  const collapsedPopup = document.querySelector<HTMLElement>('[data-slot="popover-popup"]');
+  expect(collapsedPopup?.offsetWidth).toBeLessThan(400);
+  await expect.element(page.getByRole("button", { name: /Cyber Access/ })).not.toBeInTheDocument();
+
+  await screen.rerender(
+    <Harness
+      multipleModelsEnabled={true}
+      provider={ProviderDriverKind.make("codex")}
+      models={astraLikeModels}
+      model="gpt-6-astra-context"
+    />,
+  );
+  const column = document.querySelector<HTMLElement>("[data-model-picker-effort]");
+  expect(column).not.toBeNull();
+  expect(column?.textContent).not.toContain("Cyber Access");
+  await expect.element(page.getByRole("button", { name: "Context Window: 200K" })).toBeVisible();
 });

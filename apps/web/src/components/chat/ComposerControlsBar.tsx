@@ -234,7 +234,7 @@ export function ComposerControlsBar(props: {
         (
           integratesEffort
             ? hasComposerPickerControls(traitsInput)
-            : hasComposerModelOptions(traitsInput)
+            : hasComposerModelOptions(traitsInput, { optionsOnly: true })
         ) ? (
           <ComposerEffortColumn traits={traitsInput} optionsOnly={!integratesEffort} />
         ) : undefined
