@@ -63,7 +63,7 @@ export function resolveSpeechPresentation(
                 ),
               }}%`,
             )
-          : resolve(msg("Starting…")),
+          : resolve(msg("Startingâ€¦")),
         active: true,
       };
     case "recording":
@@ -72,9 +72,9 @@ export function resolveSpeechPresentation(
         active: true,
       };
     case "transcribing":
-      return { status: resolve(msg("Transcribing…")), active: true };
+      return { status: resolve(msg("Transcribingâ€¦")), active: true };
     case "post-processing":
-      return { status: resolve(msg("Cleaning up…")), active: true };
+      return { status: resolve(msg("Cleaning upâ€¦")), active: true };
   }
 }
 
@@ -213,6 +213,8 @@ type ComposerSpeechButtonProps = {
   download?: DownloadProgress | undefined;
   dictation: ComposerSpeechDictation;
   onStart(): void;
+  /** Called when the pointer or focus reaches the idle mic, so the model loads before a press. */
+  onPrewarm?: (() => void) | undefined;
 };
 
 export function ComposerSpeechButton(props: ComposerSpeechButtonProps) {
@@ -249,7 +251,7 @@ export function ComposerSpeechButton(props: ComposerSpeechButtonProps) {
           ? gt`Transcribing`
           : phase === "post-processing"
             ? props.floatingStatus
-              ? (resolveSpeechPresentation(state, null, messages).status ?? gt`Cleaning up…`)
+              ? (resolveSpeechPresentation(state, null, messages).status ?? gt`Cleaning upâ€¦`)
               : gt`Skip post-processing`
             : openSettings
               ? gt`Open voice settings`
@@ -344,6 +346,8 @@ export function ComposerSpeechButton(props: ComposerSpeechButtonProps) {
               data-voice-phase={phase}
               disabled={disabled}
               onPointerDown={keepFocus}
+              onPointerEnter={phase === "idle" ? props.onPrewarm : undefined}
+              onFocus={phase === "idle" ? props.onPrewarm : undefined}
               onClick={onClick}
               onContextMenu={(event) => void onContextMenu(event)}
               onKeyDown={onKeyDown}
@@ -363,6 +367,8 @@ export function ComposerSpeechButton(props: ComposerSpeechButtonProps) {
               data-voice-phase={phase}
               disabled={disabled}
               onPointerDown={keepFocus}
+              onPointerEnter={phase === "idle" ? props.onPrewarm : undefined}
+              onFocus={phase === "idle" ? props.onPrewarm : undefined}
               onClick={onClick}
               onContextMenu={(event) => void onContextMenu(event)}
               onKeyDown={onKeyDown}
@@ -377,6 +383,8 @@ export function ComposerSpeechButton(props: ComposerSpeechButtonProps) {
               data-voice-phase={phase}
               disabled={disabled}
               onPointerDown={keepFocus}
+              onPointerEnter={phase === "idle" ? props.onPrewarm : undefined}
+              onFocus={phase === "idle" ? props.onPrewarm : undefined}
               onClick={onClick}
               onContextMenu={(event) => void onContextMenu(event)}
               onKeyDown={onKeyDown}
@@ -436,6 +444,8 @@ type SpeechControlsProps = {
   recordingLimitSeconds?: number | undefined;
   onStart(): void;
   onStop?: (() => void) | undefined;
+  /** Called when the pointer or focus reaches the idle mic, so the model loads before a press. */
+  onPrewarm?: (() => void) | undefined;
   onCancel?: (() => void) | undefined;
   onSkipPostProcessing?: (() => void) | undefined;
   /** KSG callers can keep passing the unified control's callback group. */
@@ -470,6 +480,7 @@ export function ComposerSpeechControls(props: SpeechControlsProps) {
         onSkipPostProcessing,
       }}
       onStart={props.onStart}
+      onPrewarm={props.onPrewarm}
     />
   );
 }
@@ -519,8 +530,8 @@ function ComposerSpeechDownload(props: {
 export function ComposerDictationLevel(props: {
   ownerKey: string;
   live: boolean;
-  /** `row` fills an empty draft; `pill` is the short meter that floats above a draft with text. */
-  size?: "row" | "pill";
+  /** `row` fills an empty draft; `pill` is the short meter that floats above a draft with text. `compact` shares the controls row. */
+  size?: "row" | "pill" | "compact";
 }) {
   const session = useRetainedVoiceInputSession(useVoiceTranscriptionDestination());
   const { levels } = useVoiceInputSessionActivity(session, props.ownerKey);
@@ -532,7 +543,11 @@ export function ComposerDictationLevel(props: {
       fadeEdges
       className={cn(
         "text-foreground",
-        props.size === "pill" ? "h-5 w-40 shrink-0" : "h-8 w-full",
+        props.size === "pill"
+          ? "h-5 w-40 shrink-0"
+          : props.size === "compact"
+            ? "h-5 min-w-6 flex-1"
+            : "h-8 w-full",
         !props.live && "opacity-50",
       )}
     />

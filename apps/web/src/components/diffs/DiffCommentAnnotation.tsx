@@ -15,7 +15,7 @@ import {
   TextFieldSpeechControls,
   type TextFieldSpeech,
 } from "~/speech/useTextFieldSpeech";
-import { textDirection } from "~/textDirection";
+import { markdownProseDirection } from "~/textDirection";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { formatElapsedDurationLabel } from "~/timestampFormat";
 import { isMacPlatform } from "~/lib/utils";
@@ -180,7 +180,7 @@ export function DiffCommentAnnotation({
           />
         </div>
         <p
-          dir={textDirection(displayedText)}
+          dir={markdownProseDirection(displayedText)}
           className="min-w-0 px-2.5 pt-1.5 pb-2.5 whitespace-pre-wrap text-body leading-5"
         >
           {displayedText}
@@ -201,7 +201,7 @@ export function DiffCommentAnnotation({
     else finish(displayedText);
   };
 
-  const shortcut = `${isMacPlatform(navigator.platform) ? "⌘" : "Ctrl"} + Enter`;
+  const shortcut = `${isMacPlatform(navigator.platform) ? "âŒ˜" : "Ctrl"} + Enter`;
 
   // Pierre hides native carets and selection; textarea comments need their own visible feedback.
   const renderDraft = (speech?: TextFieldSpeech) => (
@@ -236,8 +236,8 @@ export function DiffCommentAnnotation({
         autoFocus={focusOnMount}
         size="sm"
         value={speech?.displayText ?? displayedText}
-        dir={textDirection(displayedText)}
-        placeholder={placeholder ?? gt`Add a comment…`}
+        dir={markdownProseDirection(displayedText)}
+        placeholder={placeholder ?? gt`Add a commentâ€¦`}
         aria-label={gt`Comment on lines ${{ rangeLabel: reviewCommentRangeText(rangeLabel, messages) }}`}
         onValueChange={onTextChange ?? setLocalDraftText}
         onFocus={(event) => {

@@ -63,6 +63,17 @@ function useCitationSourceLinkProps(
 
 const flat = (text: string) => text.replace(/\s+/g, " ");
 
+export const citationCardClassName =
+  "block min-w-0 cursor-pointer rounded-lg surface-bubble-quote px-2.5 py-1.5 text-start text-body text-inherit! no-underline! wrap-break-word focus-visible:outline-2 focus-visible:outline-ring";
+
+export function CitationCardTitle({ children }: { children: ReactNode }) {
+  return (
+    <span className="block truncate text-meta" dir="auto">
+      {children}
+    </span>
+  );
+}
+
 /**
  * The card a response shows as inside a message. Clicking it goes to the source; a comment follows
  * as text. `leading` and `trailing` say it starts or ends its block, which already has spacing.
@@ -106,13 +117,9 @@ function ResponseCard({
         data-response-card
         aria-label={label}
         // The message's markdown styles colour and underline links; a card is neither.
-        className="block min-w-0 cursor-pointer rounded-lg surface-bubble-quote px-2.5 py-1.5 text-start text-body text-inherit! no-underline! wrap-break-word focus-visible:outline-2 focus-visible:outline-ring"
+        className={citationCardClassName}
       >
-        {title ? (
-          <span className="block truncate text-meta" dir="auto">
-            {title}
-          </span>
-        ) : null}
+        {title ? <CitationCardTitle>{title}</CitationCardTitle> : null}
         <span className="line-clamp-2 text-current/88" dir={textDirection(citation.text)}>
           {preview}
         </span>

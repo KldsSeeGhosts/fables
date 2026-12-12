@@ -60,6 +60,7 @@ import {
 import { commandDisplayText } from "../work-log/commandLabel.ts";
 import { formatSubagentDisplayTitle } from "./subagentDisplay.ts";
 import type { ChildNoun } from "./subagentRuntime.ts";
+import { findRevertCheckpoint } from "./threadCheckpoints.ts";
 import { mFallback, msg, plural, part, type Msg } from "gt-i18n";
 import { markedTextEnglish } from "../errors/translatable.ts";
 import type { M } from "gt-i18n";
@@ -987,6 +988,23 @@ export interface BackgroundWorkStopRequest {
   readonly threadKey: string;
   readonly taskIds: ReadonlyArray<string>;
   readonly retryAt: number | null;
+}
+
+export function hasThreadStartCheckpoint(
+  projection: ThreadStructure | null,
+  hasMoreHistory: boolean,
+) {
+  if (!projection || !findRevertCheckpoint(projection, 0)) return false;
+  // The current fork's marker separates the paged parent prefix from all local runs.
+  return (
+    !hasMoreHistory ||
+    projection.visibleTurnItems.some(
+      (row) =>
+        row.visibility === "synthetic" &&
+        row.item.type === "fork" &&
+        row.item.targetThreadId === projection.thread.id,
+    )
+  );
 }
 
 /** Acceptance does not end the tasks, so an accepted Stop stays pending while they are listed. */

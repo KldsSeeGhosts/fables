@@ -15196,5 +15196,60 @@
     ")"
   ],
   "c868b348e6b2f4b0": "Aus Warteschlange entfernen",
-  "a8edc9a3b31cf829": "Aus Warteschlange entfernen?"
+  "a8edc9a3b31cf829": "Aus Warteschlange entfernen?",
+  "2f88c222a37f8bb1": "Tippe auf eine weitere Zeile, um einen Bereich auszuwählen",
+  "96d0a9d0e6ec43e4": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Zeile"],
+        "other": [["count"], " Zeilen"]
+      }
+    ]
+  ],
+  "1d693f240f41851d": "Zitieren",
+  "742ebcf8df19d4d8": "Kommentieren",
+  "33e4f8947262aec9": "Im Entwurf zitiert",
+  "c7cdc09400dfe9c4": ["Willkommen bei ", ["product"]],
+  "c6dc5a0c83a29571": "Melde dich einmal an, um dich mit allen deinen Computern zu verbinden.",
+  "7359ca37864018a9": "Stattdessen lokal verbinden",
+  "099277a4acd415fa": "Mit QR-Code oder Adresse koppeln",
+  "51152091b17b1cf2": "Automatisch mit allen deinen Computern verbinden.",
+  "f98291ef4a631feb": ["Öffne am Computer „Freigabe & Zugriff“ oder führe ", ["command"], " aus."],
+  "be83fe1c42b81898": "Oder gib Adresse und Code ein",
+  "65ad422d24f5314e": "Wähle alle zutreffenden Optionen aus",
+  "fb8d1b27c581abb5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " Sitzung"],
+        "other": [["formatted"], " Sitzungen"]
+      }
+    ]
+  ],
+  "b8edb943bfbbf168": [["share"], " der Kosten"],
+  "c7450e8d6a3fcc4a": [["share"], " der Token"],
+  "d818fe0e2e529c56": "API-Schätzung",
+  "caba8b8c1ca63a47": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["tokens"], " Token"],
+        "other": [["tokens"], " Tokens"]
+      }
+    ]
+  ],
+  "95937b8d260b6a03": [["timeLeft"], " % des Zeitfensters übrig"],
+  "b40f317a248dc666": "Aufnahme",
+  "a8241e5e113bd569": "Zeile auswählen",
+  "3febc68d653d9a80": "Zeilenbereich auswählen",
+  "fc09b2c29743bc12": "Zeilenauswahl aufheben",
+  "dcb66ca96253d444": "Auswahl im Eingabefeld zitieren",
+  "d1e9fedec3944e77": "Auswahl kommentieren",
+  "d5fee41d56b41893": "Dateiauszug",
+  "ceaff808ba0d18b9": ["Review von PR #", ["number"]],
+  "d6b5637818cf8693": "Wähle alle zutreffenden Optionen aus"
 }

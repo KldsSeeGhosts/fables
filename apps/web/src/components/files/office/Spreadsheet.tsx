@@ -235,6 +235,7 @@ export default function Spreadsheet(props: {
             onClick={() => show(tab.index)}
             variant={tab.index === opened.layout.info.activeSheet ? "secondary" : "ghost-muted"}
             size="xs"
+            className="shrink-0"
           >
             {tab.name}
           </Button>

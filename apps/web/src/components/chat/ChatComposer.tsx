@@ -3113,6 +3113,7 @@ export function ChatComposer(props: ChatComposerProps) {
             if (isComposerCollapsedMobile) expandMobileComposerStable();
             void speechInput.start();
           }}
+          onPrewarm={speechInput.prewarm}
           dictation={{
             level: speechInput.level,
             onStop: () => void speechInput.stop(),
@@ -4635,6 +4636,11 @@ export function ChatComposer(props: ChatComposerProps) {
       />
     ) : null;
 
+  const stopShortcutLabel = backgroundThread
+    ? null
+    : shortcutLabelForCommand(keybindings, "thread.stop", {
+        context: { composerEmpty: true, turnRunning: true },
+      });
   const composerForm = (
     <form
       ref={composerFormRef}
@@ -4833,6 +4839,7 @@ export function ChatComposer(props: ChatComposerProps) {
                   key={`${environmentId}:${activeThreadId ?? "new"}`}
                   canOperateThread={canOperateThread}
                   canInterrupt={canInterrupt}
+                  stopShortcutLabel={stopShortcutLabel}
                   runId={activeThread?.runtime?.activeRunId ?? null}
                   hasSendableContent={hasMessageToSend}
                   isEditingQueuedMessage={isEditingQueuedMessage}
@@ -5178,6 +5185,7 @@ export function ChatComposer(props: ChatComposerProps) {
                       },
                     },
                   )}
+                  stopShortcutLabel={stopShortcutLabel}
                   voiceInputActive={voiceInputActive}
                   isSendBusy={isSendBusy}
                   isSendHeld={composerSendHeld}

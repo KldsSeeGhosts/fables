@@ -138,8 +138,8 @@ export function AssistantCitationCommentEditor({
   }));
   const commentTooLong = comment.length > ASSISTANT_CITATION_MAX_COMMENT_LENGTH;
   const submitDisabled = speech.preparing || (commentTooLong && !speech.blocksSubmission);
-  const saveShortcut = "↵";
-  const sendShortcut = isMacPlatform(navigator.platform) ? "⌘↵" : "Ctrl+↵";
+  const saveShortcut = "â†µ";
+  const sendShortcut = isMacPlatform(navigator.platform) ? "âŒ˜â†µ" : "Ctrl+â†µ";
   const canSend = onSubmitAndSend !== undefined && !commentTooLong;
   const submit = () => {
     speech.submitAfterDictation((text) => {
@@ -291,7 +291,10 @@ export function AssistantCitationCommentEditor({
                 <>
                   {gt({ context: "verb, saves the comment" })`Save`}
                   {canSend ? (
-                    <span aria-hidden="true" className="text-primary-foreground/70">
+                    <span
+                      aria-hidden="true"
+                      className="hidden text-primary-foreground/70 sm:inline"
+                    >
                       {saveShortcut}
                     </span>
                   ) : null}
@@ -312,7 +315,7 @@ export function AssistantCitationCommentEditor({
                 }
               >
                 {gt({ context: "verb, saves the citation comment and sends the message" })`Send`}
-                <span aria-hidden="true" className="text-muted-foreground">
+                <span aria-hidden="true" className="hidden text-muted-foreground sm:inline">
                   {sendShortcut}
                 </span>
               </SharedTooltipTrigger>

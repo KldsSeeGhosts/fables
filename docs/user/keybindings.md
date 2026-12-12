@@ -103,7 +103,7 @@ or the focused tab. It never closes the window. In a browser,
 `tab.new` and `tab.close` (`mod+alt+w` also closes a tab). The layout keys are in
 [Tabs, panes and workspaces](./layout.md).
 
-- `thread.stop`: Interrupts the running turn (unbound by default).
+- `thread.stop` (`Escape`): Interrupts the running turn when no dialog, menu, Find bar, or text input (except an empty composer) has focus.
 - `thread.popout` (desktop only) opens the thread in its own window or returns it to the main window. Enable **Settings → Labs → Thread pop-out windows** and assign a shortcut to use it.
 - `thread.regenerateTitle`: Regenerates the focused thread's title (unbound by default).
 - `chat.citeSelection`: Cites the text selected in an assistant message, like clicking **Cite** (unbound by default).

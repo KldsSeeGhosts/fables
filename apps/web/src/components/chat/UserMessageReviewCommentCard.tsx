@@ -2,7 +2,10 @@
 import { use } from "react";
 import { useMessages } from "gt-react";
 import { FileDiff } from "@pierre/diffs/react";
-import { isUserAuthoredReviewComment } from "@t3tools/shared/reviewCommentFormat";
+import {
+  isUserAuthoredReviewComment,
+  resolveReviewCommentSectionTitle,
+} from "@t3tools/shared/reviewCommentFormat";
 import { useRenderedAppearance } from "../../hooks/useTheme";
 import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
 import {
@@ -41,6 +44,7 @@ export default function UserMessageReviewCommentCard({
     undefined,
     m,
   );
+  const sectionTitle = resolveReviewCommentSectionTitle(comment);
 
   return (
     <div className="space-y-2 rounded-card border border-transparent surface-card p-3">
@@ -50,7 +54,7 @@ export default function UserMessageReviewCommentCard({
         </div>
         <div className="text-2xs text-muted-foreground">
           <span className="block">{reviewCommentRangeText(comment.rangeLabel, m)}</span>
-          <span className="block">{reviewCommentSectionText(comment.sectionTitle, m)}</span>
+          <span className="block">{reviewCommentSectionText(sectionTitle, m)}</span>
         </div>
       </div>
       {comment.text.length > 0 && (

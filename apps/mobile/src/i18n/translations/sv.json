@@ -14989,5 +14989,51 @@
     ")"
   ],
   "c868b348e6b2f4b0": "Ta bort från kön",
-  "a8edc9a3b31cf829": "Ta bort från kön?"
+  "a8edc9a3b31cf829": "Ta bort från kön?",
+  "2f88c222a37f8bb1": "Tryck på en annan rad för att välja ett intervall",
+  "96d0a9d0e6ec43e4": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " rad"],
+        "other": [["count"], " rader"]
+      }
+    ]
+  ],
+  "1d693f240f41851d": "Citera",
+  "742ebcf8df19d4d8": "Kommentera",
+  "33e4f8947262aec9": "Citerat i utkastet",
+  "c7cdc09400dfe9c4": ["Välkommen till ", ["product"]],
+  "c6dc5a0c83a29571": "Logga in en gång för att ansluta till alla dina datorer.",
+  "7359ca37864018a9": "Anslut lokalt i stället",
+  "099277a4acd415fa": "Parkoppla med QR-kod eller adress",
+  "51152091b17b1cf2": "Anslut automatiskt till alla dina datorer.",
+  "f98291ef4a631feb": ["Öppna Delning och åtkomst på datorn eller kör ", ["command"], "."],
+  "be83fe1c42b81898": "Eller ange adress och kod",
+  "65ad422d24f5314e": "Välj alla som stämmer",
+  "fb8d1b27c581abb5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " session"],
+        "other": [["formatted"], " sessioner"]
+      }
+    ]
+  ],
+  "b8edb943bfbbf168": [["share"], " av kostnaden"],
+  "c7450e8d6a3fcc4a": [["share"], " av alla token"],
+  "d818fe0e2e529c56": "API-uppskattning",
+  "caba8b8c1ca63a47": [["tokens"], " token"],
+  "95937b8d260b6a03": [["timeLeft"], " % av fönstret kvar"],
+  "b40f317a248dc666": "Spelar in",
+  "a8241e5e113bd569": "Välj rad",
+  "3febc68d653d9a80": "Välj radintervall",
+  "fc09b2c29743bc12": "Rensa radmarkering",
+  "dcb66ca96253d444": "Citera markering i inmatningsfältet",
+  "d1e9fedec3944e77": "Kommentera markering",
+  "d5fee41d56b41893": "Filutdrag",
+  "ceaff808ba0d18b9": ["Granskning av PR #", ["number"]],
+  "d6b5637818cf8693": "Välj alla som stämmer"
 }

@@ -105,6 +105,7 @@ function setup() {
 }
 
 const baseProps = {
+  canOperateThread: true,
   environmentId: "environment:test" as never,
   optimisticMessages: [],
   threadId: "thread:test" as never,
@@ -464,7 +465,6 @@ it("does not re-render while assistant text streams into the thread", async () =
   state.workflow = {
     activeRun: { id: "run:active" },
     canPromoteToSteer: true,
-    canReorder: true,
     queuedRuns: [
       {
         run: { id: "run:queued", userMessageId: "message:queued" },
@@ -602,6 +602,46 @@ it("keeps the send shortcut from the composer while Stop blocks the queued messa
   await expect.element(page.getByText("Follow up", { exact: true })).toBeVisible();
   expect(ref.current?.steerNext(false)).toBe(true);
   expect(state.command).not.toHaveBeenCalled();
+});
+
+it("keeps the send shortcut without sending while editing the first queued message", async () => {
+  setup();
+  const firstRunId = "run:first" as never;
+  const secondRunId = "run:second" as never;
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        run: { id: firstRunId, userMessageId: "message:first" },
+        text: "First follow up",
+        attachments: [],
+        stopBlocksPromotion: false,
+      },
+      {
+        run: { id: secondRunId, userMessageId: "message:second" },
+        text: "Second follow up",
+        attachments: [],
+        stopBlocksPromotion: false,
+      },
+    ],
+  };
+  const ref = createRef<QueuedRunsControlHandle>();
+  await using screen = await renderQueue({ ref, editingRunId: firstRunId });
+
+  await expect.element(page.getByText("First follow up", { exact: true })).toBeVisible();
+  expect(ref.current?.steerNext(false)).toBe(true);
+  expect(state.command).not.toHaveBeenCalled();
+
+  await screen.rerender(<QueuedRunsControl {...baseProps} ref={ref} editingRunId={secondRunId} />);
+  await act(async () => {
+    expect(ref.current?.steerNext(false)).toBe(true);
+  });
+  expect(state.command).toHaveBeenCalledTimes(1);
+  const moveDown = page.getByRole("button", { name: "Move down" });
+  await expect.element(moveDown).toBeEnabled();
+  await screen.rerender(<QueuedRunsControl {...baseProps} canOperateThread={false} />);
+  await expect.element(moveDown).not.toBeInTheDocument();
 });
 
 it("shares the hover tooltip between Remove and Edit and keeps it when Edit is disabled", async () => {

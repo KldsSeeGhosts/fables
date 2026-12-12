@@ -20,6 +20,7 @@ import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
 import { DRIVE_COLON } from "../../markdown-clipboard";
 import { useRightPanelStore } from "../../rightPanelStore";
+import { cancelDetachedImage } from "../media/cancelDetachedImage";
 import { MediaActions, type MediaActionSource } from "../media/MediaActions";
 import { MediaVideoPlayer } from "../media/MediaVideoPlayer";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
@@ -262,6 +263,7 @@ export function ChatMarkdownImage(props: {
       ...(props.srcFragment ? { srcFragment: props.srcFragment } : {}),
       ...(props.originalUrl ? { originalUrl: props.originalUrl } : {}),
     });
+    return cancelDetachedImage(image);
   };
   const imageEvents = (loadingSrc: string) => ({
     onLoad: () => {

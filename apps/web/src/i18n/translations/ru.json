@@ -28361,5 +28361,14 @@
   "23e0d50bd6a67f83": "Idle Duets",
   "e2342e69bdfc6cb9": "No Duet is working right now.",
   "85d14ede1192ac1e": "Waiting to start",
-  "26ebf66d1cef18d6": "Idle"
+  "26ebf66d1cef18d6": "Idle",
+  "d5fee41d56b41893": "Фрагмент файла",
+  "1d693f240f41851d": "Цитировать",
+  "dcb66ca96253d444": "Цитировать выделение в поле ввода",
+  "d1e9fedec3944e77": "Комментировать выделение",
+  "742ebcf8df19d4d8": "Комментировать",
+  "00965e5fc25107db": ["Прервать (", ["shortcut"], ")"],
+  "f706aecb14cff5d5": ["Ввод: ", ["tokens"], ", ", ["cached"], " из кэша"],
+  "4dfea773d58f15a8": ["Ввод: ", ["tokens"]],
+  "a9de1f058a7e1f55": ["Вывод: ", ["tokens"]]
 }

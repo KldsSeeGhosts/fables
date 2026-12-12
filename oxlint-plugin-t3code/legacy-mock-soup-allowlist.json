@@ -456,6 +456,7 @@
   "apps/web/src/components/captains/CaptainsShelf.browser.test.tsx",
   "apps/web/src/components/captains/CaptainsWorkspace.browser.test.tsx",
   "apps/web/src/components/captains/DuetSoloHistory.browser.test.tsx",
+  "apps/web/src/components/captains/DuetTaskDrawerHeader.browser.test.tsx",
   "apps/web/src/components/captains/SoloRequestStrip.browser.test.tsx",
   "apps/web/src/components/captains/useCaptainScratchLineage.browser.test.tsx",
   "apps/web/src/components/captains/useDuetSolos.browser.test.tsx",

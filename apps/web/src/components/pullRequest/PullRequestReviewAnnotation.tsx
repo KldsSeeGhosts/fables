@@ -759,7 +759,7 @@ export function ReviewThreadCard({
                       size="sm"
                       completionScope={completionScope}
                       value={speech.displayText}
-                      placeholder={gt({ context: "noun, placeholder" })`Reply…`}
+                      placeholder={gt({ context: "noun, placeholder" })`Replyâ€¦`}
                       aria-label={gt`Reply to this conversation`}
                       onValueChange={setReply}
                       onKeyDown={submitKeys({
@@ -799,7 +799,7 @@ export function ReviewThreadCard({
                   size="compact"
                   readOnly
                   value={reply}
-                  placeholder={gt({ context: "noun, placeholder" })`Reply…`}
+                  placeholder={gt({ context: "noun, placeholder" })`Replyâ€¦`}
                   aria-label={gt`Reply to this conversation`}
                   onFocus={() => setReplying(true)}
                 />

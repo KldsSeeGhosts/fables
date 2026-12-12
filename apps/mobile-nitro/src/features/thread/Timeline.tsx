@@ -19,6 +19,7 @@ import {
 import {
   resolveUserMessageFileCards,
   resolveUserMessagePresentation,
+  splitUserMessageFileQuotes,
 } from "@t3tools/client-runtime/user-message";
 import {
   isJsonToolText,
@@ -86,6 +87,7 @@ import { alert, prompt } from "../../ui/uikit.ts";
 import { openAttachment } from "../files/openAttachment.ts";
 import { AgentRequestCard, isAgentRequestActivityGroup } from "./AgentRequestCards.tsx";
 import {
+  FileQuoteCard,
   openAssistantCitationSheet,
   openQuoteAssistantMessageSheet,
 } from "./AssistantCitationSheet.tsx";
@@ -501,16 +503,17 @@ const UserMessage = memo(function UserMessage(props: {
       ? message.projectedItem.item.modelSwitch
       : undefined;
   const presentation = resolveUserMessagePresentation(message);
-  const citations = collectAssistantCitations(presentation.text);
+  const body = splitUserMessageFileQuotes(presentation.text, message.context?.records);
+  const citations = collectAssistantCitations(body.text);
   // Context chips, such as review comments, read as their labels.
   const withoutRefs = replaceComposerContextReferences(
-    presentation.text,
+    body.text,
     (reference) => reference.label || reference.kind,
   );
   const shown = citations.length > 0 ? assistantCitationsToPlainText(withoutRefs) : withoutRefs;
   const text = shown.trim();
   // Null for text that markdown would draw the same, which keeps its plain text node.
-  const markdown = text.length > 0 ? userMessageMarkdown(presentation.text, shown) : null;
+  const markdown = text.length > 0 ? userMessageMarkdown(body.text, shown) : null;
   const attachments = message.attachments ?? [];
   const standaloneMedia =
     presentation.attribution !== "agent" && presentation.attribution !== "guest";
@@ -573,7 +576,8 @@ const UserMessage = memo(function UserMessage(props: {
             download
           />
         ))}
-        {fileCards === null && (text.length > 0 || files.length > 0 || citations.length > 0) ? (
+        {fileCards === null &&
+        (text.length > 0 || files.length > 0 || citations.length > 0 || body.quotes.length > 0) ? (
           <View layout={USER_BUBBLE_LAYOUT} style={styles.userBubble}>
             {presentation.attribution === "guest" ? <GuestBubbleTint /> : null}
             {citations.length > 0 ? (
@@ -619,6 +623,9 @@ const UserMessage = memo(function UserMessage(props: {
                 {shown}
               </Text>
             ) : null}
+            {body.quotes.map(({ record, start }) => (
+              <FileQuoteCard key={start} record={record} />
+            ))}
           </View>
         ) : null}
         <View layout={USER_META_LAYOUT}>

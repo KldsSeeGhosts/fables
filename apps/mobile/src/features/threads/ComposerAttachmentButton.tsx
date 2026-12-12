@@ -1,11 +1,13 @@
 import type { MenuAction } from "@react-native-menu/menu";
 import { msg, useGT, useMessages } from "gt-react-native";
+import type { ReactNode } from "react";
 import { Pressable } from "react-native";
 
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { Menu } from "../../components/ui/Menu";
 import type { ComposerMediaSource } from "../../lib/composerImages";
+import { useComposerCamera } from "./ComposerCamera";
 
 const ATTACHMENT_MENU_ACTIONS: MenuAction[] = [
   { id: "camera", title: msg("Take Photo"), image: "camera" },
@@ -17,9 +19,10 @@ export function ComposerAttachmentButton(props: {
   readonly disabled?: boolean;
   readonly size?: "regular" | "large";
   readonly duetLayout?: boolean | undefined;
-  readonly supportsFiles: boolean;
+  readonly supportsFiles?: boolean;
+  readonly children?: ReactNode;
   readonly onPickMedia: (source: ComposerMediaSource) => Promise<void>;
-  readonly onPickFiles: () => Promise<void>;
+  readonly onPickFiles?: () => Promise<void>;
   readonly onSideChat?: (() => void) | undefined;
   readonly onStartFresh?: (() => void) | undefined;
   /** Opens the model and access settings a Duet's compact composer leaves out of its row. */
@@ -28,14 +31,17 @@ export function ComposerAttachmentButton(props: {
   const gt = useGT();
   const m = useMessages();
   const { scale } = useAndroidControlSizing();
+  const { camera, takePhoto } = useComposerCamera();
   const { onSideChat, onStartFresh, onOpenControls } = props;
   const hasConversationActions =
     onSideChat !== undefined || onStartFresh !== undefined || onOpenControls !== undefined;
   const label = hasConversationActions
     ? gt`Attachments and conversation actions`
-    : gt`Add attachment`;
+    : props.children
+      ? gt`Add image`
+      : gt`Add attachment`;
   const items = ATTACHMENT_MENU_ACTIONS.filter(
-    ({ id }) => props.supportsFiles || id !== "files",
+    ({ id }) => (props.supportsFiles && props.onPickFiles) || id !== "files",
   ).map((action) => ({ ...action, title: m(action.title) }));
   if (onSideChat !== undefined) {
     items.push({ id: "side-chat", title: gt`Side chat`, image: "bubble.left.and.bubble.right" });
@@ -46,7 +52,7 @@ export function ComposerAttachmentButton(props: {
   if (onOpenControls !== undefined) {
     items.push({ id: "controls", title: gt`Model and access`, image: "slider.horizontal.3" });
   }
-  const button = (
+  const button = props.children ?? (
     <Pressable
       accessibilityLabel={label}
       accessibilityRole="button"
@@ -64,33 +70,36 @@ export function ComposerAttachmentButton(props: {
     </Pressable>
   );
 
-  if (props.disabled) {
-    return button;
-  }
-
   return (
-    <Menu
-      accessible
-      accessibilityLabel={label}
-      accessibilityRole="button"
-      actions={items}
-      onPressAction={({ nativeEvent }) => {
-        if (nativeEvent.event === "camera") {
-          void props.onPickMedia("camera");
-        } else if (nativeEvent.event === "photos") {
-          void props.onPickMedia("library");
-        } else if (nativeEvent.event === "files") {
-          void props.onPickFiles();
-        } else if (nativeEvent.event === "side-chat") {
-          onSideChat?.();
-        } else if (nativeEvent.event === "start-fresh") {
-          onStartFresh?.();
-        } else if (nativeEvent.event === "controls") {
-          onOpenControls?.();
-        }
-      }}
-    >
-      {button}
-    </Menu>
+    <>
+      {camera}
+      {props.disabled ? (
+        button
+      ) : (
+        <Menu
+          accessible
+          accessibilityLabel={label}
+          accessibilityRole="button"
+          actions={items}
+          onPressAction={({ nativeEvent }) => {
+            if (nativeEvent.event === "camera") {
+              void props.onPickMedia({ takePhoto });
+            } else if (nativeEvent.event === "photos") {
+              void props.onPickMedia("library");
+            } else if (nativeEvent.event === "files") {
+              void props.onPickFiles?.();
+            } else if (nativeEvent.event === "side-chat") {
+              onSideChat?.();
+            } else if (nativeEvent.event === "start-fresh") {
+              onStartFresh?.();
+            } else if (nativeEvent.event === "controls") {
+              onOpenControls?.();
+            }
+          }}
+        >
+          {button}
+        </Menu>
+      )}
+    </>
   );
 }

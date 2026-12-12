@@ -26851,5 +26851,14 @@
   "23e0d50bd6a67f83": "Idle Duets",
   "e2342e69bdfc6cb9": "No Duet is working right now.",
   "85d14ede1192ac1e": "Waiting to start",
-  "26ebf66d1cef18d6": "Idle"
+  "26ebf66d1cef18d6": "Idle",
+  "d5fee41d56b41893": "Trecho do arquivo",
+  "1d693f240f41851d": "Citar",
+  "dcb66ca96253d444": "Citar seleção no editor de mensagens",
+  "d1e9fedec3944e77": "Comentar seleção",
+  "742ebcf8df19d4d8": "Comentar",
+  "00965e5fc25107db": ["Interromper (", ["shortcut"], ")"],
+  "f706aecb14cff5d5": ["Entrada: ", ["tokens"], ", ", ["cached"], " em cache"],
+  "4dfea773d58f15a8": ["Entrada: ", ["tokens"]],
+  "a9de1f058a7e1f55": ["Saída: ", ["tokens"]]
 }

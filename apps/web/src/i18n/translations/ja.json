@@ -25925,5 +25925,14 @@
   "23e0d50bd6a67f83": "Idle Duets",
   "e2342e69bdfc6cb9": "No Duet is working right now.",
   "85d14ede1192ac1e": "Waiting to start",
-  "26ebf66d1cef18d6": "Idle"
+  "26ebf66d1cef18d6": "Idle",
+  "d5fee41d56b41893": "ファイルの抜粋",
+  "1d693f240f41851d": "引用",
+  "dcb66ca96253d444": "選択範囲を入力欄に引用",
+  "d1e9fedec3944e77": "選択範囲にコメント",
+  "742ebcf8df19d4d8": "コメント",
+  "00965e5fc25107db": ["中断 (", ["shortcut"], ")"],
+  "f706aecb14cff5d5": ["入力: ", ["tokens"], ", ", ["cached"], " キャッシュ済み"],
+  "4dfea773d58f15a8": ["入力: ", ["tokens"]],
+  "a9de1f058a7e1f55": ["出力: ", ["tokens"]]
 }
