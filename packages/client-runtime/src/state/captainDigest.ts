@@ -161,23 +161,25 @@ export function captainBriefItems(
   return entries;
 }
 
-/** The entries to show: every item when there are 4 or fewer, else the first 3 unless expanded. */
+/** Keep group labels with their first visible item. */
 export function captainBriefVisible(
   entries: ReadonlyArray<CaptainBriefEntry>,
   expanded: boolean,
+  previewLimit?: number,
 ): {
   readonly visible: ReadonlyArray<CaptainBriefEntry>;
   readonly collapsible: boolean;
   readonly hiddenCount: number;
 } {
   const count = entries.filter((entry) => entry.kind === "item").length;
-  const collapsible = count > BRIEF_COLLAPSE_ABOVE;
+  const limit = previewLimit ?? BRIEF_COLLAPSED_ITEMS;
+  const collapsible = count > (previewLimit ?? BRIEF_COLLAPSE_ABOVE);
   if (!collapsible || expanded) return { visible: entries, collapsible, hiddenCount: 0 };
   let seen = 0;
-  const cut = entries.findIndex((entry) => entry.kind === "item" && ++seen > BRIEF_COLLAPSED_ITEMS);
+  const cut = entries.findIndex((entry) => entry.kind === "item" && ++seen > limit);
   const visible = entries.slice(0, cut);
   while (visible.at(-1)?.kind === "label") visible.pop();
-  return { visible, collapsible, hiddenCount: count - BRIEF_COLLAPSED_ITEMS };
+  return { visible, collapsible, hiddenCount: count - limit };
 }
 
 /** DIGEST.md without its `## New` section or a leading `#` title; empty when there is no `## New` section. */

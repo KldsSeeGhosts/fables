@@ -45,7 +45,13 @@ const captain = {
   archivedAt: null,
 } satisfies Captain;
 const document = (name: CaptainDocument["name"], content: string) =>
-  ({ captainId: captain.id, name, content, revision: 2, updatedAt: at }) satisfies CaptainDocument;
+  ({
+    captainId: captain.id,
+    name,
+    content,
+    revision: 2,
+    updatedAt: "2026-11-25T10:30:00.000Z",
+  }) satisfies CaptainDocument;
 const snapshot = {
   captains: [captain],
   documents: [
@@ -275,7 +281,7 @@ it("lays out Duets, active work and a markdown brief, and opens cards in the con
   expect(openThread).toHaveBeenCalledWith(threadRef);
 });
 
-it("shows long briefs three items at a time and collects Duets without a brief", async () => {
+it("previews two brief items and collects Duets without a brief", async () => {
   const iris = {
     ...captain,
     id: CaptainId.make("iris"),
@@ -305,9 +311,9 @@ it("shows long briefs three items at a time and collects Duets without a brief",
   await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
 
   await expect.element(screen.getByText("Item 1")).toBeVisible();
-  await expect.element(screen.getByText("Item 3")).toBeVisible();
+  await expect.element(screen.getByText("Item 2")).toBeVisible();
   await expect.element(screen.getByText("Item 4")).not.toBeInTheDocument();
-  const more = screen.getByRole("button", { name: "Show 2 more" });
+  const more = screen.getByRole("button", { name: "Show 3 more" });
   await expect.element(more).toHaveAttribute("aria-expanded", "false");
 
   await activate(more);
@@ -327,7 +333,7 @@ it("shows long briefs three items at a time and collects Duets without a brief",
   expect(detailsOpen(irisRef)).toBe(true);
 });
 
-it("shows a brief with four items in full and keeps 3+ references under the text", async () => {
+it("folds older recaps and keeps expanded references under the text", async () => {
   using _fixture = useFixture(
     [captain],
     new Map([
@@ -336,10 +342,13 @@ it("shows a brief with four items in full and keeps 3+ references under the text
         {
           ...snapshot,
           documents: [
-            document(
-              "DIGEST.md",
-              "## New\n- One\n- Two\n- Three\n- Four with refs [A](https://x/a) [B](https://x/b) [C](https://x/c)",
-            ),
+            {
+              ...document(
+                "DIGEST.md",
+                "## New\n- One\n- Two\n- Three\n- Four with refs [A](https://x/a) [B](https://x/b) [C](https://x/c)",
+              ),
+              updatedAt: "2026-10-01T00:00:00.000Z",
+            },
           ],
         },
       ],
@@ -347,8 +356,13 @@ it("shows a brief with four items in full and keeps 3+ references under the text
   );
   await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
 
+  await expect.element(screen.getByText("One")).not.toBeInTheDocument();
+  await activate(screen.getByRole("button", { name: "Show recap" }));
+  await activate(screen.getByRole("button", { name: "Show 2 more" }));
   await expect.element(screen.getByText("Four with refs")).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: /^Show / })).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("link", { name: "C" }))
+    .toHaveAttribute("href", "https://x/c");
   const item = (screen.getByText("Four with refs").element() as HTMLElement).closest(
     "[data-duet-brief-item]",
   ) as HTMLElement;

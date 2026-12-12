@@ -107,21 +107,23 @@ function MorningBrief({
   const listId = useId();
   const restId = useId();
   const [expanded, setExpanded] = useState(false);
+  const [olderOpen, setOlderOpen] = useState(false);
   const [restOpen, setRestOpen] = useState(false);
   const details = useCaptains(environmentId, captain.id);
   const document = captainDocument(details.data, captain.id, "DIGEST.md");
   const content = document?.content ?? "";
   const loading = details.data === null && details.error === null;
   if (!loading && details.error === null && content.trim() === "") return null;
+  const older = document !== undefined && briefDay(document.updatedAt, now) === "older";
   const newSection = captainDigestNewSection(content);
   const brief = newSection ?? content.trim();
   const rest = captainDigestRest(content);
   const entries = captainBriefItems(brief, { boldLabels: captain.kind === "chorus" });
-  const { visible, collapsible, hiddenCount } = captainBriefVisible(entries, expanded);
+  const { visible, collapsible, hiddenCount } = captainBriefVisible(entries, expanded, 2);
 
   const controls =
     collapsible || rest !== "" ? (
-      <div className="-ms-2 mt-2 flex flex-wrap gap-1">
+      <div className="-ms-2 mt-1 flex flex-wrap gap-1">
         {collapsible ? (
           <Button
             type="button"
@@ -150,7 +152,7 @@ function MorningBrief({
     ) : null;
 
   return (
-    <li className="border-t border-[var(--duet-hairline,var(--border))] py-6 first:border-t-0 first:pt-0 last:pb-3">
+    <li className="border-t border-[var(--duet-hairline,var(--border))] min-w-0 py-3 first:border-t-0 first:pt-0">
       <article
         data-duet-brief=""
         style={
@@ -162,7 +164,7 @@ function MorningBrief({
           } as CSSProperties
         }
         aria-labelledby={nameId}
-        className="flex min-w-0 flex-col gap-3 @min-[56rem]/duets-page:grid @min-[56rem]/duets-page:grid-cols-[11rem_minmax(0,1fr)] @min-[56rem]/duets-page:gap-x-6 @min-[56rem]/duets-page:gap-y-0"
+        className="flex min-w-0 flex-col gap-1 @min-[56rem]/duets-page:grid @min-[56rem]/duets-page:grid-cols-[11rem_minmax(0,1fr)] @min-[56rem]/duets-page:gap-x-6 @min-[56rem]/duets-page:gap-y-0"
       >
         <header className="flex min-w-0 items-center gap-3 @min-[56rem]/duets-page:flex-col @min-[56rem]/duets-page:items-start @min-[56rem]/duets-page:gap-0.5">
           <div className="-ms-2 w-fit min-w-0 max-w-full">
@@ -174,18 +176,13 @@ function MorningBrief({
               <CaptainAvatar
                 avatar={captain.avatar}
                 kind={captain.kind}
-                size="header"
+                size="chip"
                 state={working ? "working" : "idle"}
               />
               <span className="grid min-w-0">
                 <Text variant="label" truncate id={nameId}>
                   {captain.name}
                 </Text>
-                {captain.role ? (
-                  <Text variant="meta" tone="muted" truncate>
-                    {captain.role}
-                  </Text>
-                ) : null}
               </span>
             </ContentButton>
           </div>
@@ -199,6 +196,16 @@ function MorningBrief({
           data-duet-brief-body=""
           className="ms-2 min-w-0 border-s-2 border-border ps-4 @min-[56rem]/duets-page:ms-0"
         >
+          {older && !loading && details.error === null ? (
+            <Button
+              variant="ghost-muted"
+              size="xs"
+              aria-expanded={olderOpen}
+              onClick={() => setOlderOpen(!olderOpen)}
+            >
+              {olderOpen ? <T>Hide recap</T> : <T>Show recap</T>}
+            </Button>
+          ) : null}
           {loading ? (
             <Text variant="body" tone="muted" render={<p />}>
               <T>Loading the recap…</T>
@@ -212,7 +219,7 @@ function MorningBrief({
                 <T>Retry</T>
               </Button>
             </div>
-          ) : newSection === "" ? (
+          ) : older && !olderOpen ? null : newSection === "" ? (
             <>
               <Text variant="body" tone="muted" render={<p />}>
                 <T>Nothing new since the last recap.</T>
@@ -221,7 +228,7 @@ function MorningBrief({
             </>
           ) : (
             <>
-              <ul role="list" id={listId} className="flex flex-col gap-3">
+              <ul role="list" id={listId} className="flex flex-col gap-1.5">
                 {keyed(visible).map(({ key, entry }) => {
                   if (entry.kind === "label") {
                     return (
@@ -238,7 +245,7 @@ function MorningBrief({
                       key={key}
                       data-duet-brief-item=""
                       className={cn(
-                        "grid min-w-0 grid-cols-[minmax(0,68ch)] gap-y-1.5",
+                        "grid min-w-0 grid-cols-[minmax(0,68ch)] gap-y-0.5",
                         sideRefs &&
                           "@min-[44rem]/briefs:grid-cols-[minmax(0,68ch)_12rem] @min-[44rem]/briefs:gap-x-6",
                       )}
@@ -247,7 +254,7 @@ function MorningBrief({
                         text={entry.markdown}
                         cwd={undefined}
                         environmentId={environmentId}
-                        className="text-body leading-relaxed"
+                        className="text-body leading-normal"
                       />
                       {entry.references.length > 0 ? (
                         <div
@@ -281,7 +288,7 @@ function MorningBrief({
               {controls}
             </>
           )}
-          {restOpen && rest !== "" ? (
+          {(!older || olderOpen) && restOpen && rest !== "" ? (
             <div
               id={restId}
               className="mt-3 border-t border-[var(--duet-hairline,var(--border))] pt-3"
