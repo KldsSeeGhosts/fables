@@ -1,3 +1,4 @@
+import { LoadBalancingWeights } from "@t3tools/contracts/settings";
 import {
   Captain,
   FleetExecutionCapabilities,
@@ -82,6 +83,7 @@ const RolloverResendJson = Schema.fromJsonString(
     modelSelection: Schema.optionalKey(ModelSelection),
     freshContext: Schema.optionalKey(Schema.Boolean),
     outputSchema: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
+    soloLoadBalancingWeights: Schema.optionalKey(LoadBalancingWeights),
     createdBy: OrchestrationV2Actor,
     creationSource: OrchestrationV2CreationSource,
     scheduledTaskId: Schema.optionalKey(ScheduledTaskId),

@@ -1151,7 +1151,10 @@ it.effect(
         });
         assert.notEqual(destination.primaryThreadId, duet.primaryThreadId);
 
-        const callerRun = makeRun(source.primaryThreadId, 1, "running");
+        const callerRun = {
+          ...makeRun(source.primaryThreadId, 1, "running"),
+          soloLoadBalancingWeights: { studio: 25, ubuntu: 100 },
+        };
         yield* sink.write({
           events: [
             {
@@ -1264,6 +1267,10 @@ it.effect(
           result: null,
         });
         const received = yield* projections.getThreadRecords(sent.threadId, ["runs", "messages"]);
+        assert.deepEqual(
+          received.runs.find((run) => run.id === sent.runId)?.soloLoadBalancingWeights,
+          callerRun.soloLoadBalancingWeights,
+        );
         const routedMessage = received.messages.find(({ id }) => id === sent.messageId)!;
         assert.equal(routedMessage.senderThreadId, source.primaryThreadId);
         assert.deepEqual(
@@ -1425,6 +1432,7 @@ it.effect(
         const remoteRequest = {
           ...request,
           clientRequestId: "linked-route",
+          soloLoadBalancingWeights: { studio: 0 },
           mode: "queue" as const,
         };
         assert.equal(
@@ -1480,6 +1488,10 @@ it.effect(
           "routed by Chorus Fleet Chorus",
         );
         const remoteRun = remoteThread.runs.find(({ id }) => id === remote.runId)!;
+        assert.deepEqual(
+          remoteRun.soloLoadBalancingWeights,
+          remoteRequest.soloLoadBalancingWeights,
+        );
         const failedRemote = { ...remoteRun, status: "failed" as const, completedAt: at(13) };
         yield* sink.write({
           events: [

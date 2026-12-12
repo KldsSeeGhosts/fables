@@ -12,6 +12,7 @@ import {
   RunId,
   ThreadId,
 } from "@t3tools/contracts";
+import { LoadBalancingWeights } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Digest from "effect/crypto/Digest";
@@ -100,6 +101,7 @@ export const DuetSendFields = {
 
 export const RouteDeliveryInput = Schema.Struct({
   ...DuetSendFields,
+  soloLoadBalancingWeights: Schema.optionalKey(LoadBalancingWeights),
   requestId: ChorusRouteRequestId,
 });
 export const FleetRouteBinding = Schema.Struct({

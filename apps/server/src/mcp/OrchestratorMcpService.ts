@@ -248,6 +248,7 @@ export interface OrchestratorMcpDuetSendInput {
   readonly mode?: OrchestratorMcpThreadSendInput["mode"];
   readonly clientRequestId?: string | undefined;
   readonly remoteRequestId?: string;
+  readonly soloLoadBalancingWeights?: OrchestrationV2Run["soloLoadBalancingWeights"];
 }
 
 export interface OrchestratorMcpDuetSendResult extends OrchestratorMcpThreadSendResult {
@@ -3020,7 +3021,8 @@ const make = Effect.gen(function* () {
 
   const sendToThreadCore = Effect.fn("OrchestratorMcpService.sendToThreadCore")(function* (
     scope: McpInvocationScope,
-    input: OrchestratorMcpThreadSendInput,
+    input: OrchestratorMcpThreadSendInput &
+      Pick<OrchestratorMcpDuetSendInput, "soloLoadBalancingWeights">,
     parent: Pick<OrchestrationV2ThreadProjection, "thread" | "runs"> | undefined,
     target: Pick<OrchestrationV2ThreadProjection, "thread">,
     route?: CaptainStore.ChorusRouteSource & {
@@ -3037,8 +3039,15 @@ const make = Effect.gen(function* () {
       route?.source === "linked" && route.deliveryKey !== undefined
         ? durableRouteMessageId(route.deliveryKey)
         : stableOperationMessageId({ scope, requestKey: key, operation });
+    const weights =
+      route?.source === "local" && parent !== undefined
+        ? ThreadManagementService.latestActiveRun(parent)?.soloLoadBalancingWeights
+        : route?.source === "linked"
+          ? input.soloLoadBalancingWeights
+          : undefined;
     const send = threadManagement
       .sendToThread({
+        ...(weights === undefined ? {} : { soloLoadBalancingWeights: weights }),
         projectId: target.thread.projectId,
         commandId,
         threadId: input.threadId,
