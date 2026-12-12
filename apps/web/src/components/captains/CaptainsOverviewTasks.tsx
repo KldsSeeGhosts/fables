@@ -21,21 +21,30 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { useGT, useMessages } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { formatSoloWorkingTime, soloWorkingDeadline } from "@t3tools/client-runtime/soloRowMeta";
+import {
+  formatSubagentEffort,
+  readSelectedEffortValue,
+} from "@t3tools/client-runtime/state/thread-execution";
+import { useNowAfter } from "../../hooks/useDeadline";
+import { SoloHostIcon, useSoloHost } from "../chat/SoloHostIcon";
+import { SoloMetaParts } from "../chat/SoloRowMeta";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { cn } from "../../lib/utils";
 import { formatRelativeElapsed } from "../../timestampFormat";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
-import { useQuietThreadProjection } from "../../state/entities";
+import { useQuietThreadProjection, useQuietThreadShell } from "../../state/entities";
 import { useEnvironment } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { Button, ContentButton } from "../ui/button";
 import { CaptainAvatar } from "./CaptainAvatar";
 import { CaptainPeerHandoffClearAction } from "./CaptainPeerHandoffClearAction";
 import { useCaptainTaskStatusLabel } from "./CaptainTaskRing";
-import { SoloMoon, useProviderInstanceDriver } from "../chat/SoloMoon";
+import { SoloMoon } from "../chat/SoloMoon";
 import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import {
   captainSubagentTaskStatus,
@@ -80,7 +89,7 @@ function useSoloModel(input: {
   readonly environmentId: EnvironmentId;
   readonly instanceId: string | null | undefined;
   readonly model?: string | null | undefined;
-  readonly modelSelection?: Pick<ModelSelection, "model"> | null | undefined;
+  readonly modelSelection?: ModelSelection | null | undefined;
 }) {
   const messages = useMessages();
   const provider = useSoloProvider(input.environmentId, input.instanceId);
@@ -88,15 +97,25 @@ function useSoloModel(input: {
     { model: input.model ?? null, modelSelection: input.modelSelection ?? undefined, provider },
     messages,
   );
-  return modelSlug === null ? null : modelLabel;
+  const modelSelection = input.modelSelection ?? undefined;
+  return {
+    driver: provider?.driver ?? null,
+    model: modelSlug === null ? null : modelLabel,
+    effort:
+      formatSubagentEffort({ modelSlug, modelSelection, provider: provider ?? undefined }) ??
+      readSelectedEffortValue(modelSelection),
+  };
 }
 
 function OverviewTaskRow({
   status,
   driver,
   title,
+  environmentId,
   machine,
-  elapsed,
+  activityMs,
+  nowMs,
+  effort,
   detail,
   model,
   stateLabel,
@@ -108,12 +127,14 @@ function OverviewTaskRow({
   /** The Solo's provider driver; null draws the neutral moon. */
   readonly driver: string | null;
   readonly title: string;
-  /** The linked machine the task runs on, when it is not the Duet's own. */
+  readonly environmentId: EnvironmentId;
   readonly machine?: string | null | undefined;
-  readonly elapsed: string;
+  readonly activityMs: number;
+  readonly nowMs: number;
+  readonly effort: string | null;
   readonly detail?: string | null;
   /** The model the Solo runs, as its provider names it; null when nothing reports one. */
-  readonly model?: string | null;
+  readonly model: string | null;
   /** A durable assignment state, which says more than the task status. */
   readonly stateLabel?: string | undefined;
   readonly action?: ReactNode;
@@ -125,65 +146,82 @@ function OverviewTaskRow({
   const [foldedOpen, setFoldedOpen] = useState(false);
   const open = OPEN_TASK_STATUSES.has(status);
   const result = open ? null : outcomeOf(detail);
-  const statusLabel = status === "working" ? null : (stateLabel ?? taskStatusLabel);
+  const startedAt = status === "working" ? activityMs : 0;
+  const now = useNowAfter(soloWorkingDeadline(startedAt, nowMs));
+  const m = useMessages();
+  const elapsed = formatSoloWorkingTime(startedAt, now, m);
+  const statusLabel = status === "working" ? taskStatusLabel : (stateLabel ?? taskStatusLabel);
   const folded = open ? (detail ?? null) : null;
-  const meta = statusLabel !== null || model || machine || result;
-  return (
-    <li className="min-w-0">
-      <div className={cn("relative", action && "flex items-center gap-1")}>
-        <ContentButton
-          variant="inset-row-multiline"
-          data-duet-overview-task-row=""
-          data-duet-overview-folded={folded === null ? undefined : ""}
-          disabled={disabled}
-          className={cn("items-start", action && "min-w-0 flex-1")}
-          onClick={onOpen}
-        >
-          <SoloMoon
-            driver={driver}
-            state={soloMoonState(status)}
-            disc
-            size={22}
-            className="mt-px size-5.5"
-          />
-          <span className="min-w-0 flex-1">
-            <span className="flex min-w-0 items-baseline gap-2">
-              <span
-                className={cn(
-                  "min-w-0 flex-1 text-label break-words text-foreground",
-                  meta ? "line-clamp-1" : "line-clamp-2",
-                )}
-              >
-                {title}
-              </span>
-              <span className="shrink-0 text-meta whitespace-nowrap text-muted-foreground tabular-nums">
-                {elapsed}
-              </span>
-            </span>
-            {result ? (
-              <span className="line-clamp-2 max-w-[90ch] text-body break-words text-foreground">
-                {result}
-              </span>
-            ) : null}
-            {meta ? (
-              <span className="flex min-w-0 flex-wrap gap-x-2 text-meta text-muted-foreground">
-                {statusLabel === null ? null : (
-                  <span
-                    data-duet-task-status={status}
-                    className={cn(
-                      "whitespace-nowrap",
-                      status === "failed" && "text-destructive-foreground",
-                    )}
-                  >
-                    {statusLabel}
-                  </span>
-                )}
-                {model ? <span className="min-w-0 truncate">{model}</span> : null}
-                {machine ? <span className="min-w-0 break-words">{machine}</span> : null}
+  const { config, label: host } = useSoloHost(environmentId, machine ?? undefined);
+  const effortLabel = effort ? `${m(msg("Reasoning effort"))} ${effort}` : null;
+  const metadata = [model, effortLabel, host].filter(Boolean).join(", ");
+  const tooltip = [title, metadata].filter(Boolean).join(", ");
+  const control = (
+    <ContentButton
+      variant="inset-row-multiline"
+      data-duet-overview-task-row=""
+      aria-label={[title, statusLabel, elapsed, metadata].filter(Boolean).join(", ")}
+      data-duet-overview-folded={folded === null ? undefined : ""}
+      disabled={disabled}
+      className={cn("items-start", action && "min-w-0 flex-1")}
+      onClick={onOpen}
+    >
+      <SoloMoon
+        driver={driver}
+        state={soloMoonState(status)}
+        disc
+        size={22}
+        className="mt-px size-5.5"
+      />
+      <span className="grid min-w-0 flex-1">
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className="flex-1 truncate text-label leading-4.5 text-foreground">{title}</span>
+          <span
+            data-duet-task-status={status}
+            className={cn(
+              "max-w-1/2 shrink-0 truncate text-meta tabular-nums",
+              status === "working"
+                ? "text-(--duet-working-text,var(--info-foreground))"
+                : "text-muted-foreground",
+              status === "failed" && "text-destructive-foreground",
+            )}
+          >
+            {elapsed ? `${statusLabel} ${elapsed}` : statusLabel}
+          </span>
+        </span>
+        {metadata ? (
+          <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
+            <SoloMetaParts model={model} effort={effort} speed={null} showEffortIcon />
+            {host ? (
+              <span className="ms-auto flex shrink-0">
+                <SoloHostIcon config={config} label={host} />
               </span>
             ) : null}
           </span>
-        </ContentButton>
+        ) : null}
+        {result ? (
+          <span className="line-clamp-2 max-w-[90ch] text-body break-words text-foreground">
+            {result}
+          </span>
+        ) : null}
+      </span>
+    </ContentButton>
+  );
+  return (
+    <li className="min-w-0">
+      <div className={cn("relative", action && "flex items-center gap-1")}>
+        <SharedTooltipTrigger
+          label={tooltip}
+          render={
+            disabled && host ? (
+              <div className="min-w-0 flex-1" tabIndex={0} aria-label={tooltip}>
+                {control}
+              </div>
+            ) : (
+              control
+            )
+          }
+        />
         {action}
         {folded === null ? null : (
           <Button
@@ -218,36 +256,31 @@ function OverviewTaskRow({
 
 function OverviewLocalTaskRow({
   thread,
-  ownerEnvironmentId,
   stateLabel,
   nowMs,
   onOpen,
 }: {
   readonly thread: EnvironmentThreadShell;
-  readonly ownerEnvironmentId: ScopedThreadRef["environmentId"];
   readonly stateLabel?: string | undefined;
   readonly nowMs: number;
   readonly onOpen: (threadRef: ScopedThreadRef) => void;
 }) {
-  const messages = useMessages();
-  const status = captainThreadTaskStatus(thread);
-  const driver = useProviderInstanceDriver(thread.environmentId, thread.providerInstanceId);
+  const status =
+    thread.runtime?.status === "queued" ? "scheduled" : captainThreadTaskStatus(thread);
   const model = useSoloModel({
     environmentId: thread.environmentId,
     instanceId: thread.modelSelection?.instanceId ?? thread.providerInstanceId,
     modelSelection: thread.modelSelection,
   });
-  const remote = thread.environmentId !== ownerEnvironmentId;
-  const machine = useEnvironment(remote ? thread.environmentId : null)?.label;
   return (
     <OverviewTaskRow
       status={status}
-      driver={driver}
+      {...model}
       title={thread.title}
-      machine={machine}
-      model={model}
+      environmentId={thread.environmentId}
       stateLabel={stateLabel}
-      elapsed={elapsedAt(captainTaskActivityMs({ status, thread }), nowMs, messages)}
+      activityMs={captainTaskActivityMs({ status, thread })}
+      nowMs={nowMs}
       detail={captainTaskDetail({ status, thread })}
       onOpen={() => onOpen({ environmentId: thread.environmentId, threadId: thread.id })}
     />
@@ -266,7 +299,6 @@ function OverviewRemoteSubagentRow({
   readonly nowMs: number;
 }) {
   const gt = useGT();
-  const messages = useMessages();
   const child = task.remoteChild;
   const title = task.title ?? child?.title ?? child?.label ?? gt`Subagent`;
   const opener = useLinkedThreadOpener(parent, child, title);
@@ -276,18 +308,19 @@ function OverviewRemoteSubagentRow({
     model: task.executedModel ?? task.model,
     modelSelection: task.modelSelection,
   });
-  const machine = useEnvironment(child?.environmentId ?? null)?.label ?? child?.label;
   if (!child) return null;
   const status = captainSubagentTaskStatus(task);
   return (
     <OverviewTaskRow
-      status={status}
+      status={stateLabel ? "scheduled" : status}
+      {...model}
       driver={task.driver}
       title={title}
-      machine={machine}
-      model={model}
+      environmentId={child.environmentId}
+      machine={child.label}
       stateLabel={stateLabel}
-      elapsed={elapsedAt(captainTaskActivityMs({ status, subagent: task }), nowMs, messages)}
+      activityMs={captainTaskActivityMs({ status, subagent: task })}
+      nowMs={nowMs}
       detail={captainTaskDetail({ status, subagent: task })}
       disabled={opener === null}
       onOpen={() => opener?.open("primary")}
@@ -534,8 +567,16 @@ function OverviewAssignmentRow({
       : { environmentId: assignment.environmentId, threadId, label: title },
     title,
   );
-  const machine = useEnvironment(local ? null : assignment.environmentId)?.label;
+  const thread = useQuietThreadShell(
+    threadId === null ? null : { environmentId: assignment.environmentId, threadId },
+  );
+  const model = useSoloModel({
+    environmentId: assignment.environmentId,
+    instanceId: thread?.modelSelection?.instanceId ?? thread?.providerInstanceId,
+    modelSelection: thread?.modelSelection,
+  });
   const state = captainAssignmentState(assignment);
+  const status = captainAssignmentTaskStatus(state);
   return (
     <OverviewTaskRow
       action={
@@ -543,13 +584,16 @@ function OverviewAssignmentRow({
           <CaptainPeerHandoffClearAction assignment={assignment} />
         ) : null
       }
-      status={captainAssignmentTaskStatus(state)}
-      driver={null}
+      status={status}
+      {...model}
       stateLabel={state === "completed" ? undefined : captainAssignmentStateLabel(state, messages)}
       detail={null}
       title={title}
-      machine={machine}
-      elapsed={elapsedAt(Date.parse(assignment.updatedAt) || nowMs, nowMs, messages)}
+      environmentId={assignment.environmentId}
+      activityMs={
+        captainTaskActivityMs({ status, thread }) || Date.parse(assignment.updatedAt) || 0
+      }
+      nowMs={nowMs}
       disabled={threadId === null || (!local && opener === null)}
       onOpen={() => {
         if (threadId === null) return;
@@ -595,7 +639,6 @@ export function OverviewWorkRow({
   return "thread" in task ? (
     <OverviewLocalTaskRow
       thread={task.thread}
-      ownerEnvironmentId={parent.environmentId}
       stateLabel={stateLabel}
       nowMs={nowMs}
       onOpen={onOpenThread}

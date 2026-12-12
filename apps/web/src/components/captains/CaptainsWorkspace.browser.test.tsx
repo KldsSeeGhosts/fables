@@ -1,3 +1,4 @@
+import "~/index.css";
 import {
   CaptainId,
   CaptainMemoryId,
@@ -143,9 +144,21 @@ const fixture = vi.hoisted(() => ({
 vi.mock(import("../../hooks/useNowMinute"), () => ({
   useNowMinute: () => "2026-11-25T11:00",
 }));
+vi.mock(import("../../hooks/useDeadline"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useNowAfter: () => Date.parse("2026-11-25T11:00:00Z"),
+}));
 const openLinked = vi.hoisted(() => vi.fn());
 vi.mock(import("../../state/environments"), async (importOriginal) => ({
   ...(await importOriginal()),
+  useEnvironment: ((id: string | null) =>
+    id === environmentId
+      ? {
+          connection: { phase: "connected" },
+          label: "Build team's Mac Studio",
+          serverConfig: { environment: { platform: { os: "darwin", machine: "mac-studio" } } },
+        }
+      : null) as typeof import("../../state/environments").useEnvironment,
   useConnectedEnvironmentIds: () => (fixture.connected ? [environmentId, studio] : [studio]),
 }));
 vi.mock(import("../../hooks/useDuetNavigation"), () => ({
@@ -697,7 +710,7 @@ it("counts Duets working and tasks running once, keeps accepted work waiting and
   });
   await activate(screen.getByRole("button", { name: /^Remote build/ }));
   expect(openLinked).toHaveBeenLastCalledWith("primary");
-  await expect.element(screen.getByText("Windows box")).toBeVisible();
+  await expect.element(screen.getByRole("img", { name: "Windows box" })).toBeVisible();
   await activate(screen.getByRole("button", { name: "Open Comfy, 3 running" }));
   expect(openThread).toHaveBeenLastCalledWith({
     environmentId,
@@ -937,8 +950,16 @@ it("names each Solo's model and folds its open progress behind the row's own con
   const ye = duet("Ye");
   using _fixture = useFixture([ye], new Map());
   fixture.shells = [
-    runningChild(ye, "Ship the release", { branch: "ksg/overview-solo-details" }),
-    runningChild(ye, "Quiet solo"),
+    runningChild(ye, "Ship the release", {
+      branch: "ksg/overview-solo-details",
+      updatedAt: "2026-11-25T10:58:00.000Z",
+      modelSelection: {
+        instanceId: primaryShell.providerInstanceId,
+        model: "gpt-5.4",
+        options: [{ id: "reasoningEffort", value: "high" }],
+      },
+    }),
+    runningChild(ye, "Quiet solo", { updatedAt: "2026-11-25T10:58:00.001Z" }),
   ];
   await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
 
@@ -948,6 +969,18 @@ it("names each Solo's model and folds its open progress behind the row's own con
   await expect.element(screen.getByText("ksg/overview-solo-details")).not.toBeInTheDocument();
 
   const row = screen.getByRole("button", { name: /^Ship the release/ });
+  const icon = row.getByRole("img", { name: "Build team's Mac Studio" });
+  await expect.element(icon).toBeVisible();
+  await expect.element(row.getByText("high")).toBeVisible();
+  const status = row.getByText("Working 2m").element().getBoundingClientRect();
+  const bounds = icon.element().getBoundingClientRect();
+  expect(bounds.right).toBeCloseTo(status.right, 0);
+  expect(bounds.top).toBeGreaterThanOrEqual(status.bottom);
+  await expect
+    .element(
+      screen.getByRole("button", { name: /^Quiet solo/ }).getByText("Working", { exact: true }),
+    )
+    .toBeVisible();
   const show = screen.getByRole("button", { name: "Show details for Ship the release" });
   await expect.element(show).toHaveAttribute("aria-expanded", "false");
 
@@ -998,10 +1031,16 @@ it("names a linked Solo's machine and stays silent about a model nothing reports
   await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
 
   await expect.element(screen.getByText("Claude Sonnet 4.5")).toBeVisible();
-  await expect.element(screen.getByText("Windows box").first()).toBeVisible();
+  await expect.element(screen.getByRole("img", { name: "Windows box" }).first()).toBeVisible();
   const silent = screen.getByRole("button", { name: /^Silent build/ });
   await expect.element(silent).toBeVisible();
   expect(silent.element().textContent).not.toContain("Not reported");
+  await silent.hover();
+  await vi.waitFor(() =>
+    expect(window.document.querySelector('[data-slot="tooltip-popup"]')?.textContent).toContain(
+      "Windows box",
+    ),
+  );
 
   const fold = screen.getByRole("button", { name: "Show details for Remote build" });
   await activate(fold);
@@ -1051,6 +1090,11 @@ it("opens a Duet and its task by keyboard and by click", async () => {
 });
 
 it("keeps every Duet and its open tasks in a laptop pane, in both themes, and stacks on a phone", async () => {
+  const { innerWidth, innerHeight } = window;
+  await page.viewport(1100, 850);
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(innerWidth, innerHeight),
+  };
   const crew = [
     duet("Ye"),
     duet("Caelestia"),
@@ -1084,8 +1128,17 @@ it("keeps every Duet and its open tasks in a laptop pane, in both themes, and st
       hasPendingApprovals: false,
       pendingRequestId: null,
     })),
-    runningChild(ye!, "Stop sidebar dragging during Duet customization"),
-    runningChild(mado!, "Integrate and verify the Mado desktop scene"),
+    runningChild(ye!, "Stop sidebar dragging during Duet customization", {
+      updatedAt: "2026-11-25T10:58:00.000Z",
+      modelSelection: {
+        instanceId: primaryShell.providerInstanceId,
+        model: "gpt-5.4",
+        options: [{ id: "reasoningEffort", value: "high" }],
+      },
+    }),
+    runningChild(mado!, "Integrate and verify the Mado desktop scene", {
+      updatedAt: "2026-11-25T10:59:00.000Z",
+    }),
     ...[1, 2, 3, 4, 5].map((index) =>
       runningChild(caelestia!, `Caelestia task ${index} with a long descriptive title`),
     ),
@@ -1098,6 +1151,9 @@ it("keeps every Duet and its open tasks in a laptop pane, in both themes, and st
     const cards = [
       ...scroller.querySelectorAll("[data-duet-overview-group], [data-duet-overview-idle]"),
     ];
+    for (const row of scroller.querySelectorAll("[data-duet-overview-task-row]")) {
+      expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+    }
     const top = scroller.getBoundingClientRect().top;
     return {
       cards: cards.length,

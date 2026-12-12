@@ -1073,6 +1073,22 @@ function setupDuetSolos() {
   return { captainProjection, remoteTask, renderSolos, openHistory, captainThreadId, at };
 }
 
+it("adds the Working duration at the Solo's own two-minute boundary", async () => {
+  using _timers = fakeTimers();
+  const { captainProjection, remoteTask, renderSolos } = setupDuetSolos();
+  state.projection = {
+    ...captainProjection,
+    subagents: [remoteTask("build", "Build", "running", "2026-11-24T11:58:30.000Z", null)],
+  };
+  await using profile = await render(renderSolos(), { router: "/environment/captain:duet:0" });
+  const status = profile.container.querySelector("[data-duet-solo-status-text]");
+  expect(status?.textContent).toBe("Working");
+  await act(() => vi.advanceTimersByTime(29_999));
+  expect(status?.textContent).toBe("Working");
+  await act(() => vi.advanceTimersByTime(1));
+  expect(status?.textContent).toBe("Working 2m");
+});
+
 it("shows the execution host and saved effort for local and disconnected Solos in a narrow panel", async () => {
   using _timers = fakeTimers();
   const { captainProjection, remoteTask, renderSolos } = setupDuetSolos();
@@ -1156,7 +1172,15 @@ it("shows the execution host and saved effort for local and disconnected Solos i
     ["Run tests", "6.3 Astra", "high", "Remote VM"],
   ] as const) {
     const row = profile.getByRole("button", { name: new RegExp(title) });
-    await expect.element(row.getByRole("img", { name: machine })).toBeVisible();
+    const icon = row.getByRole("img", { name: machine });
+    await expect.element(icon).toBeVisible();
+    const bounds = icon.element().getBoundingClientRect();
+    const status = row.getByText("Working 2m").element().getBoundingClientRect();
+    expect(bounds.right).toBeCloseTo(status.right, 0);
+    expect(bounds.top).toBeGreaterThanOrEqual(status.bottom);
+    expect(bounds.left).toBeGreaterThan(
+      row.getByText(effort, { exact: true }).element().getBoundingClientRect().right,
+    );
     expect(row.element().textContent).not.toContain(machine);
     expect(row.element().getAttribute("aria-label")).toContain(machine);
     for (const text of [model, effort]) {

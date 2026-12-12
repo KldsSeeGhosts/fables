@@ -50,6 +50,18 @@ export function formatSoloDuration(ms: number, resolve: M = mFallback): string {
   );
 }
 
+// The shared minute tick is wall-clock aligned. Wake at the Solo's own minute boundary too.
+export function soloWorkingDeadline(startMs: number, minuteMs: number): number | null {
+  if (startMs <= 0) return null;
+  const completed = Math.floor((minuteMs - startMs) / 60_000);
+  return startMs + Math.max(2, completed + 1) * 60_000;
+}
+
+export function formatSoloWorkingTime(startMs: number, nowMs: number, resolve: M = mFallback) {
+  const elapsed = nowMs - startMs;
+  return startMs > 0 && elapsed >= 120_000 ? formatSoloDuration(elapsed, resolve) : null;
+}
+
 export interface SoloTimeInput {
   readonly status: CaptainTaskStatus | undefined;
   /** When a working Solo started, or when one waiting on the user last changed. */
