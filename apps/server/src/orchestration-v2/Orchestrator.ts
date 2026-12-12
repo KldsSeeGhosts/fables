@@ -8605,7 +8605,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: schemaProblem,
       });
     }
-    const output = outputSchema === undefined ? {} : { outputSchema };
+    const placementSource = continuedRunId ?? command.delegatedCompletion?.parentRunId;
+    const soloLoadBalancingWeights = isCaptainThreadId(command.threadId)
+      ? (command.soloLoadBalancingWeights ??
+        (placementSource === undefined
+          ? undefined
+          : projection.runs.find((run) => run.id === placementSource)?.soloLoadBalancingWeights))
+      : undefined;
+    const runOptions = {
+      ...(outputSchema === undefined ? {} : { outputSchema }),
+      ...(soloLoadBalancingWeights === undefined ? {} : { soloLoadBalancingWeights }),
+    };
     if (
       (freshContext || command.outputSchema !== undefined) &&
       (dispatchMode.type === "steer_active" || dispatchMode.type === "restart_active")
@@ -9226,7 +9236,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           : { usageLimitContinuationOfRunId: command.usageLimitContinuationOfRunId }),
         ...(continuedTaskId === undefined ? {} : { delegatedTaskId: continuedTaskId }),
         ...(freshContext ? { freshContext: true } : {}),
-        ...output,
+        ...runOptions,
       };
       const attempt: OrchestrationV2RunAttempt = {
         id: attemptId,
@@ -9658,7 +9668,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(continuedTaskId === undefined ? {} : { delegatedTaskId: continuedTaskId }),
         ...wakeWorkStartedAt(projection, command),
         ...(freshContext ? { freshContext: true } : {}),
-        ...output,
+        ...runOptions,
       };
       const attempt: OrchestrationV2RunAttempt = {
         id: attemptId,
@@ -10511,7 +10521,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         : { usageLimitContinuationOfRunId: command.usageLimitContinuationOfRunId }),
       ...(continuedTaskId === undefined ? {} : { delegatedTaskId: continuedTaskId }),
       ...wakeWorkStartedAt(projection, command),
-      ...output,
+      ...runOptions,
     };
     const attempt: OrchestrationV2RunAttempt = {
       id: attemptId,

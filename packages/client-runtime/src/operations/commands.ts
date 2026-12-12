@@ -218,6 +218,7 @@ interface StartThreadBootstrap {
 }
 
 export interface StartThreadTurnInput extends ThreadCommandInput {
+  readonly soloLoadBalancingWeights?: Readonly<Record<string, number>>;
   readonly manualContinuationOfRunId?: RunId;
   readonly retryOfRunId?: RunId;
   readonly message: {
@@ -943,10 +944,15 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
   }
 
   const requestedMode = input.dispatchMode ?? "auto";
+  const soloPlacement =
+    input.soloLoadBalancingWeights === undefined
+      ? {}
+      : { soloLoadBalancingWeights: input.soloLoadBalancingWeights };
   if (requestedMode === "start") {
     return yield* dispatchMessage(
       {
         type: "message.dispatch",
+        ...soloPlacement,
         commandId,
         createdBy: "user",
         creationSource: input.creationSource ?? "web",
@@ -987,6 +993,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
   return yield* dispatchMessage(
     {
       type: "message.dispatch",
+      ...soloPlacement,
       commandId,
       createdBy: "user",
       creationSource: input.creationSource ?? "web",

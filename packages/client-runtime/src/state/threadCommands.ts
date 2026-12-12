@@ -1,10 +1,12 @@
 import { CommandId, type ModelSelection, type RunId, type ThreadId } from "@t3tools/contracts";
+import type { ClientSettings } from "@t3tools/contracts/settings";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import {
   ORCHESTRATION_V2_WS_METHODS,
+  isCaptainThreadId,
   WS_METHODS,
   type OrchestrationV2Command,
   type EnvironmentId,
@@ -32,6 +34,7 @@ import {
 import { waitForTitleRegenerationOutcome } from "./threadTitleRegeneration.ts";
 import {
   type InterruptThreadTurnInput,
+  type StartThreadTurnInput,
   type UpdateThreadMetadataInput,
   archiveThread,
   closeGuestShare,
@@ -144,6 +147,7 @@ export function createThreadEnvironmentAtoms<R, E>(
   commandHistoryAtom: (
     environmentId: EnvironmentId,
   ) => Atom.Atom<EnvironmentShellState["commandHistory"]>,
+  loadBalancing?: () => Pick<ClientSettings, "loadBalancingEnabled" | "loadBalancingWeights">,
 ) {
   const scheduler = createAtomCommandScheduler();
   const concurrency = {
@@ -475,7 +479,14 @@ export function createThreadEnvironmentAtoms<R, E>(
     }),
     startTurn: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:start-turn",
-      execute: startThreadTurn,
+      execute: (input: StartThreadTurnInput) => {
+        const settings = isCaptainThreadId(input.threadId) ? loadBalancing?.() : undefined;
+        return startThreadTurn(
+          settings?.loadBalancingEnabled
+            ? { ...input, soloLoadBalancingWeights: settings.loadBalancingWeights }
+            : input,
+        );
+      },
       scheduler,
       concurrency,
     }),
