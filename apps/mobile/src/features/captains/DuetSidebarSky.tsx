@@ -8,6 +8,7 @@ import { StyleSheet, View, type ViewStyle } from "react-native";
 import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
 
+import { FablesSky, useFablesSky } from "../fables-sky/FablesSky";
 import { useRepeatingStatusProgress, useStatusMotionAllowed } from "../../lib/status-motion";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import {
@@ -33,6 +34,10 @@ export const DuetColumnSkyContext = createContext(false);
 
 /** The Duet home's night sky, over the whole surface from its top controls to its footer. */
 export function DuetSidebarSky(props: { readonly visible: boolean }) {
+  return useFablesSky() ? <FablesSky layer="sidebar" /> : <ChorusSidebarSky {...props} />;
+}
+
+function ChorusSidebarSky(props: { readonly visible: boolean }) {
   const { themeAppearance } = useAppearancePreferences();
   const tokens = useDuetTokens();
   const { color } = chorusSkyColors(themeAppearance);

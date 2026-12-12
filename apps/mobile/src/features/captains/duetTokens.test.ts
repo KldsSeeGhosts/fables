@@ -16,15 +16,17 @@ describe("duetTokens", () => {
         getMobileThemeRuntimeVariables("ksg-salon", "light", "ios"),
       ),
     ).toMatchObject({
-      background: "#f8f8f6",
-      card: "#efeee9",
-      cardHover: "#e9e8e3",
-      cardActive: "#e5e4df",
-      userBubble: "#ba5936",
-      needsInputText: "#86621f",
+      background: "#f6f6fc",
+      card: "#eeedf8",
+      cardHover: "#e8e6f6",
+      cardActive: "#e2def7",
+      bubble: "#ecebf6",
+      userBubble: "#dfd9fa",
+      // The palette's #86621f darkens to hold 4.5:1 on the cooler row and card surfaces.
+      needsInputText: "#815e1e",
       ready: "#1e7d2c",
-      working: "#d97757",
-      workingText: "#a9502f",
+      working: "#6c5fe0",
+      workingText: "#5345c0",
     });
     expect(
       resolveDuetTokens(
@@ -33,14 +35,16 @@ describe("duetTokens", () => {
         getMobileThemeRuntimeVariables("ksg-salon", "dark", "ios"),
       ),
     ).toMatchObject({
-      background: "#0b0b0b",
-      card: "#262626",
-      cardHover: "#2e2e2e",
-      cardActive: "#333333",
-      userBubble: "#562412",
+      background: "#07071a",
+      card: "#141231",
+      cardHover: "#1a1840",
+      cardActive: "#231f52",
+      bubble: "#121029",
+      userBubble: "#2a2463",
+      needsInputText: "#e3b866",
       ready: "#57b565",
-      working: "#d97757",
-      workingText: "#e8957a",
+      working: "#a99fff",
+      workingText: "#c3bcff",
     });
   });
 
@@ -71,8 +75,8 @@ describe("duetTokens", () => {
       const tokens = resolveDuetTokens("ksg-salon", appearance, variables);
       expect(tokens.background).toBe(colors.canvas);
       expect(tokens.foreground).toBe(colors.text);
-      expect(tokens.bubble).toBe(colors.messageSurface);
       expect(tokens.row).toBe(colors.sidebarRowSelected);
+      expect(tokens.userBubble).not.toBe(colors.accent);
     }
   });
 

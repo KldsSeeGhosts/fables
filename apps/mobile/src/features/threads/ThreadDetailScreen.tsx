@@ -273,6 +273,7 @@ import { resolveThreadToolCallVisibility } from "@t3tools/client-runtime/tool-ca
 import { resolveThreadFeedSubmissionAnchor } from "./thread-feed-scroll-position";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
+import { FablesSky, useFablesSky } from "../fables-sky/FablesSky";
 import type { OrchestrationV2ProviderSession } from "@t3tools/contracts";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 
@@ -626,6 +627,7 @@ function ThreadDetailBody(
   const [screenWidth, setScreenWidth] = useState<number | null>(null);
   const settledPaneWidth = useWorkspaceSettledContentWidth();
   const navigationHeaderHeight = useBarOverlap();
+  const fablesSky = useFablesSky();
   const columnMetrics = useNativeColumnLayoutMetrics();
   const expandedHeaderOverlap = useExpandedBarOverlap(
     navigationHeaderHeight,
@@ -1829,6 +1831,9 @@ function ThreadDetailBody(
 
   return (
     <View className="flex-1" onLayout={handleScreenLayout}>
+      {fablesSky ? (
+        <FablesSky layer={props.draftMode ? "hero" : "thread"} topInset={navigationHeaderHeight} />
+      ) : null}
       {props.Header ? <props.Header /> : null}
       <ThreadViewEffects threadRef={props.selectedThreadDetailRef} />
       {!usesNativeWorkspaceColumns ? (
@@ -1851,14 +1856,16 @@ function ThreadDetailBody(
           onTouchEnd={handleFeedTouchEnd}
           onTouchCancel={handleFeedTouchCancel}
         >
-          <View
-            pointerEvents="none"
-            className={
-              Platform.OS === "android"
-                ? "absolute inset-0 bg-thread-canvas"
-                : "absolute inset-0 bg-screen"
-            }
-          />
+          {fablesSky ? null : (
+            <View
+              pointerEvents="none"
+              className={
+                Platform.OS === "android"
+                  ? "absolute inset-0 bg-thread-canvas"
+                  : "absolute inset-0 bg-screen"
+              }
+            />
+          )}
           <RenderErrorBoundary
             key={selectedThreadKey}
             resetKeys={[props.threadCwd]}

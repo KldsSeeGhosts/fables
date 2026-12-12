@@ -1,0 +1,246 @@
+import { useId, useRef, useState, useSyncExternalStore, type ComponentRef } from "react";
+import {
+  AccessibilityInfo,
+  Image,
+  Platform,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import Svg, { Defs, LinearGradient, Pattern, Rect, Stop } from "react-native-svg";
+
+import { flattenThemeColor, themeColorWithAlpha } from "../../lib/mobileTheme";
+import { useDuetTokens } from "../captains/useDuetTokens";
+import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import {
+  FABLES_SKY_INK,
+  FABLES_SKY_THEME_ID,
+  fablesBubbleRim,
+  fablesRowRim,
+  fablesSkyGeometry,
+  fablesSkyVeil,
+  type FablesSkyLayer,
+} from "./fablesSkyTheme";
+
+// Resolved on render, so only a mounted Fables sky loads the art.
+function skyArt(appearance: "light" | "dark") {
+  return appearance === "dark"
+    ? require("../../../assets/fables-sky/sky-dark.png")
+    : require("../../../assets/fables-sky/sky-light.png");
+}
+
+/** How far the hero's veil and the header's band fade out into the bare sky. */
+const FADE = 48;
+
+export function useFablesSky(): boolean {
+  return useAppearancePreferences().themeId === FABLES_SKY_THEME_ID;
+}
+
+/** The selected Duet row's rim under Fables, or null for every other theme. */
+export function useFablesRowRim(): string | null {
+  const { themeId, themeAppearance } = useAppearancePreferences();
+  return themeId === FABLES_SKY_THEME_ID ? fablesRowRim(themeAppearance) : null;
+}
+
+/** The user bubble's soft lavender edge under Fables, or null for every other theme. */
+export function useFablesBubbleRim(): string | null {
+  const { themeId, themeAppearance } = useAppearancePreferences();
+  return themeId === FABLES_SKY_THEME_ID ? fablesBubbleRim(themeAppearance) : null;
+}
+
+const boostSettings = new Map<string, boolean>();
+let boosted = false;
+const boostListeners = new Set<() => void>();
+
+function setBoostSetting(name: string, enabled: boolean) {
+  boostSettings.set(name, enabled);
+  const next = [...boostSettings.values()].some(Boolean);
+  if (next === boosted) return;
+  boosted = next;
+  for (const listener of boostListeners) listener();
+}
+
+let boostSubscriptions: ReadonlyArray<{ remove(): void }> = [];
+
+function subscribeBoost(listener: () => void) {
+  boostListeners.add(listener);
+  if (boostListeners.size === 1) {
+    const events =
+      Platform.OS === "ios"
+        ? (["reduceTransparencyChanged", "darkerSystemColorsChanged"] as const)
+        : (["highTextContrastChanged"] as const);
+    boostSubscriptions = events.map((name) =>
+      AccessibilityInfo.addEventListener(name, (enabled) => setBoostSetting(name, enabled)),
+    );
+    const queries: ReadonlyArray<readonly [string, Promise<boolean>]> =
+      Platform.OS === "ios"
+        ? [
+            ["reduceTransparencyChanged", AccessibilityInfo.isReduceTransparencyEnabled()],
+            ["darkerSystemColorsChanged", AccessibilityInfo.isDarkerSystemColorsEnabled()],
+          ]
+        : [["highTextContrastChanged", AccessibilityInfo.isHighTextContrastEnabled()]];
+    for (const [name, query] of queries) {
+      void query.then((enabled) => setBoostSetting(name, enabled)).catch(() => undefined);
+    }
+  }
+  return () => {
+    boostListeners.delete(listener);
+    if (boostListeners.size > 0) return;
+    for (const subscription of boostSubscriptions) subscription.remove();
+    boostSubscriptions = [];
+  };
+}
+
+/** Reduced transparency and increased contrast deepen every veil, as on web. */
+function useFablesSkyBoosted(): boolean {
+  return useSyncExternalStore(
+    subscribeBoost,
+    () => boosted,
+    () => false,
+  );
+}
+
+/**
+ * Fables' dithered aurora: the Nyx art pinned to the window's bottom-right, so a sidebar and a
+ * chat column beside it read as one sky, with a grid in the sky's ink that turns its scaled
+ * pixels into LED dots, under a veil of the surface colour. Everything here is static, so a
+ * scroll above it never repaints it.
+ */
+export function FablesSky(props: {
+  readonly layer: FablesSkyLayer;
+  /** For `hero`: the header's height, which keeps a band of veil behind its controls. */
+  readonly topInset?: number;
+}) {
+  const { themeAppearance, themeVariables } = useAppearancePreferences();
+  const tokens = useDuetTokens();
+  const window = useWindowDimensions();
+  const boosted = useFablesSkyBoosted();
+  const patternId = `fables-sky-${useId().replace(/[^A-Za-z0-9_-]/g, "-")}`;
+  const ref = useRef<ComponentRef<typeof View>>(null);
+  const [origin, setOrigin] = useState<{ readonly x: number; readonly y: number } | null>(null);
+  const geometry = fablesSkyGeometry(window);
+  const ink = FABLES_SKY_INK[themeAppearance];
+  const surface =
+    props.layer === "sidebar"
+      ? flattenThemeColor(tokens.sidebar, tokens.background)
+      : themeVariables["--color-screen"];
+  const veilOpacity = fablesSkyVeil(props.layer, themeAppearance, boosted);
+  const veil = themeColorWithAlpha(surface, veilOpacity);
+  const left = origin === null ? 0 : window.width - geometry.width - origin.x;
+  const top = origin === null ? 0 : window.height - geometry.height - origin.y;
+  return (
+    <View
+      // A fold, unfold or rotation remounts the sky so it measures where it now sits.
+      key={`${window.width}x${window.height}`}
+      ref={ref}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, { overflow: "hidden", backgroundColor: ink }]}
+      onLayout={() =>
+        ref.current?.measureInWindow((x, y) =>
+          setOrigin((old) => (old?.x === x && old.y === y ? old : { x, y })),
+        )
+      }
+    >
+      {origin === null ? null : (
+        <>
+          <Image
+            source={skyArt(themeAppearance)}
+            fadeDuration={0}
+            resizeMode="stretch"
+            style={{
+              position: "absolute",
+              left,
+              top,
+              width: geometry.width,
+              height: geometry.height,
+            }}
+          />
+          <Svg style={StyleSheet.absoluteFill}>
+            <Defs>
+              <Pattern
+                id={patternId}
+                patternUnits="userSpaceOnUse"
+                x={left}
+                y={top}
+                width={geometry.dot}
+                height={geometry.dot}
+              >
+                <Rect width={geometry.line} height={geometry.dot} fill={ink} />
+                <Rect
+                  y={geometry.dot - geometry.line}
+                  width={geometry.dot}
+                  height={geometry.line}
+                  fill={ink}
+                />
+              </Pattern>
+            </Defs>
+            <Rect width="100%" height="100%" fill={`url(#${patternId})`} />
+          </Svg>
+        </>
+      )}
+      {props.layer === "hero" ? (
+        <View style={{ height: (props.topInset ?? 0) + FADE }}>
+          <View style={{ flex: 1, backgroundColor: veil }} />
+          <VeilFade color={surface} opacity={veilOpacity} height={FADE} direction="out" />
+        </View>
+      ) : (
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: veil }]} />
+      )}
+    </View>
+  );
+}
+
+/**
+ * A new chat leaves the sky bare except behind its greeting, where this band holds the
+ * greeting and its controls at 4.5:1. Render it first inside the hero.
+ */
+export function FablesHeroVeil() {
+  const { themeAppearance, themeId, themeVariables } = useAppearancePreferences();
+  const window = useWindowDimensions();
+  const boosted = useFablesSkyBoosted();
+  if (themeId !== FABLES_SKY_THEME_ID) return null;
+  const surface = themeVariables["--color-screen"];
+  const opacity = fablesSkyVeil("hero", themeAppearance, boosted);
+  const veil = themeColorWithAlpha(surface, opacity);
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        top: -FADE,
+        bottom: -FADE,
+        left: -window.width,
+        right: -window.width,
+      }}
+    >
+      <VeilFade color={surface} opacity={opacity} height={FADE} direction="in" />
+      <View style={{ flex: 1, backgroundColor: veil }} />
+      <VeilFade color={surface} opacity={opacity} height={FADE} direction="out" />
+    </View>
+  );
+}
+
+function VeilFade(props: {
+  readonly color: string;
+  readonly opacity: number;
+  readonly height: number;
+  readonly direction: "in" | "out";
+}) {
+  const id = `fables-veil-${useId().replace(/[^A-Za-z0-9_-]/g, "-")}`;
+  const [from, to] = props.direction === "in" ? [0, props.opacity] : [props.opacity, 0];
+  return (
+    <Svg width="100%" height={props.height}>
+      <Defs>
+        <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={props.color} stopOpacity={from} />
+          <Stop offset="1" stopColor={props.color} stopOpacity={to} />
+        </LinearGradient>
+      </Defs>
+      <Rect width="100%" height="100%" fill={`url(#${id})`} />
+    </Svg>
+  );
+}

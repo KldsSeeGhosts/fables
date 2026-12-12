@@ -48,6 +48,7 @@ import type { DuetNeedsYouEntry } from "./duetNavigation";
 import { useOpenDuetNeedsYouEntry } from "./DuetNeedsYouSection";
 import { duetHomeListHorizontalPadding } from "./duetShell";
 import type { DuetTokens } from "./duetTokens";
+import { useFablesRowRim } from "../fables-sky/FablesSky";
 import { useDuetSkyTokens } from "./useDuetTokens";
 
 export interface DuetHomeRow {
@@ -198,6 +199,7 @@ function ChorusMedallion(props: {
   readonly onPress: () => void;
 }) {
   const { row, tokens } = props;
+  const rim = useFablesRowRim();
   const gt = useGT();
   const message = useMessages();
   const trailLabel = useTrailLabel();
@@ -273,6 +275,7 @@ function ChorusMedallion(props: {
         className="min-w-24 items-center gap-1.5 rounded-xl px-4 pb-2 pt-2.5"
         style={({ pressed }) => ({
           backgroundColor: props.selected || pressed ? tokens.row : undefined,
+          ...selectionRim(rim, props.selected),
         })}
       >
         <View>
@@ -358,6 +361,11 @@ const duetPreviewAtom = Atom.family((key: string) =>
   }).pipe(Atom.setIdleTTL(0)),
 );
 
+/** Fables rims the selected row; the border stays on, clear, so selecting never shifts it. */
+function selectionRim(rim: string | null, selected: boolean) {
+  return rim === null ? undefined : { borderWidth: 1, borderColor: selected ? rim : "transparent" };
+}
+
 function duetServerPreview(excerpt: string) {
   const cleaned = hideIncompleteTrailingLocalImageEmbed(excerpt);
   return cleaned === excerpt ? excerpt : markdownToPreview(cleaned);
@@ -378,6 +386,7 @@ function DuetChannelRow(props: {
   readonly onPress: () => void;
 }) {
   const { row, waiting, selected, tokens } = props;
+  const rim = useFablesRowRim();
   const { captain, activityUnknown } = row;
   const { environmentId } = row.environment;
   const scope = duetRowProjects(environmentId, captain, props.projects);
@@ -478,6 +487,7 @@ function DuetChannelRow(props: {
           className="mx-2 min-h-[62px] flex-row items-center gap-2.5 rounded-xl px-2 py-2"
           style={({ pressed }) => ({
             backgroundColor: selected || pressed ? tokens.row : undefined,
+            ...selectionRim(rim, selected),
           })}
         >
           <View>

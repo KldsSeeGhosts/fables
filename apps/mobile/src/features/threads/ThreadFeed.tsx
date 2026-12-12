@@ -1,3 +1,4 @@
+import { useFablesBubbleRim } from "../fables-sky/FablesSky";
 import {
   historyGapSeamsByRow,
   INITIAL_THREAD_HISTORY_AUTO_LOAD_STATE,
@@ -2175,6 +2176,7 @@ function renderFeedEntry(
     readonly replyActionSize: { readonly button: number; readonly icon: number };
     readonly screenColor: string;
     readonly userBubbleColor: string | import("react-native").ColorValue;
+    readonly userBubbleRim: string | null;
     readonly markdownStyles: MarkdownStyleSets;
     readonly reviewCommentColors: ReviewCommentColors;
     readonly reviewCommentBubbleWidth: number;
@@ -2717,6 +2719,9 @@ function renderFeedEntry(
               className="min-w-0 rounded-[22px]"
               style={{
                 backgroundColor: userBubbleColor,
+                ...(props.userBubbleRim === null
+                  ? null
+                  : { borderWidth: StyleSheet.hairlineWidth, borderColor: props.userBubbleRim }),
                 maxWidth: props.userBubbleUsesPercentWidth ? "85%" : props.userBubbleMaxWidth,
                 ...(presentation.attribution === null
                   ? {
@@ -3615,6 +3620,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const screenColor = theme["--color-screen"];
   const duetTokens = useDuetTokens();
   const userBubbleColor = duetTokens.userBubble;
+  const userBubbleRim = useFablesBubbleRim();
   const userBubbleUsesPercentWidth = duoColumns && !duetLayout;
   const openSkillInstructions = (path: string) => {
     void Haptics.selectionAsync();
@@ -4170,6 +4176,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     reviewCommentColors,
     themeAppearance,
     userBubbleColor,
+    userBubbleRim,
     duetLayout,
     viewportWidth,
     contentWidth,
@@ -5044,6 +5051,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             replyActionSize,
             screenColor,
             userBubbleColor,
+            userBubbleRim,
             markdownStyles,
             reviewCommentColors,
             reviewCommentBubbleWidth,
