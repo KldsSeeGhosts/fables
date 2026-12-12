@@ -5,66 +5,144 @@ import type {
 } from "@t3tools/contracts";
 
 export type DuetEmblem =
-  | "orb"
-  | "sunburst"
-  | "twin-arcs"
-  | "heart-wave"
-  | "terminal"
-  | "prism"
+  | "lantern"
+  | "comet"
+  | "twin-peaks"
+  | "bloom"
+  | "lit-window"
+  | "lighthouse"
   | "orbit"
   | "horizon"
   | "paper-boat"
   | "open-book"
-  | "moth";
+  | "moth"
+  | "telescope"
+  | "radio-tower"
+  | "campfire"
+  | "balloon"
+  | "rocket"
+  | "quill"
+  | "record"
+  | "die"
+  | "teacup"
+  | "owl"
+  | "cat"
+  | "palette"
+  | "tv"
+  | "mushroom"
+  | "firefly-jar"
+  | "whale"
+  | "cactus"
+  | "tent"
+  | "cottage"
+  | "key"
+  | "hourglass"
+  | "heart"
+  | "umbrella"
+  | "snow-globe"
+  | "gem"
+  | "headphones"
+  | "camera"
+  | "gamepad"
+  | "chess-knight"
+  | "sprout"
+  | "ramen"
+  | "torii"
+  | "koi"
+  | "anchor"
+  | "bell"
+  | "letter"
+  | "lightbulb"
+  | "ufo"
+  | "potion";
 
 export const DUET_EMBLEM_ORDER = [
-  "orb",
-  "sunburst",
-  "twin-arcs",
-  "heart-wave",
-  "terminal",
-  "prism",
+  "lantern",
+  "comet",
+  "twin-peaks",
+  "bloom",
+  "lit-window",
+  "lighthouse",
   "orbit",
   "horizon",
   "paper-boat",
   "open-book",
   "moth",
+  "telescope",
+  "radio-tower",
+  "campfire",
+  "balloon",
+  "rocket",
+  "quill",
+  "record",
+  "die",
+  "teacup",
+  "owl",
+  "cat",
+  "palette",
+  "tv",
+  "mushroom",
+  "firefly-jar",
+  "whale",
+  "cactus",
+  "tent",
+  "cottage",
+  "key",
+  "hourglass",
+  "heart",
+  "umbrella",
+  "snow-globe",
+  "gem",
+  "headphones",
+  "camera",
+  "gamepad",
+  "chess-knight",
+  "sprout",
+  "ramen",
+  "torii",
+  "koi",
+  "anchor",
+  "bell",
+  "letter",
+  "lightbulb",
+  "ufo",
+  "potion",
 ] as const satisfies ReadonlyArray<DuetEmblem>;
 
 // Legacy shapes keep their old emblem unless a new emblem claimed them as its stored shape.
 const emblemByStoredPreset = {
-  circle: "orb",
+  circle: "lantern",
   cloud: "moth",
-  diamond: "terminal",
-  sparkle: "sunburst",
-  clover: "twin-arcs",
-  pebble: "orb",
-  flower: "heart-wave",
+  diamond: "lit-window",
+  sparkle: "comet",
+  clover: "twin-peaks",
+  pebble: "lantern",
+  flower: "bloom",
   drop: "paper-boat",
   pill: "open-book",
-  triangle: "prism",
+  triangle: "lighthouse",
   pentagon: "horizon",
-  gear: "sunburst",
+  gear: "comet",
   hexagon: "orbit",
-  squircle: "terminal",
-  compass: "orb",
+  squircle: "lit-window",
+  compass: "lantern",
   mountain: "horizon",
-  terminal: "terminal",
+  terminal: "lit-window",
   flag: "orbit",
 } as const satisfies Record<CaptainAvatar["preset"], DuetEmblem>;
 
 export function captainEmblemOf(avatar: CaptainAvatar): DuetEmblem {
-  return emblemByStoredPreset[avatar.preset] ?? "orb";
+  return emblemByStoredPreset[avatar.preset] ?? "lantern";
 }
 
 export const DUET_PICKER: { emblems: Record<DuetEmblem, CaptainAvatarPickerShape> } = {
   emblems: {
-    orb: "circle",
-    sunburst: "sparkle",
-    "twin-arcs": "clover",
-    "heart-wave": "flower",
-    terminal: "diamond",
-    prism: "triangle",
+    lantern: "circle",
+    comet: "sparkle",
+    "twin-peaks": "clover",
+    bloom: "flower",
+    "lit-window": "diamond",
+    lighthouse: "triangle",
     orbit: "hexagon",
     horizon: "pentagon",
     "paper-boat": "drop",

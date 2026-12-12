@@ -9,21 +9,21 @@ import {
 } from "./captainPalette.ts";
 
 it("maps legacy presets onto Duet emblems", () => {
-  expect(captainEmblemOf({ preset: "compass", color: "violet" })).toBe("orb");
-  expect(captainEmblemOf({ preset: "squircle", color: "ink" })).toBe("terminal");
+  expect(captainEmblemOf({ preset: "compass", color: "violet" })).toBe("lantern");
+  expect(captainEmblemOf({ preset: "squircle", color: "ink" })).toBe("lit-window");
   expect(captainEmblemOf({ preset: "mountain", color: "amber" })).toBe("horizon");
-  expect(captainEmblemOf({ preset: "pebble", color: "gray" })).toBe("orb");
-  expect(captainEmblemOf({ preset: "gear", color: "gray" })).toBe("sunburst");
+  expect(captainEmblemOf({ preset: "pebble", color: "gray" })).toBe("lantern");
+  expect(captainEmblemOf({ preset: "gear", color: "gray" })).toBe("comet");
 });
 
 it("keeps the eight original picker shapes and stores new emblems in free ones", () => {
   expect(DUET_PICKER.emblems).toEqual({
-    orb: "circle",
-    sunburst: "sparkle",
-    "twin-arcs": "clover",
-    "heart-wave": "flower",
-    terminal: "diamond",
-    prism: "triangle",
+    lantern: "circle",
+    comet: "sparkle",
+    "twin-peaks": "clover",
+    bloom: "flower",
+    "lit-window": "diamond",
+    lighthouse: "triangle",
     orbit: "hexagon",
     horizon: "pentagon",
     "paper-boat": "drop",
@@ -38,8 +38,8 @@ it("keeps the eight original picker shapes and stores new emblems in free ones",
 it("writes one fixed colour and no palette", () => {
   const colors = new Set(DUET_EMBLEM_ORDER.map((emblem) => duetAvatar(emblem).color));
   expect(colors.size).toBe(1);
-  expect(duetAvatar("orb")).not.toHaveProperty("palette");
+  expect(duetAvatar("lantern")).not.toHaveProperty("palette");
   expect(normalizeCaptainAvatar({ preset: "flower", color: "green", palette: "sage" })).toEqual(
-    duetAvatar("heart-wave"),
+    duetAvatar("bloom"),
   );
 });

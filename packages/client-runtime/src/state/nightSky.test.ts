@@ -82,9 +82,9 @@ it("gates emblem signatures, smaller loops and the waiting spark by display size
 });
 
 it("gives the lighthouse, lantern and orbital moonlet distinct movement", () => {
-  expect(EMBLEM_MOTION.prism.signature["beam-right"]?.frames[0]).toEqual([0, { sx: 0 }]);
-  expect(EMBLEM_MOTION.prism.working["beam-left"]?.frames[2]).toEqual([0.5, { opacity: 1 }]);
-  expect(EMBLEM_MOTION.orb.stageSignature?.frames.map(([, pose]) => pose?.angle ?? 0)).toEqual([
+  expect(EMBLEM_MOTION.lighthouse.signature["beam-right"]?.frames[0]).toEqual([0, { sx: 0 }]);
+  expect(EMBLEM_MOTION.lighthouse.working["beam-left"]?.frames[2]).toEqual([0.5, { opacity: 1 }]);
+  expect(EMBLEM_MOTION.lantern.stageSignature?.frames.map(([, pose]) => pose?.angle ?? 0)).toEqual([
     7, -4.5, 2.2, -0.8, 0,
   ]);
   expect(
