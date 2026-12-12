@@ -140,6 +140,7 @@ function placementScore(
   load: Omit<SoloPreflight, "projectId">,
   elapsedMs: number,
   pending: number,
+  weight: number,
 ) {
   if (
     load.ageMs < 0 ||
@@ -152,7 +153,8 @@ function placementScore(
   const memory = load.availableMemoryBytes / load.totalMemoryBytes;
   if (load.cpuUtilization >= 0.95 || memory <= 0.05 || load.pressure === "severe") return 0;
   return (
-    (load.cpuCount *
+    (weight *
+      load.cpuCount *
       (1 - load.cpuUtilization) *
       Math.min(1, memory) *
       (load.pressure === "elevated" ? 0.5 : 1)) /
@@ -191,6 +193,7 @@ export class RemoteDelegation extends Context.Service<
       input: OrchestratorMcpDelegateTaskInput,
       placement: {
         readonly captain: Captain;
+        readonly weights: Readonly<Record<string, number>> | undefined;
         readonly projectId: ProjectId;
         readonly parentRunId: RunId;
         readonly parentNodeId: NodeId;
@@ -929,7 +932,23 @@ const make = Effect.gen(function* () {
             return { taskId: derive.delegatedTaskNode({ commandId }), remote: false };
           }
         }
-        const { local, localEligible, remote } = yield* restore(placement.prepare(localCommandId));
+        // A retry must consult both receipts even if the client has since switched balancing off.
+        const { weights } = placement;
+        const prepared = yield* restore(placement.prepare(localCommandId));
+        if (weights === undefined) return { taskId: yield* prepared.local, remote: false };
+        const weight = (id: EnvironmentId) => weights[id] ?? 50;
+        const { remote } = prepared;
+        const localEligible = prepared.localEligible && weight(hereId) > 0;
+        const local =
+          prepared.localEligible && !localEligible
+            ? Effect.fail(
+                new OrchestratorMcpFailure({
+                  code: "invalid_request",
+                  message:
+                    "No eligible linked host is available and this machine is set to Manual only. Choose a host explicitly.",
+                }),
+              )
+            : prepared.local;
         if (remote === undefined || links.disabled !== undefined || Option.isNone(captainStore))
           return { taskId: yield* local, remote: false };
         const candidates = yield* links.names().pipe(Effect.orElseSucceed(() => []));
@@ -994,7 +1013,7 @@ const make = Effect.gen(function* () {
                 candidates,
                 ({ environmentId }) =>
                   Effect.gen(function* () {
-                    if (environmentId === hereId) return null;
+                    if (environmentId === hereId || weight(environmentId) <= 0) return null;
                     const {
                       descriptor: { platform, alwaysOn },
                       link,
@@ -1051,7 +1070,12 @@ const make = Effect.gen(function* () {
             counts.set(reservation.environmentId, (counts.get(reservation.environmentId) ?? 0) + 1);
         }
         const score = (environmentId: EnvironmentId, load: Omit<SoloPreflight, "projectId">) =>
-          placementScore(load, now - probeStartedAt, counts.get(environmentId) ?? 0);
+          placementScore(
+            load,
+            now - probeStartedAt,
+            counts.get(environmentId) ?? 0,
+            weight(environmentId),
+          );
         const localScore = localLoad === null ? null : score(hereId, localLoad);
         // As in the draft balancer, a host that stays online (alwaysOn !== false)
         // beats a higher score from one that often leaves; within a tier the

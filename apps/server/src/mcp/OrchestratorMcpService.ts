@@ -4041,6 +4041,7 @@ const make = Effect.gen(function* () {
                 },
                 {
                   captain: scopedPlacement,
+                  weights: parentRun.soloLoadBalancingWeights,
                   projectId: delegatedProjectId,
                   parentRunId: parentRun.id,
                   parentNodeId,
