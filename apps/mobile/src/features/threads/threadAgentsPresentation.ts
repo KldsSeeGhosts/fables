@@ -114,7 +114,6 @@ export function resolveThreadAgentsPillSegment(
 export function duetDetailsForAgents(
   target: ScopedThreadRef,
   captain: Pick<Captain, "id"> | null,
-  focus: "profile" | "solos" = "solos",
 ): CaptainBriefParams | null {
   return captain === null
     ? null
@@ -122,7 +121,6 @@ export function duetDetailsForAgents(
         environmentId: target.environmentId,
         captainId: captain.id,
         conversationThreadId: target.threadId,
-        solosFirst: focus === "solos",
       };
 }
 
