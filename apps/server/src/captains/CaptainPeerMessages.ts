@@ -596,7 +596,10 @@ const make = Effect.gen(function* () {
     if (response._tag === "Failure") {
       const failure = response.failure;
       if (PeerMcpClient.PeerCallRefusal.is(failure) && failure.reason === "tool_error") {
-        return yield* new CaptainError({ code: "conflict", message: failure.message });
+        return yield* new CaptainError({
+          code: failure.code === "orchestration_error" ? "unavailable" : "conflict",
+          message: failure.message,
+        });
       }
       return yield* recipientUnavailable();
     }

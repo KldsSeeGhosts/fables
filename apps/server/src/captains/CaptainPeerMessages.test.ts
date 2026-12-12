@@ -651,6 +651,8 @@ it.effect(
       const offline = request(chorus, 1021);
       const lostReply = request(chorus, 1022);
       const unrecorded = request(chorus, 1023);
+      const startedRemote = request(chorus, 1024);
+      const cancelUnavailableRemote = request(chorus, 1025);
       const dismissCalls: Array<Record<string, unknown>> = [];
       const remoteLayer = makeLayer({
         call: (call) =>
@@ -665,6 +667,28 @@ it.effect(
               }
               if (call.arguments.id === unrecorded.id) {
                 return { receipt: null } as typeof call.success.Type;
+              }
+              if (call.arguments.id === startedRemote.id) {
+                return yield* Effect.fail(
+                  PeerMcpClient.PeerCallRefusal.fromFailure(
+                    {
+                      code: "invalid_request",
+                      message: "This handoff already started, so it was not cleared.",
+                    },
+                    "tool_error",
+                  ),
+                );
+              }
+              if (call.arguments.id === cancelUnavailableRemote.id) {
+                return yield* Effect.fail(
+                  PeerMcpClient.PeerCallRefusal.fromFailure(
+                    {
+                      code: "orchestration_error",
+                      message: "The queued handoff could not be cancelled. Try again.",
+                    },
+                    "tool_error",
+                  ),
+                );
               }
               return {
                 receipt: { id: call.arguments.id, status: "dismissed" },
@@ -697,7 +721,14 @@ it.effect(
         const store = yield* CaptainStore.CaptainStore;
         const service = yield* CaptainPeerMessages.CaptainPeerMessages;
         yield* store.save(fleet);
-        for (const handoff of [clear, offline, lostReply, unrecorded]) {
+        for (const handoff of [
+          clear,
+          offline,
+          lostReply,
+          unrecorded,
+          startedRemote,
+          cancelUnavailableRemote,
+        ]) {
           assert.equal(
             (yield* service.send({ ...handoff, environmentId: there }, actor)).status,
             "delivered",
@@ -728,6 +759,14 @@ it.effect(
           (yield* service.refresh(fleet.primaryThreadId, unrecorded.id)).status,
           "delivered",
         );
+        const startedRemoteError = yield* Effect.flip(
+          service.dismiss(fleet.primaryThreadId, startedRemote.id),
+        );
+        assert.equal(startedRemoteError.code, "conflict");
+        const cancelUnavailableError = yield* Effect.flip(
+          service.dismiss(fleet.primaryThreadId, cancelUnavailableRemote.id),
+        );
+        assert.equal(cancelUnavailableError.code, "unavailable");
         assert.deepEqual(
           dismissCalls.map(({ id, captainId, recipientThreadId }) => ({
             id,
@@ -739,6 +778,16 @@ it.effect(
             { id: offline.id, captainId: chorus.id, recipientThreadId: chorus.primaryThreadId },
             { id: lostReply.id, captainId: chorus.id, recipientThreadId: chorus.primaryThreadId },
             { id: unrecorded.id, captainId: chorus.id, recipientThreadId: chorus.primaryThreadId },
+            {
+              id: startedRemote.id,
+              captainId: chorus.id,
+              recipientThreadId: chorus.primaryThreadId,
+            },
+            {
+              id: cancelUnavailableRemote.id,
+              captainId: chorus.id,
+              recipientThreadId: chorus.primaryThreadId,
+            },
           ],
         );
       }).pipe(Effect.provide(remoteLayer));
