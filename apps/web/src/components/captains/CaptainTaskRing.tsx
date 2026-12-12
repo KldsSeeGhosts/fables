@@ -27,7 +27,7 @@ export function useCaptainTaskStatusLabel(status: CaptainTaskStatus): string {
 
 const ringColor: Record<CaptainTaskStatus, string> = {
   "needs-input": "#a98546",
-  working: "#d97757",
+  working: "var(--captain-ring-working, #d97757)",
   ready: "#1e7d2c",
   failed: "var(--destructive-foreground)",
   stopped: "#838383",
