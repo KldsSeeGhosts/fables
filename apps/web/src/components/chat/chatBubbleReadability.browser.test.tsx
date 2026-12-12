@@ -11,7 +11,6 @@ import {
   contrastRatio,
   cssChannels,
   cssRgbChannels,
-  relativeLuminance,
   samplePaintedPixels,
   type PaintedPixels,
   type RgbChannels,
@@ -212,7 +211,7 @@ async function expectAssistantReadability(appearance: "light" | "dark") {
   const timestampElement = probe.querySelector<HTMLElement>("[data-assistant-timestamp]")!;
   if (appearance === "light") {
     expect(getComputedStyle(bodyElement).color).toBe("rgb(29, 34, 59)");
-    expect(getComputedStyle(timestampElement).color).toBe("rgb(83, 95, 123)");
+    expect(getComputedStyle(timestampElement).color).toBe("rgb(70, 80, 108)");
   }
   const chip = probe.querySelector<HTMLElement>('[data-slot="context-chip"]')!;
   const chipLabel = chip.querySelector<HTMLElement>('[data-slot="context-chip-label"]')!;
@@ -251,6 +250,14 @@ async function expectAssistantReadability(appearance: "light" | "dark") {
   ]).map((surface) => contrastRatio(codeInk, surface));
   expect(Math.min(...codeRatios), `${appearance} inline code`).toBeGreaterThanOrEqual(4.5);
 
+  // Text stays in the reading lane; past it the daylight veil thins toward the sun.
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const laneHalf =
+    (parseFloat(getComputedStyle(column).getPropertyValue("--chat-content-max-width")) * rem) / 2 +
+    2 * rem;
+  const laneLeft = Math.max(outer.left, outer.left + outer.width / 2 - laneHalf);
+  const laneRight = Math.min(outer.right, outer.left + outer.width / 2 + laneHalf);
+  const lane = new DOMRect(laneLeft, outer.top, laneRight - laneLeft, outer.height);
   for (const [part, element] of [
     ["body", bodyElement],
     ["link", probe.querySelector<HTMLElement>("[data-assistant-link]")!],
@@ -258,7 +265,7 @@ async function expectAssistantReadability(appearance: "light" | "dark") {
     ["PR label", chipLabel],
   ] as const) {
     const ink = cssRgbChannels(getComputedStyle(element).color);
-    const ratio = minimumContrastInRegion(backdrop, outer, outer, ink);
+    const ratio = minimumContrastInRegion(backdrop, outer, lane, ink);
     expect(ratio, `${appearance} ${part} at sky extreme`).toBeGreaterThanOrEqual(4.5);
   }
 }
@@ -294,35 +301,26 @@ it("keeps daylight assistant prose readable at a mobile pane width", async () =>
   await expectAssistantReadability("light");
 });
 
-it.each([900, 500, 390])(
-  "keeps the daylight reading veil even across the pane at %spx",
-  async (width) => {
-    using _theme = themeSwitch();
-    const viewport = { width: window.innerWidth, height: window.innerHeight };
-    await page.viewport(width, 800);
-    await using _viewport = {
-      [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
-    };
-    document.documentElement.classList.remove("dark");
-    applyThemePalette("ksg-salon", "light");
-    await using screen = await render(<AssistantProbe />);
-    void screen;
-    const column = document.querySelector<HTMLElement>("[data-chat-column]")!;
-    expect(getComputedStyle(column).backgroundImage).toContain("linear-gradient");
-    const painted = await captureElementPixels(column);
-    const rows = [0.2, 0.5, 0.8] as const;
-    const samplesAt = (x: number) =>
-      samplePaintedPixels(
-        painted,
-        rows.map((y) => [x, y] as const),
-      );
-    const meanLuminance = (samples: readonly RgbChannels[]) =>
-      samples.reduce((total, sample) => total + relativeLuminance(sample), 0) / samples.length;
-    const edgeLuminance = (meanLuminance(samplesAt(0.01)) + meanLuminance(samplesAt(0.99))) / 2;
-    const centerLuminance = meanLuminance(samplesAt(0.5));
-    expect(Math.abs(centerLuminance - edgeLuminance), `${width}px edge band`).toBeLessThan(0.02);
-  },
-);
+it.each([1280, 900, 390])("keeps the daylight sky visibly blue at %spx", async (width) => {
+  using _theme = themeSwitch();
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(width, 800);
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+  };
+  document.documentElement.classList.remove("dark");
+  applyThemePalette("ksg-salon", "light");
+  await using screen = await render(<AssistantProbe />);
+  void screen;
+  const column = document.querySelector<HTMLElement>("[data-chat-column]")!;
+  const painted = await captureElementPixels(column);
+  let blueShift = 0;
+  for (let offset = 0; offset < painted.data.length; offset += 4) {
+    blueShift += painted.data[offset + 2]! - painted.data[offset]!;
+  }
+  // Paper is about 5 bluer than red; the veiled daylight sky is several times that.
+  expect(blueShift / (painted.data.length / 4), `${width}px sky`).toBeGreaterThan(40);
+});
 
 it("keeps daylight text readable with reduced transparency and high contrast", async () => {
   using _theme = themeSwitch();

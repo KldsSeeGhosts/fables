@@ -5,24 +5,24 @@ html:root[data-theme-id="ksg-salon"] {
   --duet-hairline: #e1e4ee;
   --duet-row-active: #e2def7;
   --duet-sidebar-border: #e1e4ee;
-  --duet-chrome-icon: #535f7b;
+  --duet-chrome-icon: #46506c;
   --duet-user-bubble: #e1e4ff;
   --duet-user-bubble-foreground: #1d223b;
   --duet-user-bubble-chip-tint: #000000;
   --duet-ready: #1e7d2c;
-  --duet-ready-text: #1d7a2b;
+  --duet-ready-text: #135e20;
   --duet-needs-input: #9f7832;
   --duet-needs-input-ring: #a98546;
   --duet-working: #6c5fe0;
-  --duet-link: #3b55c4;
-  --duet-meta: #535f7b;
+  --duet-link: #2c44a8;
+  --duet-meta: #46506c;
   --chat-link-foreground: var(--duet-link);
   --chat-muted-foreground: var(--duet-meta);
   --duet-quiet-pill-foreground: #38365a;
   --duet-quiet-pill-hover-fill: #eceef7;
   --duet-quiet-pill-hover-foreground: #15142b;
-  --duet-working-text: #5345c0;
-  --duet-needs-input-text: #86621f;
+  --duet-working-text: #4636a8;
+  --duet-needs-input-text: #6a4b12;
   --captain-ring-working: var(--duet-working);
   --radius: 0.625rem;
   --surface-grain: none;
@@ -49,12 +49,13 @@ html:root[data-theme-id="ksg-salon"] {
   --fables-veil-header: 74%;
   --fables-veil-header-fade: 0.5;
   --fables-veil-thread: 86%;
-  --fables-veil-thread-center: 90%;
-  --fables-veil-sidebar: 86%;
+  --fables-veil-thread-center: 57%;
+  --fables-veil-thread-edge: 22%;
+  --fables-veil-sidebar: 58%;
   --fables-day-paper: #f7f8fc;
-  --fables-day-sidebar: #e9ecf6;
+  --fables-day-sidebar: #eef2fa;
   --fables-day-text: #1d223b;
-  --fables-day-secondary: #535f7b;
+  --fables-day-secondary: #46506c;
   --fables-sky-image:
     linear-gradient(90deg, var(--fables-sky-ink) 1px, transparent 0),
     linear-gradient(0deg, var(--fables-sky-ink) 1px, transparent 0), var(--fables-sky-art);
@@ -65,15 +66,16 @@ html:root[data-theme-id="ksg-salon"] {
   --fables-sky-repeat: no-repeat, repeat, repeat, no-repeat;
   --fables-sky-attachment: scroll, fixed, fixed, fixed;
 
-  /* Daylight drops the LED grid and smooths the art into haze; the dots read as a screen
-     door on a pale page. The lists still lead with the veil layer. */
+  /* Daylight is Nyx's counterpart: a dithered blue sky with an apricot sun and lit clouds,
+     kept in crisp pixels but without the LED grid, which reads as a screen door on a pale
+     sky. Veils stay light enough that the sky reads at a glance; the day inks are
+     tuned to hold 4.5:1 over its deepest blue. The lists still lead with the veil layer. */
   @variant light {
     --fables-sky-image: var(--fables-sky-art);
     --fables-sky-size: auto, var(--fables-sky-width) auto;
     --fables-sky-position: 0 0, 100% 100%;
     --fables-sky-repeat: no-repeat, no-repeat;
     --fables-sky-attachment: scroll, fixed;
-    --fables-sky-rendering: auto;
   }
 
   @variant dark {
@@ -125,6 +127,7 @@ html:root[data-theme-id="ksg-salon"] {
       --fables-veil-header-fade: 1;
       --fables-veil-thread: 97%;
       --fables-veil-thread-center: 98%;
+      --fables-veil-thread-edge: 96%;
       --fables-veil-sidebar: 96%;
     }
   }
@@ -183,14 +186,34 @@ html:root[data-theme-id="ksg-salon"] {
     }
   }
 
-  /* By day the reading column, its header and a Solo's drawer share one even paper veil, so
-     the sky shows only as a faint haze and the sidebar sits a shade deeper beside it. */
+  /* By day the reading lane, its header and a Solo's drawer share the sidebar's light veil,
+     which thins out past the lane toward the sun so it shows at full colour. The day
+     inks are deepened on every sky surface so status and link text hold 4.5:1 over the veil
+     at the sky's deepest blue. */
+  [data-chat-column],
+  [data-duet-task-drawer],
+  [data-app-sidebar],
+  div[data-duet-sidebar-sky-host] {
+    @variant light {
+      --muted-foreground: var(--fables-day-secondary);
+      --sidebar-muted-foreground: var(--fables-day-secondary);
+      --error-foreground: #8a3128;
+      --warning-foreground: #6a4b12;
+      --info-foreground: #2c44a8;
+      --update-foreground: #2c44a8;
+      --success-foreground: #135e20;
+    }
+  }
+
   [data-chat-column]:not([data-chat-hero-layout]),
   [data-duet-task-drawer] {
     @variant light {
+      --fables-day-lane: calc(var(--chat-content-max-width) / 2 + 2rem);
       --fables-veil: linear-gradient(
-        color-mix(in srgb, var(--fables-day-paper) var(--fables-veil-thread-center), transparent) 0
-          0
+        90deg,
+        color-mix(in srgb, var(--fables-day-paper) var(--fables-veil-thread-center), transparent)
+          min(100%, calc(50% + var(--fables-day-lane))),
+        color-mix(in srgb, var(--fables-day-paper) var(--fables-veil-thread-edge), transparent)
       );
 
       & .messages-timeline-scroll {
@@ -295,14 +318,10 @@ html:root[data-theme-id="ksg-salon"] {
     font-weight: 600;
   }
 
-  /* The daylight sidebar keeps only a soft sky over the wordmark and Chorus. */
+  /* By day the pinned sky is the sidebar's only backdrop; a lavender wash would muddy it. */
   [data-duet-sidebar-sky] {
     @variant light {
-      background: radial-gradient(
-        130% 16rem at 50% 0,
-        color-mix(in oklab, var(--chorus-sky) 11%, transparent),
-        transparent
-      );
+      background: none;
     }
   }
 

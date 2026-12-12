@@ -27,7 +27,7 @@ export function compositeChannels(foreground: RgbaChannels, background: RgbChann
   ];
 }
 
-export function relativeLuminance(channels: RgbChannels): number {
+function relativeLuminance(channels: RgbChannels): number {
   const [red, green, blue] = channels.map((channel) => {
     const srgb = Math.min(1, Math.max(0, channel / 255));
     return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
