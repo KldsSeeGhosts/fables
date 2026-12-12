@@ -2220,7 +2220,33 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
     }),
     { supportsCaptains: true },
   );
-  const report = injectHtmlRenderBootstrap('<div style="height:420px">Live report</div>');
+  const report = injectHtmlRenderBootstrap(`
+    <div style="position:relative;height:420px;padding:48px 16px 16px">
+      <strong>Mira · RTX 5090</strong>
+      <p style="margin:4px 0 16px;color:var(--muted-foreground)">896 × 1152 · Select a seed to compare all seven renders.</p>
+      <div style="position:absolute;top:0;right:0;display:flex;gap:6px">
+        <button type="button" data-seed="4175151" style="height:28px;width:76px;box-sizing:border-box;border:1px solid var(--border);border-radius:999px;padding:0 10px">4175151</button>
+        <button type="button" data-seed="4175152" style="height:28px;width:76px;box-sizing:border-box;border:1px solid var(--border);border-radius:999px;padding:0 10px">4175152</button>
+        <button type="button" data-seed="4175153" style="height:28px;width:76px;box-sizing:border-box;border:1px solid var(--border);border-radius:999px;padding:0 10px">4175153</button>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">
+        <div style="height:210px;border-radius:12px;background:linear-gradient(135deg,#d9e8d4,#24466b)"></div>
+        <div style="height:210px;border-radius:12px;background:linear-gradient(135deg,#efe0c8,#6b2446)"></div>
+        <div style="height:210px;border-radius:12px;background:linear-gradient(135deg,#d4e0f2,#2c5764)"></div>
+        <div style="height:210px;border-radius:12px;background:linear-gradient(135deg,#e8d4d4,#41326b)"></div>
+      </div>
+      <p id="seed-status">No seed selected</p>
+      <script>
+        document.querySelectorAll("[data-seed]").forEach((button) => {
+          button.addEventListener("click", () => {
+            document.getElementById("seed-status").textContent =
+              "Seed " + button.dataset.seed + " selected";
+            window.parent.postMessage({ type: "seed-click", seed: button.dataset.seed }, "*");
+          });
+        });
+      </script>
+    </div>
+  `);
   const reportUrl = URL.createObjectURL(new Blob([report], { type: "text/html" }));
   using _reportUrl = { [Symbol.dispose]: () => URL.revokeObjectURL(reportUrl) };
   using _assets = answerRpc(WS_METHODS.assetsCreateUrl, () =>
@@ -2303,11 +2329,15 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
       }
     };
     const assertRenderWidth = (width: number) => {
-      const bounds = frame.element().getBoundingClientRect();
-      const renderRow = frame.element().closest("[data-timeline-row-kind]")!;
+      const frameElement = frame.element();
+      const bounds = frameElement.getBoundingClientRect();
+      const renderRow = frameElement.closest("[data-timeline-row-kind]")!;
       const scroller = renderRow.closest(".messages-timeline-scroll")!;
+      const controlRail = parseFloat(getComputedStyle(frameElement.parentElement!).marginInlineEnd);
+      const narrowRail = window.innerWidth < 40 * rem ? 2 * rem : 0;
+      expect(controlRail).toBeCloseTo(narrowRail, 0);
       expect(renderRow.parentElement).toHaveStyle({ overflowX: "visible" });
-      expect(bounds.width).toBeCloseTo(width - 10, 0);
+      expect(bounds.width).toBeCloseTo(width - 8 - controlRail, 0);
       expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
     };
     return {
@@ -2388,8 +2418,43 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
     assertProfileBounds();
   });
   const expand = screen.getByRole("button", { name: "Open full screen" });
+  const control = expand.element().parentElement!;
+  const frame = profileLayout.frame;
+  const controlOpacity = () => Number(getComputedStyle(control).opacity);
+  await vi.waitFor(() => expect(controlOpacity()).toBe(0));
+  const hiddenControlCenter = () => {
+    const bounds = expand.element().getBoundingClientRect();
+    return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+  };
+  const hiddenPoint = hiddenControlCenter();
+  expect(expand.element().contains(document.elementFromPoint(hiddenPoint.x, hiddenPoint.y))).toBe(
+    false,
+  );
+  await userEvent.hover(frame);
+  await vi.waitFor(() => expect(controlOpacity()).toBe(1));
+  const visiblePoint = hiddenControlCenter();
+  expect(expand.element().contains(document.elementFromPoint(visiblePoint.x, visiblePoint.y))).toBe(
+    true,
+  );
+  const expandBounds = expand.element().getBoundingClientRect();
+  const frameBounds = frame.element().getBoundingClientRect();
+  expect(expandBounds.left).toBeGreaterThanOrEqual(frameBounds.right);
+  const seedClicks: string[] = [];
+  const onSeedClick = (event: MessageEvent) => {
+    if (event.data?.type === "seed-click") seedClicks.push(event.data.seed);
+  };
+  const seedClickMessages = new AbortController();
+  using _seedClickMessages = { [Symbol.dispose]: () => seedClickMessages.abort() };
+  window.addEventListener("message", onSeedClick, { signal: seedClickMessages.signal });
+  const reportFrame = page.frameLocator(frame);
+  await reportFrame.getByRole("button", { name: "4175153" }).click({ position: { x: 70, y: 14 } });
+  await vi.waitFor(() => expect(seedClicks).toEqual(["4175153"]));
   const expanded = page.getByRole("dialog", { name: "Expanded Wide report preview" });
-  await expand.click();
+  await userEvent.hover(profileLayout.answer);
+  await vi.waitFor(() => expect(controlOpacity()).toBe(0));
+  expand.element().focus();
+  await vi.waitFor(() => expect(controlOpacity()).toBe(1));
+  await userEvent.keyboard("{Enter}");
   await expect.element(expanded.getByTitle("Wide report")).toBeVisible();
   await expanded.getByRole("button", { name: "Close" }).click();
   await expect.element(expanded).not.toBeInTheDocument();
@@ -2417,6 +2482,60 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
   root.dataset.htmlPreviewWidth = "full";
   await vi.waitFor(() => regularLayout.assertRenderWidth(regularLayout.availableWidth()));
   regularLayout.assertWidth(50 * rem);
+
+  await page.viewport(500, 900);
+  await vi.waitFor(() => regularLayout.assertRenderWidth(regularLayout.availableWidth()));
+  const narrowExpand = screen.getByRole("button", { name: "Open full screen" });
+  const narrowControl = narrowExpand.element().parentElement!;
+  const narrowControlOpacity = () => Number(getComputedStyle(narrowControl).opacity);
+  await userEvent.hover(regularLayout.frame);
+  await vi.waitFor(() => expect(narrowControlOpacity()).toBe(1));
+  const narrowExpandBounds = narrowExpand.element().getBoundingClientRect();
+  const narrowFrameBounds = regularLayout.frame.element().getBoundingClientRect();
+  expect(narrowExpandBounds.left).toBeGreaterThanOrEqual(narrowFrameBounds.right);
+  const narrowPoint = {
+    x: narrowExpandBounds.left + narrowExpandBounds.width / 2,
+    y: narrowExpandBounds.top + narrowExpandBounds.height / 2,
+  };
+  expect(
+    narrowExpand.element().contains(document.elementFromPoint(narrowPoint.x, narrowPoint.y)),
+  ).toBe(true);
+  const narrowReportFrame = page.frameLocator(regularLayout.frame);
+  await narrowReportFrame
+    .getByRole("button", { name: "4175153" })
+    .click({ position: { x: 70, y: 14 } });
+  await vi.waitFor(() => expect(seedClicks).toEqual(["4175153", "4175153"]));
+  await userEvent.hover(regularLayout.answer);
+  await vi.waitFor(() => expect(narrowControlOpacity()).toBe(0));
+
+  const touch = cdp();
+  await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+  try {
+    expect(window.matchMedia("(pointer: coarse)").matches).toBe(true);
+    await vi.waitFor(() => expect(narrowControlOpacity()).toBe(1));
+    const touchBounds = narrowExpand.element().getBoundingClientRect();
+    const touchPoint = {
+      x: touchBounds.left + touchBounds.width / 2,
+      y: touchBounds.top + touchBounds.height / 2,
+    };
+    expect(
+      narrowExpand.element().contains(document.elementFromPoint(touchPoint.x, touchPoint.y)),
+    ).toBe(true);
+    const testFrame = window.frameElement?.getBoundingClientRect();
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [
+        { x: touchPoint.x + (testFrame?.left ?? 0), y: touchPoint.y + (testFrame?.top ?? 0) },
+      ],
+    });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect.element(expanded.getByTitle("Wide report")).toBeVisible();
+    await expanded.getByRole("button", { name: "Close" }).click();
+    await expect.element(expanded).not.toBeInTheDocument();
+  } finally {
+    await touch.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  }
+  await page.viewport(2000, 900);
 
   for (const [thread, duetLayout] of [
     [duet, true],

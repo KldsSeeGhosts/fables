@@ -502,7 +502,7 @@ export function HtmlRenderTimelineRow({
   const onFullscreenChange = (fullscreen: boolean) => onAppFullscreenChange(row.id, fullscreen);
 
   return (
-    <div className="html-preview-lane min-w-0 rounded-xl border border-transparent px-1 duet:border-(--duet-hairline)">
+    <div className="html-preview-lane min-w-0 px-1">
       {renderHtmlRender ? (
         <CustomHtmlRenderRow row={row} render={renderHtmlRender} />
       ) : (
