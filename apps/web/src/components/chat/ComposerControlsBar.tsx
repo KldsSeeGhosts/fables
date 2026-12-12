@@ -26,8 +26,11 @@ import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import {
   ComposerEffortColumn,
+  ComposerPickerFooter,
   ComposerReasoningPicker,
+  describeComposerEffort,
   hasComposerModelOptions,
+  hasComposerPickerControls,
 } from "./ComposerModelEffort";
 import type { useComposerProviderModel } from "./useComposerProviderModel";
 import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
@@ -137,6 +140,8 @@ export function ComposerControlsBar(props: {
     showModeBlock,
     hiddenBlockCount: restingHiddenBlockCount,
     hiddenBlockIds: hiddenRestingBlockIds,
+    overflowShowsPermissions,
+    pickerOwnsModeShortcut,
   } = resolveComposerControlsOwnership({
     matchesDefault: false,
     collapsed: false,
@@ -159,6 +164,14 @@ export function ComposerControlsBar(props: {
     promptUltrathink,
     onPromptEdit,
   });
+  const integratesEffort = !multipleModelsEnabled;
+  const effort = describeComposerEffort(traitsInput, props.effortDisplay, "xs");
+  const pickerTriggerShortcuts = [
+    integratesEffort && effort.suffix !== null ? "composer.effort" : null,
+    pickerOwnsModeShortcut ? "composer.mode" : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
   const restingBlockDefs = showModeBlock
     ? [
         {
@@ -218,10 +231,29 @@ export function ComposerControlsBar(props: {
           : "shrink-0",
       )}
       effortColumn={
-        hasComposerModelOptions(traitsInput) ? (
-          <ComposerEffortColumn traits={traitsInput} optionsOnly />
+        (
+          integratesEffort
+            ? hasComposerPickerControls(traitsInput)
+            : hasComposerModelOptions(traitsInput)
+        ) ? (
+          <ComposerEffortColumn traits={traitsInput} optionsOnly={!integratesEffort} />
         ) : undefined
       }
+      {...(integratesEffort
+        ? {
+            triggerSuffix: effort.suffix,
+            triggerDetail: effort.detail,
+            footer: (
+              <ComposerPickerFooter
+                traits={traitsInput}
+                runtimeMode={compatibleRuntimeMode}
+                runtimeModeOptions={compatibleRuntimeModeOptions}
+                onRuntimeModeChange={handleRuntimeModeChange}
+              />
+            ),
+          }
+        : {})}
+      {...(pickerTriggerShortcuts ? { triggerShortcuts: pickerTriggerShortcuts } : {})}
       terminalOpen={terminalOpen}
       open={modelPickerOpen}
       instanceIndicatorBackground="var(--chat-composer-surface)"
@@ -252,7 +284,7 @@ export function ComposerControlsBar(props: {
   ) : (
     <>
       {composerModelPicker}
-      {traitsInput ? (
+      {traitsInput && !integratesEffort ? (
         <div
           data-resting-fixed-control
           data-composer-block-icon-only={traitsIconOnly ? "true" : "false"}
@@ -309,7 +341,7 @@ export function ComposerControlsBar(props: {
             size="xs"
             hidden={hiddenRestingBlockIds.length === 0}
             // Permissions join the overflow only when their normal home is in it.
-            showPermissions
+            showPermissions={overflowShowsPermissions}
             onRuntimeModeChange={handleRuntimeModeChange}
           />
         </div>
