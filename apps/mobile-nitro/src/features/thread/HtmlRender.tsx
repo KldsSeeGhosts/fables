@@ -73,7 +73,7 @@ function HtmlRenderFrame(props: {
   readonly nested: boolean;
   readonly onLoadError?: () => void;
 }) {
-  const theme = useHtmlRenderTheme();
+  const theme = useHtmlRenderTheme(props.nested);
   const [initialTheme] = useState(theme);
   const [generation, setGeneration] = useState(0);
   const [loaded, setLoaded] = useState(false);

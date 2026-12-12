@@ -16,6 +16,7 @@ import {
   HTML_RENDER_CONTAIN_SCROLL_FRAGMENT,
   htmlRenderThemeFragment,
   htmlRenderThemeMessage,
+  inlineHtmlRenderTheme,
   htmlRenderResult,
   readHtmlRenderContentHeight,
   readHtmlRenderImageRequest,
@@ -320,7 +321,8 @@ export function HtmlRenderDocument(props: {
   /** Reports fullscreen changes so virtualized rows can stay mounted. */
   readonly onFullscreenChange?: ((fullscreen: boolean) => void) | undefined;
 }) {
-  const theme = useHtmlRenderTheme();
+  const pageTheme = useHtmlRenderTheme();
+  const theme = props.containScroll ? inlineHtmlRenderTheme(pageTheme) : pageTheme;
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [src] = useState(
     () =>

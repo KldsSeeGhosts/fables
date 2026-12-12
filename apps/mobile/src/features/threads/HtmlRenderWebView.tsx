@@ -6,6 +6,7 @@ import {
   htmlRenderFrameHeight,
   htmlRenderThemeFragment,
   htmlRenderThemeMessage,
+  inlineHtmlRenderTheme,
   readHtmlRenderImageRequest,
   type HtmlRenderReference,
   type HtmlRenderTheme,
@@ -99,7 +100,8 @@ export function HtmlRenderWebView(props: {
   readonly onContentHeight?: (height: number) => void;
   readonly onLoadError?: () => void;
 }) {
-  const theme = useHtmlRenderTheme();
+  const pageTheme = useHtmlRenderTheme();
+  const theme = props.nested ? inlineHtmlRenderTheme(pageTheme) : pageTheme;
   const openLink = useOpenPullRequest();
   const [initialTheme] = useState(theme);
   const [generation, setGeneration] = useState(0);
@@ -150,7 +152,7 @@ export function HtmlRenderWebView(props: {
         contentInsetAdjustmentBehavior={props.nested ? "never" : "automatic"}
         bounces={!props.nested}
         showsVerticalScrollIndicator={!props.nested}
-        showsHorizontalScrollIndicator
+        showsHorizontalScrollIndicator={!props.nested}
         scrollEnabled={scrollable}
         decelerationRate={webViewDecelerationRate}
         // Android's patched WebView always keeps horizontal drags. Only pages

@@ -7,6 +7,7 @@ import {
   htmlRenderResult,
   htmlRenderThemeFragment,
   htmlRenderThemeMessage,
+  inlineHtmlRenderTheme,
   readHtmlRenderContentHeight,
   readHtmlRenderLinkRequest,
 } from "@t3tools/shared/htmlRender";
@@ -29,7 +30,7 @@ export function GuestHtmlRender({
   readonly reference: HtmlRenderReference;
   readonly shareId: string;
 }) {
-  const theme = useHtmlRenderTheme();
+  const theme = inlineHtmlRenderTheme(useHtmlRenderTheme());
   const boxRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [width, setWidth] = useState(HTML_RENDER_COLUMN_WIDTH);
@@ -92,6 +93,7 @@ export function GuestHtmlRender({
         title={reference.title}
         sandbox="allow-scripts allow-forms allow-popups allow-downloads"
         className="block size-full rounded-lg border border-border"
+        style={{ colorScheme: theme.appearance }}
       />
     </div>
   );

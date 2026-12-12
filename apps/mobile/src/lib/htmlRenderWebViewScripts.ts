@@ -13,24 +13,16 @@ export const HTML_RENDER_CONTRAST_SCRIPT = `(() => {
     const rule = Array.from(theme.sheet?.cssRules ?? []).find((rule) => rule.selectorText === "html");
     if (!rule) return;
 
-    const defaultBackground = getComputedStyle(root).getPropertyValue("--background").trim();
-    rule.style.removeProperty("background");
     const rootStyle = getComputedStyle(root);
+    const defaultBackground = rootStyle.getPropertyValue("--t3-canvas").trim() ||
+      rootStyle.getPropertyValue("--background").trim();
     const rootBackground = rootStyle.backgroundColor;
-    const rootHasImage = rootStyle.backgroundImage !== "none";
     const bodyBackground = getComputedStyle(body).backgroundColor;
 
     function draw(color) {
       pixel.fillStyle = "transparent";
       pixel.fillStyle = color;
       pixel.fillRect(0, 0, 1, 1);
-    }
-
-    pixel.clearRect(0, 0, 1, 1);
-    draw(bodyBackground);
-    const opaqueBody = pixel.getImageData(0, 0, 1, 1).data[3] === 255;
-    if (rootHasImage || rootBackground !== "rgba(0, 0, 0, 0)" || !opaqueBody) {
-      rule.style.setProperty("background", "var(--background)");
     }
 
     pixel.clearRect(0, 0, 1, 1);

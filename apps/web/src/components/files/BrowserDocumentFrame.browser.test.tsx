@@ -5,10 +5,11 @@ import {
 } from "@t3tools/shared/htmlRender";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { describe, expect, it, vi } from "vite-plus/test";
-import { cdp, page, userEvent } from "vite-plus/test/browser";
+import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
+import { cdp, page } from "vite-plus/test/browser";
 
 import "~/index.css";
+import { setAppearanceMode, setTheme } from "~/hooks/useTheme";
 import { render } from "../../../test/render";
 
 import { BrowserDocumentFrame, HtmlRenderDocument } from "./BrowserDocumentFrame";
@@ -40,6 +41,78 @@ const sizeChanged = (height: number) => ({
 });
 
 describe("HtmlRenderDocument", () => {
+  it("keeps the thread visible through an inline page across Daylight and Nyx", async () => {
+    setTheme("ksg-salon");
+    setAppearanceMode("light");
+    onTestFinished(() => {
+      setTheme("system");
+      setAppearanceMode("system");
+    });
+    const html = injectHtmlRenderBootstrap(`
+      <a href="https://example.com">Source</a>
+      <button style="background:var(--background);color:var(--foreground)">Filter</button>
+      <svg><text>Label</text><rect fill="orange"/></svg>
+      <div style="background:white;color:black">Paper</div>
+      <script>
+        function report() {
+          const root = getComputedStyle(document.documentElement);
+          const style = selector => getComputedStyle(document.querySelector(selector));
+          parent.postMessage({
+            canvas: root.backgroundColor, body: style("body").backgroundColor,
+            scheme: root.colorScheme, text: root.color, link: style("a").color,
+            chart: style("text").fill, bar: style("rect").fill,
+            button: style("button").backgroundColor, paper: style("div").backgroundColor,
+            gutter: root.paddingLeft, value: document.querySelector("button").textContent
+          }, "*");
+        }
+        document.querySelector("button").onclick = event => event.target.textContent = "Selected";
+        report();
+        addEventListener("message", report);
+      </script>
+    `);
+    const src = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    using _url = { [Symbol.dispose]: () => URL.revokeObjectURL(src) };
+    const reported = vi.fn();
+    const listener = new AbortController();
+    using _listener = { [Symbol.dispose]: () => listener.abort() };
+    window.addEventListener("message", (event) => reported(event.data), {
+      signal: listener.signal,
+    });
+    await using screen = await render(<HtmlRenderDocument src={src} title="Chart" containScroll />);
+    const frame = screen.getByTitle("Chart");
+    const common = {
+      canvas: "rgba(0, 0, 0, 0)",
+      body: "rgba(0, 0, 0, 0)",
+      bar: "rgb(255, 165, 0)",
+      paper: "rgb(255, 255, 255)",
+      gutter: "8px",
+    };
+    await vi.waitFor(() =>
+      expect(reported).toHaveBeenCalledWith({
+        ...common,
+        scheme: "light",
+        text: "rgb(27, 42, 46)",
+        link: "rgb(43, 97, 104)",
+        chart: "rgb(27, 42, 46)",
+        button: "rgb(245, 242, 232)",
+        value: "Filter",
+      }),
+    );
+    await page.frameLocator(frame).getByRole("button").click();
+    setAppearanceMode("dark");
+    await vi.waitFor(() =>
+      expect(reported).toHaveBeenCalledWith({
+        ...common,
+        scheme: "dark",
+        text: "rgb(239, 238, 251)",
+        link: "rgb(169, 159, 255)",
+        chart: "rgb(239, 238, 251)",
+        button: "rgb(7, 7, 26)",
+        value: "Selected",
+      }),
+    );
+  });
+
   it("reports the page's first height and ignores messages from other windows", async () => {
     using pageUrl = (() => {
       const page = `<script>parent.postMessage(${JSON.stringify(sizeChanged(321))}, "*");</script>`;
@@ -175,7 +248,7 @@ describe("HtmlRenderDocument", () => {
     await expect
       .element(page.getByRole("dialog").getByRole("img", { name: "Riviera" }))
       .toBeVisible();
-    await userEvent.keyboard("{Escape}");
+    await page.getByRole("button", { name: "Back, close image preview" }).click();
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 
     await frame.getByAltText("Top").click();
