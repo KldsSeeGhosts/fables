@@ -4644,6 +4644,7 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   getThreadProjection: "orchestration.getThreadProjection",
   getWorkflowScript: "orchestration.getWorkflowScript",
   getNativeChildWork: "orchestration.getNativeChildWork",
+  stopBackgroundCommand: "orchestration.stopBackgroundCommand",
   stopWorkflow: "orchestration.stopWorkflow",
   forceStopThread: "orchestration.forceStopThread",
   getTurnItem: "orchestration.getTurnItem",
@@ -5165,6 +5166,19 @@ export class OrchestrationV2ThreadLaunchError extends Schema.TaggedError<Orchest
   },
 ) {}
 
+export const OrchestrationV2StopBackgroundCommandInput = Schema.Struct({
+  threadId: ThreadId,
+  providerThreadId: ProviderThreadId,
+  taskId: Schema.NonEmptyString,
+});
+export type OrchestrationV2StopBackgroundCommandInput =
+  typeof OrchestrationV2StopBackgroundCommandInput.Type;
+
+export class OrchestrationV2StopBackgroundCommandError extends Schema.TaggedError<OrchestrationV2StopBackgroundCommandError>()(
+  "OrchestrationV2StopBackgroundCommandError",
+  { threadId: ThreadId, message: Schema.String },
+) {}
+
 export const OrchestrationV2StopWorkflowInput = Schema.Struct({
   threadId: ThreadId,
   subagentId: NodeId,
@@ -5482,6 +5496,10 @@ export const OrchestrationV2RpcSchemas = {
   getThreadProjection: {
     input: OrchestrationV2GetThreadProjectionInput,
     output: OrchestrationV2ThreadProjection,
+  },
+  stopBackgroundCommand: {
+    input: OrchestrationV2StopBackgroundCommandInput,
+    output: Schema.Void,
   },
   stopWorkflow: {
     input: OrchestrationV2StopWorkflowInput,
