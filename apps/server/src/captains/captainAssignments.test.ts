@@ -187,6 +187,35 @@ const seedPeerProjectionMessage = Effect.fnUntraced(function* (
   `;
 });
 
+it.effect("previews only the delegated run's final answer and prefers the saved Solo result", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* seedCaptain("duet", "captain:duet:1");
+    yield* seedExecution("/checkout");
+    yield* seedTask("captain:duet:1");
+    const assignments = yield* makeCaptainAssignments;
+    const preview = assignments
+      .livePage(home)
+      .pipe(Effect.map((page) => page.assignments[0]?.resultPreview));
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_turn_items
+        (turn_item_id, thread_id, run_id, ordinal, type, status, updated_at, payload_json)
+      VALUES ('other', ${threadId}, 'other-run', 3, 'assistant_message', 'completed', ${at}, '{"text":"Other run"}'),
+        ('progress', ${threadId}, ${runId}, 2, 'assistant_message', 'completed', ${at}, '{"text":"Checking","phase":"commentary"}')
+    `;
+    assert.isUndefined(yield* preview);
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_turn_items
+        (turn_item_id, thread_id, run_id, ordinal, type, status, updated_at, payload_json)
+      VALUES ('answer', ${threadId}, ${runId}, 1, 'assistant_message', 'completed', ${at}, '{"text":"Fixed login."}')
+    `;
+    assert.equal(yield* preview, "Fixed login.");
+    yield* sql`UPDATE orchestration_v2_projection_subagents SET payload_json =
+      json_object('result', ${"🌙".repeat(400)}) WHERE subagent_id = 'task-1'`;
+    assert.equal(yield* preview, "🌙".repeat(320));
+  }).pipe(Effect.provide(Layer.merge(Sqlite.layerMemory, AssignmentChanges.layer))),
+);
+
 it.effect("invalidates assignment results only after the outer transaction commits", () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;

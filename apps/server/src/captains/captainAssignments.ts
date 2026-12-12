@@ -235,6 +235,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
       readonly actionable: 0 | 1;
       readonly extra: 0 | 1;
       readonly linkedResultJson: string | null;
+      readonly resultPreview: string | null;
       readonly assignmentId: ThreadId | null;
       readonly attemptsJson: string;
       readonly id: string;
@@ -256,7 +257,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         SELECT captain.id, earlier.value FROM captains captain, json_each(captain.earlier_thread_ids) earlier
       ), assignments (
         id, captain_id, source_thread_id, environment_id, thread_id, run_id, title, kind, status,
-        available, updated_at, owner_environment_id, receipt_key, destination_projection, linked_result_json, solo_lineage_json, solo_ordinal
+        available, updated_at, owner_environment_id, receipt_key, destination_projection, linked_result_json, solo_lineage_json, solo_ordinal, task_id
       ) AS (
         SELECT CASE WHEN solo.command_id IS NOT NULL THEN 'solo:' || solo.command_id
           ELSE 'task:' || task.subagent_id END,
@@ -280,7 +281,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
             OR json_extract(task.payload_json, '$.remoteChild.stoppedThere') = 1 THEN 1
             ELSE task.status <> 'failed' AND task.updated_at >= ${freshSince} END, task.updated_at,
           COALESCE(json_extract(solo.intent_json, '$.sender.environmentId'), ${environmentId}),
-          CASE WHEN solo.command_id IS NOT NULL THEN 'solo:' || json_extract(solo.receipt_json, '$.threadId') END, 0, json_extract(task.payload_json, '$.remoteChild.assignmentResult'), json_extract(solo.intent_json, '$.lineage'), solo.rowid
+          CASE WHEN solo.command_id IS NOT NULL THEN 'solo:' || json_extract(solo.receipt_json, '$.threadId') END, 0, json_extract(task.payload_json, '$.remoteChild.assignmentResult'), json_extract(solo.intent_json, '$.lineage'), solo.rowid, task.subagent_id
         FROM conversations conversation
         JOIN orchestration_v2_projection_subagents task ON task.thread_id = conversation.thread_id
         LEFT JOIN duet_solo_launch_intents solo
@@ -299,7 +300,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           CASE WHEN solo.status = 'refused' THEN 'failed' ELSE json_extract(solo.receipt_json, '$.status') END,
           solo.status = 'refused' OR solo.receipt_json IS NOT NULL, solo.checked_at,
           json_extract(solo.intent_json, '$.sender.environmentId'),
-          'solo:' || COALESCE(json_extract(solo.receipt_json, '$.threadId'), solo.command_id), 0, NULL, json_extract(solo.intent_json, '$.lineage'), solo.rowid
+          'solo:' || COALESCE(json_extract(solo.receipt_json, '$.threadId'), solo.command_id), 0, NULL, json_extract(solo.intent_json, '$.lineage'), solo.rowid, NULL
         FROM duet_solo_launch_intents solo
         WHERE solo.status <> 'recorded' AND NOT EXISTS (
           SELECT 1 FROM orchestration_v2_projection_subagents task
@@ -321,7 +322,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           scratch.refused = 1 OR (scratch.status_available = 1 AND scratch.confirmed_at >= ${freshSince}),
           COALESCE(scratch.confirmed_at, scratch.first_attempt_at, captain.created_at),
           scratch.source_environment_id,
-          'scratch:' || COALESCE(json_extract(scratch.receipt_json, '$.launch.threadId'), scratch.expected_thread_id), 0, NULL, NULL, NULL
+          'scratch:' || COALESCE(json_extract(scratch.receipt_json, '$.launch.threadId'), scratch.expected_thread_id), 0, NULL, NULL, NULL, NULL
         FROM captain_scratch_launches scratch
         JOIN captains captain ON captain.id = scratch.source_captain_id
         UNION ALL
@@ -333,13 +334,13 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           route.failure_state IS NOT NULL OR route.attempts = 0 OR (
             route.status_unavailable = 0 AND route.message_id IS NOT NULL
           ), COALESCE(route.settled_at, route.last_confirmed_at, route.sent_at),
-          route.source_environment_id, 'route:' || COALESCE(route.message_id, route.expected_message_id), 0, NULL, NULL, NULL
+          route.source_environment_id, 'route:' || COALESCE(route.message_id, route.expected_message_id), 0, NULL, NULL, NULL, NULL
         FROM chorus_delivery_intents route
         UNION ALL
         SELECT 'local-route:' || route.message_id, route.source_captain_id, route.source_thread_id,
           route.environment_id, route.thread_id, COALESCE(prompt.run_id, route.run_id),
           COALESCE(duet.name, route.duet_id), 'destination_accepted', NULL, 1, route.sent_at,
-          ${environmentId}, NULL, 0, NULL, NULL, NULL
+          ${environmentId}, NULL, 0, NULL, NULL, NULL, NULL
         FROM chorus_routes route
         LEFT JOIN orchestration_v2_projection_messages prompt ON prompt.message_id = route.message_id
         LEFT JOIN captains duet ON duet.id = route.duet_id
@@ -347,7 +348,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         SELECT 'legacy-route:' || route.environment_id || ':' || route.message_id, route.source_captain_id, NULL,
           route.environment_id, route.thread_id, route.run_id, route.duet_name, 'destination_accepted',
           route.status, route.terminal = 1 OR route.checked_at >= ${freshSince}, route.sent_at,
-          ${environmentId}, 'route:' || route.message_id, 0, NULL, NULL, NULL
+          ${environmentId}, 'route:' || route.message_id, 0, NULL, NULL, NULL, NULL
         FROM chorus_remote_routes route
         UNION ALL
         SELECT 'peer:' || peer.id, conversation.captain_id, peer.source_thread_id,
@@ -366,7 +367,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
             WHEN peer.recipient_environment_id <> ${environmentId}
               AND peer.status IN ('delivered', 'read') THEN 'completed'
             ELSE 'queued' END,
-          1, peer.created_at, peer.source_environment_id, 'peer:' || peer.id, 0, NULL, NULL, NULL
+          1, peer.created_at, peer.source_environment_id, 'peer:' || peer.id, 0, NULL, NULL, NULL, NULL
         FROM captain_peer_messages peer
         JOIN conversations conversation ON conversation.thread_id = peer.source_thread_id
         LEFT JOIN orchestration_v2_projection_messages prompt
@@ -383,7 +384,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           peer.recipient_thread_id, prompt.run_id, duet.name,
           CASE WHEN peer.status = 'failed' THEN 'rejected' ELSE 'destination_accepted' END,
           CASE WHEN peer.status = 'failed' THEN 'failed' ELSE NULL END, 1,
-          peer.created_at, peer.source_environment_id, 'peer:' || peer.id, 1, NULL, NULL, NULL
+          peer.created_at, peer.source_environment_id, 'peer:' || peer.id, 1, NULL, NULL, NULL, NULL
         FROM captain_peer_messages peer
         JOIN conversations conversation ON conversation.thread_id = peer.recipient_thread_id
         JOIN captains duet ON duet.id = conversation.captain_id
@@ -398,7 +399,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           substr(route.source_thread_id, 9, length(rtrim(route.source_thread_id, '0123456789')) - 9),
           route.source_thread_id, ${environmentId}, route.thread_id,
           COALESCE(route.settled_run_id, route.run_id), duet.name, 'destination_accepted', NULL, 1, run.requested_at,
-          route.source_environment_id, 'route:' || route.message_id, 1, NULL, NULL, NULL
+          route.source_environment_id, 'route:' || route.message_id, 1, NULL, NULL, NULL, NULL
         FROM chorus_incoming_routes route
         JOIN orchestration_v2_projection_runs run ON run.run_id = COALESCE(route.settled_run_id, route.run_id)
         JOIN conversations conversation ON conversation.thread_id = route.thread_id
@@ -409,7 +410,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           substr(solo.source_thread_id, 9, length(rtrim(solo.source_thread_id, '0123456789')) - 9),
           solo.source_thread_id, ${environmentId}, execution.thread_id,
           json_extract(solo.launch_json, '$.runId'), execution.title, 'destination_accepted',
-          NULL, 1, execution.created_at, solo.source_environment_id, 'solo:' || execution.thread_id, 1, NULL, solo.lineage_json, solo.rowid
+          NULL, 1, execution.created_at, solo.source_environment_id, 'solo:' || execution.thread_id, 1, NULL, solo.lineage_json, solo.rowid, NULL
         FROM duet_solo_launch_receipts solo
         JOIN orchestration_v2_projection_threads execution ON execution.thread_id = json_extract(solo.launch_json, '$.threadId')
         WHERE solo.source_thread_id GLOB 'captain:*:[0-9]*'
@@ -419,11 +420,11 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           scratch.source_thread_id, ${environmentId}, json_extract(scratch.launch_json, '$.threadId'),
           json_extract(scratch.launch_json, '$.runId'), scratch.title, 'destination_accepted',
           NULL, 1, scratch.accepted_at, scratch.source_environment_id,
-          'scratch:' || json_extract(scratch.launch_json, '$.threadId'), 1, NULL, NULL, NULL
+          'scratch:' || json_extract(scratch.launch_json, '$.threadId'), 1, NULL, NULL, NULL, NULL
         FROM captain_scratch_launch_receipts scratch
         WHERE scratch.source_thread_id GLOB 'captain:*:[0-9]*'
       ), facts AS (
-        SELECT assignments.id, captain_id AS captainId, source_thread_id AS sourceThreadId,
+        SELECT assignments.id, task_id, captain_id AS captainId, source_thread_id AS sourceThreadId,
           owner_environment_id AS ownerEnvironmentId, receipt_key AS receiptKey,
           destination_projection AS destinationProjection,
           environment_id AS environmentId, assignments.thread_id AS threadId,
@@ -539,8 +540,27 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         FROM attempt_rows
         WHERE latestAttemptRank = 1
       )
-      SELECT limited.*, COALESCE(attempt_lists.attemptsJson, '[]') AS attemptsJson
+      SELECT limited.*, COALESCE(attempt_lists.attemptsJson, '[]') AS attemptsJson,
+        CASE WHEN limited.status IN ('completed', 'failed', 'cancelled', 'interrupted')
+          THEN COALESCE(
+            NULLIF(trim(substr(json_extract(task.payload_json, '$.result'), 1, 320), char(9,10,13,32)), ''),
+            CASE WHEN limited.environmentId = ${environmentId} AND limited.status = 'completed'
+              AND task.child_thread_id = limited.threadId THEN (
+              SELECT substr(trim(json_extract(item.payload_json, '$.text')), 1, 320)
+              FROM orchestration_v2_projection_turn_items item
+              WHERE item.thread_id = limited.threadId AND item.run_id = limited.runId
+                AND item.type = 'assistant_message' AND item.status = 'completed'
+                AND item.parent_item_id IS NULL AND json_valid(item.payload_json)
+                AND COALESCE(json_extract(item.payload_json, '$.streaming'), 0) = 0
+                AND json_extract(item.payload_json, '$.delivery') IS NULL
+                AND COALESCE(json_extract(item.payload_json, '$.phase'), 'final_answer') = 'final_answer'
+                AND trim(json_extract(item.payload_json, '$.text'), char(9,10,13,32)) <> ''
+              ORDER BY item.ordinal DESC LIMIT 1
+            ) END
+          ) END AS resultPreview
       FROM limited
+      LEFT JOIN orchestration_v2_projection_subagents task
+        ON task.subagent_id = limited.task_id AND task.thread_id = limited.sourceThreadId
       LEFT JOIN attempt_lists
         ON attempt_lists.ownerEnvironmentId = limited.ownerEnvironmentId
         AND attempt_lists.captainId = limited.captainId
@@ -577,6 +597,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         attemptsJson,
         changesRequested,
         linkedResultJson,
+        resultPreview,
         ...row
       }) {
         const peerId =
@@ -585,6 +606,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
             : null;
         return yield* decodeAssignment({
           ...row,
+          ...(resultPreview ? { resultPreview } : {}),
           title: senderHandoffTitle(
             row.title,
             peerId === null ? null : (previewByPeerId.get(peerId) ?? null),
