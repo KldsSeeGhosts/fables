@@ -246,7 +246,7 @@ function CompactPickerFixture(props: {
   const composerOwned = props.composerOwned ?? true;
   const effortColumn =
     props.effort === "none" || props.effort === "speedOnly" ? undefined : (
-      <ComposerEffortColumn traits={traits} />
+      <ComposerEffortColumn traits={traits} optionsOnly={props.multiSelect === true} />
     );
   return (
     <div className="fixed bottom-4 left-4">
@@ -782,26 +782,27 @@ it("keeps Cyber Access in the full effort column outside the compact popup", asy
   await expect.element(screen.getByText("Cyber Access")).toBeVisible();
 });
 
-it("keeps Cyber Access as one quiet row at the foot of the multi-model column", async () => {
+it("omits Cyber Access from the options-only multi-model column and keeps other options editable", async () => {
   await page.viewport(900, 800);
   await using _screen = await render(<CompactPickerFixture codexLike speed="tier" multiSelect />);
   await page.getByRole("button", { name: "Choose model" }).click();
   await settledPopupElement();
 
   const column = document.querySelector<HTMLElement>("[data-model-picker-effort]")!;
-  const cyber = page.getByRole("button", { name: "Cyber Access: Standard" });
-  await expect.element(cyber).toBeVisible();
-  const row = cyber.element();
-  expect(row.getBoundingClientRect().height).toBeLessThanOrEqual(32);
-  const levels = Array.from(column.querySelectorAll<HTMLElement>('[role="radio"]'));
-  expect(levels.at(-1)!.getBoundingClientRect().bottom).toBeLessThan(
-    row.getBoundingClientRect().top,
-  );
-  expect(levels.some((level) => level.textContent === "persistent")).toBe(true);
+  expect(column.querySelector('[role="radio"]')).toBeNull();
+  await expect.element(page.getByRole("button", { name: /Cyber Access/ })).not.toBeInTheDocument();
 
-  await cyber.click();
-  await page.getByRole("menuitemradio", { name: /Trusted/ }).click();
-  await expect.element(page.getByRole("button", { name: "Cyber Access: Trusted" })).toBeVisible();
+  const contextWindow = page.getByRole("button", { name: "Context Window: 200K" });
+  await expect.element(contextWindow).toBeVisible();
+  expect(contextWindow.element().closest("[data-model-picker-effort]")).not.toBeNull();
+  await contextWindow.click();
+  await page.getByRole("menuitemradio", { name: "1M" }).click();
+  await expect.element(page.getByRole("button", { name: "Context Window: 1M" })).toBeVisible();
+
+  await userEvent.click(page.getByText("Auto-approve tools"));
+  await expect
+    .element(page.getByRole("switch", { name: "Auto-approve tools" }))
+    .toHaveAttribute("aria-checked", "true");
 });
 
 it("shows one-line model rows with a provider icon, naming the provider only for repeated names", async () => {
