@@ -4,7 +4,7 @@ import { CloudIcon, LaptopIcon, MonitorIcon, ServerIcon, type LucideProps } from
 import type { FunctionComponent, SVGProps } from "react";
 import { LinuxIcon } from "./Icons";
 
-function LucideLike(props: SVGProps<SVGSVGElement>) {
+export function LucideLike(props: SVGProps<SVGSVGElement>) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
