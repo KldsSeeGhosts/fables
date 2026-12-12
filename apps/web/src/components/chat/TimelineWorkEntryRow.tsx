@@ -412,6 +412,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
     const label = labelRef.current;
     if (!label || !labelOnly || expanded || !previewText) return;
     const measure = () => setLabelCutOff(label.scrollWidth > label.clientWidth);
+    measure();
     return observeResize(label, measure);
   }, [labelOnly, expanded, previewText]);
   const wrapLabel = expanded && labelOnly;

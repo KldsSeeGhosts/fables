@@ -5891,6 +5891,10 @@ body {
 
 /* Confine virtualized row measurements and streaming reflows to the timeline viewport. */
 .messages-timeline-scroll {
+  contain: layout style;
+}
+
+[data-workspace-area="conversation"] .messages-timeline-scroll {
   contain: strict;
 }
 
