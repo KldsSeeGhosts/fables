@@ -1,6 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useViewabilityAmount } from "@legendapp/list/react-native";
 import { useState, type ReactNode } from "react";
+import { formatSoloWorkingTime, soloWorkingDeadline } from "@t3tools/client-runtime/soloRowMeta";
+import {
+  formatSubagentEffort,
+  readSelectedEffortValue,
+} from "@t3tools/client-runtime/state/thread-execution";
+import { resolveSubagentMetadata } from "@t3tools/client-runtime/state/subagent-display";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   captainSubagentTaskStatus,
@@ -26,7 +32,9 @@ import {
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import {
+  resolveEnvironmentMachineKind,
   type EnvironmentId,
+  type ModelSelection,
   type OrchestrationV2Subagent,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -37,7 +45,9 @@ import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { relativeTime } from "../../lib/time";
-import { useEnvironmentServerConfig } from "../../state/entities";
+import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
+import { useNowAfter } from "../../lib/clock";
+import { useEnvironmentServerConfig, useQuietThreadShell } from "../../state/entities";
 import { cn } from "../../lib/cn";
 import { useLinkedThreadReach } from "../../state/linkedThread";
 import { environmentThreadDetails } from "../../state/threads";
@@ -154,7 +164,9 @@ function TaskRow(props: {
   /** The owning Duet for flat lists; grouped rows leave it to their heading. */
   readonly name: string | null;
   readonly title: string;
-  /** The linked machine the task runs on, when it is not the Duet's own. */
+  readonly environmentId: EnvironmentId;
+  readonly selection?: ModelSelection | undefined;
+  readonly model?: string | null | undefined;
   readonly machine?: string | null | undefined;
   readonly status: CaptainTaskStatus;
   /** The Solo's provider driver; null draws the neutral moon. */
@@ -171,18 +183,57 @@ function TaskRow(props: {
   const [inViewport, setInViewport] = useState(false);
   useViewabilityAmount((token) => setInViewport(token.sizeVisible > 0));
   const m = useMessages();
-  const status = props.stateLabel ?? m(CAPTAIN_TASK_STATUS_LABELS[props.status]);
-  const elapsed = relativeTime(new Date(props.activityMs).toISOString(), props.nowMs, m);
+  const grouped = props.name === null;
+  const config = useEnvironmentServerConfig(grouped ? props.environmentId : null);
+  const host = props.machine?.trim() || config?.environment.label;
+  const [showHost, setShowHost] = useState(false);
+  const provider = config?.providers.find(
+    (item) => item.instanceId === props.selection?.instanceId,
+  );
+  const { modelLabel, modelSlug } = resolveSubagentMetadata(
+    {
+      model: props.model ?? null,
+      modelSelection: props.selection,
+      provider,
+    },
+    m,
+  );
+  const model = grouped && modelSlug ? modelLabel : null;
+  const effort = grouped
+    ? (formatSubagentEffort({ modelSlug, modelSelection: props.selection, provider }) ??
+      readSelectedEffortValue(props.selection))
+    : null;
+  const working = grouped && props.status === "working";
+  const startedAt = working ? props.activityMs : 0;
+  const now = useNowAfter(soloWorkingDeadline(startedAt, props.nowMs));
+  const status = working
+    ? m(CAPTAIN_TASK_STATUS_LABELS.working)
+    : (props.stateLabel ?? m(CAPTAIN_TASK_STATUS_LABELS[props.status]));
+  const elapsed = grouped
+    ? formatSoloWorkingTime(startedAt, now, m)
+    : relativeTime(new Date(props.activityMs).toISOString(), props.nowMs, m);
+  const statusText = grouped && elapsed ? `${status} ${elapsed}` : status;
   return (
     <View className={props.action === undefined ? undefined : "flex-row items-center pr-2"}>
       <Pressable
         accessible
         accessibilityRole={props.onOpen === null ? "text" : "button"}
-        accessibilityLabel={[props.title, props.name, status, elapsed, props.machine, props.detail]
+        accessibilityLabel={[
+          props.title,
+          props.name,
+          statusText,
+          grouped ? null : elapsed,
+          model,
+          effort,
+          host,
+          props.detail,
+        ]
           .filter(Boolean)
           .join(", ")}
         disabled={props.onOpen === null}
         onPress={props.onOpen ?? undefined}
+        onLongPress={host ? () => setShowHost(true) : undefined}
+        onPressOut={host ? () => setShowHost(false) : undefined}
         className={cn(
           props.name === null
             ? "ml-8 min-h-[44px] flex-row items-start gap-2.5 rounded-xl px-2 py-1.5 active:bg-subtle"
@@ -197,15 +248,59 @@ function TaskRow(props: {
           disc
           active={props.visible && inViewport}
         />
-        <View className="min-w-0 flex-1 gap-0.5">
-          <Text className="font-t3-medium text-sm text-foreground" numberOfLines={3}>
-            {props.title}
-          </Text>
-          <Text className="text-xs text-foreground-muted" numberOfLines={2}>
-            {[props.name, status, props.machine, props.detail].filter(Boolean).join(" · ")}
-          </Text>
-        </View>
-        <Text className="text-xs text-foreground-muted">{elapsed}</Text>
+        {grouped ? (
+          <View className="min-w-0 flex-1 gap-0.5">
+            <View className="flex-row items-center gap-2">
+              <Text
+                className="min-w-0 flex-1 font-t3-medium text-sm text-foreground"
+                numberOfLines={1}
+              >
+                {props.title}
+              </Text>
+              <Text
+                className={cn(
+                  "max-w-1/2 text-xs",
+                  working ? "text-primary-text" : "text-foreground-muted",
+                )}
+                numberOfLines={1}
+              >
+                {statusText}
+              </Text>
+            </View>
+            {model || effort || host ? (
+              <View className="flex-row items-center gap-1.5">
+                <Text className="min-w-0 flex-1 text-xs text-foreground-muted" numberOfLines={1}>
+                  {[model, effort].filter(Boolean).join(" ")}
+                </Text>
+                {host ? (
+                  <EnvironmentMachineSymbol
+                    kind={resolveEnvironmentMachineKind(config)}
+                    size={16}
+                    tintColorClassName="accent-foreground-muted"
+                  />
+                ) : null}
+              </View>
+            ) : null}
+            {showHost ? <Text className="text-xs text-foreground-muted">{host}</Text> : null}
+            {props.detail ? (
+              <Text className="text-xs text-foreground-muted" numberOfLines={2}>
+                {props.detail}
+              </Text>
+            ) : null}
+          </View>
+        ) : (
+          <>
+            <View className="min-w-0 flex-1 gap-0.5">
+              <Text className="font-t3-medium text-sm text-foreground" numberOfLines={3}>
+                {props.title}
+              </Text>
+              <Text className="text-xs text-foreground-muted" numberOfLines={2}>
+                {[props.name, status, props.detail].filter(Boolean).join(" · ")}
+              </Text>
+            </View>
+            <Text className="text-xs text-foreground-muted">{elapsed}</Text>
+          </>
+        )}
       </Pressable>
       {props.action === undefined ? null : <View className="justify-center">{props.action}</View>}
     </View>
@@ -240,7 +335,7 @@ function DelegationRow(
     reach.ownConnection,
     reach.isLinked,
   );
-  const status = captainSubagentTaskStatus(subagent);
+  const status = props.stateLabel ? "scheduled" : captainSubagentTaskStatus(subagent);
   const title = subagent.title ?? subagent.remoteChild?.title ?? gt`Subagent`;
   const detail = captainTaskDetail({ status, subagent });
   return (
@@ -249,8 +344,16 @@ function DelegationRow(
       title={title}
       status={status}
       driver={subagent.driver}
+      environmentId={subagent.remoteChild?.environmentId ?? environment.environmentId}
+      selection={subagent.modelSelection ?? undefined}
+      model={subagent.executedModel ?? subagent.model}
       stateLabel={props.stateLabel}
-      machine={props.grouped ? subagent.remoteChild?.label : null}
+      machine={
+        props.grouped
+          ? (subagent.remoteChild?.label ??
+            props.machineLabel?.(subagent.remoteChild?.environmentId ?? environment.environmentId))
+          : null
+      }
       detail={props.grouped ? detail : (detail ?? subagent.remoteChild?.label ?? null)}
       activityMs={captainTaskActivityMs({ status, subagent })}
       nowMs={props.nowMs}
@@ -292,17 +395,24 @@ function AssignmentRow(
       : { environmentId: assignment.environmentId, threadId: assignment.threadId };
   const target = useAssignmentThreadTargets(environment.environmentId, [thread])(thread);
   const state = captainAssignmentState(assignment);
-  const remote = assignment.environmentId !== environment.environmentId;
+  const shell = useQuietThreadShell(props.grouped ? thread : null);
+  const status = captainAssignmentTaskStatus(state);
   return (
     <TaskRow
       name={props.grouped ? null : captain.name}
       title={assignment.title}
-      status={captainAssignmentTaskStatus(state)}
+      status={status}
+      environmentId={assignment.environmentId}
+      selection={shell?.modelSelection}
       driver={null}
       stateLabel={captainAssignmentStateLabel(state, m)}
-      machine={remote ? props.machineLabel?.(assignment.environmentId) : null}
+      machine={props.machineLabel?.(assignment.environmentId)}
       detail={null}
-      activityMs={Date.parse(assignment.updatedAt) || props.nowMs}
+      activityMs={
+        captainTaskActivityMs({ status, thread: shell }) ||
+        Date.parse(assignment.updatedAt) ||
+        props.nowMs
+      }
       nowMs={props.nowMs}
       visible={props.visible}
       action={
@@ -378,12 +488,14 @@ function ThreadTaskRow(
 ) {
   const navigation = useNavigation();
   const { thread, nowMs } = props;
-  const status = captainThreadTaskStatus(thread);
+  const status =
+    props.grouped && thread.runtime?.status === "queued"
+      ? "scheduled"
+      : captainThreadTaskStatus(thread);
   const driver =
     useEnvironmentServerConfig(thread.environmentId)?.providers.find(
       (provider) => provider.instanceId === thread.providerInstanceId,
     )?.driver ?? thread.providerInstanceId;
-  const remote = thread.environmentId !== props.captainRow.environment.environmentId;
   return (
     <TaskRow
       name={props.grouped ? null : props.captainRow.captain.name}
@@ -391,7 +503,9 @@ function ThreadTaskRow(
       status={status}
       driver={driver}
       stateLabel={props.stateLabel}
-      machine={remote ? props.machineLabel?.(thread.environmentId) : null}
+      environmentId={thread.environmentId}
+      selection={thread.modelSelection}
+      machine={props.machineLabel?.(thread.environmentId)}
       detail={captainTaskDetail({ status, thread })}
       activityMs={captainTaskActivityMs({ status, thread })}
       nowMs={nowMs}

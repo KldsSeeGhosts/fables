@@ -98,6 +98,7 @@ vi.mock("../../components/ui/ScreenContent", () => ({
 }));
 vi.mock("../../components/ui/useBarInset", () => ({ useUnadjustedBottomInset: () => 0 }));
 vi.mock("../../lib/clock", () => ({
+  useNowAfter: () => Date.parse("2026-11-25T10:00:00.000Z"),
   useNowMinuteMs: () => Date.parse("2026-11-25T10:00:00.000Z"),
 }));
 vi.mock("../../native/NativeScrollViewMarker", () => ({ NativeScrollView: () => null }));
@@ -105,7 +106,10 @@ vi.mock("../../state/presentation", async () => {
   const { Atom } = await import("effect/reactivity");
   return { connectedEnvironmentIdsAtom: Atom.make(["home"]) };
 });
-vi.mock("../../state/entities", () => ({ useEnvironmentServerConfig: () => null }));
+vi.mock("../../state/entities", () => ({
+  useEnvironmentServerConfig: () => null,
+  useQuietThreadShell: () => null,
+}));
 vi.mock("../../state/server", () => ({
   serverEnvironment: { captainPeerDismiss: { label: "test captain peer dismiss" } },
 }));
@@ -292,8 +296,8 @@ it("summarizes running work by Duet, keeps accepted Chorus work waiting and leav
     } satisfies FleetChorusStatus,
   };
   fixture.shells = [
-    running(comfy, "Comfy one"),
-    running(comfy, "Comfy two"),
+    { ...running(comfy, "Comfy one"), updatedAt: "2026-11-25T09:58:00.000Z" },
+    { ...running(comfy, "Comfy two"), updatedAt: "2026-11-25T09:58:00.001Z" },
     running(comfy, "Comfy three"),
     running(caelestia, "Caelestia local"),
   ];
@@ -343,6 +347,10 @@ it("summarizes running work by Duet, keeps accepted Chorus work waiting and leav
     expect.stringContaining('"zina"]'),
     expect.stringContaining('"windows"]'),
   ]);
+  expect(screen.button("Comfy one")?.getAttribute("aria-label")).toContain("Studio");
+  expect(screen.button("Comfy one")?.textContent).toContain("Working 2m");
+  expect(screen.button("Comfy two")?.getAttribute("aria-label")).toContain(", Working,");
+  expect(screen.button("Port build")?.textContent).not.toContain("Windows box");
   expect(screen.button("Port build")?.getAttribute("aria-label")).toContain("Windows box");
 
   await act(async () => screen.button("Ye release")?.click());
