@@ -50,6 +50,7 @@ export type RolloverRun = Pick<
   | "userMessageId"
   | "modelSelection"
   | "outputSchema"
+  | "soloLoadBalancingWeights"
   | "freshContext"
 >;
 
@@ -182,6 +183,9 @@ export const rolloverSendInput = (
     createdBy: message.createdBy,
     creationSource: message.creationSource,
     ...(run.outputSchema === undefined ? {} : { outputSchema: run.outputSchema }),
+    ...(run.soloLoadBalancingWeights === undefined
+      ? {}
+      : { soloLoadBalancingWeights: run.soloLoadBalancingWeights }),
     ...(message.scheduledTaskId === undefined ? {} : { scheduledTaskId: message.scheduledTaskId }),
     ...(message.senderThreadId === undefined ? {} : { senderThreadId: message.senderThreadId }),
     ...(message.linkedSender === undefined ? {} : { linkedSender: message.linkedSender }),

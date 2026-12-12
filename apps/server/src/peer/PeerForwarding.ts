@@ -30,6 +30,7 @@ import type * as Tool from "effect/ai/Tool";
 
 import * as CaptainStore from "../captains/CaptainStore.ts";
 import { assertFleetSoloOwner } from "../captains/captainDelegation.ts";
+import { fleetRouteDeliveryTool, routeDeliveryTool } from "../captains/chorusRouteProtocol.ts";
 import { ScratchLineage } from "../captains/ScratchLineage.ts";
 import { isStandaloneScratch } from "../captains/scratchLineageProtocol.ts";
 import { runtimeModeRank } from "../mcp/delegatedTaskModes.ts";
@@ -250,6 +251,20 @@ const make = Effect.gen(function* () {
         params,
       ).pipe(Effect.mapError(unavailable))) as Record<string, unknown>;
       const { environmentId: _target, ...args } = encoded;
+      // Only the authenticated Chorus route carries the initiating turn's preferences.
+      if (
+        chorus &&
+        caller?.activeRunId != null &&
+        (toolName === routeDeliveryTool || toolName === fleetRouteDeliveryTool)
+      ) {
+        const { runs } = yield* threads
+          .getThreadRecords(caller.id, ["runs"], {
+            runIds: [caller.activeRunId],
+          })
+          .pipe(Effect.mapError(unavailable));
+        const weights = runs[0]?.soloLoadBalancingWeights;
+        if (weights !== undefined) args.soloLoadBalancingWeights = weights;
+      }
       yield* assertWithinLinkAccess(environmentId, args.runtimeMode);
       // A pending upload lives here, so it cannot go with the call.
       if (Array.isArray(args.attachments) && args.attachments.length > 0) {
