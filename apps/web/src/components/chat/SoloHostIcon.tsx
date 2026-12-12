@@ -1,12 +1,20 @@
-import {
+import type {
   resolveEnvironmentMachineKind,
-  type OrchestrationV2RemoteTaskChild,
+  EnvironmentId,
+  OrchestrationV2RemoteTaskChild,
 } from "@t3tools/contracts";
 import { useEnvironment } from "../../state/environments";
 import { EnvironmentMachineIcon, LucideLike } from "../EnvironmentMachineIcon";
 
 type HostConfig = Parameters<typeof resolveEnvironmentMachineKind>[0];
 export type RemoteSoloHost = Pick<OrchestrationV2RemoteTaskChild, "environmentId" | "label">;
+
+export function useSoloHost(environmentId: EnvironmentId | null, savedLabel?: string) {
+  const machine = useEnvironment(environmentId);
+  const config = machine?.serverConfig ?? null;
+  const label = savedLabel?.trim() || machine?.label.trim() || config?.environment.label || null;
+  return { config, label };
+}
 
 export function RemoteSoloHostIcon({ remote }: { remote: RemoteSoloHost }) {
   const machine = useEnvironment(remote.environmentId);
@@ -16,9 +24,9 @@ export function RemoteSoloHostIcon({ remote }: { remote: RemoteSoloHost }) {
 export function SoloHostIcon({ config, label }: { config: HostConfig; label: string }) {
   const platform = config?.environment.platform;
   const kind =
-    platform?.os === "windows" && !platform.machine && !config?.settings?.environmentIcon
-      ? "desktop"
-      : resolveEnvironmentMachineKind(config);
+    platform?.machine ??
+    config?.settings?.environmentIcon ??
+    (platform?.os === "windows" ? "desktop" : "server");
   return (
     <span role="img" aria-label={label} data-duet-solo-machine className="inline-flex shrink-0">
       {kind === "laptop" && platform?.os === "linux" ? (

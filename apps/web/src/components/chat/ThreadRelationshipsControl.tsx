@@ -128,7 +128,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useEnvironmentQuery } from "../../state/query";
 import { AgentElapsed } from "./AgentElapsed";
 import { SoloMetaParts, SoloStatusTime } from "./SoloRowMeta";
-import { SoloHostIcon } from "./SoloHostIcon";
+import { SoloHostIcon, useSoloHost } from "./SoloHostIcon";
 import { ThreadRelationshipIcon, threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
 import { ThreadLineageWorkflowRow } from "./ThreadLineageWorkflowRow";
 import {
@@ -2159,12 +2159,7 @@ export function DuetDetailsSolo({
   const m = useMessages();
   const locale = useFormattingLocale();
   const remote = target !== null && target.environmentId !== panelRef.environmentId ? target : null;
-  const machine = useEnvironment(target?.environmentId ?? null);
-  const host =
-    machineLabel?.trim() ||
-    machine?.label.trim() ||
-    machine?.serverConfig?.environment.label ||
-    null;
+  const { config, label: host } = useSoloHost(target?.environmentId ?? null, machineLabel);
   const effortLabel = effort ? `${m(msg("Reasoning effort"))} ${effort}` : null;
   const metadata = [model, effortLabel, host].filter(Boolean).join(", ");
   const linked = useLinkedThreadOpener(
@@ -2228,7 +2223,7 @@ export function DuetDetailsSolo({
           <SoloMetaParts model={model} effort={effort} speed={null} showEffortIcon />
           {host ? (
             <span className="flex shrink-0 border-s ps-1.5 first:border-0 first:ps-0">
-              <SoloHostIcon config={machine?.serverConfig ?? null} label={host} />
+              <SoloHostIcon config={config} label={host} />
             </span>
           ) : null}
           {status !== "unknown" && tokens !== null ? (

@@ -14,7 +14,7 @@ import type { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { cn } from "../../lib/utils";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { useProjects } from "../../state/entities";
-import { RemoteSoloHostIcon, type RemoteSoloHost } from "../chat/SoloHostIcon";
+import { SoloHostIcon, useSoloHost } from "../chat/SoloHostIcon";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { formatRelativeElapsed } from "../../timestampFormat";
 import { ProjectFavicon } from "../ProjectFavicon";
@@ -79,7 +79,8 @@ function TaskCardLayout({
   title,
   elapsed,
   detail,
-  host,
+  environmentId,
+  machineLabel,
   preview,
   meta,
   openProps,
@@ -91,12 +92,14 @@ function TaskCardLayout({
   readonly title: string;
   readonly elapsed: string;
   readonly detail: string | null;
-  readonly host?: RemoteSoloHost;
+  readonly environmentId: ScopedThreadRef["environmentId"];
+  readonly machineLabel?: string;
   readonly preview?: CaptainTaskPreviewProps | undefined;
   readonly meta?: ReactNode;
   readonly openProps: ReturnType<ReturnType<typeof useSideThreadTrigger>>;
 }) {
   const messages = useMessages();
+  const { config, label: host } = useSoloHost(environmentId, machineLabel);
   const taskStatusLabel = useCaptainTaskStatusLabel(status);
   const statusLabel =
     assignment === undefined
@@ -118,7 +121,7 @@ function TaskCardLayout({
         </span>
       </span>
       <span className="mt-0.5 flex max-w-full items-center gap-1.5 pl-[26px] text-[12px] leading-4.5 text-muted-foreground">
-        {host ? <RemoteSoloHostIcon remote={host} /> : null}
+        {host ? <SoloHostIcon config={config} label={host} /> : null}
         <span className="shrink-0" style={{ color: statusColor[status] }}>
           {status === "working" ? (
             <WorkingStatusShine>{statusLabel}</WorkingStatusShine>
@@ -138,7 +141,7 @@ function TaskCardLayout({
   );
   return (
     <li className="relative">
-      {host ? <SharedTooltipTrigger render={button} label={host.label} /> : button}
+      {host ? <SharedTooltipTrigger render={button} label={host} /> : button}
       {assignment ? <CaptainAssignmentDetails assignment={assignment} /> : null}
     </li>
   );
@@ -182,6 +185,7 @@ function LocalTaskCard({
     <TaskCardLayout
       status={row.status}
       driver={row.subagent?.driver ?? threadDriver}
+      environmentId={thread?.environmentId ?? parent.environmentId}
       assignment={row.assignment}
       title={row.title}
       elapsed={compactElapsed(row.updatedAtMs, nowMs, messages)}
@@ -241,7 +245,8 @@ function RemoteTaskCard({
     <TaskCardLayout
       status={row.status}
       driver={task.driver}
-      host={child}
+      environmentId={child.environmentId}
+      machineLabel={child.label}
       assignment={row.assignment}
       title={title}
       elapsed={compactElapsed(row.updatedAtMs, nowMs, messages)}
@@ -282,6 +287,7 @@ function AssignmentTaskCard({
     <TaskCardLayout
       status={row.status}
       driver={null}
+      environmentId={assignment.environmentId}
       assignment={assignment}
       title={title}
       elapsed={compactElapsed(row.updatedAtMs, nowMs, messages)}

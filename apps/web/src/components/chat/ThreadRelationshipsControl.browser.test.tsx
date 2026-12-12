@@ -1077,7 +1077,7 @@ it("shows the execution host and saved effort for local and disconnected Solos i
   using _timers = fakeTimers();
   const { captainProjection, remoteTask, renderSolos } = setupDuetSolos();
   state.environments[environmentId] = {
-    label: "Studio",
+    label: "Build team's Mac Studio",
     connection: { phase: "connected" },
     serverConfig: { environment: { platform: { os: "darwin", machine: "mac-studio" } } },
   };
@@ -1126,7 +1126,10 @@ it("shows the execution host and saved effort for local and disconnected Solos i
     state.environments[id] = {
       label: os,
       connection: { phase: "connected" },
-      serverConfig: { environment: { platform: { os, machine } } },
+      serverConfig: {
+        environment: { platform: { os, machine } },
+        settings: { environmentIcon: os === "linux" ? "server" : undefined },
+      },
     };
     return { ...row, remoteChild: { ...row.remoteChild, environmentId: id, label: os } };
   };
@@ -1145,7 +1148,10 @@ it("shows the execution host and saved effort for local and disconnected Solos i
     router: "/environment/captain:duet:0",
   });
   for (const [title, model, effort, machine] of [
-    ["Review changes", "Opus 5.5", "Medium", "Studio"],
+    ["Review changes", "Opus 5.5", "Medium", "Build team's Mac Studio"],
+    ["Build packages", "6.3 Astra", "high", "linux"],
+    ["Check Windows", "6.3 Astra", "high", "windows"],
+    ["Review installer", "6.3 Astra", "high", "darwin"],
     ["Check the release build", "SWE-2.1 Medium", "Max", host],
     ["Run tests", "6.3 Astra", "high", "Remote VM"],
   ] as const) {
@@ -1169,7 +1175,9 @@ it("shows the execution host and saved effort for local and disconnected Solos i
   await userEvent.keyboard("{Tab}");
   await act(() => (localRow.element() as HTMLElement).focus());
   await expect.element(localRow).toHaveFocus();
-  await expect.element(page.getByText(/Reasoning effort Medium, Studio/)).toBeVisible();
+  await expect
+    .element(page.getByText(/Reasoning effort Medium, Build team's Mac Studio/))
+    .toBeVisible();
 });
 
 it("lists only a Duet's live Solos and leaves finished ones to History", async () => {

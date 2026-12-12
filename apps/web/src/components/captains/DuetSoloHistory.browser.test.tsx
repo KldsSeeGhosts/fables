@@ -348,11 +348,19 @@ function stubContextMenu() {
 
 it("shows Captain tasks with their status and workspace detail", async () => {
   resetState();
+  state.environments[environmentId] = {
+    label: "Build team's Mac Studio",
+    connection: { phase: "connected" },
+  };
   await using screen = await render(<DuetSoloHistory threadRef={threadRef} />);
 
   await expect.element(screen.getByRole("tab")).not.toBeInTheDocument();
   await expect.element(screen.getByRole("textbox")).not.toBeInTheDocument();
   await expect.element(screen.getByText("Fix checkout")).toBeVisible();
+  const icon = screen.getByRole("img", { name: "Build team's Mac Studio" });
+  await expect.element(icon).toBeVisible();
+  await userEvent.hover(icon);
+  await expect.element(page.getByText("Build team's Mac Studio", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("Needs input")).toBeVisible();
   await expect.element(screen.getByText("fix/checkout")).toBeVisible();
 });
