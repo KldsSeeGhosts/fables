@@ -1,4 +1,4 @@
-import { createContext, useRef, useState } from "react";
+import { createContext, useLayoutEffect, useRef, useState } from "react";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PaneContext } from "../../components/ui/Pane";
@@ -35,15 +35,26 @@ export function WorkspaceInspectorSheet(props: {
       session: props.open ? presented.session + 1 : presented.session,
     });
   }
-  const afterClose = useRef<(() => void) | null>(null);
-  const closed = () => {
-    setPresented((current) => ({ ...current, mounted: false }));
+  const latest = useRef(presented);
+  const afterClose = useRef<{ readonly session: number; readonly run: () => void } | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- native dismiss events can arrive after the window changes presentation
+  useLayoutEffect(() => {
+    latest.current = presented;
+    if (afterClose.current?.session !== presented.session) afterClose.current = null;
+  }, [presented]);
+  const closed = (native: boolean) => {
+    if (latest.current.session !== presented.session || !latest.current.mounted) return;
+    if (native && latest.current.open) props.onClose();
+    setPresented((current) =>
+      current.session === presented.session ? { ...current, mounted: false } : current,
+    );
     const then = afterClose.current;
     afterClose.current = null;
-    then?.();
+    then?.run();
   };
   const close = (then?: () => void) => {
-    afterClose.current = then ?? null;
+    if (latest.current.session !== presented.session || !latest.current.open) return;
+    afterClose.current = then ? { session: presented.session, run: then } : null;
     props.onClose();
   };
   if (!presented.mounted) return null;
@@ -54,11 +65,8 @@ export function WorkspaceInspectorSheet(props: {
       detents={formSheetDetents(0.6, 0.95)}
       // The inspector's bar holds its actions, so the Duo needs no rail inside this sheet.
       prefersHorizontalBars
-      onDismiss={closed}
-      onNativeDismiss={() => {
-        props.onClose();
-        closed();
-      }}
+      onDismiss={() => closed(false)}
+      onNativeDismiss={() => closed(true)}
     >
       <InspectorSheetContext value={close}>
         <RoutedFormSheetContext value={false}>

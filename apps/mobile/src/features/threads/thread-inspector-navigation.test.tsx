@@ -1,9 +1,28 @@
 import * as NodeModule from "node:module";
 import * as React from "react";
-import { act, useLayoutEffect } from "react";
+import { act, useLayoutEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
+
+const sheet = vi.hoisted(() => ({
+  events: undefined as { onDismiss: () => void; onNativeDismiss: () => void } | undefined,
+}));
+
+vi.mock("react-native-safe-area-context", async () => {
+  const { createContext } = await import("react");
+  const insets = { top: 0, right: 0, bottom: 0, left: 0 };
+  return { useSafeAreaInsets: () => insets, SafeAreaInsetsContext: createContext(insets) };
+});
+vi.mock("../../components/ui/PaneSheet", () => ({
+  PaneSheet: (props: NonNullable<typeof sheet.events> & { children: ReactNode }) => {
+    useLayoutEffect(() => {
+      sheet.events = props;
+    }, [props]);
+    return props.children;
+  },
+}));
+vi.mock("../layout/inspector-host", () => ({ InspectorPanes: () => <div>Inspector</div> }));
 
 const harness = vi.hoisted(() => ({
   dispatch: (_action: unknown) => {},
@@ -28,6 +47,7 @@ vi.mock("@react-navigation/native", async () => {
   };
 });
 
+import { WorkspaceInspectorSheet } from "../layout/workspace-inspector-sheet";
 import { useOpenThreadInspector, useReturnToThread } from "./thread-inspector-navigation";
 import { useOpenLinkedThread, useOpenLinkedThreadRead } from "./useOpenLinkedThread";
 
@@ -207,3 +227,34 @@ it.each([{ confirmFrom: "parent", routes: ["Home", "Thread"] }])(
     expect(screen.state.routes.at(-1)?.params).toMatchObject(thread);
   },
 );
+
+it("ignores a native sheet dismissal after unfolding or opening a new compact inspector", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const close = vi.fn();
+  const render = (open: boolean) =>
+    act(() =>
+      root.render(<WorkspaceInspectorSheet open={open} onClose={close} content={undefined} />),
+    );
+  try {
+    render(true);
+    const beforeUnfold = sheet.events!;
+    render(false);
+    act(() => beforeUnfold.onNativeDismiss());
+    expect(close).not.toHaveBeenCalled();
+    expect(container.textContent).toBe("");
+
+    render(true);
+    const beforeRefold = sheet.events!;
+    render(false);
+    render(true);
+    act(() => beforeRefold.onDismiss());
+    expect(container.textContent).toBe("Inspector");
+    expect(close).not.toHaveBeenCalled();
+  } finally {
+    sheet.events = undefined;
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
