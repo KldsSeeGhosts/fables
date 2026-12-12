@@ -280,6 +280,20 @@ it.each(["light", "dark"] as const)(
   },
 );
 
+it("keeps daylight assistant prose readable at a mobile pane width", async () => {
+  using _theme = themeSwitch();
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(390, 800);
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+  };
+  document.documentElement.classList.remove("dark");
+  applyThemePalette("ksg-salon", "light");
+  await using screen = await render(<AssistantProbe />);
+  void screen;
+  await expectAssistantReadability("light");
+});
+
 it.each([900, 500, 390])("keeps the daylight sky stronger at pane edges at %spx", async (width) => {
   using _theme = themeSwitch();
   const viewport = { width: window.innerWidth, height: window.innerHeight };
