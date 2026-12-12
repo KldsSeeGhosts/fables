@@ -1,9 +1,55 @@
 import { expect, it } from "vite-plus/test";
 
+import { deriveFileInspectorPaneLayout, deriveLayout } from "../../lib/layout";
 import {
   workspaceInspectorPresentation,
   workspaceInspectorSwipeAction,
 } from "./workspace-inspector-presentation";
+
+it("keeps the same native inspector through fold and unfold, including mismatched metrics", () => {
+  const wide = { width: 951, height: 669, horizontalSizeClass: "regular" } as const;
+  const folded = { width: 466, height: 678, horizontalSizeClass: "compact" } as const;
+  const open = {
+    visible: true,
+    routeKey: "duet",
+    sheetRouteKey: "duet",
+    adaptsInNativeSplit: true,
+  };
+  const present = (
+    geometry:
+      | typeof wide
+      | typeof folded
+      | {
+          width: number;
+          height: number;
+          horizontalSizeClass: "regular" | "compact";
+        },
+    request = open,
+  ) => {
+    const nativeMetrics = {
+      ...geometry,
+      hasHinge: true,
+      verticalBarEdge: "right" as const,
+      safeArea: { top: 0, bottom: 34, left: 0, right: 84 },
+      reservedRegions: [],
+    };
+    const layout = deriveLayout({ ...geometry, nativeMetrics, nativeWorkspace: true });
+    const column = deriveFileInspectorPaneLayout({ layout, viewportWidth: geometry.width });
+    return workspaceInspectorPresentation({ ...request, hasColumn: column.supported });
+  };
+
+  expect([
+    present(wide),
+    present({ ...wide, horizontalSizeClass: "compact" }),
+    present(folded),
+    present({ ...folded, horizontalSizeClass: "regular" }),
+    present({ ...wide, width: 790 }),
+    present(wide),
+  ]).toEqual(["native", "native", "native", "native", "native", "native"]);
+  expect(present(folded, { ...open, visible: false })).toBe("closed");
+  expect(present(folded, { ...open, routeKey: "other" })).toBe("closed");
+  expect(present(folded, { ...open, adaptsInNativeSplit: false })).toBe("sheet");
+});
 
 it("lets a wide Duet thread reveal its inspector before either button has been pressed", () => {
   const initial = workspaceInspectorPresentation({
