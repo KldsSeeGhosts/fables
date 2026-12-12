@@ -52,7 +52,7 @@ export const FABLES_SKY_PALETTE: Record<MobileThemeAppearance, ReadonlyArray<str
 
 /** The grid drawn between scaled pixels so they read as LED dots, as `--fables-sky-ink`. */
 export const FABLES_SKY_INK: Record<MobileThemeAppearance, string> = {
-  light: "#f6f6fc",
+  light: "#fcfdff",
   dark: "#000000",
 };
 
@@ -64,13 +64,73 @@ export const FABLES_SKY_GLOW: Record<MobileThemeAppearance, string> = {
 
 export type FablesSkyLayer = "hero" | "thread" | "sidebar";
 
+/** The approved daylight treatment: blue sky at the edges, near-white where the conversation sits. */
+export const FABLES_DAYLIGHT_THREAD = {
+  edge: "#dceaff",
+  reading: "#fcfdff",
+  readingOpacity: 0.78,
+  readingMidOpacity: 0.38,
+} as const;
+
+export interface FablesUserBubbleGradient {
+  readonly startColor: string;
+  readonly startOpacity: number;
+  readonly endColor: string;
+  readonly endOpacity: number;
+}
+
+export interface FablesUserBubbleStyle {
+  readonly color: string;
+  readonly gradient: FablesUserBubbleGradient | null;
+  readonly rim: string | null;
+  readonly radius: number;
+}
+
+const FABLES_USER_BUBBLE = {
+  light: {
+    color: "#e1e4ff",
+    boostedColor: "#e1e4ff",
+    gradient: {
+      startColor: "#e1e4ff",
+      startOpacity: 1,
+      endColor: "#edf3ff",
+      endOpacity: 1,
+    },
+  },
+  dark: {
+    color: "#111027ec",
+    boostedColor: "#111027",
+    gradient: {
+      startColor: "#887bec",
+      startOpacity: 0x40 / 255,
+      endColor: "#7187fa",
+      endOpacity: 0x0c / 255,
+    },
+  },
+} as const;
+
+export const FABLES_USER_BUBBLE_RADIUS = 14;
+
+export function fablesUserBubbleColor(appearance: MobileThemeAppearance, boosted: boolean): string {
+  const bubble = FABLES_USER_BUBBLE[appearance];
+  return boosted ? bubble.boostedColor : bubble.color;
+}
+
+export function fablesUserBubbleGradient(
+  appearance: MobileThemeAppearance,
+  boosted: boolean,
+): FablesUserBubbleGradient | null {
+  // Increased contrast and reduced transparency get an opaque night bubble without a translucent wash.
+  return appearance === "dark" && boosted ? null : FABLES_USER_BUBBLE[appearance].gradient;
+}
+
 /**
- * The share of the surface colour laid over the sky, as on web. Each holds text at 4.5:1 over
+ * The share of the veil colour laid over the sky, as on web. Each holds text at 4.5:1 over
  * the art's brightest colour; reduced transparency and increased contrast keep only a trace.
  */
 const FABLES_SKY_VEIL: Record<FablesSkyLayer, Record<MobileThemeAppearance, number>> = {
   hero: { light: 0.78, dark: 0.78 },
-  thread: { light: 0.86, dark: 0.88 },
+  thread: { light: 0.88, dark: 0.88 },
   sidebar: { light: 0.86, dark: 0.86 },
 };
 const FABLES_SKY_VEIL_BOOSTED: Record<FablesSkyLayer, number> = {
@@ -113,6 +173,54 @@ export function fablesSkySurfaces(
   ];
 }
 
+/**
+ * Every daylight thread extreme: the blue edge veil, and the reading tint at its strongest.
+ * Intermediate radial stops sit between these two treatments.
+ */
+export function fablesThreadSkySurfaces(
+  surface: string,
+  appearance: MobileThemeAppearance,
+  boosted: boolean,
+): ReadonlyArray<string> {
+  const veil = fablesSkyVeil("thread", appearance, boosted);
+  if (appearance !== "light" || boosted) {
+    return fablesSkySurfaces(surface, appearance, veil);
+  }
+  const edgeLayer = themeColorWithAlpha(FABLES_DAYLIGHT_THREAD.edge, veil);
+  const readingLayer = themeColorWithAlpha(
+    FABLES_DAYLIGHT_THREAD.reading,
+    FABLES_DAYLIGHT_THREAD.readingOpacity,
+  );
+  const surfaces = new Set<string>([surface]);
+  for (const color of [surface, ...FABLES_SKY_PALETTE.light]) {
+    const edge = flattenThemeColor(edgeLayer, color);
+    surfaces.add(edge);
+    surfaces.add(flattenThemeColor(readingLayer, edge));
+  }
+  return [...surfaces];
+}
+
+/** The bubble's rendered left and right extremes over every thread-sky colour behind it. */
+export function fablesUserBubbleSurfaces(
+  surface: string,
+  appearance: MobileThemeAppearance,
+  boosted: boolean,
+): ReadonlyArray<string> {
+  const bubbleColor = fablesUserBubbleColor(appearance, boosted);
+  const gradient = fablesUserBubbleGradient(appearance, boosted);
+  const bases = fablesThreadSkySurfaces(surface, appearance, boosted).map((sky) =>
+    flattenThemeColor(bubbleColor, sky),
+  );
+  if (gradient === null) return [...new Set(bases)];
+  const start = themeColorWithAlpha(gradient.startColor, gradient.startOpacity);
+  const end = themeColorWithAlpha(gradient.endColor, gradient.endOpacity);
+  return [
+    ...new Set(
+      bases.flatMap((base) => [flattenThemeColor(start, base), flattenThemeColor(end, base)]),
+    ),
+  ];
+}
+
 function hexAlpha(color: string, alpha: number): string {
   return `${color}${Math.round(alpha * 255)
     .toString(16)
@@ -129,9 +237,11 @@ export function fablesRowRim(appearance: MobileThemeAppearance): string {
 
 const FABLES_BUBBLE_RIM = 0.3;
 
-/** The user bubble's edge, as web's inset `--fables-sky-glow` ring. */
-export function fablesBubbleRim(appearance: MobileThemeAppearance): string {
-  return hexAlpha(FABLES_SKY_GLOW[appearance], FABLES_BUBBLE_RIM);
+/** The night bubble's soft edge. Daylight's gradient is opaque and needs no glow rim. */
+export function fablesBubbleRim(appearance: MobileThemeAppearance, boosted = false): string | null {
+  if (appearance === "light") return null;
+  const rim = hexAlpha(FABLES_SKY_GLOW.dark, FABLES_BUBBLE_RIM);
+  return boosted ? flattenThemeColor(rim, FABLES_USER_BUBBLE.dark.boostedColor) : rim;
 }
 
 const fablesSkyTokensCache = new WeakMap<DuetTokens, DuetTokens>();

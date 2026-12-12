@@ -15,6 +15,9 @@ import {
   type Captain,
   type CaptainAssignmentSummary,
   type CaptainSnapshot,
+  type ContextMenuItem,
+  type ContextMenuSource,
+  type LocalApi,
   type OrchestrationV2Subagent,
   type ScheduledTask,
 } from "@t3tools/contracts";
@@ -22,9 +25,10 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
-import { render } from "../../../test/render";
+import { act, render } from "../../../test/render";
+import { readLocalApi } from "../../localApi";
 import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
 import { makeThreadFixture } from "../../test-fixtures";
 
@@ -107,6 +111,8 @@ vi.mock(import("../../state/entities"), async (importOriginal) => ({
       ],
     ])) as never,
 }));
+
+vi.mock("../../localApi", { spy: true });
 
 vi.mock(import("../../state/environments"), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -326,6 +332,20 @@ function resetState() {
   state.deleteTask.mockReset().mockReturnValue(Effect.succeed({}));
 }
 
+function stubContextMenu() {
+  const show = vi
+    .fn<
+      (
+        items: readonly ContextMenuItem<string>[],
+        position?: { x: number; y: number },
+        source?: ContextMenuSource,
+      ) => Promise<string | null>
+    >()
+    .mockResolvedValue(null);
+  vi.mocked(readLocalApi).mockReturnValue({ contextMenu: { show } } as unknown as LocalApi);
+  return show;
+}
+
 it("shows Captain tasks with their status and workspace detail", async () => {
   resetState();
   await using screen = await render(<DuetSoloHistory threadRef={threadRef} />);
@@ -522,7 +542,7 @@ it("opens a directly paired historical linked Solo on its environment without a 
 
 it("reads a historical linked Solo through the delegating environment when there is no direct pairing", async () => {
   const { innerWidth, innerHeight } = window;
-  await page.viewport(1920, 900);
+  await page.viewport(1100, 780);
   await using _viewport = {
     [Symbol.asyncDispose]: () => page.viewport(innerWidth, innerHeight),
   };
@@ -535,7 +555,9 @@ it("reads a historical linked Solo through the delegating environment when there
   };
   await using screen = await render(<DuetSoloHistory threadRef={threadRef} />);
 
-  await screen.getByRole("button", { name: /Paged remote Solo/ }).click();
+  const row = screen.getByRole("button", { name: /Paged remote Solo/ });
+  await act(() => (row.element() as HTMLElement).focus());
+  await userEvent.keyboard("{Enter}");
 
   const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef);
   expect(panel.surfaces[0]).toMatchObject({
@@ -544,6 +566,68 @@ it("reads a historical linked Solo through the delegating environment when there
     environmentId: "remote-env",
     threadId: "remote-solo",
   });
+});
+
+it("uses the main view when two readable columns do not fit", async () => {
+  const { innerWidth, innerHeight } = window;
+  await page.viewport(800, 700);
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(innerWidth, innerHeight),
+  };
+  resetState();
+  state.children = [fixCheckoutThread({ needsInput: false })];
+  state.subagents = [delegatedTask("completed", "Done")];
+  await using screen = await render(<DuetSoloHistory threadRef={threadRef} />, {
+    router: "/environment/captain%3Amaria%3A0",
+  });
+
+  await screen.getByRole("button", { name: /Fix checkout/ }).click();
+
+  await vi.waitFor(() =>
+    expect(screen.router?.state.location.pathname).toBe(
+      `/environment/${encodeURIComponent(childThreadId)}`,
+    ),
+  );
+  const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef);
+  expect(panel.surfaces).toEqual([]);
+});
+
+it("offers explicit side panel and main view actions for a Solo row", async () => {
+  const { innerWidth, innerHeight } = window;
+  await page.viewport(1100, 780);
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(innerWidth, innerHeight),
+  };
+  resetState();
+  state.children = [fixCheckoutThread({ needsInput: false })];
+  state.subagents = [delegatedTask("completed", "Done")];
+  const show = stubContextMenu();
+  show.mockResolvedValueOnce("panel");
+  await using screen = await render(<DuetSoloHistory threadRef={threadRef} />, {
+    router: "/environment/captain%3Amaria%3A0",
+  });
+  const row = screen.getByRole("button", { name: /Fix checkout/ });
+
+  await userEvent.click(row, { button: "right" });
+  await vi.waitFor(() => expect(show).toHaveBeenCalledOnce());
+  expect((show.mock.lastCall?.[0] ?? []).map((item) => item.id)).toEqual(["panel", "main"]);
+  await vi.waitFor(() => {
+    const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef);
+    expect(panel.surfaces).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "thread", threadId: childThreadId }),
+      ]),
+    );
+  });
+
+  show.mockResolvedValueOnce("main");
+  await userEvent.click(row, { button: "right" });
+  await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() =>
+    expect(screen.router?.state.location.pathname).toBe(
+      `/environment/${encodeURIComponent(childThreadId)}`,
+    ),
+  );
 });
 
 it("shows a first-page loading state in All instead of calling history empty", async () => {

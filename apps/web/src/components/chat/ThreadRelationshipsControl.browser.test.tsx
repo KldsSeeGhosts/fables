@@ -926,9 +926,8 @@ it("hides the Lineage card when an active session has no relatives", async () =>
   );
   await expect.element(page.getByRole("region", { name: "Lineage" })).not.toBeInTheDocument();
 });
-it("lists only a Duet's live Solos and leaves finished ones to History", async () => {
+function setupDuetSolos() {
   setup();
-  using _timers = fakeTimers();
   vi.setSystemTime(new Date("2026-11-24T12:00:00.000Z"));
   const projection = makeThreadProjectionFixture();
   const captainThreadId = ThreadId.make("captain:duet:0");
@@ -1046,15 +1045,6 @@ it("lists only a Duet's live Solos and leaves finished ones to History", async (
       ),
     ],
   };
-  const profileTasks = new Set([
-    "waiting-old",
-    "working-old",
-    "finished-newest",
-    "finished-stale",
-    "finished-stale-failure",
-  ]);
-  const profileSubagents = captainProjection.subagents.filter(({ id }) => profileTasks.has(id));
-  state.projection = { ...captainProjection, subagents: profileSubagents };
   const openHistory = vi.fn();
   const renderSolos = () => (
     <ThreadDetailsDuetSolos
@@ -1080,6 +1070,93 @@ it("lists only a Duet's live Solos and leaves finished ones to History", async (
       onOpenHistory={openHistory}
     />
   );
+  return { captainProjection, remoteTask, renderSolos, openHistory, captainThreadId, at };
+}
+
+it("shows the execution host and saved effort for local and disconnected Solos in a narrow panel", async () => {
+  using _timers = fakeTimers();
+  const { captainProjection, remoteTask, renderSolos } = setupDuetSolos();
+  state.environments[environmentId] = { label: "Studio", connection: { phase: "connected" } };
+  const task = (title: string, model: string, id: string, value: string) => {
+    const row = remoteTask(title, title, "running", "2026-11-24T11:58:00.000Z", null);
+    return {
+      ...row,
+      model,
+      modelSelection: { instanceId: row.providerInstanceId, model, options: [{ id, value }] },
+    };
+  };
+  const local = task("Review changes", "Opus 5.5", "effort", "medium");
+  const { providers } = makeSwitchedProviders();
+  state.providers.set(environmentId, [
+    {
+      ...providers[0]!,
+      instanceId: local.providerInstanceId,
+      models: [
+        {
+          slug: local.model,
+          name: local.model,
+          isCustom: false,
+          capabilities: {
+            optionDescriptors: [
+              {
+                type: "select",
+                id: "effort",
+                label: "Effort",
+                currentValue: "high",
+                options: [
+                  { id: "medium", label: "Medium" },
+                  { id: "high", label: "High" },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    },
+  ]);
+  const linked = task("Check the release build", "SWE-2.1 Medium", "thought_level", "Max");
+  const host = "Remote build machine with a long name";
+  state.projection = {
+    ...captainProjection,
+    subagents: [
+      { ...local, remoteChild: undefined, childThreadId: ThreadId.make("local-child") },
+      { ...linked, remoteChild: { ...linked.remoteChild, label: host } },
+      task("Run tests", "6.3 Astra", "reasoningEffort", "high"),
+    ],
+  };
+  await using profile = await render(<div className="w-72">{renderSolos()}</div>, {
+    router: "/environment/captain:duet:0",
+  });
+  for (const [title, model, effort, machine] of [
+    ["Review changes", "Opus 5.5", "Medium", "Studio"],
+    ["Check the release build", "SWE-2.1 Medium", "Max", host],
+    ["Run tests", "6.3 Astra", "high", "Remote VM"],
+  ] as const) {
+    const row = profile.getByRole("button", { name: new RegExp(title) });
+    for (const text of [model, effort, machine]) {
+      await expect.element(row.getByText(text, { exact: true })).toBeVisible();
+      expect(row.element().getAttribute("aria-label")).toContain(text);
+    }
+    expect(row.element().scrollWidth).toBeLessThanOrEqual(row.element().clientWidth);
+    for (const label of [model, effort]) {
+      const part = row.getByText(label, { exact: true }).element();
+      expect(part.scrollWidth).toBeLessThanOrEqual(part.clientWidth);
+    }
+  }
+});
+
+it("lists only a Duet's live Solos and leaves finished ones to History", async () => {
+  using _timers = fakeTimers();
+  const { captainProjection, renderSolos, openHistory, captainThreadId, at } = setupDuetSolos();
+  const profileTasks = new Set([
+    "waiting-old",
+    "working-old",
+    "finished-newest",
+    "finished-stale",
+    "finished-stale-failure",
+  ]);
+  const profileSubagents = captainProjection.subagents.filter(({ id }) => profileTasks.has(id));
+  state.projection = { ...captainProjection, subagents: profileSubagents };
   {
     await using profile = await render(renderSolos(), { router: "/environment/captain:duet:0" });
     await expect

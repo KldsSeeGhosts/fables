@@ -26,6 +26,8 @@ export const ModelListRow = memo(function ModelListRow(props: {
   isFavorite: boolean;
   isSelected: boolean;
   showProvider: boolean;
+  /** One line with a leading provider icon; the provider name follows only when it disambiguates. */
+  inline?: boolean;
   showNewBadge?: boolean;
   unavailable?: boolean;
   jumpLabel?: string | null;
@@ -52,11 +54,22 @@ export const ModelListRow = memo(function ModelListRow(props: {
           "data-disabled:pointer-events-auto data-disabled:cursor-not-allowed",
       )}
     >
+      {props.inline ? (
+        <ProviderInstanceIcon
+          driverKind={props.driverKind}
+          displayName={props.providerDisplayName}
+          acpRegistryAgentId={props.acpRegistryAgentId}
+          acpRegistryIconUrl={props.acpRegistryIconUrl}
+          className="ms-1 size-4 shrink-0"
+          iconClassName="size-4"
+        />
+      ) : null}
       <div className="min-w-0 flex-1 text-left">
         <div className="flex min-w-0 items-center gap-2">
           <div
             className={cn(
-              "min-w-0 truncate text-label group-data-highlighted:text-foreground",
+              "min-w-0 truncate group-data-highlighted:text-foreground",
+              props.inline ? "text-body" : "text-label",
               props.isSelected
                 ? "text-foreground"
                 : "text-(--model-picker-label,var(--foreground))",
@@ -69,7 +82,17 @@ export const ModelListRow = memo(function ModelListRow(props: {
           >
             {getDisplayModelName(model)}
           </div>
-          {props.isSelected ? <CheckIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
+          {props.inline && props.showProvider ? (
+            <span className="min-w-0 shrink-[2] truncate text-meta font-normal text-dim-foreground">
+              {providerLabel}
+            </span>
+          ) : null}
+          {props.isSelected ? (
+            <CheckIcon
+              className={cn("size-3.5 shrink-0", props.inline && "text-muted-foreground")}
+              aria-hidden="true"
+            />
+          ) : null}
           {props.showNewBadge ? (
             <span
               className="shrink-0 rounded-model-tag border border-transparent bg-badge-neutral px-0.5 py-px text-3xs font-bold leading-none text-muted-foreground"
@@ -84,7 +107,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
             </Badge>
           ) : null}
         </div>
-        {props.showProvider && (
+        {props.showProvider && !props.inline && (
           <div className="mt-1 flex items-center gap-1.5">
             <ProviderInstanceIcon
               driverKind={props.driverKind}
@@ -101,7 +124,17 @@ export const ModelListRow = memo(function ModelListRow(props: {
         )}
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div
+        className={cn(
+          "flex shrink-0 items-center gap-1.5",
+          // A resting compact list shows only names; hover, keyboard highlight, focus, or touch
+          // brings back the favorite toggle and shortcut. The list opens highlighting the
+          // selected row, so that highlight alone does not.
+          props.inline &&
+            "opacity-0 group-hover:opacity-100 group-[[data-highlighted]:not([data-selected])]:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100",
+        )}
+        data-model-row-actions
+      >
         <SharedTooltipTrigger
           render={
             <Button

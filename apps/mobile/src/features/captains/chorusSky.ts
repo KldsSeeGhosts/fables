@@ -110,9 +110,9 @@ const duetSkyTokensCache = new WeakMap<DuetTokens, DuetTokens>();
 
 /**
  * The Duet home's ink over its sky, matching duetShell.css: translucent rows so the sky shows
- * through, and in light mode muted, working and attention ink and the attention badge mixed
- * toward the theme's foreground. Ink in both modes is held at 4.5:1 on the deepest sky behind
- * the rows and on a selected row there.
+ * through, and in light mode muted and status ink and the attention badge mixed toward the
+ * theme's foreground. Ink in both modes is held at 4.5:1 on the deepest sky behind the rows
+ * and on a selected row there.
  */
 export function duetSkyTokens(tokens: DuetTokens, appearance: MobileThemeAppearance): DuetTokens {
   const cached = duetSkyTokensCache.get(tokens);
@@ -136,6 +136,8 @@ export function duetSkyTokens(tokens: DuetTokens, appearance: MobileThemeAppeara
     meta: muted,
     icon: muted,
     cardMuted: muted,
+    readyText: ink(tokens.readyText, 0.7),
+    failedText: ink(tokens.failedText, 0.7),
     workingText: ink(tokens.workingText, 0.68),
     needsInputText: ink(tokens.needsInputText, 0.7),
     ...(dark

@@ -63,7 +63,6 @@ export type CaptainBriefParams = {
   readonly conversationThreadId?: string;
   readonly page?: CaptainProfilePage;
   readonly document?: DuetLibraryFocus;
-  readonly solosFirst?: boolean;
 };
 
 export function CaptainBriefSheet({
@@ -229,7 +228,6 @@ export function CaptainBriefSheet({
             onEdit={() => push("edit")}
             onOpenLineage={onOpenHistory}
             closeSheet={closeSheet}
-            solosFirst={route.params.solosFirst}
             providerAgents={providerAgents}
           />
         </NightSkyScrollView>

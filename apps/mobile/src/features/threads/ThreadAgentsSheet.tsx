@@ -92,7 +92,6 @@ type AgentsTarget = { readonly environmentId: EnvironmentId; readonly threadId: 
 
 type ThreadAgentsSheetProps = StaticScreenProps<AgentsTarget> & {
   readonly presentation?: "sheet" | "inspector";
-  readonly duetFocus?: "profile" | "solos" | undefined;
   readonly duetInspector?: DuetDetailsInspector | undefined;
 };
 
@@ -159,11 +158,11 @@ export function useThreadHasSubagents(target: AgentsTarget | null): boolean {
 export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
   const target = props.route.params;
   const duet = useCaptainConversationOfThread(target.environmentId, target.threadId);
-  const profile = duetDetailsForAgents(target, duet, props.duetFocus);
+  const profile = duetDetailsForAgents(target, duet);
   if (profile !== null) {
     return (
       <CaptainBriefSheet
-        key={`${target.environmentId}:${target.threadId}:${props.duetFocus ?? "solos"}`}
+        key={`${target.environmentId}:${target.threadId}`}
         route={{ params: profile }}
         inspector={props.duetInspector}
         providerAgents={

@@ -28362,5 +28362,122 @@
       }
     ],
     ")"
-  ]
+  ],
+  "d45dc451f6f567a2": "Uporządkuj",
+  "88dde0b1532f48e9": "Update this environment's Fables server to use side chats.",
+  "3d32d7cc87a9b89c": "Process running",
+  "e26c6e922d1a8753": "Last command failed",
+  "b37ce41edd72b91c": "Terminals",
+  "3b7f5b95ddd6e4b3": "Teleskop",
+  "4f4b088f3ba963b3": "Wieża radiowa",
+  "24cb8e6f85d4e4e5": "Ognisko",
+  "d9bf4609e4730f76": "Balon",
+  "9207b016a32e4d96": "Rakieta",
+  "2ddd5582fc205e24": "Gęsie pióro",
+  "5f1ed5020e44891f": "Płyta",
+  "21139f8159ecfd54": "Kostka",
+  "b681ba8b27dbfb74": "Filiżanka",
+  "8cb66d2f54921222": "Sowa",
+  "8f590f50a96a80bc": "Śpiący kot",
+  "d9b535c32878691d": "Paleta malarska",
+  "177b77a1a28fa0f0": "Nocny telewizor",
+  "fd2ffc21a60abcda": "Grzyb",
+  "41a4286f456e8f8a": "Słoik ze świetlikami",
+  "74c864e10867e33a": "Wieloryb",
+  "ab9e76f8e2500aef": "Kaktus",
+  "4d368707c08ffb5d": "Namiot",
+  "d7e68a3c5e49c9dd": "Chatka",
+  "ea9c949f4a0c4f16": "Klucz",
+  "59286092adb24b15": "Klepsydra",
+  "c42b7945b808238d": "Serce",
+  "bb06f13ccc1ffff8": "Parasol",
+  "d20e97ba721f4080": "Śnieżna kula",
+  "22924a7d32c1ba18": "Klejnot",
+  "83aa8fb9fdad715a": "Słuchawki",
+  "e5d39c505575b702": "Aparat",
+  "ad6d32d113dfd22b": "Pad",
+  "56956dfa47cd4953": "Skoczek",
+  "788e940d107df0c1": "Kiełek",
+  "34ef85b69c4ba7e4": "Ramen",
+  "9dd54a94a681414a": "Brama torii",
+  "23feab520ba202fb": "Karp koi",
+  "5e5392e9ab0de3e1": "Kotwica",
+  "65b503cacf63f36b": "Dzwonek",
+  "5d3f8284b561a467": "List",
+  "f95c7b11f350b0f5": "Żarówka",
+  "90408fadc92e233b": "UFO",
+  "dd9f2e1471bb90a4": "Eliksir",
+  "1772e093ed82c73b": ["Hide details for ", ["title"]],
+  "958e2fc57cee41dc": ["Show details for ", ["title"]],
+  "22476fd61860fc61": "Ask anything…",
+  "1729510a38d64340": "Transkrypcja na żywo",
+  "ad023fae4ab1cca4": "Szybki",
+  "7a69052b947a709b": "Zakończ wprowadzanie głosowe",
+  "4fd2650e76e97386": "Transcribing",
+  "aa55d3ee53e8d7b3": "Skip post-processing",
+  "3a81dfd73de98e14": "Anuluj wprowadzanie głosowe",
+  "456ae90250987f5c": "Snoozed",
+  "03914ba40a674f65": "Snooze",
+  "147b9b5ae62967a9": "Start the conversation",
+  "c9e90c2f177789e2": "Ask anything, attach files, or pick up where you left off.",
+  "1e3aff6b165c7a6c": "Could not stop command",
+  "dbe2c312ca3442e8": "Stop all work and Solos",
+  "d66c08b012960662": "Stop all work",
+  "160889aac8401dbb": "Stop commands",
+  "714ed50001c61b01": "Stop only the listed commands",
+  "e7fc477aeef7f39b": ["Stop command ", ["detail"]],
+  "fb7f161a96a63695": "Wczytywanie różnic…",
+  "dc4443cd5bf33679": "Could not load diff.",
+  "1fa4403484259a7c": "Diff is unavailable.",
+  "f64c216632c36564": "Files to change",
+  "94c11497f7839b9e": "Proposed diff",
+  "1820d5c823cda540": "Hide diff",
+  "ce2a39d5c43765ad": "Review diff",
+  "2e88d42f70708fa1": "Approved for session",
+  "3716b4a5e9bdc6a8": "Always approved",
+  "b18e3e588eda37c4": "Approved",
+  "8236217d6803a116": "Threads you archive stay searchable here and can be restored at any time.",
+  "9de62e437c494090": [
+    "Created",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "5e6255c7e2540cb8": [
+    "No archived threads match “",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”."
+  ],
+  "7fade2c759adc13c": "Active now",
+  "d669e5417b40da0e": "Last seen just now",
+  "95bea9b7c1382592": ["Last seen ", ["duration"], " ago"],
+  "a86edf146742843e": "Not connected yet",
+  "a28418c4fb8f07c2": "sekundy",
+  "69849de4ea73fe2c": "desktop only",
+  "bff833c0d672b1fc": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " background job"], "other": [["count"], " background jobs"] }
+    ]
+  ],
+  "42d4ffeaab7a522e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Duet working"],
+        "other": [["count"], " Duets working"]
+      }
+    ]
+  ],
+  "23e0d50bd6a67f83": "Idle Duets",
+  "e2342e69bdfc6cb9": "No Duet is working right now.",
+  "85d14ede1192ac1e": "Waiting to start",
+  "26ebf66d1cef18d6": "Idle"
 }

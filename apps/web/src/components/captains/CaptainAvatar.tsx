@@ -26,6 +26,7 @@ const captainAvatarSizes = {
   fleet: [22, "size-[22px]"],
   compactProfile: [34, "size-[34px]"],
   picker: [20, "size-5"],
+  editorPicker: [24, "size-6"],
   chip: [20, "size-5"],
   hero: [44, "size-11"],
   profile: [56, "size-14"],
@@ -76,7 +77,7 @@ export function CaptainAvatar({
       size={pixels}
       state={state}
       id={captainId ?? emblem}
-      picker={size === "picker"}
+      picker={size === "picker" || size === "editorPicker"}
       appear={size === "compactProfile"}
       idleRepeat={idleRepeat}
       className={cn(sizeClass, className)}
@@ -152,7 +153,7 @@ function EmblemStage({
         <span
           data-emblem-stage=""
           className="absolute inset-0"
-          style={emblem === "orb" ? { transformOrigin: "50% 6.25%" } : undefined}
+          style={emblem === "lantern" ? { transformOrigin: "50% 6.25%" } : undefined}
         >
           {layered && !stopped ? (
             LAYERS[emblem]?.map(({ name, origin, opacity, src }) => (

@@ -25607,5 +25607,122 @@
       }
     ],
     ")"
-  ]
+  ],
+  "d45dc451f6f567a2": "정렬",
+  "88dde0b1532f48e9": "Update this environment's Fables server to use side chats.",
+  "3d32d7cc87a9b89c": "Process running",
+  "e26c6e922d1a8753": "Last command failed",
+  "b37ce41edd72b91c": "Terminals",
+  "3b7f5b95ddd6e4b3": "망원경",
+  "4f4b088f3ba963b3": "전파탑",
+  "24cb8e6f85d4e4e5": "모닥불",
+  "d9bf4609e4730f76": "열기구",
+  "9207b016a32e4d96": "로켓",
+  "2ddd5582fc205e24": "깃펜",
+  "5f1ed5020e44891f": "레코드",
+  "21139f8159ecfd54": "주사위",
+  "b681ba8b27dbfb74": "찻잔",
+  "8cb66d2f54921222": "부엉이",
+  "8f590f50a96a80bc": "잠자는 고양이",
+  "d9b535c32878691d": "팔레트",
+  "177b77a1a28fa0f0": "밤의 TV",
+  "fd2ffc21a60abcda": "버섯",
+  "41a4286f456e8f8a": "반딧불이 병",
+  "74c864e10867e33a": "고래",
+  "ab9e76f8e2500aef": "선인장",
+  "4d368707c08ffb5d": "텐트",
+  "d7e68a3c5e49c9dd": "오두막",
+  "ea9c949f4a0c4f16": "열쇠",
+  "59286092adb24b15": "모래시계",
+  "c42b7945b808238d": "하트",
+  "bb06f13ccc1ffff8": "우산",
+  "d20e97ba721f4080": "스노우볼",
+  "22924a7d32c1ba18": "보석",
+  "83aa8fb9fdad715a": "헤드폰",
+  "e5d39c505575b702": "카메라",
+  "ad6d32d113dfd22b": "게임패드",
+  "56956dfa47cd4953": "나이트",
+  "788e940d107df0c1": "새싹",
+  "34ef85b69c4ba7e4": "라멘",
+  "9dd54a94a681414a": "도리이",
+  "23feab520ba202fb": "잉어",
+  "5e5392e9ab0de3e1": "닻",
+  "65b503cacf63f36b": "종",
+  "5d3f8284b561a467": "편지",
+  "f95c7b11f350b0f5": "전구",
+  "90408fadc92e233b": "UFO",
+  "dd9f2e1471bb90a4": "물약",
+  "1772e093ed82c73b": ["Hide details for ", ["title"]],
+  "958e2fc57cee41dc": ["Show details for ", ["title"]],
+  "22476fd61860fc61": "Ask anything…",
+  "1729510a38d64340": "실시간 받아쓰기",
+  "ad023fae4ab1cca4": "빠름",
+  "7a69052b947a709b": "음성 입력 완료",
+  "4fd2650e76e97386": "Transcribing",
+  "aa55d3ee53e8d7b3": "Skip post-processing",
+  "3a81dfd73de98e14": "음성 입력 취소",
+  "456ae90250987f5c": "다시 알림 설정됨",
+  "03914ba40a674f65": "다시 알림",
+  "147b9b5ae62967a9": "Start the conversation",
+  "c9e90c2f177789e2": "Ask anything, attach files, or pick up where you left off.",
+  "1e3aff6b165c7a6c": "Could not stop command",
+  "dbe2c312ca3442e8": "Stop all work and Solos",
+  "d66c08b012960662": "Stop all work",
+  "160889aac8401dbb": "Stop commands",
+  "714ed50001c61b01": "Stop only the listed commands",
+  "e7fc477aeef7f39b": ["Stop command ", ["detail"]],
+  "fb7f161a96a63695": "변경 사항을 불러오는 중…",
+  "dc4443cd5bf33679": "Could not load diff.",
+  "1fa4403484259a7c": "Diff is unavailable.",
+  "f64c216632c36564": "Files to change",
+  "94c11497f7839b9e": "Proposed diff",
+  "1820d5c823cda540": "Hide diff",
+  "ce2a39d5c43765ad": "Review diff",
+  "2e88d42f70708fa1": "이 세션에서 승인됨",
+  "3716b4a5e9bdc6a8": "항상 승인됨",
+  "b18e3e588eda37c4": "승인됨",
+  "8236217d6803a116": "Threads you archive stay searchable here and can be restored at any time.",
+  "9de62e437c494090": [
+    "Created",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "5e6255c7e2540cb8": [
+    "No archived threads match “",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”."
+  ],
+  "7fade2c759adc13c": "Active now",
+  "d669e5417b40da0e": "Last seen just now",
+  "95bea9b7c1382592": ["Last seen ", ["duration"], " ago"],
+  "a86edf146742843e": "Not connected yet",
+  "a28418c4fb8f07c2": "초",
+  "69849de4ea73fe2c": "desktop only",
+  "bff833c0d672b1fc": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " background job"], "other": [["count"], " background jobs"] }
+    ]
+  ],
+  "42d4ffeaab7a522e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Duet working"],
+        "other": [["count"], " Duets working"]
+      }
+    ]
+  ],
+  "23e0d50bd6a67f83": "Idle Duets",
+  "e2342e69bdfc6cb9": "No Duet is working right now.",
+  "85d14ede1192ac1e": "Waiting to start",
+  "26ebf66d1cef18d6": "Idle"
 }

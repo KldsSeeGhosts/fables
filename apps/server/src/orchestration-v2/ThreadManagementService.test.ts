@@ -998,12 +998,18 @@ it.effect.each([
         updatedAt: now,
       };
       const calls: Array<{ providerThreadId: ProviderThreadId; awaited: boolean }> = [];
+      const stopped: string[] = [];
       const runtime = {
         driver,
+        instanceId: providerThread.providerInstanceId,
         providerSessionId,
         ...(state === "unsupported-runtime"
           ? {}
           : {
+              stopBackgroundCommand: ({ taskId }: { taskId: string }) =>
+                Effect.sync(() => {
+                  stopped.push(taskId);
+                }),
               awaitBackgroundTasks: (input: {
                 readonly providerThread: OrchestrationV2ProviderThread;
                 readonly taskIds: ReadonlyArray<string>;
@@ -1043,6 +1049,24 @@ it.effect.each([
       );
       const result = yield* Effect.gen(function* () {
         const service = yield* ThreadManagementService.ThreadManagementService;
+        const target = { threadId, providerThreadId, taskId: "tests" };
+        yield* Effect.flip(
+          service.stopBackgroundCommand({
+            ...target,
+            providerThreadId: ProviderThreadId.make("other"),
+          }),
+        );
+        yield* Effect.flip(
+          service.stopBackgroundCommand({ ...target, threadId: ThreadId.make("other") }),
+        );
+        expect(stopped).toEqual([]);
+        if (state === "live") {
+          yield* service.stopBackgroundCommand(target);
+          expect(stopped).toEqual(["tests"]);
+        } else if (state === "no-session" || state === "unsupported-runtime") {
+          yield* Effect.flip(service.stopBackgroundCommand(target));
+          expect(stopped).toEqual([]);
+        }
         return yield* service
           .awaitBackgroundTasks({
             threadId,

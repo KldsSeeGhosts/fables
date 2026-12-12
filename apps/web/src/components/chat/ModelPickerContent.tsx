@@ -47,7 +47,7 @@ import {
   ComboboxItem,
   ComboboxListVirtualized,
 } from "../ui/combobox";
-import { ModelEsque } from "./providerIconUtils";
+import { getDisplayModelName, ModelEsque } from "./providerIconUtils";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { registerModelPickerContent } from "../../modelPickerVisibility";
@@ -280,11 +280,13 @@ function ModelPickerList({
   listRef,
   itemKeys,
   extraData,
+  horizontalProviders,
   renderItem,
 }: {
   listRef: RefObject<LegendListRef | null>;
   itemKeys: ReadonlyArray<string>;
   extraData: unknown;
+  horizontalProviders: boolean;
   renderItem: (props: { item: string; index: number }) => ReactNode;
 }) {
   const [showTopScrollFade, setShowTopScrollFade] = useState(false);
@@ -299,12 +301,13 @@ function ModelPickerList({
 
   return (
     <div
+      data-model-picker-list
       className={cn(
         "relative min-h-0 overflow-hidden pr-px",
         itemKeys.length > 0 ? "flex-1" : "h-0",
       )}
     >
-      <ComboboxListVirtualized>
+      <ComboboxListVirtualized flush={horizontalProviders}>
         <LegendList<string>
           ref={scrollRef}
           data={itemKeys}
@@ -320,7 +323,8 @@ function ModelPickerList({
           onScroll={updateScrollFades}
           onReady={updateScrollFades}
           className={cn(
-            "scrollbar-gutter-stable h-full overflow-x-hidden overscroll-y-contain py-1.5 [&::-webkit-scrollbar-track]:my-2",
+            "scrollbar-gutter-stable h-full overflow-x-hidden overscroll-y-contain [&::-webkit-scrollbar-track]:my-2",
+            horizontalProviders ? "pt-1.5 pb-0.5 [@media(max-height:20rem)]:pt-0.5" : "py-1.5",
             getVirtualizedScrollFadeClassName({
               top: showTopScrollFade,
               bottom: showBottomScrollFade,
@@ -369,6 +373,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   searchInputRef: RefObject<HTMLInputElement | null>;
   /** Sits beside an effort column: fills the shared row, and stacks above it on narrow screens. */
   docked?: boolean;
+  /** Compact chat popups put providers in a horizontal row under search. */
+  providerLayout?: "vertical" | "horizontal";
   /** Right at the end of the search text moves into the popup's effort column. */
   onFocusEffort?: () => void;
   /** Closes the list column, inside the popup's fixed height. */
@@ -495,6 +501,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const serverKeybindings = useAtomValue(primaryServerKeybindingsAtom);
   const keybindings = providedKeybindings ?? serverKeybindings;
   const [searchHeight, setSearchHeight] = useState(0);
+  const horizontalProviders = props.providerLayout === "horizontal";
   const toggleFavorite = useToggleEnvironmentModelFavorite(props.environmentId);
 
   const focusSearchInput = () => {
@@ -888,6 +895,16 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         (model) => [modelPickerModelKey(model.instanceId, model.slug), model] as const,
       ),
     ))();
+  // One-line compact rows name the provider only when two visible rows share a model name.
+  const ambiguousModelNames = (() => {
+    const seen = new Set<string>();
+    const repeated = new Set<string>();
+    for (const model of visibleModels) {
+      const name = getDisplayModelName(model);
+      (seen.has(name) ? repeated : seen).add(name);
+    }
+    return repeated;
+  })();
 
   const modelJumpLabelByKey = modelJumpLabelsByKey(
     modelJumpModelKeys,
@@ -957,6 +974,26 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     announce(gt`Model: ${{ name: name ?? selectedSlug }}`, "model-picker");
   };
 
+  const sidebar = showSidebar ? (
+    <ModelPickerSidebar
+      selectedInstanceId={selectedInstanceId}
+      onSelectInstance={handleSelectInstance}
+      onFocusSearch={focusSearchInput}
+      instanceEntries={sidebarInstanceEntries}
+      showFavorites
+      layout={horizontalProviders ? "horizontal" : "vertical"}
+      {...(props.onAddProvider ? { onAddProvider: props.onAddProvider } : {})}
+      {...(selectableUnavailableInstanceIds ? { selectableUnavailableInstanceIds } : {})}
+      {...(lockedDisabledInstanceIds
+        ? {
+            disabledInstanceIds: lockedDisabledInstanceIds,
+            getDisabledInstanceTooltip: (entry: ProviderInstanceEntry) =>
+              gt`${{ provider: entry.displayName }} is unavailable in this thread. Start a new thread to switch providers.`,
+          }
+        : {})}
+    />
+  ) : null;
+
   return (
     // One provider, so moving between provider icons does not repeat the hover delay.
     <TooltipProvider>
@@ -964,40 +1001,31 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       <div
         ref={pickerContentRef}
         className={cn(
-          "relative flex w-screen max-w-90 flex-row overflow-hidden",
+          "relative flex w-screen flex-row overflow-hidden",
+          horizontalProviders ? "min-h-30 max-w-96 flex-1" : "max-w-90",
           RELAXED_PICKER_CLASS,
-          props.docked ? "max-sm:h-56 max-sm:w-full max-sm:max-w-none" : "max-h-86.5",
+          props.docked && !horizontalProviders
+            ? "max-sm:h-56 max-sm:w-full max-sm:max-w-none"
+            : horizontalProviders
+              ? null
+              : "max-h-86.5",
         )}
-        // Docked, the popup sets the height; a minimum here would overflow short windows.
-        style={
-          props.docked
-            ? undefined
+        // Compact keeps a small minimum list height in its class; other popups size to their tallest tab here.
+        style={{
+          ...(props.docked || horizontalProviders
+            ? null
             : isSearching
               ? { height: searchHeight }
               : {
                   minHeight: `min(calc(var(--spacing) * ${tallestTabUnits + LIST_CHROME_UNITS} + 1px), calc(var(--spacing) * 86.5))`,
-                }
-        }
+                }),
+          ...(horizontalProviders
+            ? { maxWidth: "min(24rem, var(--available-width, 100vw))" }
+            : null),
+        }}
         data-model-picker-content="true"
       >
-        {showSidebar && (
-          <ModelPickerSidebar
-            selectedInstanceId={selectedInstanceId}
-            onSelectInstance={handleSelectInstance}
-            onFocusSearch={focusSearchInput}
-            instanceEntries={sidebarInstanceEntries}
-            showFavorites
-            {...(props.onAddProvider ? { onAddProvider: props.onAddProvider } : {})}
-            {...(selectableUnavailableInstanceIds ? { selectableUnavailableInstanceIds } : {})}
-            {...(lockedDisabledInstanceIds
-              ? {
-                  disabledInstanceIds: lockedDisabledInstanceIds,
-                  getDisabledInstanceTooltip: (entry: ProviderInstanceEntry) =>
-                    gt`${{ provider: entry.displayName }} is unavailable in this thread. Start a new thread to switch providers.`,
-                }
-              : {})}
-          />
-        )}
+        {horizontalProviders ? null : sidebar}
 
         <Combobox<string, boolean>
           inline
@@ -1015,6 +1043,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               void modelListRef.current?.scrollIndexIntoView?.({
                 index: eventDetails.index,
                 animated: false,
+                ...(horizontalProviders ? { viewportMargin: { end: 2 } } : {}),
               });
             }
           }}
@@ -1048,12 +1077,13 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           <div
             className={cn(
               "flex min-h-0 flex-1 flex-col overflow-hidden",
-              showSidebar && "border-l border-transparent",
+              showSidebar && !horizontalProviders && "border-l border-transparent",
+              horizontalProviders && "[&_input]:font-normal",
             )}
           >
             <ComboboxSearchInput
-              variant="inset"
-              separator={false}
+              variant={horizontalProviders ? "underline" : "inset"}
+              separator={horizontalProviders}
               ref={searchInputRef}
               placeholder={gt`Search models...`}
               value={searchQuery}
@@ -1069,6 +1099,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                 }
                 if (
                   showSidebar &&
+                  !horizontalProviders &&
                   !e.altKey &&
                   !e.ctrlKey &&
                   !e.metaKey &&
@@ -1145,10 +1176,13 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               onTouchStart={(e) => e.stopPropagation()}
             />
 
+            {horizontalProviders ? sidebar : null}
+
             <ModelPickerList
               listRef={modelListRef}
               itemKeys={filteredItemKeys}
               extraData={modelListExtraData}
+              horizontalProviders={horizontalProviders}
               renderItem={({ item: modelKey, index }) => {
                 if (legacySection?.key === modelKey) {
                   return (
@@ -1237,7 +1271,13 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                         ? selectedModelKeySet.has(modelKey)
                         : modelKey === activeModelKey
                     }
-                    showProvider={rowsMixProviders || Boolean(model.subProvider)}
+                    showProvider={
+                      horizontalProviders
+                        ? ambiguousModelNames.has(getDisplayModelName(model)) ||
+                          Boolean(model.subProvider)
+                        : rowsMixProviders || Boolean(model.subProvider)
+                    }
+                    inline={horizontalProviders}
                     showNewBadge={model.badge === "new"}
                     unavailable={model.isUnavailable === true}
                     jumpLabel={modelJumpLabelByKey.get(modelKey) ?? null}

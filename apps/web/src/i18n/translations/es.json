@@ -26733,5 +26733,122 @@
       }
     ],
     ")"
-  ]
+  ],
+  "d45dc451f6f567a2": "Organizar",
+  "88dde0b1532f48e9": "Update this environment's Fables server to use side chats.",
+  "3d32d7cc87a9b89c": "Process running",
+  "e26c6e922d1a8753": "Last command failed",
+  "b37ce41edd72b91c": "Terminals",
+  "3b7f5b95ddd6e4b3": "Telescopio",
+  "4f4b088f3ba963b3": "Torre de radio",
+  "24cb8e6f85d4e4e5": "Fogata",
+  "d9bf4609e4730f76": "Globo aerostático",
+  "9207b016a32e4d96": "Cohete",
+  "2ddd5582fc205e24": "Pluma",
+  "5f1ed5020e44891f": "Disco",
+  "21139f8159ecfd54": "Dado",
+  "b681ba8b27dbfb74": "Taza de té",
+  "8cb66d2f54921222": "Búho",
+  "8f590f50a96a80bc": "Gato dormido",
+  "d9b535c32878691d": "Paleta de pintor",
+  "177b77a1a28fa0f0": "Tele nocturna",
+  "fd2ffc21a60abcda": "Seta",
+  "41a4286f456e8f8a": "Frasco de luciérnagas",
+  "74c864e10867e33a": "Ballena",
+  "ab9e76f8e2500aef": "Cactus",
+  "4d368707c08ffb5d": "Tienda de campaña",
+  "d7e68a3c5e49c9dd": "Casita",
+  "ea9c949f4a0c4f16": "Llave",
+  "59286092adb24b15": "Reloj de arena",
+  "c42b7945b808238d": "Corazón",
+  "bb06f13ccc1ffff8": "Paraguas",
+  "d20e97ba721f4080": "Bola de nieve",
+  "22924a7d32c1ba18": "Gema",
+  "83aa8fb9fdad715a": "Auriculares",
+  "e5d39c505575b702": "Cámara",
+  "ad6d32d113dfd22b": "Mando",
+  "56956dfa47cd4953": "Caballo",
+  "788e940d107df0c1": "Brote",
+  "34ef85b69c4ba7e4": "Ramen",
+  "9dd54a94a681414a": "Puerta torii",
+  "23feab520ba202fb": "Koi",
+  "5e5392e9ab0de3e1": "Ancla",
+  "65b503cacf63f36b": "Campana",
+  "5d3f8284b561a467": "Carta",
+  "f95c7b11f350b0f5": "Bombilla",
+  "90408fadc92e233b": "OVNI",
+  "dd9f2e1471bb90a4": "Poción",
+  "1772e093ed82c73b": ["Hide details for ", ["title"]],
+  "958e2fc57cee41dc": ["Show details for ", ["title"]],
+  "22476fd61860fc61": "Ask anything…",
+  "1729510a38d64340": "Transcripción en directo",
+  "ad023fae4ab1cca4": "Rápido",
+  "7a69052b947a709b": "Terminar entrada de voz",
+  "4fd2650e76e97386": "Transcribing",
+  "aa55d3ee53e8d7b3": "Skip post-processing",
+  "3a81dfd73de98e14": "Cancelar entrada de voz",
+  "456ae90250987f5c": "Snoozed",
+  "03914ba40a674f65": "Posponer",
+  "147b9b5ae62967a9": "Start the conversation",
+  "c9e90c2f177789e2": "Ask anything, attach files, or pick up where you left off.",
+  "1e3aff6b165c7a6c": "Could not stop command",
+  "dbe2c312ca3442e8": "Stop all work and Solos",
+  "d66c08b012960662": "Stop all work",
+  "160889aac8401dbb": "Stop commands",
+  "714ed50001c61b01": "Stop only the listed commands",
+  "e7fc477aeef7f39b": ["Stop command ", ["detail"]],
+  "fb7f161a96a63695": "Cargando el diff…",
+  "dc4443cd5bf33679": "Could not load diff.",
+  "1fa4403484259a7c": "Diff is unavailable.",
+  "f64c216632c36564": "Files to change",
+  "94c11497f7839b9e": "Proposed diff",
+  "1820d5c823cda540": "Hide diff",
+  "ce2a39d5c43765ad": "Review diff",
+  "2e88d42f70708fa1": "Aprobado para esta sesión",
+  "3716b4a5e9bdc6a8": "Siempre aprobado",
+  "b18e3e588eda37c4": "Approved",
+  "8236217d6803a116": "Threads you archive stay searchable here and can be restored at any time.",
+  "9de62e437c494090": [
+    "Created",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "5e6255c7e2540cb8": [
+    "No archived threads match “",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”."
+  ],
+  "7fade2c759adc13c": "Active now",
+  "d669e5417b40da0e": "Last seen just now",
+  "95bea9b7c1382592": ["Last seen ", ["duration"], " ago"],
+  "a86edf146742843e": "Not connected yet",
+  "a28418c4fb8f07c2": "segundos",
+  "69849de4ea73fe2c": "desktop only",
+  "bff833c0d672b1fc": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " background job"], "other": [["count"], " background jobs"] }
+    ]
+  ],
+  "42d4ffeaab7a522e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Duet working"],
+        "other": [["count"], " Duets working"]
+      }
+    ]
+  ],
+  "23e0d50bd6a67f83": "Idle Duets",
+  "e2342e69bdfc6cb9": "No Duet is working right now.",
+  "85d14ede1192ac1e": "Waiting to start",
+  "26ebf66d1cef18d6": "Idle"
 }

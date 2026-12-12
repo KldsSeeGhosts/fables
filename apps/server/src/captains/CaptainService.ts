@@ -450,6 +450,14 @@ const make = Effect.gen(function* () {
       ) {
         avatar = { ...avatar, palette: current.avatar.palette };
       }
+      // Older clients also drop the emblem name; keeping its stored shape means it was kept.
+      if (
+        avatar.emblem === undefined &&
+        avatar.preset === current.avatar.preset &&
+        current.avatar.emblem !== undefined
+      ) {
+        avatar = { ...avatar, emblem: current.avatar.emblem };
+      }
       const captain = yield* saveProfile(
         {
           ...current,

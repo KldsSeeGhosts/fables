@@ -1,4 +1,9 @@
-import { useFablesBubbleRim } from "../fables-sky/FablesSky";
+import { FablesUserBubbleGradientOverlay, useFablesUserBubble } from "../fables-sky/FablesSky";
+import {
+  FABLES_SKY_THEME_ID,
+  fablesThreadSkySurfaces,
+  type FablesUserBubbleStyle,
+} from "../fables-sky/fablesSkyTheme";
 import {
   historyGapSeamsByRow,
   INITIAL_THREAD_HISTORY_AUTO_LOAD_STATE,
@@ -14,6 +19,13 @@ import {
   type ThreadFeedHistoryControls,
 } from "./ThreadFeedPlaceholder";
 import { CollapsibleUserMessageBody } from "./CollapsibleUserMessageBody";
+import {
+  threadAssistantMarkdownWidth,
+  threadAutomationBubbleContentWidth,
+  threadUserBubbleContentWidth,
+  threadUserBubbleShape,
+  threadUserBubbleMaxWidth,
+} from "./thread-message-layout";
 import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { m } from "../../i18n/messages";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -450,9 +462,6 @@ const TURN_FOLD_HEIGHT = 42;
 // Rows re-measure within a few frames of a width change.
 const FEED_PADDING_TOP = 12;
 const VIEWED_IMAGE_GAP = 8;
-const USER_BUBBLE_HORIZONTAL_PADDING = 3.5 * 3.5;
-const ASSISTANT_ROW_HORIZONTAL_PADDING = 3.5;
-const ASSISTANT_BUBBLE_HORIZONTAL_PADDING = 15;
 // Virtualization remounts old rows; only newly created content should replay an entrance.
 const FRESH_ENTRY_WINDOW_MS = 3_000;
 function isFreshTimestamp(input: string): boolean {
@@ -1764,9 +1773,10 @@ function MarkdownDetailsFold(props: {
   );
 }
 
-/** Threads and Duets share one bubble style, so markdown always draws for its bubble fill. */
+/** User markdown draws for its bubble; assistant markdown draws for the conversation canvas. */
 function useMarkdownStyles(userBubbleColor: string): MarkdownStyleSets {
-  const { appearance, fontFamilies, monoFontFamily } = useAppearancePreferences();
+  const { appearance, fontFamilies, monoFontFamily, themeAppearance, themeId } =
+    useAppearancePreferences();
   const nativeMarkdownTypography = resolveNativeMarkdownTypography(appearance.baseFontSize);
   const duetTokens = useDuetTokens();
   const fontSize = nativeMarkdownTypography.fontSize + 0.5;
@@ -1774,7 +1784,11 @@ function useMarkdownStyles(userBubbleColor: string): MarkdownStyleSets {
   const theme = useUniwindTheme();
   const markdownBodyColor = theme["--color-md-body"];
   const markdownStrongColor = theme["--color-md-strong"];
-  const markdownLinkColor = themeColorWithContrast(duetTokens.link, duetTokens.bubble);
+  const assistantTextSurfaces =
+    themeId === FABLES_SKY_THEME_ID
+      ? fablesThreadSkySurfaces(theme["--color-screen"], themeAppearance, false)
+      : theme["--color-screen"];
+  const markdownLinkColor = themeColorWithContrast(duetTokens.link, assistantTextSurfaces);
   const markdownBlockquoteBorder = theme["--color-md-blockquote-border"];
   const markdownCodeBg = theme["--color-md-code-bg"];
   const markdownCodeText = theme["--color-md-code-text"];
@@ -1783,7 +1797,8 @@ function useMarkdownStyles(userBubbleColor: string): MarkdownStyleSets {
   // Native chip drawing parses opaque hex only, and this role is translucent.
   const contextChipBorderColor = flattenThemeColor(theme["--color-border"], userBubbleColor);
   const accent = accentBubbleColors(userBubbleColor);
-  const markdownUserBodyColor = accent.foreground;
+  const markdownUserBodyColor =
+    themeId === FABLES_SKY_THEME_ID ? theme["--color-user-bubble-foreground"] : accent.foreground;
   const regularFontFamily = fontFamilies.regular;
   const boldFontFamily = fontFamilies.bold;
 
@@ -1879,6 +1894,7 @@ function ThreadAutomationMessageRow(props: {
   readonly bubbleColor: ColorValue;
   readonly bubbleMaxWidth: number | "85%";
   readonly contentMaxWidth: number;
+  readonly fablesUserBubble: FablesUserBubbleStyle | null;
   readonly iconSubtleColor: ColorValue;
   readonly markdownStyles: MarkdownStyleSet;
   readonly reviewCommentColors: ReviewCommentColors;
@@ -1900,13 +1916,21 @@ function ThreadAutomationMessageRow(props: {
   return (
     <View className="mb-2 items-end">
       <View
-        className="min-w-0 rounded-[20px]"
+        className="min-w-0"
         style={{
           backgroundColor: props.bubbleColor,
+          borderRadius: props.fablesUserBubble?.radius ?? 20,
+          ...(props.fablesUserBubble?.rim
+            ? { borderWidth: StyleSheet.hairlineWidth, borderColor: props.fablesUserBubble.rim }
+            : null),
+          ...(props.fablesUserBubble?.gradient ? { overflow: "hidden" as const } : null),
           maxWidth: props.bubbleMaxWidth,
           ...(props.expanded ? { width: props.bubbleMaxWidth } : null),
         }}
       >
+        {props.fablesUserBubble?.gradient ? (
+          <FablesUserBubbleGradientOverlay gradient={props.fablesUserBubble.gradient} />
+        ) : null}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={gt`Automation: ${{ summary }}`}
@@ -2126,14 +2150,6 @@ function RunFoldButton({
   );
 }
 
-function isAssistantBubble(entry: ThreadFeedRow | undefined): boolean {
-  return (
-    entry?.type === "message" &&
-    entry.message.role === "assistant" &&
-    entry.message.text.trim().length > 0
-  );
-}
-
 function renderFeedEntry(
   info: { item: ThreadFeedRow; index: number },
   props: Pick<
@@ -2180,20 +2196,16 @@ function renderFeedEntry(
     readonly replyActionSize: { readonly button: number; readonly icon: number };
     readonly screenColor: string;
     readonly userBubbleColor: string | import("react-native").ColorValue;
-    readonly userBubbleRim: string | null;
+    readonly fablesUserBubble: FablesUserBubbleStyle | null;
     readonly markdownStyles: MarkdownStyleSets;
     readonly reviewCommentColors: ReviewCommentColors;
     readonly reviewCommentBubbleWidth: number;
     readonly themeAppearance: "light" | "dark";
     readonly userBubbleUsesPercentWidth: boolean;
-    readonly assistantBubbleColor: string;
     readonly duetName: string | undefined;
     readonly onOpenDuetDocument: (file: DuetConversationFile) => void;
     readonly assistantByline: AssistantBylineInfo | null;
-    readonly assistantJoinedAbove: boolean;
-    readonly assistantJoinedBelow: boolean;
     readonly duetLayout: boolean;
-    readonly assistantBubbleWidth: number;
     readonly userBubbleMaxWidth: number;
     readonly markdownContentWidth: number;
     readonly contentWidth: number;
@@ -2317,7 +2329,9 @@ function renderFeedEntry(
   if (entry.type === "sent-message") {
     return (
       <View className="mb-1 px-1">
-        <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
+        <MarkdownImageAvailableWidthContext
+          value={threadAssistantMarkdownWidth(props.contentWidth)}
+        >
           <AssistantMarkdownContent
             markdown={entry.text}
             environmentId={props.environmentId}
@@ -2579,7 +2593,8 @@ function renderFeedEntry(
           onToggle={() => props.onToggleWorkRow(rowId, entry.id)}
           bubbleColor={userBubbleColor}
           bubbleMaxWidth={props.userBubbleUsesPercentWidth ? "85%" : props.userBubbleMaxWidth}
-          contentMaxWidth={props.userBubbleMaxWidth - USER_BUBBLE_HORIZONTAL_PADDING * 2}
+          contentMaxWidth={threadAutomationBubbleContentWidth(props.userBubbleMaxWidth)}
+          fablesUserBubble={props.fablesUserBubble}
           iconSubtleColor={iconSubtleColor}
           markdownStyles={markdownStyles.user}
           reviewCommentColors={props.reviewCommentColors}
@@ -2720,21 +2735,22 @@ function renderFeedEntry(
           ) : null}
           {hasBubble ? (
             <View
-              className="min-w-0 rounded-[22px]"
+              className="min-w-0"
               style={{
                 backgroundColor: userBubbleColor,
-                ...(props.userBubbleRim === null
-                  ? null
-                  : { borderWidth: StyleSheet.hairlineWidth, borderColor: props.userBubbleRim }),
-                maxWidth: props.userBubbleUsesPercentWidth ? "85%" : props.userBubbleMaxWidth,
-                ...(presentation.attribution === null
+                ...threadUserBubbleShape({
+                  fablesRadius: props.fablesUserBubble?.radius ?? null,
+                  attributed: presentation.attribution !== null,
+                  groupedWithPrevious: props.userMessageGrouping.groupedWithPrevious,
+                }),
+                ...(props.fablesUserBubble?.rim
                   ? {
-                      borderBottomEndRadius: 8,
-                      ...(props.userMessageGrouping.groupedWithPrevious
-                        ? { borderTopEndRadius: 8 }
-                        : null),
+                      borderWidth: StyleSheet.hairlineWidth,
+                      borderColor: props.fablesUserBubble.rim,
                     }
                   : null),
+                ...(props.fablesUserBubble?.gradient ? { overflow: "hidden" as const } : null),
+                maxWidth: props.userBubbleUsesPercentWidth ? "85%" : props.userBubbleMaxWidth,
                 ...(!bubbleBodyVisible
                   ? null
                   : hasReviewCommentContext
@@ -2748,6 +2764,9 @@ function renderFeedEntry(
                       : null),
               }}
             >
+              {props.fablesUserBubble?.gradient ? (
+                <FablesUserBubbleGradientOverlay gradient={props.fablesUserBubble.gradient} />
+              ) : null}
               {presentation.attribution === "guest" ? <GuestBubbleTint /> : null}
               {foldRowId !== null ? (
                 <AgentMessageFoldHeader
@@ -2848,7 +2867,7 @@ function renderFeedEntry(
                   ) : null}
                   {presentation.text.trim().length > 0 ? (
                     <MarkdownImageAvailableWidthContext
-                      value={props.userBubbleMaxWidth - USER_BUBBLE_HORIZONTAL_PADDING * 2}
+                      value={threadUserBubbleContentWidth(props.userBubbleMaxWidth)}
                     >
                       <CollapsibleUserMessageBody
                         collapsible={foldRowId === null}
@@ -2970,9 +2989,7 @@ function renderFeedEntry(
       <Animated.View
         className={cn(
           props.duetLayout
-            ? props.assistantJoinedBelow
-              ? "mb-1"
-              : "mb-3.5"
+            ? "mb-3.5"
             : showAssistantMeta && !(message.runId && props.failedRunIds.has(message.runId))
               ? "mb-5 px-1"
               : "mb-1 px-1",
@@ -2982,40 +2999,24 @@ function renderFeedEntry(
       >
         {props.assistantByline ? <AssistantByline byline={props.assistantByline} /> : null}
         {prose.trim().length > 0 ? (
-          <View
-            className="rounded-[22px] py-[10px]"
-            style={{
-              backgroundColor: props.assistantBubbleColor,
-              borderBottomStartRadius: 8,
-              borderTopStartRadius: props.assistantJoinedAbove ? 8 : 22,
-              paddingHorizontal: ASSISTANT_BUBBLE_HORIZONTAL_PADDING,
-              width: props.assistantBubbleWidth,
-            }}
-          >
-            <MarkdownImageAvailableWidthContext
-              value={Math.max(
-                0,
-                props.assistantBubbleWidth - ASSISTANT_BUBBLE_HORIZONTAL_PADDING * 2,
-              )}
-            >
-              <AssistantMarkdownContent
-                markdown={prose}
-                streaming={message.streaming}
-                environmentId={props.environmentId}
-                citationThreadId={props.threadId}
-                citationMessageId={message.id}
-                onCiteAssistantText={props.onCiteAssistantText}
-                markdownStyles={styles}
-                linkHandlers={props.markdownLinkHandlers}
-                reply={message.projectedItem}
-                onUseArtifactTemplate={props.onUseArtifactTemplate}
-                renderImage={props.renderMarkdownImage}
-                readAloudId={message.streaming ? undefined : readAloudId}
-                readAloudReadable={showAssistantMeta}
-                skills={props.skills}
-              />
-            </MarkdownImageAvailableWidthContext>
-          </View>
+          <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
+            <AssistantMarkdownContent
+              markdown={prose}
+              streaming={message.streaming}
+              environmentId={props.environmentId}
+              citationThreadId={props.threadId}
+              citationMessageId={message.id}
+              onCiteAssistantText={props.onCiteAssistantText}
+              markdownStyles={styles}
+              linkHandlers={props.markdownLinkHandlers}
+              reply={message.projectedItem}
+              onUseArtifactTemplate={props.onUseArtifactTemplate}
+              renderImage={props.renderMarkdownImage}
+              readAloudId={message.streaming ? undefined : readAloudId}
+              readAloudReadable={showAssistantMeta}
+              skills={props.skills}
+            />
+          </MarkdownImageAvailableWidthContext>
         ) : null}
         {files.length > 0 ? (
           <View className={cn("gap-1", prose.trim().length > 0 && "mt-3.5")}>
@@ -3593,10 +3594,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   });
   const contentWidth = Math.max(0, usableViewportWidth - contentHorizontalPadding * 2);
   const duetLayout = props.duet != null;
-  const userBubbleMaxWidth = contentWidth * 0.85;
-  const markdownContentWidth = Math.max(0, contentWidth - ASSISTANT_ROW_HORIZONTAL_PADDING * 2);
-  // Agent replies fill the column so code, tables and HTML renders keep upstream's width.
-  const assistantBubbleWidth = duetLayout ? contentWidth : markdownContentWidth;
+  const userBubbleMaxWidth = threadUserBubbleMaxWidth(contentWidth);
+  const markdownContentWidth = threadAssistantMarkdownWidth(contentWidth, !duetLayout);
   const reviewCommentBubbleWidth = Math.min(Math.max(280, contentWidth * 0.85), contentWidth);
   const barInset = useBarInset();
   const columnTopInset = useContentTopInset();
@@ -3623,8 +3622,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   );
   const screenColor = theme["--color-screen"];
   const duetTokens = useDuetTokens();
-  const userBubbleColor = duetTokens.userBubble;
-  const userBubbleRim = useFablesBubbleRim();
+  const fablesUserBubble = useFablesUserBubble(duetTokens.userBubble);
+  const userBubbleColor = fablesUserBubble?.color ?? duetTokens.userBubble;
   const userBubbleUsesPercentWidth = duoColumns && !duetLayout;
   const openSkillInstructions = (path: string) => {
     void Haptics.selectionAsync();
@@ -4190,7 +4189,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     reviewCommentColors,
     themeAppearance,
     userBubbleColor,
-    userBubbleRim,
+    fablesUserBubble,
     duetLayout,
     viewportWidth,
     contentWidth,
@@ -5065,13 +5064,12 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             replyActionSize,
             screenColor,
             userBubbleColor,
-            userBubbleRim,
+            fablesUserBubble,
             markdownStyles,
             reviewCommentColors,
             reviewCommentBubbleWidth,
             themeAppearance,
             userBubbleUsesPercentWidth,
-            assistantBubbleColor: duetTokens.bubble,
             duetName: props.duet?.name,
             onOpenDuetDocument: (file) => {
               if (!props.duet || file.document === null) return;
@@ -5086,10 +5084,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
               info.item.type === "message"
                 ? (assistantBylines.get(info.item.message.id) ?? null)
                 : null,
-            assistantJoinedAbove: isAssistantBubble(presentedFeed[info.index - 1]),
-            assistantJoinedBelow: isAssistantBubble(presentedFeed[info.index + 1]),
             duetLayout,
-            assistantBubbleWidth,
             userBubbleMaxWidth,
             markdownContentWidth,
             contentWidth,

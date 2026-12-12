@@ -69,7 +69,7 @@ import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelSto
 import { getRouter } from "~/router";
 import { buildAskAboutPullRequestHandoff } from "~/components/pullRequest/pullRequestDetail.logic";
 import { writeHandoffToComposer } from "~/components/pullRequest/usePullRequestActions";
-import { useLayoutStore } from "~/layout/layoutStore";
+import { readableLayoutColumnShare, useLayoutStore } from "~/layout/layoutStore";
 import {
   findLayoutChatForThread,
   findLayoutSurfaceTabs,
@@ -336,17 +336,29 @@ it("opens a linked Linear issue from an inactive thread's sidebar badge", async 
     container: appContainer(),
     router: false,
   });
+  const successProbe = document.createElement("span");
+  successProbe.style.color = "var(--success-foreground)";
+  document.body.append(successProbe);
+  using _successProbe = { [Symbol.dispose]: () => successProbe.remove() };
+  const successColor = getComputedStyle(successProbe).color;
+  const expectSuccessGlyph = (badgeElement: Element) => {
+    const svg = badgeElement.querySelector("svg");
+    expect(svg).not.toBeNull();
+    const tone = svg!.parentElement!;
+    expect(tone).toHaveClass(/text-success-foreground/);
+    expect(getComputedStyle(tone).color).toBe(successColor);
+    expect(svg!).toHaveAttribute("stroke", "currentColor");
+    expect(getComputedStyle(svg!).color).toBe(successColor);
+  };
   const badge = page.getByRole("button", {
     name: `Issue ${issue.displayKey}: ${issue.title}, Open`,
   });
   await expect.element(badge).toBeVisible();
-  expect(badge.element().querySelector("svg")).toHaveClass(/text-success-foreground/);
+  expectSuccessGlyph(badge.element());
   const groupedBadge = page.getByRole("button", { name: "2 linked issues" });
   // A bare count would read as the issue number of a single linked issue.
   await expect.element(groupedBadge).toHaveTextContent("+2");
-  await vi.waitFor(() =>
-    expect(groupedBadge.element().querySelector("svg")).toHaveClass(/text-success-foreground/),
-  );
+  await vi.waitFor(() => expectSuccessGlyph(groupedBadge.element()));
   await userEvent.hover(badge);
   const issueName = `Issue ${issue.displayKey}: ${liveTitle}`;
   const previewLink = page.getByRole("link", { name: issueName });
@@ -2245,7 +2257,33 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
     }),
     { supportsCaptains: true },
   );
-  const report = injectHtmlRenderBootstrap('<div style="height:420px">Live report</div>');
+  const report = injectHtmlRenderBootstrap(`
+    <div style="position:relative;height:420px;padding:48px 16px 16px">
+      <strong>Mira · RTX 5090</strong>
+      <p style="margin:4px 0 16px;color:var(--muted-foreground)">896 × 1152 · Select a seed to compare all seven renders.</p>
+      <div style="position:absolute;top:0;right:0;display:flex;gap:6px">
+        <button type="button" data-seed="4175151" style="height:28px;width:76px;box-sizing:border-box;border:1px solid var(--border);border-radius:999px;padding:0 10px">4175151</button>
+        <button type="button" data-seed="4175152" style="height:28px;width:76px;box-sizing:border-box;border:1px solid var(--border);border-radius:999px;padding:0 10px">4175152</button>
+        <button type="button" data-seed="4175153" style="height:28px;width:76px;box-sizing:border-box;border:1px solid var(--border);border-radius:999px;padding:0 10px">4175153</button>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">
+        <div style="height:210px;border-radius:12px;background:linear-gradient(135deg,#d9e8d4,#24466b)"></div>
+        <div style="height:210px;border-radius:12px;background:linear-gradient(135deg,#efe0c8,#6b2446)"></div>
+        <div style="height:210px;border-radius:12px;background:linear-gradient(135deg,#d4e0f2,#2c5764)"></div>
+        <div style="height:210px;border-radius:12px;background:linear-gradient(135deg,#e8d4d4,#41326b)"></div>
+      </div>
+      <p id="seed-status">No seed selected</p>
+      <script>
+        document.querySelectorAll("[data-seed]").forEach((button) => {
+          button.addEventListener("click", () => {
+            document.getElementById("seed-status").textContent =
+              "Seed " + button.dataset.seed + " selected";
+            window.parent.postMessage({ type: "seed-click", seed: button.dataset.seed }, "*");
+          });
+        });
+      </script>
+    </div>
+  `);
   const reportUrl = URL.createObjectURL(new Blob([report], { type: "text/html" }));
   using _reportUrl = { [Symbol.dispose]: () => URL.revokeObjectURL(reportUrl) };
   using _assets = answerRpc(WS_METHODS.assetsCreateUrl, () =>
@@ -2328,11 +2366,15 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
       }
     };
     const assertRenderWidth = (width: number) => {
-      const bounds = frame.element().getBoundingClientRect();
-      const renderRow = frame.element().closest("[data-timeline-row-kind]")!;
+      const frameElement = frame.element();
+      const bounds = frameElement.getBoundingClientRect();
+      const renderRow = frameElement.closest("[data-timeline-row-kind]")!;
       const scroller = renderRow.closest(".messages-timeline-scroll")!;
+      const controlRail = parseFloat(getComputedStyle(frameElement.parentElement!).marginInlineEnd);
+      const narrowRail = window.innerWidth < 40 * rem ? 2 * rem : 0;
+      expect(controlRail).toBeCloseTo(narrowRail, 0);
       expect(renderRow.parentElement).toHaveStyle({ overflowX: "visible" });
-      expect(bounds.width).toBeCloseTo(width - 10, 0);
+      expect(bounds.width).toBeCloseTo(width - 8 - controlRail, 0);
       expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
     };
     return {
@@ -2413,8 +2455,43 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
     assertProfileBounds();
   });
   const expand = screen.getByRole("button", { name: "Open full screen" });
+  const control = expand.element().parentElement!;
+  const frame = profileLayout.frame;
+  const controlOpacity = () => Number(getComputedStyle(control).opacity);
+  await vi.waitFor(() => expect(controlOpacity()).toBe(0));
+  const hiddenControlCenter = () => {
+    const bounds = expand.element().getBoundingClientRect();
+    return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+  };
+  const hiddenPoint = hiddenControlCenter();
+  expect(expand.element().contains(document.elementFromPoint(hiddenPoint.x, hiddenPoint.y))).toBe(
+    false,
+  );
+  await userEvent.hover(frame);
+  await vi.waitFor(() => expect(controlOpacity()).toBe(1));
+  const visiblePoint = hiddenControlCenter();
+  expect(expand.element().contains(document.elementFromPoint(visiblePoint.x, visiblePoint.y))).toBe(
+    true,
+  );
+  const expandBounds = expand.element().getBoundingClientRect();
+  const frameBounds = frame.element().getBoundingClientRect();
+  expect(expandBounds.left).toBeGreaterThanOrEqual(frameBounds.right);
+  const seedClicks: string[] = [];
+  const onSeedClick = (event: MessageEvent) => {
+    if (event.data?.type === "seed-click") seedClicks.push(event.data.seed);
+  };
+  const seedClickMessages = new AbortController();
+  using _seedClickMessages = { [Symbol.dispose]: () => seedClickMessages.abort() };
+  window.addEventListener("message", onSeedClick, { signal: seedClickMessages.signal });
+  const reportFrame = page.frameLocator(frame);
+  await reportFrame.getByRole("button", { name: "4175153" }).click({ position: { x: 70, y: 14 } });
+  await vi.waitFor(() => expect(seedClicks).toEqual(["4175153"]));
   const expanded = page.getByRole("dialog", { name: "Expanded Wide report preview" });
-  await expand.click();
+  await userEvent.hover(profileLayout.answer);
+  await vi.waitFor(() => expect(controlOpacity()).toBe(0));
+  expand.element().focus();
+  await vi.waitFor(() => expect(controlOpacity()).toBe(1));
+  await userEvent.keyboard("{Enter}");
   await expect.element(expanded.getByTitle("Wide report")).toBeVisible();
   await expanded.getByRole("button", { name: "Close" }).click();
   await expect.element(expanded).not.toBeInTheDocument();
@@ -2442,6 +2519,60 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
   root.dataset.htmlPreviewWidth = "full";
   await vi.waitFor(() => regularLayout.assertRenderWidth(regularLayout.availableWidth()));
   regularLayout.assertWidth(50 * rem);
+
+  await page.viewport(500, 900);
+  await vi.waitFor(() => regularLayout.assertRenderWidth(regularLayout.availableWidth()));
+  const narrowExpand = screen.getByRole("button", { name: "Open full screen" });
+  const narrowControl = narrowExpand.element().parentElement!;
+  const narrowControlOpacity = () => Number(getComputedStyle(narrowControl).opacity);
+  await userEvent.hover(regularLayout.frame);
+  await vi.waitFor(() => expect(narrowControlOpacity()).toBe(1));
+  const narrowExpandBounds = narrowExpand.element().getBoundingClientRect();
+  const narrowFrameBounds = regularLayout.frame.element().getBoundingClientRect();
+  expect(narrowExpandBounds.left).toBeGreaterThanOrEqual(narrowFrameBounds.right);
+  const narrowPoint = {
+    x: narrowExpandBounds.left + narrowExpandBounds.width / 2,
+    y: narrowExpandBounds.top + narrowExpandBounds.height / 2,
+  };
+  expect(
+    narrowExpand.element().contains(document.elementFromPoint(narrowPoint.x, narrowPoint.y)),
+  ).toBe(true);
+  const narrowReportFrame = page.frameLocator(regularLayout.frame);
+  await narrowReportFrame
+    .getByRole("button", { name: "4175153" })
+    .click({ position: { x: 70, y: 14 } });
+  await vi.waitFor(() => expect(seedClicks).toEqual(["4175153", "4175153"]));
+  await userEvent.hover(regularLayout.answer);
+  await vi.waitFor(() => expect(narrowControlOpacity()).toBe(0));
+
+  const touch = cdp();
+  await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+  try {
+    expect(window.matchMedia("(pointer: coarse)").matches).toBe(true);
+    await vi.waitFor(() => expect(narrowControlOpacity()).toBe(1));
+    const touchBounds = narrowExpand.element().getBoundingClientRect();
+    const touchPoint = {
+      x: touchBounds.left + touchBounds.width / 2,
+      y: touchBounds.top + touchBounds.height / 2,
+    };
+    expect(
+      narrowExpand.element().contains(document.elementFromPoint(touchPoint.x, touchPoint.y)),
+    ).toBe(true);
+    const testFrame = window.frameElement?.getBoundingClientRect();
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [
+        { x: touchPoint.x + (testFrame?.left ?? 0), y: touchPoint.y + (testFrame?.top ?? 0) },
+      ],
+    });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect.element(expanded.getByTitle("Wide report")).toBeVisible();
+    await expanded.getByRole("button", { name: "Close" }).click();
+    await expect.element(expanded).not.toBeInTheDocument();
+  } finally {
+    await touch.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  }
+  await page.viewport(2000, 900);
 
   for (const [thread, duetLayout] of [
     [duet, true],
@@ -2565,7 +2696,7 @@ it("restores a revisited Duet timeline where the reader left it", async () => {
 });
 
 it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full tab", async () => {
-  await using _viewport = await appViewport(1920, 900);
+  await using _viewport = await appViewport(1100, 780);
   useLayoutStore.getState().reset();
   using _layout = { [Symbol.dispose]: () => useLayoutStore.getState().reset() };
   const history = threadWithHistory("captain:lineage-panel:0", 1);
@@ -2667,40 +2798,96 @@ it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full t
   );
   await screen.getByRole("button", { name: "Toggle details" }).click();
   const firstRow = profile.getByRole("button", { name: /Review the layout, Working/ });
+  const secondRow = profile.getByRole("button", { name: /Check keyboard navigation, Working/ });
+  const paneOf = (element: Element) => element.closest<HTMLElement>("[data-layout-pane-id]");
+  const chatPane = () => paneOf(primaryChat.element());
+  const sidePane = () => paneOf(openPane.element());
+  const detailsView = () =>
+    document.querySelector("[data-thread-details-pane]")?.getAttribute("data-thread-details-pane");
+  const expectBeside = (left: () => Element | null, right: () => Element | null) =>
+    vi.waitFor(() => {
+      const leftBox = left()?.getBoundingClientRect();
+      const rightBox = right()?.getBoundingClientRect();
+      if (!leftBox || !rightBox) throw new Error("Expected both panes to be mounted");
+      expect(Math.abs(rightBox.left - leftBox.right)).toBeLessThanOrEqual(1);
+      return { leftBox, rightBox };
+    });
+
+  await firstRow.click();
+  await expect.element(openPane).toHaveAttribute("data-side-chat-pane", first.id);
+  await expect.element(primaryChat).toBeVisible();
+  await expect.element(profile).not.toBeInTheDocument();
+  expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${duet.id}`);
+  await expectBeside(chatPane, sidePane);
+  await vi.waitFor(() => {
+    expect(chatPane()?.getBoundingClientRect().width).toBeGreaterThanOrEqual(420);
+    expect(sidePane()?.getBoundingClientRect().width).toBeGreaterThanOrEqual(360);
+  });
+  expect(
+    findLayoutChatForThread(useLayoutStore.getState().layout, threadRef)?.workspace.columns,
+  ).toHaveLength(2);
+
+  await screen.getByRole("button", { name: "Back to the Duet" }).click();
+  await expect.element(openPane).not.toBeInTheDocument();
+  await expect.element(profile).toBeVisible();
+  expect(detailsView()).toBe("details");
+
+  await page.viewport(1280, 728);
+  await profile.getByRole("button", { name: /^History/ }).click();
+  await page.getByRole("button", { name: /^Mar \d+/, expanded: false }).click();
+  const finishedRow = page.getByRole("button", { name: /^Verify contrast.*Ready for you/ });
+  await act(() => (finishedRow.element() as HTMLElement).focus());
+  await userEvent.keyboard("{Enter}");
+  await expect.element(openPane).toHaveAttribute("data-side-chat-pane", finished.id);
+  await expect.element(primaryChat).toBeVisible();
+  await expect.element(profile).not.toBeInTheDocument();
+  expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${duet.id}`);
+  await expectBeside(chatPane, sidePane);
+  expect(
+    findLayoutChatForThread(useLayoutStore.getState().layout, threadRef)?.workspace.columns,
+  ).toHaveLength(2);
+
+  await screen.getByRole("button", { name: "Back to the Duet" }).click();
+  await expect.element(openPane).not.toBeInTheDocument();
+  await vi.waitFor(() => {
+    const pane = document.querySelector("[data-thread-details-pane]");
+    expect(pane?.getAttribute("data-thread-details-pane")).toBe("history");
+    expect((pane as HTMLElement).getBoundingClientRect().width).toBeGreaterThan(0);
+  });
+
+  await page.getByRole("button", { name: "Back to details" }).click();
+  await page.viewport(1920, 900);
+  await vi.waitFor(() => expect(readableLayoutColumnShare()).toBeLessThan(1 / 3));
   await firstRow.click();
   await expect.element(openPane).toHaveAttribute("data-side-chat-pane", first.id);
   await expect.element(primaryChat).toBeVisible();
   await expect.element(profile).toBeVisible();
-  const profilePane = profile.element().closest("[data-layout-pane-id]")!;
-  const sidePane = openPane.element().closest("[data-layout-pane-id]");
+  expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${duet.id}`);
+  expect(
+    findLayoutChatForThread(useLayoutStore.getState().layout, threadRef)?.workspace.columns,
+  ).toHaveLength(3);
+  const profilePane = () => paneOf(profile.element());
+  await expectBeside(profilePane, sidePane);
+  const wideSidePane = sidePane();
   await vi.waitFor(() => {
-    const gap =
-      openPane.element().getBoundingClientRect().left - profilePane.getBoundingClientRect().right;
-    expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+    expect(chatPane()?.getBoundingClientRect().width).toBeGreaterThanOrEqual(420);
+    expect(sidePane()?.getBoundingClientRect().width).toBeGreaterThanOrEqual(420);
   });
 
-  const secondRow = profile.getByRole("button", { name: /Check keyboard navigation, Working/ });
   await secondRow.click();
   await expect.element(openPane).toHaveAttribute("data-side-chat-pane", second.id);
-  expect(openPane.element().closest("[data-layout-pane-id]")).toBe(sidePane);
+  expect(sidePane()).toBe(wideSidePane);
   expect(screen.container.querySelector(`[data-side-chat-pane="${first.id}"]`)).toBeNull();
 
-  await expect
-    .element(profile.getByRole("button", { name: /Verify contrast/ }))
-    .not.toBeInTheDocument();
-  await profile.getByRole("button", { name: /^History/ }).click();
-  await page.getByRole("button", { name: /^Mar \d+/, expanded: false }).click();
-  const finishedRow = page.getByRole("button", { name: /^Verify contrast.*Ready for you/ });
-  await finishedRow.click();
-  await expect.element(openPane).toHaveAttribute("data-side-chat-pane", finished.id);
-  expect(openPane.element().closest("[data-layout-pane-id]")).toBe(sidePane);
-  expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${duet.id}`);
-  const close = screen.getByRole("button", { name: `Close ${finished.title}`, exact: true });
+  const close = screen.getByRole("button", { name: `Close ${second.title}`, exact: true });
   await act(() => (close.element() as HTMLElement).focus());
   await userEvent.keyboard("{Enter}");
   await expect.element(openPane).not.toBeInTheDocument();
   await expect.element(primaryChat).toBeVisible();
+  await expect.element(profile).toBeVisible();
 
+  await profile.getByRole("button", { name: /^History/ }).click();
+  await page.getByRole("button", { name: /^Mar \d+/, expanded: false }).click();
   await finishedRow.click({ button: "middle" });
   await vi.waitFor(() =>
     expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${finished.id}`),
@@ -2929,9 +3116,10 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   expect(
     body()!.querySelector('[data-chat-composer-actions="right"] [data-composer-plus-menu]'),
   ).toBeNull();
-  const controls = screen.getByRole("button", { name: "GPT-5.4", exact: true });
+  const model = screen.getByRole("button", { name: /^GPT-5\.[45], (Low|High)$/ });
   const contextRow = screen.container.querySelector('[data-slot="composer-tray-row"]');
-  await expect.element(controls).toBeVisible();
+  await expect.element(model).toBeVisible();
+  await expect.element(model).toHaveAttribute("aria-label", "GPT-5.4, Low");
   expect(contextRow).not.toBeNull();
   const toolbar = page.elementLocator(contextRow!);
   const writingSurface = () => body()!.closest<HTMLElement>("[data-chat-composer-main-surface]")!;
@@ -2952,12 +3140,17 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     );
   };
   const assertHeroCentered = () => {
-    const avatar = screen.container
-      .querySelector("[data-captain-header-hero] [data-captain-avatar]")!
-      .getBoundingClientRect();
+    const hero = screen.container.querySelector("[data-captain-header-hero]")!;
+    const circle = hero.querySelector("[data-captain-hero-circle]")!.getBoundingClientRect();
+    const avatar = hero.querySelector("[data-captain-avatar]")!.getBoundingClientRect();
     const composer = writingSurface().getBoundingClientRect();
-    expect(avatar.width).toBe(44);
-    expect(avatar.left + avatar.width / 2).toBeCloseTo(composer.left + composer.width / 2, 0);
+    expect(circle.width).toBe(44);
+    expect(circle.height).toBe(44);
+    expect(avatar.width).toBe(32);
+    expect(avatar.height).toBe(32);
+    expect(avatar.left + avatar.width / 2).toBeCloseTo(circle.left + circle.width / 2, 0);
+    expect(avatar.top + avatar.height / 2).toBeCloseTo(circle.top + circle.height / 2, 0);
+    expect(circle.left + circle.width / 2).toBeCloseTo(composer.left + composer.width / 2, 0);
   };
   assertTitleAtStart();
   assertHeroCentered();
@@ -2979,10 +3172,13 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
       }),
     ),
   );
-  const effort = screen.getByRole("button", { name: /^Reasoning:/ });
-  await effort.click();
-  await page.getByRole("menuitemradio", { name: /High/ }).click();
-  await expect.element(effort).toHaveAttribute("aria-label", "Reasoning: High");
+  await expect.element(screen.getByRole("button", { name: /^Reasoning:/ })).not.toBeInTheDocument();
+  const high = page.getByRole("radio", { name: "High", exact: true });
+  await high.click();
+  await expect.element(high).toHaveAttribute("aria-checked", "true");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByPlaceholder("Search models...")).not.toBeInTheDocument();
+  await expect.element(model).toHaveAttribute("aria-label", "GPT-5.5, High");
   const editor = screen.getByTestId("composer-editor");
   const submit = screen.getByRole("button", { name: "Submit message", exact: true });
   await expect.element(screen.getByRole("button", { name: "Start voice input" })).toBeVisible();
@@ -3073,7 +3269,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     expect(profile.element().scrollWidth).toBeLessThanOrEqual(profile.element().clientWidth + 1);
     expect(composerWidth()).toBeGreaterThan(composerAt356);
     await expect.element(lineageRow).toBeVisible();
-    await expect.element(effort).toBeEnabled();
+    await expect.element(model).toBeEnabled();
 
     await mouse("mouseMoved", 0);
     await expect.element(resize).toHaveAttribute("aria-valuenow", "356");
@@ -3089,13 +3285,12 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     assertTitleAtStart();
     expect(screen.container.querySelector("[data-captain-header-hero]")).toBeVisible();
   });
-  const model = toolbar.getByRole("button", { name: /^GPT-5\.[45]$/ });
-  for (const control of [machine, workspace, model, effort, access]) {
+  for (const control of [machine, workspace, model, access]) {
     await expect.element(control).toBeVisible();
   }
   await vi.waitFor(() => {
     const strip = toolbar.element().getBoundingClientRect();
-    for (const control of [machine, workspace, model, effort, access]) {
+    for (const control of [machine, workspace, model, access]) {
       const bounds = control.element().getBoundingClientRect();
       expect(bounds.left).toBeGreaterThanOrEqual(strip.left);
       expect(bounds.right).toBeLessThanOrEqual(strip.right);
@@ -3103,11 +3298,15 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   });
   await page.viewport(1600, 900);
   await expect.element(resize).toHaveAttribute("aria-valuenow", "356");
-  await expect.element(effort.getByText("High", { exact: true })).toBeVisible();
+  await expect.element(model.getByText("High", { exact: true })).toBeVisible();
   await expect.element(access.getByText("Full access", { exact: true })).toBeVisible();
-  await effort.click();
-  await page.getByRole("menuitemradio", { name: /Low/ }).click();
-  await expect.element(effort).toHaveAttribute("aria-label", "Reasoning: Low");
+  await model.click();
+  const low = page.getByRole("radio", { name: "Low, Default", exact: true });
+  await low.click();
+  await expect.element(low).toHaveAttribute("aria-checked", "true");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByPlaceholder("Search models...")).not.toBeInTheDocument();
+  await expect.element(model).toHaveAttribute("aria-label", "GPT-5.5, Low");
   await expect.element(machine).toBeVisible();
 
   // Hiding Lineage from the details menu leaves a Duet's Solos available.

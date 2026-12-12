@@ -34,35 +34,43 @@ describe("chorusSky", () => {
   it("holds sky ink at 4.5:1 on the deepest sky, darkening it in light and lifting it in dark", () => {
     const light = duetSkyTokens(salon("light"), "light");
     const deepest = "#b7b5dd";
-    for (const ink of [light.muted, light.workingText, light.needsInputText]) {
+    for (const ink of [
+      light.muted,
+      light.workingText,
+      light.needsInputText,
+      light.readyText,
+      light.failedText,
+    ]) {
       expect(themeColorContrastRatio(ink, deepest)).toBeGreaterThanOrEqual(4.5);
     }
     expect(themeColorContrastRatio(light.badgeForeground, light.needsInput)).toBeGreaterThanOrEqual(
       4.5,
     );
     expect(light.row).toBe("#4f48b521");
-    const fables = resolveDuetTokens(
+    const defaultTokens = resolveDuetTokens(
       DEFAULT_MOBILE_THEME_ID,
       "light",
       getMobileThemeRuntimeVariables(DEFAULT_MOBILE_THEME_ID, "light", "ios"),
     );
-    const fablesSky = duetSkyTokens(fables, "light");
+    const defaultSky = duetSkyTokens(defaultTokens, "light");
     for (const [ink, base] of [
-      [fablesSky.muted, fables.muted],
-      [fablesSky.needsInputText, fables.needsInputText],
+      [defaultSky.muted, defaultTokens.muted],
+      [defaultSky.needsInputText, defaultTokens.needsInputText],
+      [defaultSky.readyText, defaultTokens.readyText],
+      [defaultSky.failedText, defaultTokens.failedText],
     ] as const) {
       expect(themeColorContrastRatio(ink, deepest)).toBeGreaterThanOrEqual(4.5);
       expect(themeColorContrastRatio(ink, deepest)).toBeGreaterThan(
         themeColorContrastRatio(base, deepest),
       );
     }
-    const fablesDark = resolveDuetTokens(
+    const defaultDark = resolveDuetTokens(
       DEFAULT_MOBILE_THEME_ID,
       "dark",
       getMobileThemeRuntimeVariables(DEFAULT_MOBILE_THEME_ID, "dark", "ios"),
     );
     expect(
-      themeColorContrastRatio(duetSkyTokens(fablesDark, "dark").muted, "#25242d"),
+      themeColorContrastRatio(duetSkyTokens(defaultDark, "dark").muted, "#25242d"),
     ).toBeGreaterThanOrEqual(4.5);
     const dark = salon("dark");
     const darkSky = duetSkyTokens(dark, "dark");
@@ -73,7 +81,13 @@ describe("chorusSky", () => {
       flattenThemeColor(dark.sidebar, dark.background),
     );
     const darkSelected = flattenThemeColor("#ffffff1c", darkZenith);
-    for (const ink of [darkSky.muted, darkSky.workingText, darkSky.needsInputText]) {
+    for (const ink of [
+      darkSky.muted,
+      darkSky.workingText,
+      darkSky.needsInputText,
+      darkSky.readyText,
+      darkSky.failedText,
+    ]) {
       expect(themeColorContrastRatio(ink, darkSelected)).toBeGreaterThanOrEqual(4.5);
     }
   });

@@ -1214,9 +1214,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
             : !mediaOnly &&
                 !fileCardsOnly &&
                 !audioOnly &&
-                "surface-bubble duet-user-bubble in-data-chat-bubbles:max-w-[85%] in-data-chat-bubbles:rounded-3xl in-data-chat-bubbles:rounded-ee-lg",
-          (mediaAboveText || row.groupedWithPrevious || steerLabelAbove) &&
-            "in-data-chat-bubbles:rounded-se-lg",
+                "surface-bubble duet-user-bubble in-data-chat-bubbles:max-w-[85%] in-data-chat-bubbles:rounded-xl in-data-chat-bubbles:rounded-tr-xl in-data-chat-bubbles:rounded-br-xl",
           !folded &&
             !mediaOnly &&
             !fileCardsOnly &&

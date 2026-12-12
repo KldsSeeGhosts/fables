@@ -3868,7 +3868,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       </div>
     ) : null;
   return (
-    <SidebarFolderDrop>
+    <SidebarFolderDrop hasDuetSky={isDuet}>
       {isDuet ? <DuetSidebarSky /> : null}
       <SidebarChromeHeader
         isElectron={isElectron}

@@ -36,7 +36,9 @@ vi.mock(import("../../state/orchestration"), async (importOriginal) => {
   };
 });
 
+import { compositeInk, contrastRatio, cssColorChannels } from "../../../test/contrast";
 import { render } from "../../../test/render";
+import { applyThemePalette } from "../../themePalette";
 import { backgroundWorkNowItem } from "./ThreadActivityBanners";
 import { ThreadNow } from "./ThreadNow";
 
@@ -168,4 +170,57 @@ it("offers Details for a task the line already shows only when the line is cut o
   await screen.rerender(view(601));
   await screen.getByRole("button", { name: "Details", exact: true }).click();
   await expect.element(page.getByText("Command output stream")).toBeVisible();
+});
+
+it("keeps the compact waiting task titles readable on the Duet composer", async () => {
+  const root = document.documentElement;
+  const previousShell = root.dataset.appShell;
+  root.dataset.appShell = "duet";
+  await using screen = await render(
+    <div data-chat-composer-overlay="" data-chat-composer-layout="docked">
+      <div className="surface-composer-banner ps-2.5 pe-3.25 pt-2">
+        <ThreadNow
+          attention={null}
+          goal={null}
+          work={backgroundWorkNowItem({
+            environmentId: EnvironmentId.make("mac"),
+            threadId: ThreadId.make("parent"),
+            tasks: [1, 2, 3].map((index) => ({
+              taskId: `solo-${index}`,
+              itemId: TurnItemId.make(`solo-item-${index}`),
+              kind: "subagent" as const,
+              description: `Measure contrast ${index}`,
+              awaited: true,
+            })),
+            turnItems: [],
+            stopDisabled: false,
+            stopping: false,
+            onStop: async () => undefined,
+            onOpenThread: () => undefined,
+            childNoun: "solo",
+          })}
+        />
+      </div>
+    </div>,
+  );
+  await expect.element(page.getByText(/Waiting on 3 Solos/)).toBeVisible();
+  const line = screen.container.querySelector("[data-thread-now-line]")!;
+  const text = line.children[1]!;
+  const description = text.querySelector("span")!;
+  const banner = screen.container.querySelector(".surface-composer-banner")!;
+  try {
+    for (const appearance of ["light", "dark"] as const) {
+      root.classList.toggle("dark", appearance === "dark");
+      applyThemePalette("ksg-salon", appearance);
+      const surface = cssColorChannels(getComputedStyle(banner).backgroundColor).rgb;
+      const ink = compositeInk(getComputedStyle(description).color, surface);
+      const ratio = contrastRatio(ink, surface);
+      expect(ratio, `${appearance} task titles: ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(4.5);
+    }
+  } finally {
+    root.classList.remove("dark");
+    if (previousShell === undefined) delete root.dataset.appShell;
+    else root.dataset.appShell = previousShell;
+    applyThemePalette("system", "light");
+  }
 });

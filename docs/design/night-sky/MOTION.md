@@ -97,7 +97,7 @@ planet don't move. Both moonlets start at (27.4, 7.6).
   path every 1/12 of a lap.
 - **Orbit, 10s, linear.** The same lap, repeating.
 
-### Lit window (`terminal`)
+### Lit window
 
 Layers: `pane`, `moon` (13, 12), `star-1` (20, 11), `star-2` (21, 21), `glow` (16, 18), `frame`.
 `glow` is the pane shape filled warm `#f6cf8a`, opacity 0 at rest.
@@ -107,7 +107,7 @@ Layers: `pane`, `moon` (13, 12), `star-1` (20, 11), `star-2` (21, 21), `glow` (1
 - **Late night, 3.6s.** The glow breathes .14 ↔ .3. The stars wink on 5s and 6.5s cycles. The
   moon drifts ±.4u over 9s.
 
-### Comet (`sunburst`)
+### Comet
 
 Layers: `tail-outer` and `tail-inner` (both origin 21.6, 10.4, the head), `head`,
 `spark` (8, 7), `dust-1` (27, 22), `dust-2` (25, 27).
@@ -119,7 +119,7 @@ Layers: `tail-outer` and `tail-inner` (both origin 21.6, 10.4, the head), `head`
   .35u over 3.6s. Each dust mote drifts (1.4u, 1.1u) and fades over 3.6s, the two half a cycle
   apart.
 
-### Lighthouse (`prism`)
+### Lighthouse
 
 Layers: `beam-right` (origin 18.2, 11.4, the lamp's right edge), `beam-left` (13.8, 11.4, a
 mirror of the right beam, opacity 0 at rest), `tower`, `lamp-glow` (16, 11.2, opacity 0 at
@@ -131,7 +131,7 @@ rest), `waves` (16, 28.5).
   and collapses by 78%. The right beam returns by 100%. The lamp glow flashes .8 at 22% and 78%,
   as the beam faces you. The waves sway ±1u.
 
-### Twin peaks (`twin-arcs`)
+### Twin peaks
 
 Layers: `moon` (23.5, 8.5), `peaks`, `spark` (4, 10.2).
 
@@ -140,7 +140,7 @@ Layers: `moon` (23.5, 8.5), `peaks`, `spark` (4, 10.2).
 - **Night drift, 8s.** The moon arcs from (−1.4u, +.6u) to (+.6u, 0) and back. The spark glints
   every 4s.
 
-### Bloom (`heart-wave`)
+### Bloom
 
 Layers: `stem` (16, 29), `leaves` (16, 22), `petals` (16, 11), `centre` (16, 11),
 `centre-glow` (16, 11, `#fbe2a8`, opacity 0 at rest).
@@ -150,7 +150,7 @@ Layers: `stem` (16, 29), `leaves` (16, 22), `petals` (16, 11), `centre` (16, 11)
 - **Sway, 5s.** The stem rocks ±3° about its base. The petals, centre and glow sway ±.7u and
   ±3° together. The leaves follow at half that. The centre glow pulses 0 → .85 over 2.5s.
 
-### Lantern (`orb`)
+### Lantern
 
 Layers: `body` (the lantern and its cords), `glow` (`#f6b07a`, opacity 0 at rest), `ribs`,
 `highlight`, `caps`. All pivot from the hook at (16, 2).
@@ -194,6 +194,297 @@ Layers: `wings-upper`, `wings-lower` and `body`, all origin (16, 16).
 - **Circling the light.** The wings beat twice at the start of each 3s cycle and rest for the
   remaining three quarters. The whole moth drifts in a figure-eight over 6s: ±.9u across, up to
   .6u up, ±4° tilt.
+
+### Telescope
+
+Layers: `legs`, `tube` (origin at the mount), `star`.
+
+- **Sighting, 1.4s.** The tube swings down from 14° and settles. The star twinkles at .8s.
+- **Scanning, 6s.** The tube sweeps −2.5° to +2°. The star glints once per cycle.
+
+### Radio tower
+
+Layers: `tower`, `waves-inner`, `waves-outer`, `beacon`, `beacon-glow` (opacity 0 at rest).
+
+- **Broadcast, .9s.** The waves grow from the beacon, the outer one .25s behind. The beacon
+  glow flashes .9 and fades.
+- **On air, 3s.** The two waves pulse outward in turn. The beacon flashes at 10% of the cycle.
+
+### Campfire
+
+Layers: `logs`, `flame-outer` and `flame-inner` (both origin at the logs), `ember-1`, `ember-2`.
+
+- **Kindle, 1.1s.** The flames grow from .3 with a small overshoot, the inner one .15s
+  behind. The embers rise in at .5s and .7s.
+- **Burning, 1.8s.** The flames flicker taller in turn. Each ember rises 5.5u and fades, on 3.6s
+  and 4.4s cycles.
+
+### Hot-air balloon
+
+Layers: `envelope`, `burner` (opacity 0 at rest), `basket`. The stage moves as a whole.
+
+- **Lift-off, 1.4s.** The balloon rises from 4u below. The burner flares at .6s.
+- **Drifting, 5.2s.** The balloon drifts ±.8u with a ±1.5° tilt. The burner flares at the
+  start of each 2.6s cycle.
+
+### Rocket
+
+Layers: `flame` (origin at the nozzle), `ship`, `spark`.
+
+- **Launch, 1.3s.** The ship and flame rise from 5u below, overshoot 1u and settle. The flame
+  stretches to 1.25 on the way up.
+- **Cruising, 1.8s.** The flame flickers to 1.15. The spark glints every 4.8s.
+
+### Quill
+
+Layers: `pot`, `feather` (origin at the nib), `spark`.
+
+- **Dip, 1.3s.** The quill drops 4u into the pot, tilts and settles. The spark twinkles at .9s.
+- **Writing, 4s.** The quill lifts .4u and rocks −4° to +3°.
+
+### Record
+
+Layers: `disc`, `sheen` and `label` (both origin at the spindle), `arm` (origin at its pivot).
+
+- **Needle drop, 1.6s.** The arm swings in from −22°. The sheen and label turn once.
+- **Playing.** The sheen and label turn once every 4s, linear. The arm drifts 1.5° over 8s.
+
+### Die
+
+Layers: `cube`, `spark`. The stage moves as a whole.
+
+- **Roll, 1.2s.** The die drops 5u while turning from −90°, bounces and settles.
+- **Rattle, 4.8s.** A quick hop and tilt at the start of each cycle, then rest.
+
+### Teacup
+
+Layers: `saucer`, `cup`, `steam-1`, `steam-2`.
+
+- **Pour, 1.2s.** The steam rises in at .2s and .45s.
+- **Steeping.** Each steam curl rises 3.5u and fades, on 3.6s and 4.2s cycles.
+
+### Owl
+
+Layers: `body`, `eyes`, `lids` (opacity 0 at rest). The stage tilts as a whole.
+
+- **Hoot, 1.4s.** The owl tilts −8° and +4°. The lids blink once.
+- **Watching, 6s.** The owl tilts ±2°. The lids blink every 4.4s.
+
+### Sleeping cat
+
+Layers: `cushion`, `body`, `tail` (origin at its base), `spark`.
+
+- **Stretch, 1.2s.** The body swells to 1.06 tall. The tail flicks −14° and +6°.
+- **Napping, 3.6s.** The body breathes. The tail flicks once every 7s.
+
+### Paint palette
+
+Layers: `board`, `blob-1`, `blob-2`, `blob-3`.
+
+- **Mixing, .9s.** The board turns in from −12°. The three dabs pop in from 0, .15s apart.
+- **Painting, 4.8s.** Each dab swells to 1.18 in turn.
+
+### Night TV
+
+Layers: `antenna` (origin at its base), `set`, `picture`, `glow` (opacity 0 at rest).
+
+- **Switch on, 1s.** The picture opens from a thin line, like an old tube. The glow flashes .6
+  and fades. The antenna wobbles.
+- **Late show, 3.6s.** The glow breathes .08 ↔ .22. The antenna rocks ±3° over 6s.
+
+### Mushroom
+
+Layers: `stem`, `cap` (origin at the gills), `cap-glow` (opacity 0 at rest), `spore-1`,
+`spore-2`.
+
+- **Sprout, 1s.** The cap grows from .3 tall with an overshoot. The spores twinkle at .5s and
+  .7s.
+- **Glowing, 4.4s.** The cap glow breathes 0 ↔ .3. The spores rise and fade on 4s and 5.2s
+  cycles.
+
+### Firefly jar
+
+Layers: `jar`, `fly-1` to `fly-4`.
+
+- **Catch, .9s.** The fireflies fade in one by one, .2s apart.
+- **Blinking.** Each firefly rests at .35 and flashes once per cycle, on 3.6–4.6s cycles at
+  different points.
+
+### Whale
+
+Layers: `spout` (origin at the blowhole), `body`.
+
+- **Surface, 1.2s.** The whale rises 3u. The spout shoots up at .6s.
+- **Swimming, 4.8s.** The whale bobs .6u. The spout puffs at 70% of each cycle.
+
+### Cactus
+
+Layers: `ground`, `cactus` (origin at the ground), `flower`, `star`.
+
+- **Grow, 1s.** The cactus grows from .4 tall. The flower pops in at .6s. The star twinkles.
+- **Desert night.** The flower swells once every 4.8s. The star winks on a 5.2s cycle.
+
+### Tent
+
+Layers: `tent` (origin at the ground), `glow` (opacity 0 at rest), `spark`.
+
+- **Pitch, .9s.** The tent rises from .3 tall. The doorway glow flashes at .4s.
+- **Camping, 4s.** The glow breathes 0 ↔ .45. The spark glints every 5.6s.
+
+### Cottage
+
+Layers: `smoke-1`, `smoke-2`, `house`, `window-glow` (opacity 0 at rest).
+
+- **Home, .8s.** The house settles 2u. The window lights at .4s. The smoke rises in after.
+- **Evening, 5s.** The window glow breathes 0 ↔ .5. The smoke curls rise and fade on 4s and
+  4.6s cycles.
+
+### Key
+
+Layers: `key`, `spark`.
+
+- **Unlock, 1s.** The key turns in from −70° at .7 scale and settles past 6°.
+- **Turning, 6s.** At 70% of each cycle the key turns 12° and back. The spark glints.
+
+### Hourglass
+
+Layers: `glass`, `sand-top` (origin at the neck), `stream`, `sand-bottom` (origin at the base),
+`frame`. The stage turns as a whole.
+
+- **Flip, 1.1s.** The hourglass turns over from 180°.
+- **Running, 8s.** The top sand drains to .35 while the bottom fills from .5. The stream
+  flickers.
+
+### Heart
+
+Layers: `heart`, `pulse` (origin at its left end).
+
+- **Beat, .9s.** The heart pops from .5 to 1.12 and settles. The pulse line draws in at .4s.
+- **Heartbeat, 2.4s.** Two beats, 1.07 then 1.04, then rest.
+
+### Umbrella
+
+Layers: `drop-1` to `drop-3`, `handle`, `canopy`.
+
+- **Open, .9s.** The canopy opens from .25 wide. The drops fall in from 4u above.
+- **Rain, 2.4s.** The canopy rocks ±2° over 5.2s. Each drop falls 4u and fades, a third of a
+  cycle apart.
+
+### Snow globe
+
+Layers: `globe`, `snow`, `base`, `shine`. The stage shakes as a whole.
+
+- **Shake, .9s.** The globe rocks −8°, +7°, −3°. The snow falls in from 3u above.
+- **Settling, 6s.** The snow drifts 1u down and back.
+
+### Gem
+
+Layers: `gem`, `shine`, `spark`.
+
+- **Drop, 1s.** The gem falls 4u while turning from −12°. The shine flashes at .5s.
+- **Sparkle, 3.6s.** The shine breathes 1 ↔ .4. The spark glints every 5.2s.
+
+### Headphones
+
+Layers: `note`, `phones`.
+
+- **Put on, .8s.** The headphones pop in from .6. The note rises 3u at .4s.
+- **Listening, 1.8s.** The headphones pulse to 1.03 on the beat. The note bobs and rocks over
+  3.6s.
+
+### Camera
+
+Layers: `flash-glow` (opacity 0 at rest), `body`, `glint`.
+
+- **Snap, .8s.** The camera pops in from .7. The flash fires at .5s.
+- **Shooting, 7s.** The flash fires at 82% of each cycle. The lens glint breathes.
+
+### Gamepad
+
+Layers: `pad`, `btn-a`, `btn-b`.
+
+- **Pick up, .9s.** The pad turns in from −14°. The buttons pop in at .45s and .6s.
+- **Playing, 2.4s.** Each button presses to .75 in turn.
+
+### Knight
+
+Layers: `base`, `knight` (origin at its base), `spark`.
+
+- **Move, 1s.** The knight drops 5u while turning from −12° and lands.
+- **Thinking, 6s.** Halfway through each cycle the knight hops 1u with a −4° tilt.
+
+### Sprout
+
+Layers: `stem` (origin at the soil), `leaf-left` and `leaf-right` (origin at the stem), `pot`.
+
+- **Grow, 1.2s.** The stem grows from the soil. The leaves unfold at .35s and .5s.
+- **Breeze, 4.8s.** The leaves sway 5° and −4°.
+
+### Ramen
+
+Layers: `steam-1`, `steam-2`, `sticks`, `bowl`.
+
+- **Slurp, 1s.** The chopsticks lift 1.6u and settle. The steam rises in at .3s and .5s.
+- **Simmering.** The steam curls rise and fade on 3.8s and 4.4s cycles. The chopsticks lift .6u
+  over 6s.
+
+### Torii gate
+
+Layers: `moon`, `gate`, `petal`.
+
+- **Moonrise, 1.3s.** The moon rises 5u behind the gate. A petal drifts in.
+- **Petals, 7s.** A petal falls across the gate, turning, and fades.
+
+### Koi
+
+Layers: `ripple`, `fish`.
+
+- **Swim in, 1.2s.** The koi swims in from 6u left. The ripples spread in at .4s.
+- **Gliding, 4s.** The koi rocks ±3° and bobs .3u. The ripples widen to 1.12.
+
+### Anchor
+
+Layers: `anchor` (origin at the ring), `spark`.
+
+- **Drop, 1.2s.** The anchor falls 6u and swings 10°, −4°.
+- **Moored, 5.6s.** The anchor swings ±4°. The spark glints.
+
+### Bell
+
+Layers: `rings`, `clapper` and `bell` (both origin at the hanger).
+
+- **Ring, 1.2s.** The bell swings −16°, +11°, −5°. The clapper follows with a lag. The ring
+  marks flash in.
+- **Chiming, 6s.** At 72% of each cycle the bell rings once and the ring marks flash.
+
+### Letter
+
+Layers: `envelope`, `seal`, `spark`.
+
+- **Delivered, .9s.** The envelope rises 4u. The seal pops in at .5s.
+- **Waiting, 4.8s.** The envelope and seal bob .5u. The spark glints.
+
+### Light bulb
+
+Layers: `rays` and `glow` (opacity 0 at rest), `bulb`, `base`.
+
+- **Idea, 1s.** The glow flickers on twice and fades. The rays flash.
+- **Thinking, 3.6s.** The glow breathes 0 ↔ .35 and the rays 0 ↔ .7.
+
+### UFO
+
+Layers: `beam` (origin at the saucer), `saucer`, `lights`.
+
+- **Arrival, 1.1s.** The saucer drops 6u while turning from −12°. The beam extends at .6s.
+- **Hovering, 4.4s.** The saucer and lights bob and tilt ±2°. The beam breathes.
+
+### Potion
+
+Layers: `flask`, `liquid` (origin at its surface), `bubble-1`, `bubble-2`.
+
+- **Brew, 1.1s.** The liquid sloshes −12°, +8°, −3°. The bubbles rise in.
+- **Bubbling.** The liquid rocks ±3° over 5.2s. The bubbles rise and fade on 3.4s and 4.2s
+  cycles.
 
 ### Night sky (Chorus)
 

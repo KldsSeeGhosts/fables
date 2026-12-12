@@ -142,6 +142,21 @@ const DUET_POINTER_ACTIVATION = { activationConstraint: { distance: 6 } };
 const duetRowKey = (environmentId: EnvironmentId, captain: Pick<Captain, "id">) =>
   `${environmentId}:${captain.id}`;
 
+class DuetPointerSensor extends PointerSensor {
+  static override activators: typeof PointerSensor.activators = [
+    {
+      eventName: "onPointerDown",
+      handler: ({ nativeEvent: event }, { onActivation }) => {
+        // Control+primary click is macOS's context-menu gesture. A native menu can
+        // consume its release, so it must never leave a pending row drag behind.
+        if (!event.isPrimary || event.button !== 0 || event.ctrlKey) return false;
+        onActivation?.({ event });
+        return true;
+      },
+    },
+  ];
+}
+
 /** A 6px status dot with an optional count for requests that need the user. */
 function DuetLiveCount({
   tone,
@@ -415,7 +430,11 @@ function DuetChannelRow({
     ? "text-(--duet-needs-input-text)"
     : busy
       ? "text-(--duet-working-text)"
-      : (statusStyle?.className ?? "text-muted-foreground");
+      : statusKind === "done"
+        ? "text-(--duet-ready-text)"
+        : statusKind === "failed"
+          ? "text-(--duet-failed-text)"
+          : (statusStyle?.className ?? "text-muted-foreground");
   const showStatus = archived || activityUnknown || statusKind !== "quiet";
   // The label is a sibling button over the row, so the row itself stays one button.
   const requestButton = requestKind !== undefined && oldestRequest !== undefined;
@@ -1308,7 +1327,7 @@ export function CaptainShelfList({
     [] as Array<string>,
     DUET_ORDER_SCHEMA,
   );
-  const sensors = useSensors(useSensor(PointerSensor, DUET_POINTER_ACTIVATION));
+  const sensors = useSensors(useSensor(DuetPointerSensor, DUET_POINTER_ACTIVATION));
   const rowEntries = rows.map((row) => ({
     key: duetRowKey(row.environmentId, row.captain),
     archived: row.captain.archivedAt !== null,

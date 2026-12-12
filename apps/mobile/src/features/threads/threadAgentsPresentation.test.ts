@@ -115,30 +115,20 @@ it("keeps a native adaptive Agents pane mounted while UIKit finishes closing it"
   ).toBe(false);
 });
 
-it("opens the same Duet details from the header and Agents routes, including a standalone fallback", () => {
+it("opens one Duet details target from Agents entries, with no ordering mode or standalone fallback", () => {
   const target = {
     environmentId: EnvironmentId.make("host"),
     threadId: ThreadId.make("captain:duet:earlier"),
   };
   const captain = { id: CaptainId.make("duet") };
-  const profile = { ...target, captainId: captain.id };
   const expected = {
-    environmentId: profile.environmentId,
-    captainId: profile.captainId,
-    conversationThreadId: profile.threadId,
+    environmentId: target.environmentId,
+    captainId: captain.id,
+    conversationThreadId: target.threadId,
   };
-  expect(duetDetailsForAgents(target, captain, "profile")).toEqual({
-    ...expected,
-    solosFirst: false,
-  });
-  expect(duetDetailsForAgents(target, captain, "solos")).toEqual({
-    ...expected,
-    solosFirst: true,
-  });
-  expect(duetDetailsForAgents(target, captain)).toEqual({
-    ...expected,
-    solosFirst: true,
-  });
+  const details = duetDetailsForAgents(target, captain);
+  expect(details).toEqual(expected);
+  expect(details).not.toHaveProperty("solosFirst");
   expect(duetDetailsForAgents(target, null)).toBeNull();
 });
 

@@ -345,7 +345,6 @@ export function DuetBriefBody(props: {
   readonly onEdit: () => void;
   readonly onOpenLineage: () => void;
   readonly closeSheet: () => void;
-  readonly solosFirst?: boolean | undefined;
   readonly providerAgents?: ReactNode;
 }) {
   const gt = useGT();
@@ -357,18 +356,8 @@ export function DuetBriefBody(props: {
   const status = useDuetProfileStatus(environmentId, captain);
   const role = captain.role.trim() || (captain.kind === "chorus" ? gt`Fleet coordinator` : "");
   const leaveInspector = useLeaveDuetDetails();
-  const solos = (
-    <DuetDetailsSolos
-      environmentId={environmentId}
-      captain={captain}
-      hostAvailable={hostAvailable}
-      threadId={props.agentWorkThread?.threadId}
-      onOpenHistory={props.onOpenLineage}
-    />
-  );
   return (
     <>
-      {props.solosFirst ? solos : null}
       <View className="flex-row items-center gap-3 pb-4 pt-1">
         <View className="relative">
           <NightSkyViewportItem>
@@ -463,7 +452,13 @@ export function DuetBriefBody(props: {
         )}
       </View>
       {props.agentWorkThread ? <DuetProfileAgentWork threadRef={props.agentWorkThread} /> : null}
-      {props.solosFirst ? null : solos}
+      <DuetDetailsSolos
+        environmentId={environmentId}
+        captain={captain}
+        hostAvailable={hostAvailable}
+        threadId={props.agentWorkThread?.threadId}
+        onOpenHistory={props.onOpenLineage}
+      />
       {props.providerAgents}
       {captain.kind === "chorus" ? <ProfileFleet /> : null}
       <Section title={gt({ context: "Duet profile section of scheduled tasks" })`Scheduled`}>

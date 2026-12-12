@@ -34,11 +34,14 @@ export function ThreadDetailsTasks({
   const expanded = (toggled.key === foldKey ? toggled.expanded : null) ?? current !== undefined;
   const shown = expanded ? plan.steps : current ? [current] : [];
   const doneLabel = gt`${{ done }}/${{ total: plan.steps.length }} done`;
+  const doneTone = flat
+    ? "text-(--duet-ready-text,var(--success-foreground))"
+    : "text-success-foreground";
   const count = (
     <span
       className={cn(
         "text-caption tabular-nums",
-        done === plan.steps.length ? "text-success-foreground" : "text-muted-foreground",
+        done === plan.steps.length ? doneTone : "text-muted-foreground",
       )}
     >
       {done}/{plan.steps.length}
@@ -61,11 +64,7 @@ export function ThreadDetailsTasks({
           }
           onClick={() => setToggled({ key: foldKey, expanded: !expanded })}
         >
-          {current ? (
-            count
-          ) : (
-            <span className="text-caption text-success-foreground">{doneLabel}</span>
-          )}
+          {current ? count : <span className={cn("text-caption", doneTone)}>{doneLabel}</span>}
           <ChevronDownIcon
             aria-hidden
             className={cn("size-3 shrink-0 transition-transform", !expanded && "-rotate-90")}
@@ -104,7 +103,7 @@ export function ThreadDetailsTasks({
                 className={cn(
                   "min-w-0 flex-1 wrap-anywhere",
                   step.status === "completed"
-                    ? "text-muted-foreground/60"
+                    ? "text-muted-foreground"
                     : step.status === "running"
                       ? "text-foreground/90"
                       : "text-muted-foreground",
@@ -114,7 +113,7 @@ export function ThreadDetailsTasks({
                 <span>{step.text}</span>
               </span>
               {step.durationMs !== undefined ? (
-                <span className="shrink-0 text-micro text-muted-foreground/50 tabular-nums">
+                <span className="shrink-0 text-micro text-muted-foreground tabular-nums">
                   {formatDuration(step.durationMs, m)}
                 </span>
               ) : null}

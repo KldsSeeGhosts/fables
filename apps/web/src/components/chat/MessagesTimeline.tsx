@@ -74,7 +74,7 @@ import { startTimelinePositionRestore } from "./useTimelinePositionRestore";
 import { UserMessageRow } from "./TimelineUserMessageRow";
 import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
 import { V2EventTimelineRow } from "./TimelineV2EventRow";
-import { TimelineMinimap } from "./TimelineMinimap";
+import { createTimelineMinimapPositionStore, TimelineMinimap } from "./TimelineMinimap";
 import { ThreadFindTimelineContext } from "./ThreadFindProvider";
 import { MarkdownFindContext } from "./markdownFindContext";
 import { useRegisterChatCanvasTimeline } from "./ChatCanvasContext";
@@ -238,6 +238,10 @@ import { DuetStreamContext, type DuetStreamContextValue } from "./DuetTaskContex
 
 const NOOP_USE_ARTIFACT_TEMPLATE = () => {};
 const NOOP_OPEN_ATTACHMENT = (_attachment: ChatFileAttachment) => {};
+const EMPTY_DUET_TIMESTAMP_DIVIDERS: ReadonlyMap<string, string> = new Map();
+const EMPTY_DUET_TASK_HEADERS: ReadonlyMap<string, ThreadId> = new Map();
+const EMPTY_DUET_CHILD_THREADS: ReadonlyMap<ThreadId, EnvironmentThreadShell> = new Map();
+const EMPTY_DUET_THREAD_TITLES: ReadonlyMap<string, string> = new Map();
 
 function timelineListStateFor(identity: string): {
   readonly identity: string;
@@ -840,34 +844,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
     activeFindEntryId,
     turnWorkFold,
   });
-  const duetChildThreads = captainChildInputs.filter(
-    (thread) =>
-      thread.archivedAt === null &&
-      thread.lineage.relationshipToParent === "subagent" &&
-      thread.lineage.parentThreadId === captainRef?.threadId,
-  );
-  const duetChildThreadIds = new Set(duetChildThreads.map((thread) => thread.id));
-  const duetChildThreadMap = new Map<ThreadId, EnvironmentThreadShell>(
-    duetChildThreads.map((thread) => [thread.id, thread]),
-  );
-  const duetThreadTitles = new Map<string, string>(
-    duetChildThreads.map((thread) => [`${thread.environmentId}\0${thread.id}`, thread.title]),
-  );
-  const duetStream: DuetStreamContextValue = {
-    enabled: isDuetShell,
-    desktopConversation: duetConversation,
-    kind: captainRef === null ? "editorial" : "channel",
-    captainRef,
-    timestampDividers:
-      captainRef === null ? new Map<string, string>() : duetTimestampDividers(rows),
-    taskHeaders:
-      captainRef === null
-        ? new Map<string, ThreadId>()
-        : duetTaskHeaderByRowId(rows, captainRef, duetChildThreadIds),
-    childThreads: duetChildThreadMap,
-    threadTitles: duetThreadTitles,
-  };
-  const duetStreamAttributes = { "data-duet-stream": duetStream.kind };
 
   const revealFoldRows = (opening: boolean) =>
     setFoldRevealBaseIds(
@@ -1248,34 +1224,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
     setFullscreenAppRowId((current) => (fullscreen ? rowId : current === rowId ? null : current));
   };
   const selectedRowIds = useSelectedTimelineRowIds(timelineViewportElement);
-  const alwaysRenderIndices = [
-    ...(restoringAlwaysRender?.indices ?? []),
-    ...timelineRowSpanIndices(rows, selectedRowIds),
-  ];
-  // Screen readers can only reach headings in the DOM. Keeping the first and
-  // last messages mounted lets heading navigation wrap to either end.
-  const firstMessageRow = rows.find(isMessageRow);
-  const lastMessageRow = rows.findLast(isMessageRow);
-  const alwaysRenderKeys = [
-    ...(firstMessageRow ? [firstMessageRow.id] : []),
-    ...(lastMessageRow && lastMessageRow !== firstMessageRow ? [lastMessageRow.id] : []),
-    ...pendingApprovalRowIds,
-    ...(citationAlwaysRender?.keys ?? []),
-    ...(fullscreenAppRowId === null ? [] : [fullscreenAppRowId]),
-    ...new Set(
-      [...playingAudioRows].filter(([audio]) => audio.isConnected).map(([, rowId]) => rowId),
-    ),
-  ];
-  const alwaysRender =
-    alwaysRenderIndices.length === 0 && alwaysRenderKeys.length === 0
-      ? undefined
-      : {
-          ...(alwaysRenderIndices.length === 0 ? {} : { indices: alwaysRenderIndices }),
-          ...(alwaysRenderKeys.length === 0 ? {} : { keys: alwaysRenderKeys }),
-        };
   const [minimapHitStrip, setMinimapHitStrip] = useState({ left: 0, width: 0 });
-  const [minimapCurrentIndex, setMinimapCurrentIndex] = useState<number | null>(null);
-  const [minimapAtEnd, setMinimapAtEnd] = useState(false);
+  const [minimapPositionStore] = useState(createTimelineMinimapPositionStore);
   const handleAnchorReady = (info: { anchorIndex: number | undefined }) => {
     if (anchorMessageId !== null && info.anchorIndex !== undefined) {
       onAnchorReady(anchorMessageId, info.anchorIndex);
@@ -1382,14 +1332,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
       visibleEnd: currentRange.end,
       rowIndices: minimapRowIndices,
     });
-    setMinimapCurrentIndex((current) =>
-      current === nextCurrentIndex ? current : nextCurrentIndex,
-    );
     // The exact bottom, not the follow re-arm zone: Next can still scroll inside that zone.
-    setMinimapAtEnd(
+    const nextAtEnd =
       viewport !== undefined &&
-        viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 1,
-    );
+      viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 1;
+    minimapPositionStore.set(nextCurrentIndex, nextAtEnd);
   });
 
   const minimapRefreshFrameRef = useRef<number | null>(null);
@@ -1473,16 +1420,41 @@ const ConversationTimeline = memo(function ConversationTimeline({
   };
   // A follow release without a scroll after it would leave the position
   // remembered as following.
+  const rememberPositionFrameRef = useRef<number | null>(null);
+  const rememberPositionFollowingRef = useRef(false);
+  const flushRememberPosition = useStableCallback(() => {
+    rememberPosition(rememberPositionFollowingRef.current);
+  });
+  const cancelRememberPositionFrame = () => {
+    if (rememberPositionFrameRef.current !== null) {
+      cancelAnimationFrame(rememberPositionFrameRef.current);
+      rememberPositionFrameRef.current = null;
+    }
+  };
+  const scheduleRememberPosition = (followingEnd: boolean) => {
+    rememberPositionFollowingRef.current = followingEnd;
+    if (rememberPositionFrameRef.current !== null) return;
+    rememberPositionFrameRef.current = requestAnimationFrame(() => {
+      rememberPositionFrameRef.current = null;
+      flushRememberPosition();
+    });
+  };
   const rememberReleasedPosition = () => {
+    if (rememberPositionFrameRef.current !== null) {
+      cancelRememberPositionFrame();
+      rememberPosition(false);
+      return;
+    }
     const last = lastRememberedRef.current;
     if (last && listRef.current?.getState().data === last.data) {
       rememberTimelinePosition(last.threadKey, last.position, false);
     }
   };
 
-  const rememberPositionOnUnmount = useStableCallback(() =>
-    rememberPosition(liveFollowEnabled && !anchoredEndSpace),
-  );
+  const rememberPositionOnUnmount = useStableCallback(() => {
+    cancelRememberPositionFrame();
+    rememberPosition(liveFollowEnabled && !anchoredEndSpace);
+  });
 
   const gapSeamsByRow = historyGapSeamsByRow(
     historyControls?.gaps,
@@ -1570,8 +1542,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const dispatchHistoryAutoLoadStable = useStableCallback(dispatchHistoryAutoLoad);
 
   const handleScroll = () => {
-    if (restoringThreadPosition || listRef.current?.getState?.().data !== rows) return;
-    const isAtEnd = rememberPosition(liveFollowEnabled && !anchoredEndSpace);
+    const state = listRef.current?.getState?.();
+    if (restoringThreadPosition || state?.data !== rows) return;
+    const isAtEnd = resolveTimelineIsAtEnd(state);
+    scheduleRememberPosition(liveFollowEnabled && !anchoredEndSpace);
     if (isAtEnd !== undefined && !citationPositioning) {
       onIsAtEndChange(isAtEnd);
     }
@@ -1754,6 +1728,46 @@ const ConversationTimeline = memo(function ConversationTimeline({
     onRespondToApproval,
     onApprovalAnswered,
   };
+  const duetChildThreads =
+    captainRef === null
+      ? null
+      : captainChildInputs.filter(
+          (thread) =>
+            thread.archivedAt === null &&
+            thread.lineage.relationshipToParent === "subagent" &&
+            thread.lineage.parentThreadId === captainRef.threadId,
+        );
+  const duetChildThreadIds =
+    duetChildThreads === null || duetChildThreads.length === 0
+      ? null
+      : new Set(duetChildThreads.map((thread) => thread.id));
+  const duetChildThreadMap =
+    duetChildThreads === null || duetChildThreads.length === 0
+      ? EMPTY_DUET_CHILD_THREADS
+      : new Map<ThreadId, EnvironmentThreadShell>(
+          duetChildThreads.map((thread) => [thread.id, thread]),
+        );
+  const duetThreadTitles =
+    duetChildThreads === null || duetChildThreads.length === 0
+      ? EMPTY_DUET_THREAD_TITLES
+      : new Map<string, string>(
+          duetChildThreads.map((thread) => [`${thread.environmentId}\0${thread.id}`, thread.title]),
+        );
+  const duetStream: DuetStreamContextValue = {
+    enabled: isDuetShell,
+    desktopConversation: duetConversation,
+    kind: captainRef === null ? "editorial" : "channel",
+    captainRef,
+    timestampDividers:
+      captainRef === null ? EMPTY_DUET_TIMESTAMP_DIVIDERS : duetTimestampDividers(rows),
+    taskHeaders:
+      captainRef === null || duetChildThreadIds === null
+        ? EMPTY_DUET_TASK_HEADERS
+        : duetTaskHeaderByRowId(rows, captainRef, duetChildThreadIds),
+    childThreads: duetChildThreadMap,
+    threadTitles: duetThreadTitles,
+  };
+  const duetStreamAttributes = { "data-duet-stream": duetStream.kind };
   const wakeUpsRail = wakeUpsRailRows(wakeUpsRailKey(rows));
   const wakeUpsRailInteraction = {
     hoveredFoldId: hoveredWakeUpsFoldId,
@@ -2047,6 +2061,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
         cancelAnimationFrame(measuredItemSizeFrameRef.current);
         measuredItemSizeFrameRef.current = null;
       }
+      cancelRememberPositionFrame();
       listRef.current = null;
       registerTimeline?.(null);
     };
@@ -2177,7 +2192,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
             <AudioPreviewUnmountContext value={onAudioUnmount}>
               <TimelineRowContent
                 row={item}
-                joinsPrevious={joinsAssistant(item, rows[index - 1])}
                 joinsNext={joinsAssistant(item, rows[index + 1])}
                 byline={bylineRowIds.has(item.id)}
               />
@@ -2187,6 +2201,31 @@ const ConversationTimeline = memo(function ConversationTimeline({
       </TimelineWakeUpsRailCtx>
     </TimelineRowCtx>
   );
+  const alwaysRenderIndices = [
+    ...(restoringAlwaysRender?.indices ?? []),
+    ...timelineRowSpanIndices(rows, selectedRowIds),
+  ];
+  // Screen readers can only reach headings in the DOM. Keeping the first and
+  // last messages mounted lets heading navigation wrap to either end.
+  const firstMessageRow = rows.find(isMessageRow);
+  const lastMessageRow = rows.findLast(isMessageRow);
+  const alwaysRenderKeys = [
+    ...(firstMessageRow ? [firstMessageRow.id] : []),
+    ...(lastMessageRow && lastMessageRow !== firstMessageRow ? [lastMessageRow.id] : []),
+    ...pendingApprovalRowIds,
+    ...(citationAlwaysRender?.keys ?? []),
+    ...(fullscreenAppRowId === null ? [] : [fullscreenAppRowId]),
+    ...new Set(
+      [...playingAudioRows].filter(([audio]) => audio.isConnected).map(([, rowId]) => rowId),
+    ),
+  ];
+  const alwaysRender =
+    alwaysRenderIndices.length === 0 && alwaysRenderKeys.length === 0
+      ? undefined
+      : {
+          ...(alwaysRenderIndices.length === 0 ? {} : { indices: alwaysRenderIndices }),
+          ...(alwaysRenderKeys.length === 0 ? {} : { keys: alwaysRenderKeys }),
+        };
   const listExtraData = {
     identity: listIdentityKey,
     rowCount: rows.length,
@@ -2352,8 +2391,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
                     items={minimapItems}
                     hasPersistentGutter={minimapHasPersistentGutter}
                     hitStrip={minimapHitStrip}
-                    currentIndex={minimapCurrentIndex}
-                    atEnd={minimapAtEnd}
+                    positionStore={minimapPositionStore}
                     stripMap={minimapStripMap}
                     onWheel={forwardMinimapWheel}
                     onSelect={(item) => {
@@ -2531,12 +2569,10 @@ function getItemType(item: MessagesTimelineRow) {
 
 const TimelineRowContent = memo(function TimelineRowContent({
   row,
-  joinsPrevious,
   joinsNext,
   byline,
 }: {
   row: TimelineRow;
-  joinsPrevious: boolean;
   joinsNext: boolean;
   byline: boolean;
 }) {
@@ -2652,7 +2688,7 @@ const TimelineRowContent = memo(function TimelineRowContent({
         <UserMessageRow row={row} />
       ) : null}
       {row.kind === "message" && row.message.role === "assistant" ? (
-        <AssistantTimelineRow row={row} joinsPrevious={joinsPrevious} byline={byline} />
+        <AssistantTimelineRow row={row} byline={byline} />
       ) : null}
       {row.kind === "assistant-meta" ? <AssistantMetaTimelineRow row={row} /> : null}
       {row.kind === "proposed-plan" ? <ProposedPlanTimelineRow row={row} /> : null}

@@ -1,6 +1,7 @@
 import type { SideChatParentPanel } from "~/lib/sideChatPane";
 import { useSideChat } from "./chat/useSideChat";
 import { ThreadDetailsPane } from "./chat/ThreadDetailsPane";
+import { openThreadDetails, threadDetailsViewAtom } from "./chat/threadDetailsTab";
 import { threadEnvironment } from "../state/threads";
 import { DEFAULT_RUNTIME_MODE } from "../types";
 /** Resolve surface context independently of ChatView so tabs remain usable after the chat closes,
@@ -778,6 +779,40 @@ function ThreadSurfaceContent({
     },
     runShellCommand: openers.runShellCommand,
   };
+  const isLineageSurface = useRightPanelStore(
+    (state) =>
+      selectThreadRightPanelState(state.byThreadKey, threadRef).lineageThreadSurfaceId ===
+      surface.id,
+  );
+  const hasDuetTaskHeader = isDuetShell && isCaptainThreadId(threadRef.threadId);
+  const closeLineageSurface = () => {
+    const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef);
+    const returnToDetails =
+      panel.lineageThreadSurfaceId === surface.id &&
+      !panel.surfaces.some((entry) => entry.id === "captain-brief");
+    if (!returnToDetails) {
+      void closeThreadSurface(threadRef, surface.id, { view: ownerWindow });
+      return;
+    }
+    const detailsView = appAtomRegistry.get(threadDetailsViewAtom(threadRef));
+    void closeThreadSurface(threadRef, surface.id, { view: ownerWindow }).then(() => {
+      const next = selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        threadRef,
+      );
+      if (next.surfaces.some((entry) => entry.id === surface.id || entry.id === "captain-brief")) {
+        return;
+      }
+      openThreadDetails(threadRef, detailsView);
+    });
+  };
+
+  const backToSolos =
+    hasDuetTaskHeader && isLineageSurface
+      ? closeLineageSurface
+      : openers.available.subagents
+        ? () => openInPane("subagents")
+        : undefined;
 
   switch (surface.kind) {
     case "captain-brief":
@@ -788,7 +823,6 @@ function ThreadSurfaceContent({
         />
       );
     case "thread": {
-      const hasTaskHeader = isDuetShell && isCaptainThreadId(threadRef.threadId);
       // Not lazy: revealing a suspended tiptap editor tears down its view and crashes the composer.
       const pane = (
         <SideThreadPane
@@ -796,7 +830,8 @@ function ThreadSurfaceContent({
           parentRef={threadRef}
           surface={surface}
           parentPanel={sideChatParentPanel}
-          headerActionsHost={hasTaskHeader ? sideThreadActionsHost : undefined}
+          headerActionsHost={hasDuetTaskHeader ? sideThreadActionsHost : undefined}
+          hideSoloHeader={hasDuetTaskHeader}
           onClose={() => void closeThreadSurface(threadRef, surface.id, { view: ownerWindow })}
           {...(openers.available.subagents
             ? { onBackToSubagents: () => openInPane("subagents") }
@@ -804,14 +839,14 @@ function ThreadSurfaceContent({
           onOpenInMainView={() => openSurfaceInMainView(surface)}
         />
       );
-      if (!hasTaskHeader) return pane;
+      if (!hasDuetTaskHeader) return pane;
       return (
         <DuetTaskDrawerHeader
           parentThreadRef={threadRef}
           childThreadId={surface.threadId}
           channelName={captain?.name ?? null}
           actionsRef={setSideThreadActionsHost}
-          onBack={() => void closeThreadSurface(threadRef, surface.id, { view: ownerWindow })}
+          onBack={closeLineageSurface}
           onClose={() => void closeThreadSurface(threadRef, surface.id, { view: ownerWindow })}
         >
           {pane}
@@ -826,9 +861,7 @@ function ThreadSurfaceContent({
           surface={surface}
           visible={visible}
           onClose={() => void closeThreadSurface(threadRef, surface.id, { view: ownerWindow })}
-          {...(openers.available.subagents
-            ? { onBackToSubagents: () => openInPane("subagents") }
-            : {})}
+          {...(backToSolos ? { onBackToSubagents: backToSolos } : {})}
           onOpenInMainView={() => openSurfaceInMainView(surface)}
         />
       );

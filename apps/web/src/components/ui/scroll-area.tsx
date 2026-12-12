@@ -21,6 +21,67 @@ function getVirtualizedScrollFadeClassName({ top, bottom }: { top: boolean; bott
   );
 }
 
+type ScrollAreaOrientation = "both" | "vertical" | "horizontal";
+
+const SCROLL_FADE_VARS = [
+  "--scroll-area-overflow-x-start",
+  "--scroll-area-overflow-x-end",
+  "--scroll-area-overflow-y-start",
+  "--scroll-area-overflow-y-end",
+] as const;
+
+const pendingFadeMeasures = new Map<HTMLElement, ScrollAreaOrientation>();
+let fadeFlushScheduled = false;
+
+function flushFadeMeasures() {
+  fadeFlushScheduled = false;
+  if (pendingFadeMeasures.size === 0) return;
+  const batch = Array.from(pendingFadeMeasures);
+  pendingFadeMeasures.clear();
+
+  // Read all viewports before writing any style properties so sibling ScrollAreas do not thrash layout.
+  const writes: Array<readonly [HTMLElement, readonly [number, number, number, number]]> = [];
+  for (const [viewport, orientation] of batch) {
+    if (!viewport.isConnected) continue;
+    const maxX =
+      orientation === "vertical" ? 0 : Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+    const maxY =
+      orientation === "horizontal" ? 0 : Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+    const x =
+      maxX === 0
+        ? 0
+        : Math.max(
+            0,
+            Math.min(
+              maxX,
+              getComputedStyle(viewport).direction === "rtl"
+                ? -viewport.scrollLeft
+                : viewport.scrollLeft,
+            ),
+          );
+    const y = maxY === 0 ? 0 : Math.max(0, Math.min(maxY, viewport.scrollTop));
+    writes.push([viewport, [x, maxX - x, y, maxY - y]]);
+  }
+
+  for (const [viewport, values] of writes) {
+    for (let i = 0; i < SCROLL_FADE_VARS.length; i++) {
+      const prop = SCROLL_FADE_VARS[i]!;
+      const value = values[i]!;
+      const next = `${value}px`;
+      const current = viewport.style.getPropertyValue(prop);
+      if (current === next || (current === "" && value === 0)) continue;
+      viewport.style.setProperty(prop, next);
+    }
+  }
+}
+
+function scheduleFadeMeasure(viewport: HTMLElement, orientation: ScrollAreaOrientation) {
+  pendingFadeMeasures.set(viewport, orientation);
+  if (fadeFlushScheduled) return;
+  fadeFlushScheduled = true;
+  queueMicrotask(flushFadeMeasures);
+}
+
 function ScrollArea({
   className,
   children,
@@ -56,8 +117,6 @@ function ScrollArea({
   const fadeWatch = useRef<{ watched: Element[]; orientation: string; stop: () => void } | null>(
     null,
   );
-  // Measuring forces layout, so a render that keeps the same content elements does nothing here;
-  // the resize observer reports their growth.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the DOM mask in sync when content resizes without a scroll event
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
@@ -76,27 +135,15 @@ function ScrollArea({
       return;
     }
     fadeWatch.current?.stop();
-    const measureFade = () => {
-      const maxX =
-        orientation === "vertical" ? 0 : Math.max(0, viewport.scrollWidth - viewport.clientWidth);
-      const maxY =
-        orientation === "horizontal"
-          ? 0
-          : Math.max(0, viewport.scrollHeight - viewport.clientHeight);
-      const rtl = getComputedStyle(viewport).direction === "rtl";
-      const x = Math.max(0, Math.min(maxX, rtl ? -viewport.scrollLeft : viewport.scrollLeft));
-      const y = Math.max(0, Math.min(maxY, viewport.scrollTop));
-      for (const [edge, value] of Object.entries({
-        "x-start": x,
-        "x-end": maxX - x,
-        "y-start": y,
-        "y-end": maxY - y,
-      })) {
-        viewport.style.setProperty(`--scroll-area-overflow-${edge}`, `${value}px`);
-      }
+    const stopObserving = observeResize(watched, () => scheduleFadeMeasure(viewport, orientation));
+    fadeWatch.current = {
+      watched,
+      orientation,
+      stop: () => {
+        pendingFadeMeasures.delete(viewport);
+        stopObserving();
+      },
     };
-    measureFade();
-    fadeWatch.current = { watched, orientation, stop: observeResize(watched, measureFade) };
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stops observing the viewport when the scroll area unmounts
   useLayoutEffect(
@@ -135,7 +182,7 @@ function ScrollArea({
             "focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
           chainVerticalScroll && "overscroll-y-auto",
           scrollFade &&
-            "mask-t-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-y-start)))] mask-b-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-y-end)))] mask-l-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-x-start)))] mask-r-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-x-end)))] focus-visible:mask-none [--fade-size:1.5rem]",
+            "mask-t-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-y-start,0px)))] mask-b-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-y-end,0px)))] mask-l-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-x-start,0px)))] mask-r-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-x-end,0px)))] focus-visible:mask-none [--fade-size:1.5rem]",
           scrollFade && scrollFadePadding && "scroll-p-[var(--fade-size)]",
           scrollFade && !scrollFadePadding && "has-focus-visible:mask-none",
           scrollbarGutter && "scrollbar-gutter-stable",

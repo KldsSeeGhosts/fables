@@ -148,6 +148,8 @@ export default function SideThreadPane(props: {
   readonly surface: ThreadSurface;
   readonly parentPanel: SideChatParentPanel;
   readonly headerActionsHost?: HTMLElement | null | undefined;
+  /** The Duet drawer's header already names the Solo, so the pane drops its own. */
+  readonly hideSoloHeader?: boolean;
   readonly onClose: () => void;
   readonly onBackToSubagents?: (() => void) | undefined;
   readonly onOpenInMainView?: (() => void) | undefined;
@@ -415,7 +417,9 @@ export default function SideThreadPane(props: {
           </div>
         )
       ) : parentDuet !== undefined && shell !== null && renderState !== "missing" ? (
-        <SoloPaneHeader shell={shell} title={title} />
+        props.hideSoloHeader ? null : (
+          <SoloPaneHeader shell={shell} title={title} />
+        )
       ) : (
         <SubagentPaneHeader
           ownerThreadId={parentRef.threadId}

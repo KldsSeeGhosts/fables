@@ -9,7 +9,7 @@ import {
   type SoloTimeInput,
 } from "@t3tools/client-runtime/soloRowMeta";
 import { useMessages } from "gt-react";
-import { ZapIcon } from "lucide-react";
+import { BrainIcon, ZapIcon } from "lucide-react";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { UltrafastIcon } from "../Icons";
 
@@ -69,13 +69,19 @@ export function SoloMetaParts(props: {
   readonly time?: SoloTimeInput | undefined;
   /** Speed as a bolt alone, for the narrow Lineage card. */
   readonly compact?: boolean;
+  readonly showEffortIcon?: boolean;
 }) {
   const showTime = props.time !== undefined && soloTimeAnchor(props.time) !== null;
   if (!props.model && !props.effort && !props.speed && !showTime) return null;
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       {props.model ? <span className="min-w-0 truncate">{props.model}</span> : null}
-      {props.effort ? <span className="shrink-0">{props.effort}</span> : null}
+      {props.effort ? (
+        <span className="inline-flex shrink-0 items-center gap-0.5">
+          {props.showEffortIcon ? <BrainIcon aria-hidden className="size-3" /> : null}
+          {props.effort}
+        </span>
+      ) : null}
       {props.speed ? <SoloSpeed speed={props.speed} iconOnly={props.compact === true} /> : null}
       {showTime && props.time ? <SoloTime {...props.time} /> : null}
     </span>

@@ -42,7 +42,6 @@ import { CaptainAvatar, randomCaptainAvatar } from "./CaptainAvatar";
 import {
   captainEmblemOf,
   DUET_EMBLEM_ORDER,
-  DUET_PICKER,
   duetAvatar,
 } from "@t3tools/client-runtime/state/captain-palette";
 import { CaptainReportPolicyPicker } from "./CaptainReportPolicyPicker";
@@ -98,7 +97,7 @@ export function CaptainEditorDialog({
   // A saved Duet keeps its stored avatar, colour included, until its emblem changes.
   const [avatarDraft, setAvatar] = useState<Avatar | undefined>(undefined);
   const avatar: Avatar =
-    avatarDraft ?? captain?.avatar ?? (isChorus ? duetAvatar("orb") : initialDuetAvatar);
+    avatarDraft ?? captain?.avatar ?? (isChorus ? duetAvatar("lantern") : initialDuetAvatar);
   const [reportPolicy, setReportPolicy] = useState<CaptainReportPolicy>(
     captain?.reportPolicy ?? "react",
   );
@@ -279,23 +278,21 @@ export function CaptainEditorDialog({
                         size="compact"
                         detached
                         className="flex w-full flex-wrap"
-                        value={[DUET_PICKER.emblems[avatarEmblem]]}
+                        value={[avatarEmblem]}
                         disabled={saving}
                         onValueChange={(value) => {
-                          const emblem = DUET_EMBLEM_ORDER.find(
-                            (entry) => DUET_PICKER.emblems[entry] === value[0],
-                          );
+                          const emblem = DUET_EMBLEM_ORDER.find((entry) => entry === value[0]);
                           if (emblem && emblem !== avatarEmblem) setAvatar(duetAvatar(emblem));
                         }}
                       >
                         {DUET_EMBLEM_ORDER.map((emblem) => (
                           <Toggle
                             key={emblem}
-                            value={DUET_PICKER.emblems[emblem]}
+                            value={emblem}
                             aria-label={emblemLabels[emblem]}
                             title={emblemLabels[emblem]}
                           >
-                            <CaptainAvatar avatar={duetAvatar(emblem)} size="picker" />
+                            <CaptainAvatar avatar={duetAvatar(emblem)} size="editorPicker" />
                           </Toggle>
                         ))}
                       </ToggleGroup>
@@ -550,23 +547,21 @@ export function CaptainEditorDialog({
                         size="compact"
                         detached
                         className="flex w-full flex-wrap"
-                        value={[DUET_PICKER.emblems[avatarEmblem]]}
+                        value={[avatarEmblem]}
                         disabled={saving}
                         onValueChange={(value) => {
-                          const emblem = DUET_EMBLEM_ORDER.find(
-                            (entry) => DUET_PICKER.emblems[entry] === value[0],
-                          );
+                          const emblem = DUET_EMBLEM_ORDER.find((entry) => entry === value[0]);
                           if (emblem && emblem !== avatarEmblem) setAvatar(duetAvatar(emblem));
                         }}
                       >
                         {DUET_EMBLEM_ORDER.map((emblem) => (
                           <Toggle
                             key={emblem}
-                            value={DUET_PICKER.emblems[emblem]}
+                            value={emblem}
                             aria-label={emblemLabels[emblem]}
                             title={emblemLabels[emblem]}
                           >
-                            <CaptainAvatar avatar={duetAvatar(emblem)} size="picker" />
+                            <CaptainAvatar avatar={duetAvatar(emblem)} size="editorPicker" />
                           </Toggle>
                         ))}
                       </ToggleGroup>

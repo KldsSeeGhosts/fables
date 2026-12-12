@@ -199,7 +199,7 @@ export function LayeredDuetEmblem(props: {
       <NativeSkyLayer
         clips={clips(art.stageSignature, art.stageWorking, undefined, stageTrack)}
         opacity={1}
-        origin={emblem === "orb" ? [16, 2] : [16, 16]}
+        origin={emblem === "lantern" ? [16, 2] : [16, 16]}
         units={32}
         size={size}
       >
