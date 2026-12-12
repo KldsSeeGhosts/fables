@@ -24,6 +24,9 @@ const commands = vi.hoisted(() => ({
 }));
 const backgroundWork = vi.hoisted(() => ({
   subagents: [] as OrchestrationV2Subagent[],
+  supported: false,
+  allowed: true,
+  active: false,
 }));
 
 vi.mock(import("~/state/use-atom-command"), async (importOriginal) => {
@@ -40,17 +43,58 @@ vi.mock(import("~/state/use-orchestration-command"), async (importOriginal) => {
   const { useAtomCommand } = await import("~/state/use-atom-command");
   return { ...(await importOriginal()), useOrchestrationCommand: useAtomCommand as never };
 });
+vi.mock(import("~/state/orchestration"), async (importOriginal) => {
+  const actual = await importOriginal();
+  const { Atom } = await import("effect/reactivity");
+  return {
+    ...actual,
+    orchestrationEnvironment: {
+      ...actual.orchestrationEnvironment,
+      stopBackgroundCommand: {
+        ...actual.orchestrationEnvironment.stopBackgroundCommand,
+        permissionAtom: () => Atom.make(backgroundWork.allowed),
+      },
+    },
+  };
+});
 vi.mock(import("~/state/session"), async (importOriginal) => ({
   ...(await importOriginal()),
-  readEnvironmentScope: (() => true) as never,
-  useEnvironmentScope: (() => true) as never,
+  readEnvironmentScope: (() => backgroundWork.allowed) as never,
+  useEnvironmentScope: (() => backgroundWork.allowed) as never,
 }));
 vi.mock(import("~/state/entities"), async (importOriginal) => ({
   ...(await importOriginal()),
+  useServerConfigs: (() =>
+    new Map([
+      [
+        environmentId,
+        { environment: { capabilities: { stopBackgroundCommand: backgroundWork.supported } } },
+      ],
+    ])) as never,
   useQuietThreadProjection: (() => ({
-    projection: { subagents: backgroundWork.subagents },
+    projection: {
+      subagents: backgroundWork.subagents,
+      providerSessions: [],
+      thread: { activeProviderThreadId: "provider", pullRequests: [] },
+      providerThreads: [{ id: "provider", driver: "codex" }],
+      runs: [
+        { id: "prior", status: "completed", ordinal: 1 },
+        { id: "active", status: "running", ordinal: 2 },
+      ],
+      turnItems: [...backgroundTasks, { ...command, taskId: "foreground" }].map((task) => ({
+        type: task.kind === "monitor" ? "dynamic_tool" : "command_execution",
+        id: task.taskId,
+        nativeItemRef: { nativeId: task.taskId },
+        input: task.description,
+        runId: task.taskId === "foreground" ? "active" : "prior",
+        status: "running",
+      })),
+    },
   })) as never,
-  useQuietThreadShell: (() => ({ pendingBackgroundTasks: [command], runtime: null })) as never,
+  useQuietThreadShell: (() => ({
+    pendingBackgroundTasks: backgroundWork.supported ? backgroundTasks : [command],
+    runtime: backgroundWork.active ? { status: "running", activeRunId: "active" } : null,
+  })) as never,
 }));
 
 const environmentId = EnvironmentId.make("environment");
@@ -63,6 +107,12 @@ const command = {
   kind: "command",
   description: "vp run dev",
 } satisfies OrchestrationV2PendingBackgroundTask;
+
+const backgroundTasks = [
+  command,
+  { ...command, taskId: "bash-2", description: "ssh test-host" },
+  { kind: "monitor", taskId: "watch", description: "watch" },
+] satisfies OrchestrationV2PendingBackgroundTask[];
 
 const solo = {
   id: NodeId.make("solo-node"),
@@ -93,7 +143,9 @@ it.each([
   await expect.element(section.getByText(command.description)).toBeVisible();
   expect(screen.container.querySelectorAll("[data-background-work-row] button")).toHaveLength(0);
 
-  const stop = section.getByRole("button", { name: "Stop all" });
+  const stop = section.getByRole("button", {
+    name: fixture.subagents.length ? "Stop all work and Solos" : "Stop all work",
+  });
   await userEvent.tab();
   await userEvent.tab();
   await expect.element(stop).toHaveFocus();
@@ -104,6 +156,59 @@ it.each([
     .toEqual([{ label: INTERRUPT, value: { environmentId, input: { threadId: duetThreadId } } }]);
   await expect.element(stop).toBeDisabled();
 });
+
+it.each([
+  { active: true, bulk: false, allowed: true },
+  { active: true, bulk: true, allowed: true },
+  { active: false, bulk: true, allowed: true },
+  { active: false, bulk: false, allowed: false },
+])(
+  "scopes keyboard command stop to the displayed commands %j",
+  async ({ active, bulk, allowed }) => {
+    commands.calls.length = 0;
+    Object.assign(backgroundWork, { subagents: [solo], supported: true, active, allowed });
+    try {
+      await using screen = await render(
+        <SharedTooltipProvider>
+          <DuetBackgroundWork threadRef={scopeThreadRef(environmentId, duetThreadId)} />
+        </SharedTooltipProvider>,
+      );
+      const all = screen.getByRole("button", { name: "Stop commands", exact: true });
+      const one = screen.getByRole("button", { name: "Stop command vp run dev (bash-1)" });
+      expect(screen.container.querySelectorAll("[data-background-work-row] button")).toHaveLength(
+        2,
+      );
+      if (!allowed) {
+        await expect.element(all).toBeDisabled();
+        await expect.element(one).toBeDisabled();
+        return;
+      }
+      await userEvent.tab();
+      await userEvent.tab();
+      if (!bulk) await userEvent.tab();
+      await expect.element(bulk ? all : one).toHaveFocus();
+      await userEvent.keyboard("{Enter}");
+      await expect
+        .poll(() => commands.calls)
+        .toEqual(
+          (bulk ? ["bash-1", "bash-2"] : ["bash-1"]).map((taskId) => ({
+            label: "environment-data:orchestration:stop-background-command",
+            value: {
+              environmentId,
+              input: { threadId: duetThreadId, providerThreadId: "provider", taskId },
+            },
+          })),
+        );
+    } finally {
+      Object.assign(backgroundWork, {
+        supported: false,
+        active: false,
+        allowed: true,
+        subagents: [],
+      });
+    }
+  },
+);
 
 function SoloStop() {
   const stop = useSubagentStop(environmentId, true);

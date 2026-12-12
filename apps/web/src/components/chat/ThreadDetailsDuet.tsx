@@ -5,6 +5,10 @@ import {
   type Captain,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
+import { useState } from "react";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 import {
@@ -22,11 +26,17 @@ import {
 } from "lucide-react";
 
 import { useClientSettings } from "../../hooks/useSettings";
-import { useQuietThreadProjection, useQuietThreadShell } from "../../state/entities";
+import {
+  useQuietThreadProjection,
+  useQuietThreadShell,
+  useServerConfigs,
+} from "../../state/entities";
 import { useEnvironment } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
-import { useEnvironmentScope } from "../../state/session";
+import { orchestrationEnvironment } from "../../state/orchestration";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import {
   CaptainProfileDialogs,
   useCaptainProfile,
@@ -101,6 +111,26 @@ export function DuetBackgroundWork({ threadRef }: { threadRef: ScopedThreadRef }
   const shell = useQuietThreadShell(threadRef);
   const canOperate = useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope);
   const tasks = deriveDuetPendingBackgroundTasks(projection, shell);
+  const { environmentId, threadId } = threadRef;
+  const provider = projection?.providerThreads.find(
+    (candidate) => candidate.id === projection.thread.activeProviderThreadId,
+  );
+  const supportsStop =
+    useServerConfigs().get(environmentId)?.environment.capabilities.stopBackgroundCommand ===
+      true && provider?.driver === "codex";
+  const permitted = useAtomValue(
+    orchestrationEnvironment.stopBackgroundCommand.permissionAtom(environmentId),
+  );
+  const stopCommand = useAtomCommand(orchestrationEnvironment.stopBackgroundCommand, {
+    reportFailure: false,
+  });
+  const [pending, setPending] = useState<{ ref: ScopedThreadRef; ids: readonly string[] } | null>(
+    null,
+  );
+  const stopping =
+    pending?.ref.environmentId === environmentId && pending.ref.threadId === threadId
+      ? pending.ids
+      : [];
   const stop = useBackgroundWorkStop({
     environmentId: threadRef.environmentId,
     threadId: threadRef.threadId,
@@ -109,7 +139,29 @@ export function DuetBackgroundWork({ threadRef }: { threadRef: ScopedThreadRef }
   });
   const work = visible ? presentPendingBackgroundWork(tasks, m, "solo") : null;
   if (!work) return null;
-  // The interrupt has no per-task form: it ends all of the Duet's background work, Solos included.
+  const byId = new Map(tasks.map((task) => [task.taskId, task]));
+  const commands = work.items.filter((item) => item.kind === "command" && supportsStop);
+  const disabled = !canOperate || !permitted || stop.stopping || stopping.length > 0;
+  const stopCommands = async (targets: typeof commands) => {
+    if (disabled || !provider) return;
+    const request = { ref: threadRef, ids: targets.map((item) => item.taskId) };
+    setPending(request);
+    for (const { taskId, label } of targets) {
+      if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) break;
+      const result = await stopCommand({
+        environmentId,
+        input: { threadId, providerThreadId: provider.id, taskId },
+      });
+      if (result._tag === "Failure") {
+        toastManager.add({
+          type: "error",
+          title: gt`Could not stop command`,
+          description: thrownErrorMessage(squashAtomCommandFailure(result), m) ?? label,
+        });
+      }
+    }
+    setPending((current) => (current === request ? null : current));
+  };
   const stopsSolos =
     projection?.subagents.some(
       (subagent) => subagent.origin === "app_owned" && isOrchestrationV2WorkActive(subagent.status),
@@ -120,25 +172,41 @@ export function DuetBackgroundWork({ threadRef }: { threadRef: ScopedThreadRef }
   // An interrupt during a live run stops that run first, so the composer owns Stop then.
   const stopDisabled =
     stop.stopping ||
+    stopping.length > 0 ||
     !canOperate ||
     shell?.runtime?.activeRunId != null ||
     shell?.runtime?.status === "queued";
+  const interrupt = (
+    <ThreadDetailsStopButton
+      label={stopsSolos ? gt`Stop all work and Solos` : gt`Stop all work`}
+      tooltip={stopTooltip}
+      showLabel
+      disabled={stopDisabled}
+      onStop={() => void stop.stop()}
+    />
+  );
   return (
     <ThreadDetailsSection
       title={gt`Background work`}
       flat
       action={
-        <ThreadDetailsStopButton
-          label={gt`Stop all`}
-          tooltip={stopTooltip}
-          showLabel
-          disabled={stopDisabled}
-          onStop={() => void stop.stop()}
-        />
+        commands.length > 1 ? (
+          <ThreadDetailsStopButton
+            label={gt`Stop commands`}
+            tooltip={gt`Stop only the listed commands`}
+            showLabel
+            disabled={disabled}
+            onStop={() => void stopCommands(commands)}
+          />
+        ) : commands.length === 0 ? (
+          interrupt
+        ) : null
       }
     >
       <div className="flex max-h-48 flex-col overflow-y-auto">
         {work.items.map((item) => {
+          const command = item.kind === "command" && supportsStop;
+          const detail = `${byId.get(item.taskId)?.command ?? byId.get(item.taskId)?.description ?? item.label} (${item.taskId})`;
           const Icon =
             item.kind === "subagent"
               ? UsersIcon
@@ -153,20 +221,38 @@ export function DuetBackgroundWork({ threadRef }: { threadRef: ScopedThreadRef }
             >
               <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
               <SharedTooltipTrigger
-                label={`${item.label} (${item.taskId})`}
+                label={detail}
                 render={<span className="min-w-0 flex-1 truncate" />}
               >
                 {item.label}
               </SharedTooltipTrigger>
+              {command && commands.length > 1 ? (
+                <span className="shrink-0 font-mono text-caption text-muted-foreground">
+                  {item.taskId.slice(-5)}
+                </span>
+              ) : null}
               <span className="shrink-0 rounded-full bg-(--duet-working-text,var(--info-foreground))/10 px-2 py-0.5 text-caption [--text-caption--font-weight:500] text-(--duet-working-text,var(--info-foreground))">
-                {stop.stopping
+                {stop.stopping || stopping.includes(item.taskId)
                   ? gt({ context: "status of background work" })`Stopping`
                   : gt({ context: "status of background work" })`Running`}
               </span>
+              {command ? (
+                <ThreadDetailsStopButton
+                  label={gt`Stop command ${{ detail }}`}
+                  tooltip={detail}
+                  disabled={disabled}
+                  onStop={() => void stopCommands([item])}
+                />
+              ) : null}
             </div>
           );
         })}
       </div>
+      {commands.length > 0 &&
+      shell?.runtime?.activeRunId == null &&
+      shell?.runtime?.status !== "queued" ? (
+        <div className="flex justify-end p-1">{interrupt}</div>
+      ) : null}
     </ThreadDetailsSection>
   );
 }
