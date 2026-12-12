@@ -1,11 +1,10 @@
-import { converter } from "culori/fn";
 import { describe, expect, it } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 import { BUILT_IN_THEME_IDS } from "@t3tools/shared/themePalettes";
 
 import "~/index.css";
+import { compositeInk, contrastRatio, cssColorChannels } from "../test/contrast";
 import { applyThemePalette, getStandardPaintedThemeColors } from "./themePalette";
-
-const toRgb = converter("rgb");
 
 function paintedChannels(
   variable: string,
@@ -16,28 +15,143 @@ function paintedChannels(
   probe.style.backgroundColor = `var(${variable})`;
   parent.append(probe);
   try {
-    const color = toRgb(getComputedStyle(probe).backgroundColor)!;
-    const alpha = color.alpha ?? 1;
-    return [color.r, color.g, color.b].map(
-      (channel, index) => (channel * alpha + (canvas[index]! / 255) * (1 - alpha)) * 255,
+    const color = cssColorChannels(getComputedStyle(probe).backgroundColor);
+    return color.rgb.map(
+      (channel, index) => channel * color.alpha + canvas[index]! * (1 - color.alpha),
     );
   } finally {
     probe.remove();
   }
 }
 
-function relativeLuminance(channels: readonly number[]): number {
-  const [red, green, blue] = channels.map((channel) => {
-    const srgb = Math.min(1, Math.max(0, channel / 255));
-    return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
+type RgbChannels = readonly number[];
+
+async function screenshotImage(element: Element): Promise<ImageData> {
+  const base64 = await page.screenshot({ element, save: false });
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+  const canvas = document.createElement("canvas");
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  const context = canvas.getContext("2d", { willReadFrequently: true })!;
+  context.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  return context.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-function contrastRatio(ink: readonly number[], surface: readonly number[]): number {
-  const first = relativeLuminance(ink);
-  const second = relativeLuminance(surface);
-  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+/**
+ * Small sky stars and the dithered grain are texture, not the field behind a whole glyph. Average
+ * one cell before taking the worst contrast so a one-pixel bright dot does not decide the result.
+ */
+function averagedColumnCells(image: ImageData, columnIndex: number): RgbChannels[] {
+  const cellSize = Math.max(4, Math.round(image.width / 40));
+  const margin = Math.max(2, Math.floor(cellSize / 2));
+  const columnWidth = image.width / 3;
+  const columnStart = Math.floor(columnWidth * columnIndex) + margin;
+  const columnEnd = Math.ceil(columnWidth * (columnIndex + 1)) - margin;
+  const cells: RgbChannels[] = [];
+  for (let y = margin; y < image.height - margin; y += cellSize) {
+    for (let x = columnStart; x < columnEnd; x += cellSize) {
+      const xEnd = Math.min(x + cellSize, columnEnd);
+      const yEnd = Math.min(y + cellSize, image.height - margin);
+      let red = 0;
+      let green = 0;
+      let blue = 0;
+      let count = 0;
+      for (let py = y; py < yEnd; py += 1) {
+        for (let px = x; px < xEnd; px += 1) {
+          const offset = (py * image.width + px) * 4;
+          red += image.data[offset]!;
+          green += image.data[offset + 1]!;
+          blue += image.data[offset + 2]!;
+          count += 1;
+        }
+      }
+      if (count > 0) cells.push([red / count, green / count, blue / count]);
+    }
+  }
+  return cells;
+}
+
+function minimumContrast(color: string, surfaces: readonly RgbChannels[]): number {
+  let minimum = Number.POSITIVE_INFINITY;
+  for (const surface of surfaces) {
+    minimum = Math.min(minimum, contrastRatio(compositeInk(color, surface), surface));
+  }
+  return minimum;
+}
+
+function duetSidebarContrastFixture() {
+  const frame = document.createElement("div");
+  frame.dataset.appSidebar = "";
+  frame.dataset.chromeScope = "";
+  frame.style.width = "300px";
+  frame.style.height = "640px";
+  frame.style.overflow = "hidden";
+  const inner = document.createElement("div");
+  inner.dataset.slot = "sidebar-inner";
+  inner.className = "bg-sidebar surface-grain";
+  inner.style.height = "100%";
+  const drop = document.createElement("div");
+  drop.className = "relative isolate flex min-h-0 flex-1 flex-col";
+  drop.style.height = "100%";
+  const sky = document.createElement("span");
+  sky.dataset.duetSidebarSky = "";
+  sky.className = "pointer-events-none absolute inset-0 -z-10 overflow-hidden";
+  const columns = document.createElement("div");
+  columns.style.position = "absolute";
+  columns.style.inset = "0";
+  columns.style.display = "grid";
+  columns.style.gridTemplateColumns = "repeat(3, 1fr)";
+  const transparent = document.createElement("div");
+  const hover = document.createElement("div");
+  hover.style.background = "var(--sidebar-row-hover)";
+  const selected = document.createElement("div");
+  selected.style.background = "var(--duet-row-active)";
+  columns.append(transparent, hover, selected);
+
+  const probeHost = document.createElement("div");
+  probeHost.style.height = "0";
+  probeHost.style.overflow = "hidden";
+  const probe = (name: string, className: string, live?: string): HTMLElement => {
+    const element = document.createElement("span");
+    element.dataset.contrastProbe = name;
+    element.className = className;
+    if (live !== undefined) element.dataset.duetLive = live;
+    element.textContent = name;
+    probeHost.append(element);
+    return element;
+  };
+  const probes = {
+    working: probe("working", "text-meta text-(--duet-working-text)", "working"),
+    shineWorking: probe(
+      "shine working",
+      "text-meta text-(--duet-working-text) working-status-shine",
+    ),
+    needsInput: probe("needs-input", "text-meta text-(--duet-needs-input-text)", "needs-input"),
+    done: probe("done", "text-meta text-(--duet-ready-text)", "done"),
+    failed: probe("failed", "text-meta text-(--duet-failed-text)", "failed"),
+    timestamp: probe("timestamp", "text-meta text-muted-foreground tabular-nums"),
+    dimTimestamp: probe("dim timestamp", "text-meta text-dim-foreground tabular-nums"),
+    placeholderTimestamp: probe("placeholder timestamp", "text-meta text-placeholder tabular-nums"),
+    detail: probe("detail", "text-control text-foreground/75"),
+    settledTitle: probe("settled title", "text-control text-secondary-label"),
+    settledMeta: probe("settled meta", "text-meta text-(--sidebar-settled-meta)"),
+    settledSection: probe("settled section", "text-meta text-(--sidebar-settled-label)"),
+    shelfSection: probe("shelf section", "text-meta text-(--sidebar-shelf-foreground)"),
+    activeGroup: probe("active group", "text-label text-thread-group"),
+    infoStatus: probe("info status", "text-micro text-info-foreground"),
+    warningStatus: probe("warning status", "text-micro text-warning-foreground"),
+  };
+
+  drop.append(sky, columns, probeHost);
+  inner.append(drop);
+  frame.append(inner);
+  return { frame, probes };
 }
 
 describe("standard painted theme colors", () => {
@@ -54,12 +168,10 @@ describe("standard painted theme colors", () => {
           ["--surface-raised", "surfaceRaised"],
           ["--message-surface", "messageSurface"],
         ] as const) {
-          const expected = toRgb(colors[role])!;
+          const expected = cssColorChannels(colors[role]).rgb;
           const painted = paintedChannels(variable, canvas);
-          [expected.r, expected.g, expected.b].forEach((channel, index) => {
-            expect(Math.abs(channel * 255 - painted[index]!), `${appearance} ${role}`).toBeLessThan(
-              1.5,
-            );
+          expected.forEach((channel, index) => {
+            expect(Math.abs(channel - painted[index]!), `${appearance} ${role}`).toBeLessThan(1.5);
           });
         }
       }
@@ -88,8 +200,7 @@ it.each(["system", ...BUILT_IN_THEME_IDS])(
       for (const appearance of ["light", "dark"] as const) {
         root.classList.toggle("dark", appearance === "dark");
         applyThemePalette(theme, appearance);
-        const color = toRgb(getComputedStyle(link).color)!;
-        const linkInk = [color.r, color.g, color.b].map((channel) => channel * 255);
+        const linkInk = cssColorChannels(getComputedStyle(link).color).rgb;
         const background = paintedChannels("--bubble-fill", undefined, bubble);
         expect(contrastRatio(linkInk, background), `${appearance} link`).toBeGreaterThanOrEqual(
           4.5,
@@ -102,6 +213,58 @@ it.each(["system", ...BUILT_IN_THEME_IDS])(
     } finally {
       conversation.remove();
       root.classList.remove("dark");
+      applyThemePalette("system", "light");
+    }
+  },
+);
+
+it.each(["ksg-salon", "t3-code-classic"] as const)(
+  "keeps Duet sidebar status text readable over the sky in %s",
+  async (theme) => {
+    const root = document.documentElement;
+    const previousShell = root.dataset.appShell;
+    root.dataset.appShell = "duet";
+    const { frame, probes } = duetSidebarContrastFixture();
+    document.body.append(frame);
+    try {
+      for (const appearance of ["light", "dark"] as const) {
+        root.classList.toggle("dark", appearance === "dark");
+        applyThemePalette(theme, appearance);
+        const image = await screenshotImage(frame);
+        const columns = [0, 1, 2].map((column) => averagedColumnCells(image, column));
+        const styles = Object.fromEntries(
+          Object.entries(probes).map(([name, element]) => [name, getComputedStyle(element)]),
+        ) as Record<keyof typeof probes, CSSStyleDeclaration>;
+        const measurements = Object.fromEntries(
+          ["default", "hover", "selected"].map((state, column) => [
+            state,
+            Object.fromEntries(
+              Object.entries(styles).map(([name, style]) => [
+                name,
+                minimumContrast(style.color, columns[column]!),
+              ]),
+            ),
+          ]),
+        );
+        for (const [state, ratios] of Object.entries(measurements)) {
+          for (const [name, ratio] of Object.entries(ratios)) {
+            expect
+              .soft(ratio, `${theme} ${appearance} ${state} ${name}: ${ratio.toFixed(2)}`)
+              .toBeGreaterThanOrEqual(4.5);
+          }
+        }
+        for (const name of ["working", "shineWorking"] as const) {
+          expect(
+            Number(styles[name].fontWeight),
+            `${theme} ${appearance} ${name} weight`,
+          ).toBeGreaterThan(Number(styles.timestamp.fontWeight));
+        }
+      }
+    } finally {
+      frame.remove();
+      root.classList.remove("dark");
+      if (previousShell === undefined) delete root.dataset.appShell;
+      else root.dataset.appShell = previousShell;
       applyThemePalette("system", "light");
     }
   },

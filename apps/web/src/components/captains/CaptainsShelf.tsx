@@ -415,7 +415,11 @@ function DuetChannelRow({
     ? "text-(--duet-needs-input-text)"
     : busy
       ? "text-(--duet-working-text)"
-      : (statusStyle?.className ?? "text-muted-foreground");
+      : statusKind === "done"
+        ? "text-(--duet-ready-text)"
+        : statusKind === "failed"
+          ? "text-(--duet-failed-text)"
+          : (statusStyle?.className ?? "text-muted-foreground");
   const showStatus = archived || activityUnknown || statusKind !== "quiet";
   // The label is a sibling button over the row, so the row itself stays one button.
   const requestButton = requestKind !== undefined && oldestRequest !== undefined;

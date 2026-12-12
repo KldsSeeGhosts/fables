@@ -352,7 +352,11 @@ export function SidebarStatusLabel(props: {
           props.kind === "approval" ||
           props.kind === "limited"
         ? "text-(--duet-needs-input)"
-        : null;
+        : props.kind === "done"
+          ? "text-(--duet-ready-text)"
+          : props.kind === "failed"
+            ? "text-(--duet-failed-text)"
+            : null;
   const label = props.label ?? messages(status.label);
   return (
     <span
@@ -1410,7 +1414,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       ? "text-(--sidebar-thread-title-foreground)"
                       : isUnread
                         ? "text-muted-foreground"
-                        : "text-secondary-label/70",
+                        : "text-secondary-label",
                 ),
         )}
         dir={textDirection(thread.title)}
@@ -2677,7 +2681,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
                 isRegeneratingTitle
                   ? "relative text-muted-foreground"
                   : props.isSettled && !props.isHighlighted && !props.isRouteActive
-                    ? "text-secondary-label/70 group-hover/sidebar-row:text-foreground"
+                    ? "text-secondary-label group-hover/sidebar-row:text-foreground"
                     : "text-foreground",
               )}
             >

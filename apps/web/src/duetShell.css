@@ -23,6 +23,7 @@ html:root[data-app-shell="duet"] {
   --duet-assistant-bubble: var(--message-surface);
   --duet-ready: var(--success-foreground);
   --duet-ready-text: color-mix(in srgb, var(--duet-ready) 65%, var(--foreground));
+  --duet-failed-text: var(--error-foreground);
   --duet-needs-input: var(--warning-foreground);
   --duet-needs-input-ring: var(--warning);
   --duet-working: var(--ring);
@@ -36,7 +37,14 @@ html:root[data-app-shell="duet"] {
   --duet-badge-ink: var(--sidebar);
   /* Theme values the Duet sidebar's sky darkens from (duet shell, below). */
   --duet-sky-muted-base: var(--sidebar-muted-foreground);
+  --duet-sky-secondary-label-base: var(--contrast-secondary-label);
+  --duet-sky-dim-base: var(--contrast-dim-foreground);
+  --duet-sky-thread-group-base: var(--thread-group);
+  --duet-sky-info-text-base: var(--info-foreground);
+  --duet-sky-warning-text-base: var(--warning-foreground);
   --duet-sky-working-base: var(--duet-working-text);
+  --duet-sky-ready-text-base: var(--duet-ready-text);
+  --duet-sky-failed-text-base: var(--duet-failed-text);
   --duet-sky-needs-text-base: var(--duet-needs-input-text);
   --duet-sky-needs-base: var(--duet-needs-input);
   --duet-panel-fill: var(--duet-card-hover);
@@ -120,6 +128,11 @@ html:root[data-app-shell="duet"] {
 
   [data-duet-live] {
     font-weight: 400;
+  }
+
+  [data-duet-live="working"],
+  .working-status-shine {
+    font-weight: 600;
   }
 
   [data-duet-card-meta] > [role="img"]:first-child svg {
@@ -284,7 +297,36 @@ html:root[data-app-shell="duet"] {
     --contrast-placeholder: var(--sidebar-muted-foreground);
     --contrast-muted-foreground: var(--sidebar-muted-foreground);
     --contrast-sidebar-muted-foreground: var(--sidebar-muted-foreground);
+    --contrast-secondary-label: color-mix(
+      in oklab,
+      var(--duet-sky-secondary-label-base) 45%,
+      var(--sidebar-foreground)
+    );
+    --contrast-dim-foreground: color-mix(
+      in oklab,
+      var(--duet-sky-dim-base) 40%,
+      var(--sidebar-foreground)
+    );
+    --sidebar-settled-label: var(--contrast-dim-foreground);
+    --sidebar-settled-meta: var(--contrast-dim-foreground);
+    --sidebar-shelf-foreground: var(--sidebar-muted-foreground);
+    --sidebar-icon-color: var(--sidebar-muted-foreground);
+    --thread-group: color-mix(
+      in oklab,
+      var(--duet-sky-thread-group-base) 45%,
+      var(--sidebar-foreground)
+    );
     --duet-chrome-icon: var(--sidebar-muted-foreground);
+    --duet-ready-text: color-mix(
+      in oklab,
+      var(--duet-sky-ready-text-base) 45%,
+      var(--sidebar-foreground)
+    );
+    --duet-failed-text: color-mix(
+      in oklab,
+      var(--duet-sky-failed-text-base) 45%,
+      var(--sidebar-foreground)
+    );
 
     @variant dark {
       --duet-row-active: rgb(255 255 255 / 11%);
@@ -292,6 +334,21 @@ html:root[data-app-shell="duet"] {
       --sidebar-muted-foreground: color-mix(
         in oklab,
         var(--duet-sky-muted-base) 45%,
+        var(--sidebar-foreground)
+      );
+      --info-foreground: color-mix(
+        in oklab,
+        var(--duet-sky-info-text-base) 70%,
+        var(--sidebar-foreground)
+      );
+      --warning-foreground: color-mix(
+        in oklab,
+        var(--duet-sky-warning-text-base) 70%,
+        var(--sidebar-foreground)
+      );
+      --thread-group: color-mix(
+        in oklab,
+        var(--duet-sky-thread-group-base) 70%,
         var(--sidebar-foreground)
       );
       --duet-working-text: color-mix(
@@ -310,7 +367,17 @@ html:root[data-app-shell="duet"] {
       --duet-badge-ink: #ffffff;
       --sidebar-muted-foreground: color-mix(
         in oklab,
-        var(--duet-sky-muted-base) 52%,
+        var(--duet-sky-muted-base) 45%,
+        var(--sidebar-foreground)
+      );
+      --info-foreground: color-mix(
+        in oklab,
+        var(--duet-sky-info-text-base) 52%,
+        var(--sidebar-foreground)
+      );
+      --warning-foreground: color-mix(
+        in oklab,
+        var(--duet-sky-warning-text-base) 45%,
         var(--sidebar-foreground)
       );
       --duet-working-text: color-mix(
