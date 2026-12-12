@@ -2227,19 +2227,19 @@ export function DuetDetailsSolo({
           )}
         >
           <SoloMetaParts model={model} effort={effort} speed={null} showEffortIcon />
-          {host ? (
-            <span className="flex shrink-0 border-s ps-1.5 first:border-0 first:ps-0">
-              <SoloHostIcon config={config} label={host} />
-            </span>
-          ) : null}
           {status !== "unknown" && tokens !== null ? (
             <span
               className={cn(
-                "ms-auto shrink-0 tabular-nums",
+                "ms-auto truncate tabular-nums",
                 swap && "group-hover/solo:hidden group-has-focus-visible/solo:hidden",
               )}
             >
               {gt`${{ tokens: formatContextWindowTokens(tokens, locale) }} tokens`}
+            </span>
+          ) : null}
+          {host ? (
+            <span className="ms-auto flex shrink-0">
+              <SoloHostIcon config={config} label={host} />
             </span>
           ) : null}
         </span>

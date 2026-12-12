@@ -1172,7 +1172,15 @@ it("shows the execution host and saved effort for local and disconnected Solos i
     ["Run tests", "6.3 Astra", "high", "Remote VM"],
   ] as const) {
     const row = profile.getByRole("button", { name: new RegExp(title) });
-    await expect.element(row.getByRole("img", { name: machine })).toBeVisible();
+    const icon = row.getByRole("img", { name: machine });
+    await expect.element(icon).toBeVisible();
+    const bounds = icon.element().getBoundingClientRect();
+    const status = row.getByText("Working 2m").element().getBoundingClientRect();
+    expect(bounds.right).toBeCloseTo(status.right, 0);
+    expect(bounds.top).toBeGreaterThanOrEqual(status.bottom);
+    expect(bounds.left).toBeGreaterThan(
+      row.getByText(effort, { exact: true }).element().getBoundingClientRect().right,
+    );
     expect(row.element().textContent).not.toContain(machine);
     expect(row.element().getAttribute("aria-label")).toContain(machine);
     for (const text of [model, effort]) {
