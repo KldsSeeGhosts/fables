@@ -714,6 +714,7 @@ export const WS_METHODS = {
   captainPeerSend: "captains.peerSend",
   captainPeerRead: "captains.peerRead",
   captainPeerRefresh: "captains.peerRefresh",
+  captainPeerDismiss: "captains.peerDismiss",
   captainsCreate: "captains.create",
   captainsUpdate: "captains.update",
   captainsChangeFleetProjectOwnership: "captains.changeFleetProjectOwnership",
@@ -2762,6 +2763,11 @@ const WsCaptainPeerRefreshRpc = Rpc.make(WS_METHODS.captainPeerRefresh, {
   success: CaptainPeer.CaptainPeerReceipt,
   error: captainPeerError,
 });
+const WsCaptainPeerDismissRpc = Rpc.make(WS_METHODS.captainPeerDismiss, {
+  payload: CaptainPeer.CaptainPeerMessageInput,
+  success: CaptainPeer.CaptainPeerReceipt,
+  error: captainPeerError,
+});
 
 const WsCaptainsCreateRpc = Rpc.make(WS_METHODS.captainsCreate, {
   payload: Captains.CaptainCreateInput,
@@ -3039,6 +3045,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsCaptainPeerSendRpc,
   WsCaptainPeerReadRpc,
   WsCaptainPeerRefreshRpc,
+  WsCaptainPeerDismissRpc,
   WsCaptainsCreateRpc,
   WsCaptainsUpdateRpc,
   WsCaptainsChangeFleetProjectOwnershipRpc,

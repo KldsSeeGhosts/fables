@@ -1,6 +1,7 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   assignmentEvidenceAvailability,
+  captainAssignmentCanClearPeerHandoff,
   isStaleAssignmentRevision,
   parseAssignmentLanding,
   type CaptainAssignmentCard,
@@ -29,6 +30,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { usePreparedConnection } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { CaptainPeerHandoffClearAction } from "./CaptainPeerHandoffClearAction";
 
 type ExecutionRecord = NonNullable<CaptainAssignmentExecution["record"]>;
 type Change = CaptainAssignmentRecordInput["change"];
@@ -349,21 +351,27 @@ export function CaptainAssignmentDetails(props: {
   const gt = useGT();
   const [open, setOpen] = useState(props.initiallyOpen ?? false);
   const { threadId, runId } = props.assignment;
-  if (threadId === null || runId === null) return null;
+  const hasResultTarget = threadId !== null && runId !== null;
+  if (!hasResultTarget && !captainAssignmentCanClearPeerHandoff(props.assignment)) return null;
   return (
     <View className="gap-1 pb-2 pr-3" style={{ paddingLeft: props.inset }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        accessibilityLabel={gt`Result for ${{ title: props.assignment.title }}`}
-        onPress={() => setOpen((value) => !value)}
-        className="self-start py-1"
-      >
-        <Text className="font-t3-medium text-xs text-primary-text">
-          {open ? gt`Hide result` : gt`Result`}
-        </Text>
-      </Pressable>
-      {open ? (
+      <View className="flex-row flex-wrap items-center gap-2">
+        {hasResultTarget ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: open }}
+            accessibilityLabel={gt`Result for ${{ title: props.assignment.title }}`}
+            onPress={() => setOpen((value) => !value)}
+            className="self-start py-1"
+          >
+            <Text className="font-t3-medium text-xs text-primary-text">
+              {open ? gt`Hide result` : gt`Result`}
+            </Text>
+          </Pressable>
+        ) : null}
+        <CaptainPeerHandoffClearAction assignment={props.assignment} />
+      </View>
+      {open && threadId !== null && runId !== null ? (
         <ExecutionDetails assignment={props.assignment} threadId={threadId} runId={runId} />
       ) : null}
     </View>

@@ -14,14 +14,14 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { expect, it, vi } from "vite-plus/test";
-import { userEvent, type Locator } from "vite-plus/test/browser";
+import { page, userEvent, type Locator } from "vite-plus/test/browser";
 
 import {
   selectCaptainAssignments,
   type CaptainAssignmentIndex,
 } from "@t3tools/client-runtime/state/captains";
 
-import { render } from "../../../test/render";
+import { act, render } from "../../../test/render";
 import { setDuetShellForTest } from "../../../test/duetShell";
 import { makeThreadFixture } from "../../test-fixtures";
 import { setAppearanceMode, setTheme } from "../../hooks/useTheme";
@@ -119,8 +119,13 @@ const scheduledTask = {
 } as unknown as ScheduledTask;
 
 const openThread = vi.hoisted(() => vi.fn());
+const atomCommand = vi.hoisted(() => ({
+  calls: vi.fn(),
+  result: { _tag: "Success" as const, value: undefined },
+}));
 const fixture = vi.hoisted(() => ({
   connected: true,
+  canOperate: true,
   captains: [] as Captain[],
   fleetStatus: null as FleetChorusStatus | null,
   snapshots: new Map<string, CaptainSnapshot>(),
@@ -141,6 +146,16 @@ vi.mock(import("../../state/linkedThreadView"), async (importOriginal) => ({
   ...(await importOriginal()),
   useLinkedThreadOpener: (_panel: unknown, thread: unknown) =>
     thread === undefined ? null : { mode: "linked" as const, open: openLinked },
+}));
+vi.mock(import("../../state/session"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useEnvironmentScope: () => fixture.canOperate,
+}));
+vi.mock(import("../../state/use-atom-command"), () => ({
+  useAtomCommand: ((command: { readonly label: string }) => async (value: unknown) => {
+    atomCommand.calls({ label: command.label, value });
+    return atomCommand.result;
+  }) as never,
 }));
 vi.mock(import("./captainNavigation"), () => ({ useOpenCaptainThread: () => openThread }));
 vi.mock(import("./captainsDirectory"), () => ({
@@ -197,10 +212,14 @@ const threadRef = { environmentId, threadId: captain.primaryThreadId };
 function useFixture(captains: Captain[], snapshots: Map<string, CaptainSnapshot>) {
   fixture.captains = captains;
   fixture.snapshots = snapshots;
+  fixture.canOperate = true;
+  atomCommand.calls.mockClear();
+  atomCommand.result = { _tag: "Success", value: undefined };
   openThread.mockClear();
   return {
     [Symbol.dispose]() {
       fixture.connected = true;
+      fixture.canOperate = true;
       fixture.captains = [];
       fixture.fleetStatus = null;
       fixture.snapshots = new Map();
@@ -614,6 +633,90 @@ it("counts Duets working and tasks running once, keeps accepted work waiting and
     environmentId,
     threadId: comfy.primaryThreadId,
   });
+});
+
+it("offers Clear on stale accepted peer handoffs and sends the source-owned dismissal", async () => {
+  const fleet = duet("Fleet");
+  const chorus = duet("Chorus");
+  using _fixture = useFixture([fleet, chorus], new Map());
+  fixture.shells = [];
+  const firstId = "11111111-1111-4111-8111-111111111111";
+  const secondId = "22222222-2222-4222-8222-222222222222";
+  const runningId = "33333333-3333-4333-8333-333333333333";
+  const peerHandoff = (id: string, execution: "queued" | "running", updatedAt: string) => ({
+    id: `peer:${id}`,
+    captainId: fleet.id,
+    ownerEnvironmentId: environmentId,
+    sourceThreadId: fleet.primaryThreadId,
+    receiptKey: `peer:${id}`,
+    destinationProjection: false,
+    environmentId,
+    threadId: chorus.primaryThreadId,
+    runId: execution === "queued" ? null : RunId.make(`run-${id}`),
+    title: "To Chorus",
+    delivery: "destination_accepted" as const,
+    execution,
+    settlement: "none" as const,
+    statusAvailable: true,
+    pendingRequest: null,
+    updatedAt,
+  });
+  fixture.assignments = selectCaptainAssignments([
+    {
+      environmentId,
+      connected: true,
+      page: {
+        assignments: [
+          peerHandoff(firstId, "queued", "2026-11-17T10:00:00.000Z"),
+          peerHandoff(secondId, "queued", "2026-11-17T10:00:00.000Z"),
+          peerHandoff(runningId, "running", "2026-11-25T10:00:00.000Z"),
+        ],
+        nextCursor: null,
+      },
+    },
+  ]);
+
+  {
+    await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
+    await expect.element(screen.getByRole("heading", { name: "Waiting to start" })).toBeVisible();
+    const waitingRows = screen.container.querySelectorAll(
+      '[data-duet-overview-group="waiting"] [data-duet-overview-task-row]',
+    );
+    expect(waitingRows).toHaveLength(2);
+    expect([...waitingRows].map((row) => row.textContent)).toEqual([
+      expect.stringContaining("Accepted"),
+      expect.stringContaining("Accepted"),
+    ]);
+    expect(screen.getByRole("button", { name: "Clear", exact: true }).elements()).toHaveLength(2);
+    openThread.mockClear();
+
+    await userEvent.click(screen.getByRole("button", { name: "Clear", exact: true }).first());
+    expect(openThread).not.toHaveBeenCalled();
+    await expect
+      .element(page.getByRole("alertdialog", { name: "Clear this handoff?" }))
+      .toBeVisible();
+    await expect.element(page.getByText(/This removes the handoff from task views/)).toBeVisible();
+    const dialog = globalThis.document.querySelector('[role="alertdialog"]')!;
+    await act(async () => {
+      [...dialog.querySelectorAll("button")]
+        .find((button) => button.textContent?.trim() === "Clear handoff")!
+        .click();
+    });
+    expect(atomCommand.calls).toHaveBeenCalledWith({
+      label: "environment-data:server:captain-peer:dismiss",
+      value: {
+        environmentId,
+        input: { threadId: fleet.primaryThreadId, id: firstId },
+      },
+    });
+  }
+
+  fixture.canOperate = false;
+  {
+    await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
+    await expect.element(screen.getByRole("heading", { name: "Waiting to start" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Clear", exact: true }).elements()).toHaveLength(0);
+  }
 });
 
 it("shows a Duet working in its own conversation without counting a task", async () => {

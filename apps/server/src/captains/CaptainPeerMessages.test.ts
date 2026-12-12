@@ -2,9 +2,11 @@ import { assert, it } from "@effect/vitest";
 import {
   CAPTAIN_PEER_CONTACTS_TOOL,
   CAPTAIN_PEER_DELIVER_TOOL,
+  CAPTAIN_PEER_DISMISS_TOOL,
   CAPTAIN_PEER_RECEIPT_TOOL,
   CaptainId,
   captainPrimaryThreadId,
+  CommandId,
   EnvironmentId,
   OrchestratorMcpFailure,
   ThreadId,
@@ -18,6 +20,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import { liveThreadShell } from "../mcp/McpToolAccess.testkit.ts";
+import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
@@ -73,6 +76,7 @@ const makeLayer = (
   peer: Partial<PeerMcpClient.PeerMcpClient["Service"]> = {},
   sentToThreads: Array<unknown> = [],
   sendToThread?: ThreadManagement.ThreadManagementService["Service"]["sendToThread"],
+  dispatch?: ThreadManagement.ThreadManagementService["Service"]["dispatch"],
 ) =>
   CaptainPeerMessages.layer.pipe(
     Layer.provideMerge(CaptainStore.layer),
@@ -87,6 +91,7 @@ const makeLayer = (
               sentToThreads.push(input);
               return {} as never;
             })),
+        ...(dispatch === undefined ? {} : { dispatch }),
       }),
     ),
     Layer.provide(Layer.mock(PeerMcpClient.PeerMcpClient)(peer)),
@@ -104,6 +109,30 @@ const makeLayer = (
     ),
   );
 const layer = makeLayer();
+
+const seedHandoffProjection = (
+  handoffId: string,
+  recipientThreadId: ThreadId,
+  runId: string,
+  status: string,
+  ordinal = 1,
+) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const messageId = `captain-peer-handoff-message:${handoffId}`;
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider, status,
+        requested_at, completed_at, payload_json)
+      VALUES (${runId}, ${recipientThreadId}, ${ordinal}, 'codex', ${status}, '2026-11-24T10:00:00.000Z',
+        NULL, json_object('userMessageId', ${messageId}))
+    `;
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_messages (message_id, thread_id, run_id, role,
+        streaming, created_at, updated_at, payload_json)
+      VALUES (${messageId}, ${recipientThreadId}, ${runId}, 'user', 0,
+        '2026-11-24T10:00:00.000Z', '2026-11-24T10:00:00.000Z', '{}')
+    `;
+  });
 
 it.effect(
   "allows direct Duet handoffs, rejects self-sends, wakes once, and shares the recipient's read receipt",
@@ -486,4 +515,310 @@ it.effect("re-delivers a lost remote handoff when a status check finds no receip
       );
     }).pipe(Effect.provide(remoteLayer));
   }),
+);
+
+it.effect("clears a seven-day-old accepted handoff that has no recipient run", () =>
+  Effect.gen(function* () {
+    const store = yield* CaptainStore.CaptainStore;
+    const service = yield* CaptainPeerMessages.CaptainPeerMessages;
+    const sql = yield* SqlClient.SqlClient;
+    yield* store.save(fleet);
+    yield* store.save(chorus);
+    const handoff = request(chorus, 1000);
+    assert.equal((yield* service.send(handoff, actor)).status, "delivered");
+    yield* sql`UPDATE captain_peer_messages SET created_at = '2026-11-17T10:00:00.000Z'
+      WHERE id = ${handoff.id}`;
+
+    const assignments = yield* makeCaptainAssignments;
+    const before = yield* assignments.page(here, {}, fleet.id);
+    assert.lengthOf(before.assignments, 1);
+    assert.deepInclude(before.assignments[0], {
+      id: `peer:${handoff.id}`,
+      delivery: "destination_accepted",
+      execution: "queued",
+      runId: null,
+    });
+
+    assert.equal((yield* service.dismiss(fleet.primaryThreadId, handoff.id)).status, "dismissed");
+    assert.equal((yield* service.dismiss(fleet.primaryThreadId, handoff.id)).status, "dismissed");
+    assert.lengthOf((yield* assignments.page(here, {}, fleet.id)).assignments, 0);
+    assert.equal(
+      (yield* service.mailbox(fleet.primaryThreadId)).messages.find(({ id }) => id === handoff.id)
+        ?.status,
+      "dismissed",
+    );
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("cancels only a still-queued handoff and refuses started or foreign receipts", () =>
+  Effect.gen(function* () {
+    const commands: Array<unknown> = [];
+    const dispatch: ThreadManagement.ThreadManagementService["Service"]["dispatch"] = (command) =>
+      command.type === "queued-run.cancel" && command.runId === "race-run"
+        ? Effect.fail(
+            new Orchestrator.OrchestratorDispatchError({
+              commandId: command.commandId,
+              commandType: command.type,
+              cause: `Run ${command.runId} is not queued.`,
+            }),
+          )
+        : Effect.sync(() => {
+            commands.push(command);
+            return {} as never;
+          });
+    const cancellationLayer = makeLayer({}, [], undefined, dispatch);
+    yield* Effect.gen(function* () {
+      const store = yield* CaptainStore.CaptainStore;
+      const service = yield* CaptainPeerMessages.CaptainPeerMessages;
+      yield* store.save(fleet);
+      yield* store.save(release);
+      const handoff = request(release, 1010);
+      assert.equal((yield* service.send(handoff, actor)).status, "delivered");
+      yield* seedHandoffProjection(handoff.id, release.primaryThreadId, "queued-run", "queued");
+
+      assert.equal(
+        (yield* Effect.flip(service.dismiss(release.primaryThreadId, handoff.id))).code,
+        "not_found",
+      );
+      assert.equal((yield* service.dismiss(fleet.primaryThreadId, handoff.id)).status, "dismissed");
+      assert.deepEqual(commands, [
+        {
+          type: "queued-run.cancel",
+          commandId: CommandId.make(`captain-peer-dismiss:${handoff.id}`),
+          threadId: release.primaryThreadId,
+          runId: "queued-run",
+        },
+      ]);
+      assert.equal((yield* service.dismiss(fleet.primaryThreadId, handoff.id)).status, "dismissed");
+      assert.lengthOf(commands, 1);
+
+      const started = request(release, 1011);
+      assert.equal((yield* service.send(started, actor)).status, "delivered");
+      yield* seedHandoffProjection(
+        started.id,
+        release.primaryThreadId,
+        "started-run",
+        "running",
+        2,
+      );
+      const startedError = yield* Effect.flip(service.dismiss(fleet.primaryThreadId, started.id));
+      assert.equal(startedError.code, "conflict");
+      assert.include(startedError.message, "already started");
+      assert.lengthOf(commands, 1);
+      const assignments = yield* makeCaptainAssignments;
+      const page = yield* assignments.page(here, {}, fleet.id);
+      assert.deepInclude(page.assignments[0], {
+        id: `peer:${started.id}`,
+        execution: "running",
+      });
+
+      const race = request(release, 1012);
+      assert.equal((yield* service.send(race, actor)).status, "delivered");
+      yield* seedHandoffProjection(race.id, release.primaryThreadId, "race-run", "queued", 3);
+      const raceError = yield* Effect.flip(service.dismiss(fleet.primaryThreadId, race.id));
+      assert.equal(raceError.code, "conflict");
+      assert.equal((yield* service.refresh(fleet.primaryThreadId, race.id)).status, "delivered");
+
+      const steered = request(release, 1013);
+      assert.equal((yield* service.send(steered, actor)).status, "delivered");
+      yield* seedHandoffProjection(
+        steered.id,
+        release.primaryThreadId,
+        "steered-cancelled-run",
+        "cancelled",
+        4,
+      );
+      const sql = yield* SqlClient.SqlClient;
+      const steeredMessageId = `captain-peer-handoff-message:${steered.id}`;
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider, status,
+          requested_at, completed_at, payload_json)
+        VALUES ('steered-active-run', ${release.primaryThreadId}, 5, 'codex', 'running',
+          '2026-11-24T10:00:00.000Z', NULL, json_object('userMessageId', ${steeredMessageId}))
+      `;
+      const steeredError = yield* Effect.flip(service.dismiss(fleet.primaryThreadId, steered.id));
+      assert.equal(steeredError.code, "conflict");
+      assert.lengthOf(commands, 1);
+    }).pipe(Effect.provide(cancellationLayer));
+  }),
+);
+
+it.effect(
+  "clears confirmed remote handoffs through the recipient and keeps offline ones visible",
+  () =>
+    Effect.gen(function* () {
+      const clear = request(chorus, 1020);
+      const offline = request(chorus, 1021);
+      const lostReply = request(chorus, 1022);
+      const unrecorded = request(chorus, 1023);
+      const startedRemote = request(chorus, 1024);
+      const cancelUnavailableRemote = request(chorus, 1025);
+      const dismissCalls: Array<Record<string, unknown>> = [];
+      const remoteLayer = makeLayer({
+        call: (call) =>
+          Effect.gen(function* () {
+            if (call.tool === CAPTAIN_PEER_DISMISS_TOOL) {
+              dismissCalls.push(call.arguments);
+              if (call.arguments.id === offline.id || call.arguments.id === lostReply.id) {
+                return yield* new OrchestratorMcpFailure({
+                  code: "orchestration_error",
+                  message: "The recipient is offline.",
+                });
+              }
+              if (call.arguments.id === unrecorded.id) {
+                return { receipt: null } as typeof call.success.Type;
+              }
+              if (call.arguments.id === startedRemote.id) {
+                return yield* PeerMcpClient.PeerCallRefusal.fromFailure(
+                  {
+                    code: "invalid_request",
+                    message: "This handoff already started, so it was not cleared.",
+                  },
+                  "tool_error",
+                );
+              }
+              if (call.arguments.id === cancelUnavailableRemote.id) {
+                return yield* PeerMcpClient.PeerCallRefusal.fromFailure(
+                  {
+                    code: "orchestration_error",
+                    message: "The queued handoff could not be cancelled. Try again.",
+                  },
+                  "tool_error",
+                );
+              }
+              return {
+                receipt: { id: call.arguments.id, status: "dismissed" },
+              } as typeof call.success.Type;
+            }
+            if (call.tool === CAPTAIN_PEER_DELIVER_TOOL) {
+              return { id: call.arguments.id, status: "delivered" } as typeof call.success.Type;
+            }
+            if (call.tool === CAPTAIN_PEER_RECEIPT_TOOL) {
+              return {
+                receipt: { id: call.arguments.id, status: "delivered" },
+              } as typeof call.success.Type;
+            }
+            return {
+              captains: [
+                {
+                  id: chorus.id,
+                  name: chorus.name,
+                  kind: chorus.kind,
+                  avatar: chorus.avatar,
+                  threadId: chorus.primaryThreadId,
+                  environmentId: there,
+                  environmentLabel: "Linked",
+                },
+              ],
+            } as typeof call.success.Type;
+          }),
+      });
+      yield* Effect.gen(function* () {
+        const store = yield* CaptainStore.CaptainStore;
+        const service = yield* CaptainPeerMessages.CaptainPeerMessages;
+        yield* store.save(fleet);
+        for (const handoff of [
+          clear,
+          offline,
+          lostReply,
+          unrecorded,
+          startedRemote,
+          cancelUnavailableRemote,
+        ]) {
+          assert.equal(
+            (yield* service.send({ ...handoff, environmentId: there }, actor)).status,
+            "delivered",
+          );
+        }
+        assert.equal((yield* service.dismiss(fleet.primaryThreadId, clear.id)).status, "dismissed");
+        const offlineError = yield* Effect.flip(service.dismiss(fleet.primaryThreadId, offline.id));
+        assert.equal(offlineError.code, "unavailable");
+        assert.equal(
+          (yield* service.refresh(fleet.primaryThreadId, offline.id)).status,
+          "delivered",
+        );
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`UPDATE captain_peer_messages SET status = 'sent' WHERE id = ${lostReply.id}`;
+        const lostReplyError = yield* Effect.flip(
+          service.dismiss(fleet.primaryThreadId, lostReply.id),
+        );
+        assert.equal(lostReplyError.code, "unavailable");
+        assert.equal(
+          (yield* service.refresh(fleet.primaryThreadId, lostReply.id)).status,
+          "delivered",
+        );
+        const unrecordedError = yield* Effect.flip(
+          service.dismiss(fleet.primaryThreadId, unrecorded.id),
+        );
+        assert.equal(unrecordedError.code, "unavailable");
+        assert.equal(
+          (yield* service.refresh(fleet.primaryThreadId, unrecorded.id)).status,
+          "delivered",
+        );
+        const startedRemoteError = yield* Effect.flip(
+          service.dismiss(fleet.primaryThreadId, startedRemote.id),
+        );
+        assert.equal(startedRemoteError.code, "conflict");
+        const cancelUnavailableError = yield* Effect.flip(
+          service.dismiss(fleet.primaryThreadId, cancelUnavailableRemote.id),
+        );
+        assert.equal(cancelUnavailableError.code, "unavailable");
+        assert.deepEqual(
+          dismissCalls.map(({ id, captainId, recipientThreadId }) => ({
+            id,
+            captainId,
+            recipientThreadId,
+          })),
+          [
+            { id: clear.id, captainId: chorus.id, recipientThreadId: chorus.primaryThreadId },
+            { id: offline.id, captainId: chorus.id, recipientThreadId: chorus.primaryThreadId },
+            { id: lostReply.id, captainId: chorus.id, recipientThreadId: chorus.primaryThreadId },
+            { id: unrecorded.id, captainId: chorus.id, recipientThreadId: chorus.primaryThreadId },
+            {
+              id: startedRemote.id,
+              captainId: chorus.id,
+              recipientThreadId: chorus.primaryThreadId,
+            },
+            {
+              id: cancelUnavailableRemote.id,
+              captainId: chorus.id,
+              recipientThreadId: chorus.primaryThreadId,
+            },
+          ],
+        );
+      }).pipe(Effect.provide(remoteLayer));
+    }),
+);
+
+it.effect("binds linked dismissal to the original recipient, sender and link session", () =>
+  Effect.gen(function* () {
+    const store = yield* CaptainStore.CaptainStore;
+    const service = yield* CaptainPeerMessages.CaptainPeerMessages;
+    yield* store.save(release);
+    const source = {
+      sessionId: "linked-dismiss",
+      environmentId: there,
+      environmentLabel: "Build Mac",
+      sender: { environmentId: there, threadId: fleet.primaryThreadId, title: "Fleet" },
+    };
+    const incoming = handoffReceive(release, 1030);
+    assert.equal((yield* service.receive(incoming, source)).status, "delivered");
+    const input = {
+      id: incoming.id,
+      captainId: incoming.captainId,
+      recipientThreadId: incoming.recipientThreadId,
+    };
+    assert.isNull(yield* service.dismissLinked(input, { ...source, sessionId: "another-link" }));
+    assert.isNull(
+      yield* service.dismissLinked({ ...input, recipientThreadId: chorus.primaryThreadId }, source),
+    );
+    assert.deepEqual(yield* service.dismissLinked(input, source), {
+      id: incoming.id,
+      status: "dismissed",
+    });
+    assert.deepEqual(yield* service.dismissLinked(input, source), {
+      id: incoming.id,
+      status: "dismissed",
+    });
+  }).pipe(Effect.provide(layer)),
 );

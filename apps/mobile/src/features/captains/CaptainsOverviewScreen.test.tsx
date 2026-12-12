@@ -26,6 +26,9 @@ const fixture = vi.hoisted(() => ({
   subagents: new Map<string, unknown[]>(),
   dispatch: vi.fn(),
   openLinked: vi.fn(),
+  confirm: vi.fn(),
+  command: vi.fn(),
+  canOperate: true,
 }));
 
 vi.mock("react-native", () => ({
@@ -71,7 +74,24 @@ vi.mock("../../components/ui/AppText", () => ({
   ),
 }));
 vi.mock("../../components/ui/Button", () => ({
-  Button: (props: { label: string }) => <button>{props.label}</button>,
+  Button: (props: {
+    label: string;
+    accessibilityLabel?: string;
+    disabled?: boolean;
+    onPress: () => void;
+  }) => (
+    <button
+      aria-label={props.accessibilityLabel ?? props.label}
+      disabled={props.disabled}
+      onClick={props.onPress}
+    >
+      {props.label}
+    </button>
+  ),
+}));
+vi.mock("../../components/ui/Dialog", () => ({
+  confirm: (request: { onConfirm: () => void }) => fixture.confirm(request),
+  alert: vi.fn(),
 }));
 vi.mock("../../components/ui/ScreenContent", () => ({
   ScreenContent: (props: { children?: ReactNode }) => <main>{props.children}</main>,
@@ -86,6 +106,16 @@ vi.mock("../../state/presentation", async () => {
   return { connectedEnvironmentIdsAtom: Atom.make(["home"]) };
 });
 vi.mock("../../state/entities", () => ({ useEnvironmentServerConfig: () => null }));
+vi.mock("../../state/server", () => ({
+  serverEnvironment: { captainPeerDismiss: { label: "test captain peer dismiss" } },
+}));
+vi.mock("../../state/session", () => ({ useEnvironmentScope: () => fixture.canOperate }));
+vi.mock("../../state/use-atom-command", () => ({
+  useAtomCommand: () => async (value: unknown) => {
+    fixture.command(value);
+    return { _tag: "Success", value: undefined };
+  },
+}));
 vi.mock("../../state/linkedThread", () => ({
   useLinkedThreadReach: () => ({ ownConnection: () => undefined, isLinked: () => true }),
 }));
@@ -230,6 +260,8 @@ async function renderScreen() {
       container.remove();
       fixture.dispatch.mockClear();
       fixture.openLinked.mockClear();
+      fixture.confirm.mockClear();
+      fixture.command.mockClear();
     },
   };
 }
@@ -447,4 +479,67 @@ it("shows a queued conversation in Waiting to start without counting it working 
   ).toEqual([]);
   expect(screen.entries().filter((key) => key?.startsWith("idle:"))).toEqual([]);
   expect(screen.container.textContent).not.toContain("Working in conversation");
+});
+
+it("offers Clear on stale accepted peer handoffs and sends the source-owned dismissal", async () => {
+  const fleet = duet("Fleet", "chorus");
+  fixture.environments = [
+    { environmentId: home, label: "Studio", status: "ready", captains: [fleet] },
+  ];
+  fixture.fleet = {
+    viaEnvironmentId: home,
+    status: {
+      state: "ready",
+      home: { environmentId: home, label: "Studio", threadId: fleet.primaryThreadId },
+      localHome: true,
+      conflictingHomes: [],
+      updatedAt: at,
+    } satisfies FleetChorusStatus,
+  };
+  fixture.shells = [];
+  fixture.subagents = new Map();
+  const stale = (
+    title: string,
+    messageId: string,
+    updatedAt: string,
+  ): CaptainAssignmentSummary => ({
+    ...assignment(fleet, title, "queued", updatedAt),
+    id: `peer:${messageId}`,
+    receiptKey: `peer:${messageId}`,
+    threadId: null,
+  });
+  fixture.assignments = selectCaptainAssignments([
+    {
+      environmentId: home,
+      connected: true,
+      page: {
+        assignments: [
+          stale("Fleet sync", "handoff-one", "2026-11-18T10:00:00.000Z"),
+          stale("Fleet audit", "handoff-two", "2026-11-18T09:00:00.000Z"),
+        ],
+        nextCursor: null,
+      },
+    },
+  ]);
+
+  await using screen = await renderScreen();
+  const clearButtons = [...screen.container.querySelectorAll("button")].filter(
+    (button) => button.getAttribute("aria-label") === "Clear handoff",
+  );
+  expect(clearButtons).toHaveLength(2);
+  await act(async () => clearButtons[0]?.click());
+  expect(fixture.confirm).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      title: "Clear this handoff?",
+      message:
+        "This removes the handoff from task views and cancels it if it is still queued. Work that already started is not cancelled. The handoff stays in history.",
+      confirmText: "Clear handoff",
+    }),
+  );
+  const request = fixture.confirm.mock.calls[0]?.[0] as { onConfirm: () => void };
+  await act(async () => request.onConfirm());
+  expect(fixture.command).toHaveBeenCalledExactlyOnceWith({
+    environmentId: home,
+    input: { threadId: fleet.primaryThreadId, id: "handoff-one" },
+  });
 });

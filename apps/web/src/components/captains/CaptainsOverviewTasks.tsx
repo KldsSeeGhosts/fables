@@ -1,4 +1,5 @@
 import {
+  captainAssignmentCanClearPeerHandoff,
   captainAssignmentState,
   captainAssignmentStateLabel,
   captainAssignmentTaskStatus,
@@ -29,6 +30,7 @@ import { useEnvironment } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { Badge } from "../ui/badge";
 import { Button, ContentButton } from "../ui/button";
+import { CaptainPeerHandoffClearAction } from "./CaptainPeerHandoffClearAction";
 import { useCaptainTaskStatusLabel } from "./CaptainTaskRing";
 import { SoloMoon, useProviderInstanceDriver } from "../chat/SoloMoon";
 import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
@@ -90,6 +92,7 @@ function OverviewTaskRow({
   detail,
   model,
   stateLabel,
+  action,
   disabled = false,
   onOpen,
 }: {
@@ -107,6 +110,7 @@ function OverviewTaskRow({
   readonly model?: string | null;
   /** A durable assignment state, which says more than the task status. */
   readonly stateLabel?: string | undefined;
+  readonly action?: ReactNode;
   readonly disabled?: boolean;
   readonly onOpen: () => void;
 }) {
@@ -123,13 +127,13 @@ function OverviewTaskRow({
   const meta = statusLabel !== null || model || machine || result;
   return (
     <li className="min-w-0">
-      <div className="relative">
+      <div className={cn("relative", action && "flex items-center gap-1")}>
         <ContentButton
           variant="inset-row-multiline"
           data-duet-overview-task-row=""
           data-duet-overview-folded={folded === null ? undefined : ""}
           disabled={disabled}
-          className="items-start"
+          className={cn("items-start", action && "min-w-0 flex-1")}
           onClick={onOpen}
         >
           <SoloMoon
@@ -173,6 +177,7 @@ function OverviewTaskRow({
             ) : null}
           </span>
         </ContentButton>
+        {action}
         {folded === null ? null : (
           <Button
             size="icon-xs"
@@ -410,6 +415,11 @@ function OverviewAssignmentRow({
   const state = captainAssignmentState(assignment);
   return (
     <OverviewTaskRow
+      action={
+        captainAssignmentCanClearPeerHandoff(assignment) ? (
+          <CaptainPeerHandoffClearAction assignment={assignment} />
+        ) : null
+      }
       status={captainAssignmentTaskStatus(state)}
       driver={null}
       stateLabel={captainAssignmentStateLabel(state, messages)}

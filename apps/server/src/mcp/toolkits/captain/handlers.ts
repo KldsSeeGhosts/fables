@@ -1003,6 +1003,17 @@ export const layer = McpToolAccess.toLayer(
           return { receipt };
         }),
       ),
+      captain_peer_dismiss: McpToolAccess.writes(
+        (input) =>
+          Effect.gen(function* () {
+            const sender = yield* linkedPeerSender;
+            const receipt = yield* (yield* peerService)
+              .dismissLinked(input, sender)
+              .pipe(Effect.mapError(failed));
+            return { receipt };
+          }),
+        { linkedCallers: "allowed" },
+      ),
       captain_resolve_handoff: McpToolAccess.writes(({ action }) =>
         Effect.gen(function* () {
           const scope = yield* McpInvocationContext.McpInvocationContext;

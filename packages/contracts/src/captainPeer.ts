@@ -96,6 +96,14 @@ export const CaptainPeerReceive = Schema.Struct({
 });
 export type CaptainPeerReceive = typeof CaptainPeerReceive.Type;
 
+export const CaptainPeerDismiss = Schema.Struct({
+  id: CaptainPeerMessageId,
+  captainId: CaptainId,
+  recipientThreadId: ThreadId,
+});
+export type CaptainPeerDismiss = typeof CaptainPeerDismiss.Type;
+
 export const CAPTAIN_PEER_DELIVER_TOOL = "captain_peer_deliver";
 export const CAPTAIN_PEER_RECEIPT_TOOL = "captain_peer_receipt";
+export const CAPTAIN_PEER_DISMISS_TOOL = "captain_peer_dismiss";
 export const CAPTAIN_PEER_CONTACTS_TOOL = "captain_peer_contacts";

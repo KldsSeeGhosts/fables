@@ -1,6 +1,7 @@
 import {
   CAPTAIN_PEER_CONTACTS_TOOL,
   CAPTAIN_PEER_DELIVER_TOOL,
+  CAPTAIN_PEER_DISMISS_TOOL,
   CAPTAIN_PEER_RECEIPT_TOOL,
   CaptainError,
   CaptainPeerDirectory,
@@ -13,11 +14,14 @@ import {
   type Captain,
   type CaptainId,
   type CaptainPeerContact,
+  type CaptainPeerDismiss,
   type CaptainPeerMailbox,
   type CaptainPeerReceive,
   type CaptainPeerSend,
   type EnvironmentId,
+  OrchestrationV2RunStatus,
   type OrchestrationV2LinkedSender,
+  RunId,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
@@ -79,6 +83,14 @@ export class CaptainPeerMessages extends Context.Service<
       threadId: ThreadId,
       id: string,
     ) => Effect.Effect<CaptainPeerReceipt, CaptainError>;
+    readonly dismiss: (
+      threadId: ThreadId,
+      id: string,
+    ) => Effect.Effect<CaptainPeerReceipt, CaptainError>;
+    readonly dismissLinked: (
+      input: CaptainPeerDismiss,
+      source: LinkedSender,
+    ) => Effect.Effect<CaptainPeerReceipt | null, CaptainError>;
     readonly refresh: (
       threadId: ThreadId,
       id: string,
@@ -89,6 +101,7 @@ export class CaptainPeerMessages extends Context.Service<
 const decodeMessage = Schema.decodeUnknownEffect(Schema.fromJsonString(CaptainPeerMessage));
 const encodeMessage = Schema.encodeEffect(Schema.fromJsonString(CaptainPeerMessage));
 const decodeStatus = Schema.decodeUnknownEffect(CaptainPeerStatus);
+const decodeRunStatus = Schema.decodeUnknownEffect(OrchestrationV2RunStatus);
 const isCaptainError = Schema.is(CaptainError);
 const userLimits = { runtimeMode: "full-access", interactionMode: "default" } as const;
 const unavailable = () =>
@@ -104,6 +117,27 @@ const retiredNote = () =>
   new CaptainError({
     code: "invalid_request",
     message: "Duet notes were retired; update Fables or send a handoff",
+  });
+const handoffStarted = () =>
+  new CaptainError({
+    code: "conflict",
+    message: "This handoff already started, so it was not cleared.",
+  });
+const recipientUnavailable = () =>
+  new CaptainError({
+    code: "unavailable",
+    message:
+      "The recipient environment could not clear this handoff. Try again when it is reachable.",
+  });
+const recipientUnconfirmed = () =>
+  new CaptainError({
+    code: "unavailable",
+    message: "The recipient environment has not confirmed this handoff. Try again.",
+  });
+const cancelUnavailable = () =>
+  new CaptainError({
+    code: "unavailable",
+    message: "The queued handoff could not be cancelled. Try again.",
   });
 export function validateCaptainPeerRoute(input: {
   readonly sourceEnvironmentId: EnvironmentId;
@@ -351,6 +385,82 @@ const make = Effect.gen(function* () {
     return { id, status: row.message.status };
   });
 
+  const handoffRun = Effect.fn("CaptainPeerMessages.handoffRun")(
+    function* (message: CaptainPeerMessage) {
+      const promptMessageId = `captain-peer-handoff-message:${message.id}`;
+      const [prompt] = yield* sql<{
+        readonly run_id: string | null;
+        readonly run_status: string | null;
+      }>`
+        SELECT prompt.run_id, run.status AS run_status
+        FROM orchestration_v2_projection_messages prompt
+        LEFT JOIN orchestration_v2_projection_runs run
+          ON run.thread_id = prompt.thread_id AND run.run_id = prompt.run_id
+        WHERE prompt.thread_id = ${message.recipientThreadId}
+          AND prompt.message_id = ${promptMessageId}
+        LIMIT 1
+      `;
+      const promptRun =
+        prompt?.run_id != null && prompt.run_status != null
+          ? {
+              runId: RunId.make(prompt.run_id),
+              status: yield* decodeRunStatus(prompt.run_status),
+            }
+          : undefined;
+      // Older or partially projected rows can lose the prompt join before they lose the run. The
+      // run payload still names its deterministic prompt, and a live run wins over the cancelled
+      // queued row left behind when a message was steered into an active turn.
+      const [run] = yield* sql<{
+        readonly run_id: string;
+        readonly status: string;
+      }>`
+        SELECT run_id, status FROM orchestration_v2_projection_runs
+        WHERE thread_id = ${message.recipientThreadId}
+          AND json_extract(payload_json, '$.userMessageId') = ${promptMessageId}
+        ORDER BY CASE
+          WHEN status IN ('preparing', 'starting', 'running', 'waiting') THEN 0
+          WHEN status = 'queued' THEN 1
+          ELSE 2 END, ordinal DESC
+        LIMIT 1
+      `;
+      return run !== undefined
+        ? { runId: RunId.make(run.run_id), status: yield* decodeRunStatus(run.status) }
+        : promptRun;
+    },
+    (effect) => effect.pipe(NodeSqliteClient.readOnly, Effect.mapError(unavailable)),
+  );
+
+  const cancelQueuedHandoff = Effect.fn("CaptainPeerMessages.cancelQueuedHandoff")(function* (
+    message: CaptainPeerMessage,
+  ) {
+    const run = yield* handoffRun(message);
+    if (run === undefined || ThreadManagement.isTerminalRunStatus(run.status)) return;
+    if (run.status !== "queued") return yield* handoffStarted();
+    yield* threads
+      .dispatch({
+        type: "queued-run.cancel",
+        commandId: CommandId.make(`captain-peer-dismiss:${message.id}`),
+        threadId: message.recipientThreadId,
+        runId: run.runId,
+      })
+      .pipe(
+        Effect.mapError((error) =>
+          error._tag === "OrchestratorDispatchError" &&
+          typeof error.cause === "string" &&
+          error.cause.includes("is not queued")
+            ? handoffStarted()
+            : cancelUnavailable(),
+        ),
+      );
+  });
+
+  const markDismissed = Effect.fn("CaptainPeerMessages.markDismissed")(function* (id: string) {
+    yield* sql`UPDATE captain_peer_messages SET status = 'dismissed'
+      WHERE id = ${id} AND status <> 'dismissed'`.pipe(Effect.mapError(unavailable));
+    yield* invalidateAssignments;
+    return { id, status: "dismissed" as const };
+  });
+
   const wakeHandoff = Effect.fn("CaptainPeerMessages.wakeHandoff")(function* (
     message: CaptainPeerMessage,
   ) {
@@ -462,6 +572,44 @@ const make = Effect.gen(function* () {
     }
     const row = yield* find(message.id);
     return row === undefined ? yield* missing() : { id: message.id, status: row.message.status };
+  });
+
+  const dismissRemote = Effect.fn("CaptainPeerMessages.dismissRemote")(function* (
+    message: CaptainPeerMessage,
+    sender: Source & { readonly kind: Captain["kind"] },
+  ) {
+    const response = yield* peer
+      .call({
+        environmentId: message.recipientEnvironmentId,
+        tool: CAPTAIN_PEER_DISMISS_TOOL,
+        arguments: {
+          id: message.id,
+          captainId: message.recipientCaptainId,
+          recipientThreadId: message.recipientThreadId,
+        },
+        sender,
+        senderCaptainKind: sender.kind,
+        limits: userLimits,
+        success: CaptainPeerReceiptResult,
+      })
+      .pipe(Effect.timeout("8 seconds"), Effect.result);
+    if (response._tag === "Failure") {
+      const failure = response.failure;
+      if (PeerMcpClient.PeerCallRefusal.is(failure) && failure.reason === "tool_error") {
+        return yield* new CaptainError({
+          code: failure.code === "orchestration_error" ? "unavailable" : "conflict",
+          message: failure.message,
+        });
+      }
+      return yield* recipientUnavailable();
+    }
+    const { receipt } = response.success;
+    // A missing receipt can be a delivery that has not been recorded yet. Leaving the sender row
+    // visible prevents that later delivery from starting hidden work.
+    if (receipt === null) return yield* recipientUnconfirmed();
+    return receipt.id === message.id && receipt.status === "dismissed"
+      ? receipt
+      : yield* recipientUnavailable();
   });
 
   const send = Effect.fn("CaptainPeerMessages.send")(
@@ -585,6 +733,56 @@ const make = Effect.gen(function* () {
     );
   });
 
+  const dismiss = Effect.fn("CaptainPeerMessages.dismiss")(
+    function* (threadId: ThreadId, id: string) {
+      const sender = yield* authorizedSource(threadId);
+      const row = yield* find(id);
+      if (
+        row?.message.sourceEnvironmentId !== environmentId ||
+        row.message.sourceThreadId !== threadId ||
+        row.message.intent !== "handoff"
+      )
+        return yield* missing();
+      const { message } = row;
+      if (message.status === "dismissed") return { id, status: message.status };
+      if (message.recipientEnvironmentId === environmentId) {
+        yield* cancelQueuedHandoff(message);
+      } else if (message.status === "delivered" || message.status === "read") {
+        // Acceptance means the recipient may hold a real queued run. Clear that copy first; if it
+        // cannot be reached, keeping this row visible is safer than hiding live work.
+        yield* dismissRemote(message, sender);
+      } else if (message.status === "sent") {
+        // A lost delivery reply can still mean the recipient holds its queued run. Until that
+        // environment confirms the clear, keeping this row visible is safer than hiding live work.
+        yield* dismissRemote(message, sender);
+      }
+      return yield* markDismissed(id);
+    },
+    (effect, _threadId, id) => withMessageLock(id, effect),
+  );
+
+  const dismissLinked = Effect.fn("CaptainPeerMessages.dismissLinked")(
+    function* (input: CaptainPeerDismiss, source: LinkedSender) {
+      const { sender, sessionId } = source;
+      if (sender.environmentId !== source.environmentId) return null;
+      const row = yield* find(input.id);
+      if (
+        row?.linkSessionId !== sessionId ||
+        row.message.sourceEnvironmentId !== sender.environmentId ||
+        row.message.sourceThreadId !== sender.threadId ||
+        row.message.recipientEnvironmentId !== environmentId ||
+        row.message.recipientCaptainId !== input.captainId ||
+        row.message.recipientThreadId !== input.recipientThreadId ||
+        row.message.intent !== "handoff"
+      )
+        return null;
+      if (row.message.status === "dismissed") return { id: input.id, status: row.message.status };
+      yield* cancelQueuedHandoff(row.message);
+      return yield* markDismissed(input.id);
+    },
+    (effect, input) => withMessageLock(input.id, effect),
+  );
+
   const refresh = Effect.fn("CaptainPeerMessages.refresh")(
     function* (threadId: ThreadId, id: string) {
       const sender = yield* authorizedSource(threadId);
@@ -643,6 +841,8 @@ const make = Effect.gen(function* () {
     linkedReceipt,
     mailbox,
     read,
+    dismiss,
+    dismissLinked,
     refresh,
   });
 });
