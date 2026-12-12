@@ -13,6 +13,8 @@ export interface InspectorContent {
   readonly active: string;
   /** A route with an inspector that can open by gesture and follow the window between sheet and column. */
   readonly onSwipeOpen?: (() => void) | undefined;
+  /** Let a foldable's native split present the same active pane as a column or modal. */
+  readonly adaptsInNativeSplit?: boolean;
   /** A failed pane renders again when one of these changes. */
   readonly resetKeys?: ReadonlyArray<unknown>;
 }

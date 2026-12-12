@@ -241,7 +241,7 @@ function useStableActions(actions: Required<AdaptiveWorkspaceActions>): Adaptive
     registerWorkspaceInspector: (content, routeKey, revealKey) =>
       latest.current.registerWorkspaceInspector(content, routeKey, revealKey),
     setPrimarySidebarSearchQuery: (query) => latest.current.setPrimarySidebarSearchQuery(query),
-    showInspector: () => latest.current.showInspector(),
+    showInspector: (options) => latest.current.showInspector(options),
     toggleAuxiliaryPane: () => latest.current.toggleAuxiliaryPane(),
     togglePrimarySidebar: () => latest.current.togglePrimarySidebar(),
     revealPrimarySidebar: () => latest.current.revealPrimarySidebar(),
@@ -424,18 +424,28 @@ function AdaptiveWorkspaceLayoutContent(
     readonly active: boolean;
     readonly routeKey: string | undefined;
   } | null>(null);
-  // Match the sheet to the route that opened it. A Duet inspector also records wide openings so
-  // folding keeps it open as a sheet.
-  const [inspectorSheetRoute, setInspectorSheetRoute] = useState<string | null>(null);
+  // Duet inspectors also record wide openings so the request follows the route through a fold.
+  const [inspectorRequestRoute, setInspectorRequestRoute] = useState<string | null>(null);
   const inspectorActive = workspaceInspector?.active ?? false;
+  const adaptsInNativeSplit =
+    nativeWorkspace &&
+    nativeMetrics?.hasHinge === true &&
+    workspaceInspector?.content.adaptsInNativeSplit === true;
   const inspectorPresentation = workspaceInspectorPresentation({
     hasColumn: fileInspector.supported,
-    visible: !workspacePage && inspectorActive && fileInspectorPreferredVisible,
+    visible:
+      !workspacePage &&
+      inspectorActive &&
+      fileInspectorPreferredVisible &&
+      (!adaptsInNativeSplit || workspaceInspector?.routeKey === props.workspaceRouteKey),
     routeKey: workspaceInspector?.routeKey,
-    sheetRouteKey: inspectorSheetRoute,
+    requestRouteKey: inspectorRequestRoute,
+    adaptsInNativeSplit,
   });
   const inspectorSheetOpen = inspectorPresentation === "sheet";
-  const inspectorColumnVisible = inspectorPresentation === "column";
+  const nativeAdaptiveInspectorOpen = inspectorPresentation === "native";
+  const inspectorColumnVisible =
+    inspectorPresentation === "column" || (nativeAdaptiveInspectorOpen && fileInspector.supported);
   const panes = useMemo(
     () =>
       deriveWorkspacePaneLayout({
@@ -530,19 +540,23 @@ function AdaptiveWorkspaceLayoutContent(
   const sidebarCommands = primarySidebarPinned ? [] : (["toggleSidebar"] as const);
   useHardwareKeyboardCommand(sidebarCommands, handleToggleSidebarCommand);
   // Resizing into a column closes the sheet without this, so the inspector moves into the column.
-  const dismissInspectorSheet = () => {
+  const dismissInspector = () => {
     setFileInspectorPreferredVisible(false);
-    setInspectorSheetRoute(null);
+    setInspectorRequestRoute(null);
   };
-  const showInspector = () => {
+  const showInspector: AdaptiveWorkspaceActions["showInspector"] = (options) => {
     setFileInspectorPreferredVisible(true);
-    if (fileInspector.supported && workspaceInspector?.content.onSwipeOpen === undefined) {
-      setInspectorSheetRoute(null);
+    if (
+      fileInspector.supported &&
+      workspaceInspector?.content.onSwipeOpen === undefined &&
+      options?.followsWindow !== true
+    ) {
+      setInspectorRequestRoute(null);
       return;
     }
     const state = rootStackState(navigation);
     const top = workspaceRoutesOf(state?.routes.slice(0, state.index + 1) ?? []).workspace.at(-1);
-    setInspectorSheetRoute(top?.key ?? null);
+    setInspectorRequestRoute(top?.key ?? null);
   };
   const handleOpenFilesCommand = () => {
     const activeThread = parseActiveThreadPath(pathname);
@@ -558,8 +572,9 @@ function AdaptiveWorkspaceLayoutContent(
   };
   useHardwareKeyboardCommand("files", handleOpenFilesCommand);
   const toggleAuxiliaryPane = () => {
-    if (panes.auxiliaryPaneVisible || inspectorSheetOpen) dismissInspectorSheet();
-    else showInspector();
+    if (panes.auxiliaryPaneVisible || inspectorSheetOpen || nativeAdaptiveInspectorOpen) {
+      dismissInspector();
+    } else showInspector();
   };
   /**
    * The one way to open a workspace tab: replaces the workspace with the tab's list and, when the
@@ -609,7 +624,7 @@ function AdaptiveWorkspaceLayoutContent(
     threadSelectionDeferral.run(() => {
       if (Platform.OS === "android") Keyboard.dismiss();
       setFileInspectorPreferredVisible(false);
-      setInspectorSheetRoute(null);
+      setInspectorRequestRoute(null);
       if (layout.variant === "medium") setPrimarySidebarVisible(false);
       workspace?.dispatch({ type: "select", tab: workspaceTabOf(detail.name) });
       // A chat the user selects is theirs, also when the app had reopened that same chat.
@@ -1006,7 +1021,7 @@ function AdaptiveWorkspaceLayoutContent(
   const inspectorSheet = (
     <WorkspaceInspectorSheet
       open={inspectorSheetOpen}
-      onClose={dismissInspectorSheet}
+      onClose={dismissInspector}
       content={workspaceInspector?.content}
     />
   );
@@ -1028,9 +1043,15 @@ function AdaptiveWorkspaceLayoutContent(
           <WorkspacePaneStateContext value={paneState}>
             <NativeWorkspaceInspectorContext
               value={{
-                // Without a column the sheet shows it; the hidden native column must not mount it too.
-                content: fileInspector.supported ? workspaceInspector?.content : undefined,
-                visible: inspectorColumnTargetWidth > 0,
+                // An adaptive inspector stays attached even while UIKit presents it as a modal.
+                content:
+                  fileInspector.supported || adaptsInNativeSplit
+                    ? workspaceInspector?.content
+                    : undefined,
+                visible: nativeAdaptiveInspectorOpen || inspectorColumnTargetWidth > 0,
+                resizable: inspectorColumnTargetWidth > 0,
+                adaptsInNativeSplit,
+                onClose: dismissInspector,
                 onSwipeOpen,
               }}
             >
@@ -1198,7 +1219,7 @@ function AdaptiveWorkspaceLayoutContent(
           panes={panes}
           content={workspaceInspector?.content}
           setAuxiliaryPaneWidth={setInspectorWidth}
-          onClose={dismissInspectorSheet}
+          onClose={dismissInspector}
           onClosed={handleWorkspaceInspectorClosed}
         />
       </PaneContext>

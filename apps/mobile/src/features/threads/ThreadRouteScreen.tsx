@@ -1045,7 +1045,7 @@ function ThreadRouteContent(
     if (conversationCaptain !== null) {
       setDuetDetails({ threadIdentity: routeThreadIdentity, focus, page: null });
     }
-    showInspector();
+    showInspector({ followsWindow: conversationCaptain !== null });
   };
   const handleOpenAgentsInspector = () => openAgentsInspector("solos");
   useHardwareKeyboardCommand(
@@ -1139,6 +1139,7 @@ function ThreadRouteContent(
       ? null
       : {
           active: inspectorMode,
+          adaptsInNativeSplit: inspectorMode === "agents" && conversationCaptain !== null,
           onSwipeOpen:
             conversationCaptain === null
               ? undefined

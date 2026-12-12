@@ -77,5 +77,8 @@ export const NativePrimaryColumnContext = createContext<{
 export const NativeWorkspaceInspectorContext = createContext<{
   readonly content: InspectorContent | undefined;
   readonly visible: boolean;
+  readonly resizable?: boolean;
+  readonly adaptsInNativeSplit?: boolean;
+  readonly onClose?: () => void;
   readonly onSwipeOpen?: (() => void) | undefined;
 }>({ content: undefined, visible: false });

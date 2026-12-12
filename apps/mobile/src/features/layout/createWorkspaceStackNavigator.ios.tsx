@@ -65,6 +65,7 @@ import {
 } from "../../native/NativeWorkspaceColumns";
 import { V5StackHeader } from "../../native/V5StackHeader.ios";
 import { InspectorColumnScreens } from "./inspector-host";
+import { InspectorSheetContext } from "./workspace-inspector-sheet";
 import { PaneContext } from "../../components/ui/Pane";
 import { useWorkspaceSidebarHeaderItem } from "./useWorkspaceSidebarHeaderItem";
 import type { AppNativeStackNavigationOptions } from "../../native/StackHeader";
@@ -219,7 +220,6 @@ function WorkspaceColumns(
   const {
     layout,
     setPrimarySidebarVisible,
-    toggleAuxiliaryPane,
     startNewTask,
     openWorkspaceTab,
     nativeInspectorWidth,
@@ -275,7 +275,8 @@ function WorkspaceColumns(
   // The cover detail rail needs room for thread tools above the fixed tabs.
   const compose = useWorkspaceCompose();
   // Pages a hidden tab opens as it's shown belong to the tab, so they appear in place.
-  const headerOnly = use(NativeWorkspaceTabActivityContext)?.headerOnly === true;
+  const tabActivity = use(NativeWorkspaceTabActivityContext);
+  const headerOnly = tabActivity?.headerOnly === true;
   const [shownPages, setShownPages] = useState({ headerOnly, keys: new Set<string>() });
   if (shownPages.headerOnly !== headerOnly)
     setShownPages({
@@ -283,11 +284,40 @@ function WorkspaceColumns(
       keys: headerOnly ? new Set() : new Set(props.detail.map((route) => route.key)),
     });
   const inspector = use(NativeWorkspaceInspectorContext);
+  const showInspector = tabActivity?.active !== false && inspector.visible;
+  const adaptiveContent = inspector.adaptsInNativeSplit ? inspector.content : undefined;
+  const [retainedAdaptiveContent, setRetainedAdaptiveContent] = useState(
+    showInspector ? adaptiveContent : undefined,
+  );
+  // Keep the native stack populated until UIKit dismisses its modal or hides its column.
+  if (showInspector && retainedAdaptiveContent !== adaptiveContent) {
+    setRetainedAdaptiveContent(adaptiveContent);
+  }
+  const inspectorContent = showInspector
+    ? inspector.content
+    : (retainedAdaptiveContent ?? (inspector.adaptsInNativeSplit ? undefined : inspector.content));
   const rightInset = cachedContentSideInsets(useNativeLayoutMetrics()).right;
-  const hideInspector = () => {
-    if (inspector.visible) toggleAuxiliaryPane();
-  };
   const activeDetailKey = props.detail.at(-1)?.key;
+  const afterInspectorHide = useRef<{ routeKey: string | undefined; run: () => void } | null>(null);
+  const hideInspector = () => {
+    if (tabActivity?.isActive() !== false && inspector.visible) inspector.onClose?.();
+  };
+  const closeInspectorModal = (then?: () => void) => {
+    if (tabActivity?.isActive() === false || !inspector.visible) return;
+    afterInspectorHide.current = then ? { routeKey: activeDetailKey, run: then } : null;
+    hideInspector();
+  };
+  const handleInspectorHide = () => {
+    const afterHide = afterInspectorHide.current;
+    afterInspectorHide.current = null;
+    setRetainedAdaptiveContent(undefined);
+    if (tabActivity?.isActive() === false) return;
+    if (afterHide) {
+      if (!showInspector && afterHide.routeKey === activeDetailKey) afterHide.run();
+    } else {
+      hideInspector();
+    }
+  };
   const compactColumn = activeDetailKey ? "secondary" : "primary";
   const hostRef = useRef<SplitHostCommands>(null);
   const { followAppearance, onCollapse, onExpand } = useCollapsedSplitColumn({
@@ -385,8 +415,8 @@ function WorkspaceColumns(
       }}
       displayModeButtonVisibility="never"
       presentsWithGesture
-      showInspector={inspector.visible}
-      onInspectorHide={hideInspector}
+      showInspector={showInspector}
+      onInspectorHide={handleInspectorHide}
       columnMetrics={{
         minimumPrimaryColumnWidth: layout.variant === "medium" ? primaryColumnWidth : 280,
         maximumPrimaryColumnWidth:
@@ -452,46 +482,54 @@ function WorkspaceColumns(
           })}
         </Stack.Host>
       </Split.Column>
-      <InspectorColumnScreens
-        content={inspector.content}
-        onClose={hideInspector}
-        overlay={
-          inspector.visible ? (
-            <GestureHandlerRootView
-              style={[StyleSheet.absoluteFill, { zIndex: 100 }]}
-              pointerEvents="box-none"
-              collapsable={false}
-            >
-              <SafeAreaView style={{ flex: 1 }} edges={["left", "right"]} pointerEvents="box-none">
-                <View className="flex-1" pointerEvents="box-none">
-                  <View
-                    className="absolute inset-y-0 left-0 w-[22px] flex-row"
-                    pointerEvents="box-none"
-                  >
-                    <WorkspacePaneDivider
-                      accessibilityLabel={gt`Resize inspector`}
-                      currentWidth={inspectorWidth}
-                      resizeDirection={-1}
-                      onResizeStart={() => {
-                        resizeStartWidth.current = inspectorWidth;
-                      }}
-                      onResizeBy={(delta) =>
-                        setNativeInspectorWidth(resizeStartWidth.current + delta)
-                      }
-                    />
+      <InspectorSheetContext
+        value={inspector.adaptsInNativeSplit && !layout.usesSplitView ? closeInspectorModal : null}
+      >
+        <InspectorColumnScreens
+          content={inspectorContent}
+          onClose={hideInspector}
+          overlay={
+            inspector.resizable ? (
+              <GestureHandlerRootView
+                style={[StyleSheet.absoluteFill, { zIndex: 100 }]}
+                pointerEvents="box-none"
+                collapsable={false}
+              >
+                <SafeAreaView
+                  style={{ flex: 1 }}
+                  edges={["left", "right"]}
+                  pointerEvents="box-none"
+                >
+                  <View className="flex-1" pointerEvents="box-none">
+                    <View
+                      className="absolute inset-y-0 left-0 w-[22px] flex-row"
+                      pointerEvents="box-none"
+                    >
+                      <WorkspacePaneDivider
+                        accessibilityLabel={gt`Resize inspector`}
+                        currentWidth={inspectorWidth}
+                        resizeDirection={-1}
+                        onResizeStart={() => {
+                          resizeStartWidth.current = inspectorWidth;
+                        }}
+                        onResizeBy={(delta) =>
+                          setNativeInspectorWidth(resizeStartWidth.current + delta)
+                        }
+                      />
+                    </View>
                   </View>
-                </View>
-              </SafeAreaView>
-            </GestureHandlerRootView>
-          ) : null
-        }
-      />
+                </SafeAreaView>
+              </GestureHandlerRootView>
+            ) : null
+          }
+        />
+      </InspectorSheetContext>
     </Split.Host>
   );
   return (
     <WorkspaceInspectorSwipe
       direction="open"
-      onSwipe={inspector.onSwipeOpen}
+      onSwipe={tabActivity?.active === false ? undefined : inspector.onSwipeOpen}
       rightInset={rightInset}
     >
       <View collapsable={false} style={{ flex: 1 }}>

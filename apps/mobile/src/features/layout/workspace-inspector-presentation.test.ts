@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { deriveFileInspectorPaneLayout, deriveLayout } from "../../lib/layout";
+import type { NativeLayoutMetrics } from "../../lib/reserved-regions";
 import {
   workspaceInspectorPresentation,
   workspaceInspectorSwipeAction,
@@ -12,18 +13,11 @@ it("keeps the same native inspector through fold and unfold, including mismatche
   const open = {
     visible: true,
     routeKey: "duet",
-    sheetRouteKey: "duet",
+    requestRouteKey: "duet",
     adaptsInNativeSplit: true,
   };
   const present = (
-    geometry:
-      | typeof wide
-      | typeof folded
-      | {
-          width: number;
-          height: number;
-          horizontalSizeClass: "regular" | "compact";
-        },
+    geometry: Pick<NativeLayoutMetrics, "width" | "height" | "horizontalSizeClass">,
     request = open,
   ) => {
     const nativeMetrics = {
@@ -43,7 +37,7 @@ it("keeps the same native inspector through fold and unfold, including mismatche
     present({ ...wide, horizontalSizeClass: "compact" }),
     present(folded),
     present({ ...folded, horizontalSizeClass: "regular" }),
-    present({ ...wide, width: 790 }),
+    present({ ...wide, width: 669, height: 951 }),
     present(wide),
   ]).toEqual(["native", "native", "native", "native", "native", "native"]);
   expect(present(folded, { ...open, visible: false })).toBe("closed");
@@ -56,7 +50,7 @@ it("lets a wide Duet thread reveal its inspector before either button has been p
     hasColumn: true,
     visible: false,
     routeKey: "duet",
-    sheetRouteKey: null,
+    requestRouteKey: null,
   });
   expect(initial).toBe("closed");
   expect(
@@ -71,9 +65,10 @@ it("lets a wide Duet thread reveal its inspector before either button has been p
     hasColumn: true,
     visible: true,
     routeKey: "duet",
-    sheetRouteKey: "duet",
+    requestRouteKey: "duet",
+    adaptsInNativeSplit: true,
   });
-  expect(opened).toBe("column");
+  expect(opened).toBe("native");
   expect(
     workspaceInspectorSwipeAction({
       presentation: opened,
@@ -84,7 +79,7 @@ it("lets a wide Duet thread reveal its inspector before either button has been p
 });
 
 it("moves a requested panel between the compact sheet and wide column for the same thread", () => {
-  const opened = { visible: true, routeKey: "duet", sheetRouteKey: "duet" };
+  const opened = { visible: true, routeKey: "duet", requestRouteKey: "duet" };
   const compact = workspaceInspectorPresentation({ ...opened, hasColumn: false });
   expect(compact).toBe("sheet");
   expect(
@@ -109,7 +104,7 @@ it("keeps ordinary inspector actions available and does not opt them into edge r
       hasColumn: true,
       visible: true,
       routeKey: "ordinary",
-      sheetRouteKey: null,
+      requestRouteKey: null,
     }),
   ).toBe("column");
   expect(
