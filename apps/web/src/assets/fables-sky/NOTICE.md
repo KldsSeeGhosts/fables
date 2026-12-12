@@ -3,18 +3,20 @@
 `sky-dark.png` is the dithered aurora sky from the Nyx theme for T3 Code,
 rendered with its `art.py` (480x270, seed 7, speckles on) at
 https://github.com/Deepusleepy/t3-nyx-theme/tree/e3833e2ad4d7118cac2d340f97468b10d6cd19f7
-and saved as a 16-colour indexed PNG instead of an inline WebP data URL.
+and saved as a 16-colour indexed PNG instead of an inline WebP data URL. It is
+meant to be scaled up with nearest-neighbour sampling and anchored bottom-right.
 
-`sky-light.png` is original artwork for Fables' daylight variant, not derived
-from the Nyx art: a dithered, muted blue-green sky with a butter pixel sun near
-the right edge and cream pixel clouds over smoky teal shadows, drawn
-procedurally with 4x4 ordered dithering and saved as a 16-colour indexed PNG. It is covered by the repository license, not
+`sky-light.webp` is original artwork for Fables' daylight variant, not derived
+from the Nyx art or traced from any image. Its look follows a UI mockup reposted
+by morrre_dsgn (https://x.com/morrre_dsgn/status/2123935510276288717/photo/4),
+which credits no artist and publishes no bare wallpaper, so no pixels come from
+it. It was rendered offline by a procedural script: layered cumulus banks built
+from lit, overlapping puffs under a dusty teal sky, set in a 6px square-cell
+halftone with variable ink tiles, faint haze tiles and fine grain. It is
+2560x1440 (16:9), saved as lossy WebP, and is meant to cover the window from the
+bottom edge with smooth sampling. It is covered by the repository license, not
 the MIT notice below. Mobile still ships its own copy of the earlier remapped
 light art.
-
-Both files are 480x270 and are meant to be scaled up with nearest-neighbour
-sampling and anchored bottom-right. The daylight sun sits within the right
-tenth of the image, so it stays in the window's right gutter.
 
 The license below applies to `sky-dark.png`.
 

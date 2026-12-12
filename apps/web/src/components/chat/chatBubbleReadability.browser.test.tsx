@@ -250,7 +250,7 @@ async function expectAssistantReadability(appearance: "light" | "dark") {
   ]).map((surface) => contrastRatio(codeInk, surface));
   expect(Math.min(...codeRatios), `${appearance} inline code`).toBeGreaterThanOrEqual(4.5);
 
-  // Text stays in the reading lane; past it the daylight veil thins toward the sun.
+  // Text stays in the reading lane; past it the daylight veil thins over the clouds.
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
   const laneHalf =
     (parseFloat(getComputedStyle(column).getPropertyValue("--chat-content-max-width")) * rem) / 2 +
@@ -517,6 +517,45 @@ it.each([1440, 1024])(
     }
   },
 );
+
+// Daylight's sky was small repeated sprite clouds under a near-opaque wash. The painted banks
+// now show at full detail beside the lane: lit cream peaks and smoky petrol shadows alike.
+it("shows the daylight cloud banks in both chat gutters at 1920px", async () => {
+  using _theme = themeSwitch();
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(1920, 1080);
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+  };
+  document.documentElement.classList.remove("dark");
+  applyThemePalette("ksg-salon", "light");
+  await using screen = await render(<DaylightPanes />);
+  void screen;
+  for (const ink of document.querySelectorAll<HTMLElement>("[data-pane-ink]")) {
+    ink.style.visibility = "hidden";
+  }
+  const column = document.querySelector<HTMLElement>("[data-chat-column]")!;
+  const bounds = column.getBoundingClientRect();
+  const painted = await captureElementPixels(column);
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const laneHalf =
+    (parseFloat(getComputedStyle(column).getPropertyValue("--chat-content-max-width")) * rem) / 2 +
+    2 * rem;
+  const gutterWidth = bounds.width / 2 - laneHalf - 2 * rem;
+  expect(gutterWidth, "1920px leaves gutters beside the lane").toBeGreaterThan(8 * rem);
+  for (const [side, left] of [
+    ["left", bounds.left],
+    ["right", bounds.right - gutterWidth],
+  ] as const) {
+    const tones = regionPixels(
+      painted,
+      bounds,
+      new DOMRect(left, bounds.top + bounds.height * 0.55, gutterWidth, bounds.height * 0.4),
+    ).map((pixel) => contrastRatio(WHITE, pixel));
+    expect(Math.min(...tones), `${side} gutter shows cream peaks`).toBeLessThan(1.35);
+    expect(Math.max(...tones), `${side} gutter shows petrol shadows`).toBeGreaterThan(2.5);
+  }
+});
 
 it("leaves Nyx's palette and sky untouched by the Daylight overrides", async () => {
   using _theme = themeSwitch();

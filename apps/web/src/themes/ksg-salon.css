@@ -86,7 +86,7 @@ html:root[data-theme-id="ksg-salon"] {
      window so the sidebar and chat read as one sky; a 1px grid in the sky's ink splits
      its scaled pixels into LED dots. Veils are the share of the surface colour laid over
      it: deep enough that text holds 4.5:1 over the aurora's brightest band. */
-  --fables-sky-art: url("../assets/fables-sky/sky-light.png");
+  --fables-sky-art: url("../assets/fables-sky/sky-light.webp");
   --fables-sky-ink: #f5f2e8;
   --fables-sky-width: max(1920px, 100vw, 100dvh * 16 / 9);
   --fables-sky-dot: calc(var(--fables-sky-width) / 480);
@@ -96,16 +96,17 @@ html:root[data-theme-id="ksg-salon"] {
   --fables-veil-header-fade: 0.5;
   --fables-veil-thread: 86%;
   --fables-veil-thread-center: 90%;
-  --fables-veil-thread-edge: 62%;
-  --fables-veil-sidebar: 86%;
-  --fables-veil-sidebar-low: 62%;
+  --fables-veil-gutter: 56%;
+  --fables-veil-gutter-low: 12%;
+  --fables-veil-sidebar: 82%;
+  --fables-veil-sidebar-low: 76%;
   --fables-day-paper: #f5f2e8;
   --fables-day-sidebar: #dbe5e1;
   --fables-day-text: #1b2a2e;
   --fables-day-secondary: #3b4e53;
   --fables-day-pane-veil: linear-gradient(
-    color-mix(in srgb, var(--fables-day-sidebar) var(--fables-veil-sidebar), transparent) 45%,
-    color-mix(in srgb, var(--fables-day-sidebar) var(--fables-veil-sidebar-low), transparent)
+    color-mix(in srgb, var(--fables-day-sidebar) var(--fables-veil-sidebar), transparent) 25%,
+    color-mix(in srgb, var(--fables-day-sidebar) var(--fables-veil-sidebar-low), transparent) 55%
   );
   --fables-sky-image:
     linear-gradient(90deg, var(--fables-sky-ink) 1px, transparent 0),
@@ -117,17 +118,20 @@ html:root[data-theme-id="ksg-salon"] {
   --fables-sky-repeat: no-repeat, repeat, repeat, no-repeat;
   --fables-sky-attachment: scroll, fixed, fixed, fixed;
 
-  /* Daylight is Nyx's counterpart: a dithered blue-green sky with a butter sun and cream
-     clouds over smoky teal shadows, kept in crisp pixels but without the LED grid. The
-     reading lane is quiet cream paper with the sky as a trace; it shows more in the chat
-     column's gutters. The sidebar and Details share one sage veil that thins toward the
-     bottom, so the cloud bank shows through along their lower edges. */
+  /* Daylight is Nyx's counterpart: a 16:9 halftone painting of cumulus banks under a
+     dusty teal sky. It covers the window from the bottom edge, so the banks rise at the
+     sides and dip in the middle at any window shape, and it is sampled smoothly because
+     its cells are drawn at full resolution. The reading lane is quiet cream paper with the
+     sky as a trace; the clouds show in the chat column's gutters. The sidebar and Details
+     share one sage veil that thins over the cloud banks. */
   @variant light {
+    --fables-sky-width: max(100vw, 100dvh * 16 / 9);
     --fables-sky-image: var(--fables-sky-art);
     --fables-sky-size: auto, var(--fables-sky-width) auto;
-    --fables-sky-position: 0 0, 100% 100%;
+    --fables-sky-position: 0 0, 50% 100%;
     --fables-sky-repeat: no-repeat, no-repeat;
     --fables-sky-attachment: scroll, fixed;
+    --fables-sky-rendering: auto;
   }
 
   @variant dark {
@@ -179,7 +183,8 @@ html:root[data-theme-id="ksg-salon"] {
       --fables-veil-header-fade: 1;
       --fables-veil-thread: 97%;
       --fables-veil-thread-center: 98%;
-      --fables-veil-thread-edge: 96%;
+      --fables-veil-gutter: 96%;
+      --fables-veil-gutter-low: 96%;
       --fables-veil-sidebar: 96%;
       --fables-veil-sidebar-low: 96%;
     }
@@ -237,10 +242,10 @@ html:root[data-theme-id="ksg-salon"] {
     }
   }
 
-  /* By day the reading lane, its header and a Solo's drawer are near-white paper over the
-     sky, thinning only in the gutters either side of the lane, where no text sits. The day
-     inks are deepened on every sky surface so status and link text hold 4.5:1 over the veil
-     at the sky's deepest blue. */
+  /* By day the reading lane, its header and a Solo's drawer are cream paper over the sky.
+     Either side of the lane, where no text sits, a second veil pinned to the window thins
+     from the header down over the cloud banks. The day inks are deepened on every sky
+     surface so status and link text hold 4.5:1 over the veil at the sky's deepest tone. */
   [data-chat-column],
   [data-duet-task-drawer],
   [data-app-sidebar],
@@ -260,23 +265,34 @@ html:root[data-theme-id="ksg-salon"] {
   [data-duet-task-drawer] {
     @variant light {
       --fables-day-lane: calc(var(--chat-content-max-width) / 2 + 2rem);
-      --fables-day-edge: color-mix(
-        in srgb,
-        var(--fables-day-paper) var(--fables-veil-thread-edge),
-        transparent
-      );
       --fables-day-center: color-mix(
         in srgb,
         var(--fables-day-paper) var(--fables-veil-thread-center),
         transparent
       );
-      --fables-veil: linear-gradient(
-        90deg,
-        var(--fables-day-edge),
-        var(--fables-day-center) max(0%, calc(50% - var(--fables-day-lane))),
-        var(--fables-day-center) min(100%, calc(50% + var(--fables-day-lane))),
-        var(--fables-day-edge)
-      );
+      --fables-veil:
+        linear-gradient(
+          90deg,
+          transparent calc(50% - var(--fables-day-lane) - 9rem),
+          var(--fables-day-center) calc(50% - var(--fables-day-lane)),
+          var(--fables-day-center) calc(50% + var(--fables-day-lane)),
+          transparent calc(50% + var(--fables-day-lane) + 9rem)
+        ),
+        linear-gradient(
+          color-mix(in srgb, var(--fables-day-paper) var(--fables-veil-gutter), transparent) 3.5rem,
+          color-mix(
+              in srgb,
+              var(--fables-day-paper)
+                calc((var(--fables-veil-gutter) + var(--fables-veil-gutter-low)) / 2),
+              transparent
+            )
+            40%,
+          color-mix(in srgb, var(--fables-day-paper) var(--fables-veil-gutter-low), transparent)
+        );
+      --fables-sky-size: auto, auto, var(--fables-sky-width) auto;
+      --fables-sky-position: 0 0, 0 0, 50% 100%;
+      --fables-sky-repeat: no-repeat;
+      --fables-sky-attachment: scroll, fixed, fixed;
 
       & .messages-timeline-scroll {
         --foreground: var(--fables-day-text);
@@ -426,14 +442,9 @@ html:root[data-theme-id="ksg-salon"] {
       background-position:
         0 0,
         0 0,
-        100% 100%;
+        50% 100%;
       background-repeat: no-repeat;
       background-attachment: scroll, scroll, fixed;
-      image-rendering: pixelated;
-
-      & > * {
-        image-rendering: auto;
-      }
     }
   }
 
