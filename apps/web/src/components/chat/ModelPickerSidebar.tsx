@@ -49,13 +49,15 @@ type SidebarLayout = "vertical" | "horizontal";
 const RAIL_BUTTON_BASE_CLASS =
   "relative isolate flex cursor-pointer items-center justify-center focus-visible:outline-none";
 const RAIL_BUTTON_ACTIVE_CLASS =
-  "rounded-control transition-colors hover:surface-ghost-hover aria-pressed:bg-(--model-picker-selected,var(--accent)) focus-visible:surface-selected-soft";
+  "rounded-control transition-colors hover:surface-ghost-hover focus-visible:surface-selected-soft";
 
 function providerButtonClass(layout: SidebarLayout) {
   return cn(
     RAIL_BUTTON_BASE_CLASS,
     RAIL_BUTTON_ACTIVE_CLASS,
-    layout === "horizontal" ? "size-8 shrink-0" : "aspect-square w-full",
+    layout === "horizontal"
+      ? "size-8 shrink-0 aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+      : "aspect-square w-full aria-pressed:bg-(--model-picker-selected,var(--accent))",
   );
 }
 
@@ -148,7 +150,11 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
         acpRegistryIconUrl={props.entry.acpRegistryIconUrl}
         showBadge={showInstanceBadge}
         className={cn("z-30", horizontal ? "size-5.5" : "size-6")}
-        iconClassName={cn("text-muted-foreground opacity-55", horizontal ? "size-5" : "size-5.5")}
+        iconClassName={cn(
+          horizontal && props.selected ? "text-accent-foreground" : "text-muted-foreground",
+          !horizontal && "opacity-55",
+          horizontal ? "size-5" : "size-5.5",
+        )}
         indicatorBackground={
           props.hovered && !isDisabled
             ? "var(--muted)"
@@ -224,7 +230,7 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
                   horizontal ? "size-4" : "size-4.5",
                   props.selectedInstanceId === "favorites"
                     ? cn("text-foreground", horizontal && "fill-current")
-                    : "text-muted-foreground opacity-55",
+                    : cn("text-muted-foreground", !horizontal && "opacity-55"),
                 )}
                 aria-hidden
               />
@@ -281,7 +287,7 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
     <Toolbar.Root
       className={cn(
         horizontal
-          ? "flex h-10 w-full shrink-0 flex-row items-center overflow-hidden border-b border-border/70"
+          ? "flex h-9 w-full shrink-0 flex-row items-center overflow-hidden border-b border-border/70"
           : "flex w-11 shrink-0 flex-col overflow-hidden bg-(--model-picker-rail)",
       )}
       data-model-picker-sidebar="true"
@@ -307,13 +313,13 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
         data-model-picker-provider-scroll
         className={cn(
           "overscroll-contain [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-          horizontal ? "min-w-0 flex-1 overflow-x-auto" : "min-h-0 flex-1 overflow-y-auto",
+          horizontal ? "h-full min-w-0 flex-1 overflow-x-auto" : "min-h-0 flex-1 overflow-y-auto",
         )}
       >
         <div
           className={cn(
             "relative flex gap-1",
-            horizontal ? "min-w-max flex-row items-center px-1 py-1" : "min-h-full flex-col p-1",
+            horizontal ? "h-full min-w-max flex-row items-center px-1" : "min-h-full flex-col p-1",
           )}
         >
           {horizontal ? entries : favoritesButton}

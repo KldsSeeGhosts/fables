@@ -279,11 +279,13 @@ function ModelPickerList({
   listRef,
   itemKeys,
   extraData,
+  horizontalProviders,
   renderItem,
 }: {
   listRef: RefObject<LegendListRef | null>;
   itemKeys: ReadonlyArray<string>;
   extraData: unknown;
+  horizontalProviders: boolean;
   renderItem: (props: { item: string; index: number }) => ReactNode;
 }) {
   const [showTopScrollFade, setShowTopScrollFade] = useState(false);
@@ -303,7 +305,7 @@ function ModelPickerList({
         itemKeys.length > 0 ? "flex-1" : "h-0",
       )}
     >
-      <ComboboxListVirtualized>
+      <ComboboxListVirtualized flush={horizontalProviders}>
         <LegendList<string>
           ref={scrollRef}
           data={itemKeys}
@@ -319,7 +321,8 @@ function ModelPickerList({
           onScroll={updateScrollFades}
           onReady={updateScrollFades}
           className={cn(
-            "scrollbar-gutter-stable h-full overflow-x-hidden overscroll-y-contain py-1.5 [&::-webkit-scrollbar-track]:my-2",
+            "scrollbar-gutter-stable h-full overflow-x-hidden overscroll-y-contain [&::-webkit-scrollbar-track]:my-2",
+            horizontalProviders ? "py-0.5" : "py-1.5",
             getVirtualizedScrollFadeClassName({
               top: showTopScrollFade,
               bottom: showBottomScrollFade,
@@ -985,7 +988,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         ref={pickerContentRef}
         className={cn(
           "relative flex w-screen flex-row overflow-hidden",
-          horizontalProviders ? "min-h-26 max-w-96 flex-1" : "max-w-90",
+          horizontalProviders ? "min-h-27.5 max-w-96 flex-1" : "max-w-90",
           RELAXED_PICKER_CLASS,
           props.docked && !horizontalProviders
             ? "max-sm:h-56 max-sm:w-full max-sm:max-w-none"
@@ -1026,6 +1029,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               void modelListRef.current?.scrollIndexIntoView?.({
                 index: eventDetails.index,
                 animated: false,
+                ...(horizontalProviders ? { viewportMargin: { end: 2 } } : {}),
               });
             }
           }}
@@ -1163,6 +1167,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               listRef={modelListRef}
               itemKeys={filteredItemKeys}
               extraData={modelListExtraData}
+              horizontalProviders={horizontalProviders}
               renderItem={({ item: modelKey, index }) => {
                 if (legacySection?.key === modelKey) {
                   return (
