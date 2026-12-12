@@ -14559,6 +14559,6 @@
   "ec0bfb9ed481c4b9": "Idle",
   "5c8e5cc4897d799b": "Could not clear the handoff.",
   "fcc74815c0272745": "Clear this handoff?",
-  "bf5e3d05432e41cf": "This removes the handoff from Waiting to start and cancels it if it is still queued. Work that already started is not cancelled. The handoff stays in history.",
+  "be89988bb3ba27b7": "This removes the handoff from task views and cancels it if it is still queued. Work that already started is not cancelled. The handoff stays in history.",
   "637ce68eae24df4b": "Clear handoff"
 }

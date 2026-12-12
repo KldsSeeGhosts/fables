@@ -23952,7 +23952,7 @@
   "5c8e5cc4897d799b": "Could not clear the handoff.",
   "4f113bb0bc732b3d": "Clear",
   "32ae06fd54e58db1": "Clear this handoff?",
-  "f963a1dc7ee07f3d": "This removes the handoff from Waiting to start and cancels it if it is still queued. Work that already started is not cancelled. The handoff stays in history.",
+  "e1cf17d0163099ae": "This removes the handoff from task views and cancels it if it is still queued. Work that already started is not cancelled. The handoff stays in history.",
   "51d0afc86ccc5438": "Clearing…",
   "796962e763390af6": "Clear handoff"
 }

@@ -86,8 +86,8 @@ export function CaptainPeerHandoffClearAction({
             </AlertDialogTitle>
             <AlertDialogDescription>
               <T>
-                This removes the handoff from Waiting to start and cancels it if it is still queued.
-                Work that already started is not cancelled. The handoff stays in history.
+                This removes the handoff from task views and cancels it if it is still queued. Work
+                that already started is not cancelled. The handoff stays in history.
               </T>
             </AlertDialogDescription>
           </AlertDialogHeader>

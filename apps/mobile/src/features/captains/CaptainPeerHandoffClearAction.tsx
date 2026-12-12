@@ -62,7 +62,7 @@ export function CaptainPeerHandoffClearAction({
     if (inFlight.current) return;
     Dialog.confirm({
       title: gt`Clear this handoff?`,
-      message: gt`This removes the handoff from Waiting to start and cancels it if it is still queued. Work that already started is not cancelled. The handoff stays in history.`,
+      message: gt`This removes the handoff from task views and cancels it if it is still queued. Work that already started is not cancelled. The handoff stays in history.`,
       confirmText: gt`Clear handoff`,
       onConfirm: () => void submit(),
     });

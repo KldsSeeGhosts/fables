@@ -532,7 +532,7 @@ it("offers Clear on stale accepted peer handoffs and sends the source-owned dism
     expect.objectContaining({
       title: "Clear this handoff?",
       message:
-        "This removes the handoff from Waiting to start and cancels it if it is still queued. Work that already started is not cancelled. The handoff stays in history.",
+        "This removes the handoff from task views and cancels it if it is still queued. Work that already started is not cancelled. The handoff stays in history.",
       confirmText: "Clear handoff",
     }),
   );

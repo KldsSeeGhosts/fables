@@ -693,9 +693,7 @@ it("offers Clear on stale accepted peer handoffs and sends the source-owned dism
     await expect
       .element(page.getByRole("alertdialog", { name: "Clear this handoff?" }))
       .toBeVisible();
-    await expect
-      .element(page.getByText(/This removes the handoff from Waiting to start/))
-      .toBeVisible();
+    await expect.element(page.getByText(/This removes the handoff from task views/)).toBeVisible();
     const dialog = globalThis.document.querySelector('[role="alertdialog"]')!;
     await act(async () => {
       [...dialog.querySelectorAll("button")]
