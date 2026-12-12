@@ -6,9 +6,9 @@ https://github.com/Deepusleepy/t3-nyx-theme/tree/e3833e2ad4d7118cac2d340f97468b1
 and saved as a 16-colour indexed PNG instead of an inline WebP data URL.
 
 `sky-light.png` is original artwork for Fables' daylight variant, not derived
-from the Nyx art: a dithered blue sky with an apricot pixel sun near the right
-edge and shaded pixel clouds, drawn procedurally with 4x4 ordered dithering and
-saved as a 16-colour indexed PNG. It is covered by the repository license, not
+from the Nyx art: a dithered, muted blue-green sky with a butter pixel sun near
+the right edge and cream pixel clouds over smoky teal shadows, drawn
+procedurally with 4x4 ordered dithering and saved as a 16-colour indexed PNG. It is covered by the repository license, not
 the MIT notice below. Mobile still ships its own copy of the earlier remapped
 light art.
 

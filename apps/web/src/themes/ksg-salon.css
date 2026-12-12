@@ -1,61 +1,112 @@
 html:root[data-theme-id="ksg-salon"] {
-  --duet-card: #eceef7;
-  --duet-card-hover: #e5e8f3;
-  --duet-track: #e5e8f3;
-  --duet-hairline: #e1e4ee;
-  --duet-row-active: #e2def7;
-  --duet-sidebar-border: #e1e4ee;
-  --duet-chrome-icon: #46506c;
-  --duet-user-bubble: #e1e4ff;
-  --duet-user-bubble-foreground: #1d223b;
+  --duet-card: #e4ebe6;
+  --duet-card-hover: #dae3de;
+  --duet-track: #dae3de;
+  --duet-hairline: #d3dcd6;
+  --duet-row-active: #f5f2e8;
+  --duet-sidebar-border: #cbd6d1;
+  --duet-chrome-icon: #3b4e53;
+  --duet-user-bubble: #dfe8e3;
+  --duet-user-bubble-foreground: #1b2a2e;
   --duet-user-bubble-chip-tint: #000000;
   --duet-ready: #1e7d2c;
   --duet-ready-text: #135e20;
   --duet-needs-input: #9f7832;
   --duet-needs-input-ring: #a98546;
-  --duet-working: #6c5fe0;
-  --duet-link: #2c44a8;
-  --duet-meta: #46506c;
+  --duet-working: #2b7179;
+  --duet-link: #1d5961;
+  --duet-meta: #3b4e53;
   --chat-link-foreground: var(--duet-link);
   --chat-muted-foreground: var(--duet-meta);
-  --duet-quiet-pill-foreground: #38365a;
-  --duet-quiet-pill-hover-fill: #eceef7;
-  --duet-quiet-pill-hover-foreground: #15142b;
-  --duet-working-text: #4636a8;
+  --duet-quiet-pill-foreground: #2d4045;
+  --duet-quiet-pill-hover-fill: #e4ebe6;
+  --duet-quiet-pill-hover-foreground: #11201f;
+  --duet-working-text: #1d5961;
   --duet-needs-input-text: #6a4b12;
   --captain-ring-working: var(--duet-working);
   --radius: 0.625rem;
   --surface-grain: none;
-  --duet-panel-fill: #fbfbfe;
-  --duet-panel-border: #dde1ec;
-  --duet-panel-shadow: 0 1px 2px rgb(20 18 60 / 5%), 0 10px 28px -14px rgb(40 30 120 / 18%);
-  --duet-details-popover-muted: #535f7b;
-  --duet-composer-fill: #ffffff;
-  --duet-overview-fill: #fbfbfe;
-  --duet-details-tray-fill: #eceef7;
-  --duet-details-tray-stroke: #1a10600d;
-  --duet-details-card-fill: #fbfbfe;
+  --duet-panel-fill: #fbf9f2;
+  --duet-panel-border: #d3dcd6;
+  --duet-panel-shadow: 0 1px 2px rgb(20 50 52 / 6%), 0 10px 28px -14px rgb(30 80 86 / 20%);
+  --duet-details-popover-muted: #3b4e53;
+  --duet-composer-fill: #fdfbf5;
+  --duet-overview-fill: #fbf9f2;
+  --duet-details-tray-fill: #e4ebe6;
+  --duet-details-tray-stroke: #0f3a3a12;
+  --duet-details-card-fill: #fbf9f2;
+
+  /* Daylight's palette is the muted blue-green sky of its artwork: cream paper, sage panes,
+     smoky teal actions and dark teal ink. It lives here rather than in the shared palette so
+     mobile keeps its own Daylight. Important beats the palette's inline root roles. */
+  @variant light {
+    --app-theme-canvas: #f5f2e8 !important;
+    --app-theme-toolbar: #eeefe7 !important;
+    --app-theme-toolbar-foreground: #1b2a2e !important;
+    --app-theme-toolbar-border: #d3dcd6 !important;
+    --app-theme-toolbar-control: #f9f7f0 !important;
+    --app-theme-toolbar-control-foreground: #2d4045 !important;
+    --app-theme-toolbar-control-hover: #e2e9e4 !important;
+    --app-theme-surface: #fbf9f2 !important;
+    --app-theme-surface-raised: #fdfbf5 !important;
+    --app-theme-surface-overlay: #fdfbf5 !important;
+    --app-theme-text: #1b2a2e !important;
+    --app-theme-text-muted: #3b4e53 !important;
+    --app-theme-border: #d3dcd6 !important;
+    --app-theme-input: #c3cfca !important;
+    --app-theme-focus: #2b6a71 !important;
+    --app-theme-accent: #2b6a71 !important;
+    --app-theme-secondary: #e4ebe6 !important;
+    --app-theme-secondary-foreground: #1b2a2e !important;
+    --app-theme-muted: #e4ebe6 !important;
+    --app-theme-muted-foreground: #3b4e53 !important;
+    --app-theme-placeholder: #56696e !important;
+    --app-theme-secondary-label: #3b4e53 !important;
+    --app-theme-icon-muted: #56696e !important;
+    --app-theme-accent-surface: #dce7e3 !important;
+    --app-theme-accent-surface-foreground: #1b2a2e !important;
+    --app-theme-message-surface: #e4ebe6 !important;
+    --app-theme-message-foreground: #1b2a2e !important;
+    --app-theme-message-action: #2b6168 !important;
+    --app-theme-message-action-foreground: #ffffff !important;
+    --app-theme-message-action-hover: #214e54 !important;
+    --app-theme-code-background: #eaece3 !important;
+    --app-theme-code-foreground: #1b2a2e !important;
+    --app-theme-sidebar: #dbe5e1 !important;
+    --app-theme-sidebar-foreground: #1b2a2e !important;
+    --app-theme-sidebar-muted-foreground: #3b4e53 !important;
+    --app-theme-sidebar-control-surface: #d1ddd8 !important;
+    --app-theme-sidebar-row-hover: #e4ebe6 !important;
+    --app-theme-sidebar-row-active: #f5f2e8 !important;
+    --app-theme-sidebar-row-selected: #f5f2e8 !important;
+    --app-theme-sidebar-border: #cbd6d1 !important;
+  }
 
   /* The dithered aurora sky (assets/fables-sky/NOTICE.md). One image is pinned to the
      window so the sidebar and chat read as one sky; a 1px grid in the sky's ink splits
      its scaled pixels into LED dots. Veils are the share of the surface colour laid over
      it: deep enough that text holds 4.5:1 over the aurora's brightest band. */
   --fables-sky-art: url("../assets/fables-sky/sky-light.png");
-  --fables-sky-ink: #fcfdff;
+  --fables-sky-ink: #f5f2e8;
   --fables-sky-width: max(1920px, 100vw, 100dvh * 16 / 9);
   --fables-sky-dot: calc(var(--fables-sky-width) / 480);
-  --fables-sky-glow: #5b4fd0;
+  --fables-sky-glow: #2b6a71;
   --fables-veil-hero: 78%;
   --fables-veil-header: 74%;
   --fables-veil-header-fade: 0.5;
   --fables-veil-thread: 86%;
-  --fables-veil-thread-center: 95%;
-  --fables-veil-thread-edge: 80%;
-  --fables-veil-sidebar: 90%;
-  --fables-day-paper: #fafbfe;
-  --fables-day-sidebar: #f2eefc;
-  --fables-day-text: #1d223b;
-  --fables-day-secondary: #46506c;
+  --fables-veil-thread-center: 90%;
+  --fables-veil-thread-edge: 62%;
+  --fables-veil-sidebar: 86%;
+  --fables-veil-sidebar-low: 62%;
+  --fables-day-paper: #f5f2e8;
+  --fables-day-sidebar: #dbe5e1;
+  --fables-day-text: #1b2a2e;
+  --fables-day-secondary: #3b4e53;
+  --fables-day-pane-veil: linear-gradient(
+    color-mix(in srgb, var(--fables-day-sidebar) var(--fables-veil-sidebar), transparent) 45%,
+    color-mix(in srgb, var(--fables-day-sidebar) var(--fables-veil-sidebar-low), transparent)
+  );
   --fables-sky-image:
     linear-gradient(90deg, var(--fables-sky-ink) 1px, transparent 0),
     linear-gradient(0deg, var(--fables-sky-ink) 1px, transparent 0), var(--fables-sky-art);
@@ -66,11 +117,11 @@ html:root[data-theme-id="ksg-salon"] {
   --fables-sky-repeat: no-repeat, repeat, repeat, no-repeat;
   --fables-sky-attachment: scroll, fixed, fixed, fixed;
 
-  /* Daylight is Nyx's counterpart: a dithered blue sky with an apricot sun and lit clouds,
-     kept in crisp pixels but without the LED grid, which reads as a screen door on a pale
-     sky. Like Nyx, the veils are deep enough that the panes read as one near-white family
-     with the sky as a trace; it shows more only in the chat column's outer gutters. The
-     sidebar paper leans violet so the azure sky under it composites to periwinkle. */
+  /* Daylight is Nyx's counterpart: a dithered blue-green sky with a butter sun and cream
+     clouds over smoky teal shadows, kept in crisp pixels but without the LED grid. The
+     reading lane is quiet cream paper with the sky as a trace; it shows more in the chat
+     column's gutters. The sidebar and Details share one sage veil that thins toward the
+     bottom, so the cloud bank shows through along their lower edges. */
   @variant light {
     --fables-sky-image: var(--fables-sky-art);
     --fables-sky-size: auto, var(--fables-sky-width) auto;
@@ -130,6 +181,7 @@ html:root[data-theme-id="ksg-salon"] {
       --fables-veil-thread-center: 98%;
       --fables-veil-thread-edge: 96%;
       --fables-veil-sidebar: 96%;
+      --fables-veil-sidebar-low: 96%;
     }
   }
 
@@ -159,9 +211,7 @@ html:root[data-theme-id="ksg-salon"] {
     );
 
     @variant light {
-      --fables-veil: linear-gradient(
-        color-mix(in srgb, var(--fables-day-sidebar) var(--fables-veil-sidebar), transparent) 0 0
-      );
+      --fables-veil: var(--fables-day-pane-veil);
     }
   }
 
@@ -281,7 +331,7 @@ html:root[data-theme-id="ksg-salon"] {
 
   /* Rows stay translucent so the sky shows through. Selection lifts with a lavender rim;
      hover is only a faint wash, so the two never read alike. By day the selected row is
-     paper lifted off the tinted sidebar instead of a glow, which washes out on a pale sky. */
+     cream paper lifted off the sage sidebar with a teal rim instead of a glow. */
   [data-app-sidebar],
   div[data-duet-sidebar-sky-host] {
     --sidebar-row-hover: color-mix(in srgb, var(--fables-sky-glow) 6%, transparent);
@@ -302,14 +352,14 @@ html:root[data-theme-id="ksg-salon"] {
     }
 
     @variant light {
-      --sidebar-row-hover: rgb(255 255 255 / 50%);
-      --sidebar-row-active: rgb(255 255 255 / 95%);
-      --sidebar-row-selected: rgb(255 255 255 / 88%);
-      --sidebar-row-selected-rim: color-mix(in srgb, var(--fables-sky-glow) 16%, transparent);
+      --sidebar-row-hover: color-mix(in srgb, var(--fables-day-paper) 45%, transparent);
+      --sidebar-row-active: color-mix(in srgb, var(--fables-day-paper) 96%, transparent);
+      --sidebar-row-selected: color-mix(in srgb, var(--fables-day-paper) 90%, transparent);
+      --sidebar-row-selected-rim: color-mix(in srgb, var(--fables-sky-glow) 22%, transparent);
       --duet-row-active: var(--sidebar-row-selected);
       --fables-day-row-lift:
-        inset 0 0 0 1px var(--sidebar-row-selected-rim), 0 1px 2px rgb(29 34 59 / 6%),
-        0 4px 12px -8px rgb(60 70 150 / 22%);
+        inset 0 0 0 1px var(--sidebar-row-selected-rim), 0 1px 2px rgb(20 50 52 / 8%),
+        0 4px 12px -8px rgb(30 80 86 / 28%);
     }
   }
 
@@ -346,23 +396,39 @@ html:root[data-theme-id="ksg-salon"] {
     }
   }
 
-  /* By day Details is a window onto the same sky at the reading lane's strength, so it sits
-     close to the canvas as in Nyx, with groups set off by a periwinkle tint and rim. */
+  /* Daylight's sidebar and Details headers, groups and rims take smoky teal instead of the
+     fixed Fables dusk, which reads violet against the blue-green sky. */
+  [data-slot="sidebar-inner"],
+  [data-duet-sidebar-sky],
+  [data-thread-details-pane],
+  [data-captain-hero-circle],
+  [data-captain-hero-live] {
+    @variant light {
+      --chorus-sky: #2b6a71;
+    }
+  }
+
+  /* By day Details is a window onto the same pinned sky under the sidebar's sage veil, so
+     the two side panes match; groups are cream paper set off by a teal rim. */
   [data-thread-details-pane] {
     @variant light {
-      --details-group-fill: color-mix(in oklab, var(--chorus-sky) 7%, var(--fables-day-paper));
-      --details-group-rim: color-mix(in oklab, var(--chorus-sky) 11%, transparent);
+      --details-group-fill: color-mix(in oklab, var(--chorus-sky) 4%, var(--fables-day-paper));
+      --details-group-rim: color-mix(in oklab, var(--chorus-sky) 16%, transparent);
+      --fables-day-details-band: color-mix(in oklab, var(--chorus-sky) 10%, transparent);
       background-color: var(--fables-sky-ink);
       background-image:
-        linear-gradient(
-          color-mix(in srgb, var(--fables-day-paper) var(--fables-veil-thread-center), transparent)
-            0 0
-        ),
-        var(--fables-sky-image);
-      background-size: var(--fables-sky-size);
-      background-position: var(--fables-sky-position);
-      background-repeat: var(--fables-sky-repeat);
-      background-attachment: var(--fables-sky-attachment);
+        linear-gradient(var(--fables-day-details-band), transparent 8rem),
+        var(--fables-day-pane-veil), var(--fables-sky-art);
+      background-size:
+        auto,
+        auto,
+        var(--fables-sky-width) auto;
+      background-position:
+        0 0,
+        0 0,
+        100% 100%;
+      background-repeat: no-repeat;
+      background-attachment: scroll, scroll, fixed;
       image-rendering: pixelated;
 
       & > * {
@@ -372,7 +438,7 @@ html:root[data-theme-id="ksg-salon"] {
   }
 
   [data-chat-bubbles] .duet-user-bubble {
-    --bubble-fill: linear-gradient(100deg, #e1e4ff, #edf3ff);
+    --bubble-fill: linear-gradient(100deg, #dbe6e1, #efebdd);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fables-sky-glow) 10%, transparent);
   }
 
