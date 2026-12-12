@@ -85,14 +85,14 @@ export function HtmlRenderFrame(props: {
   }, [expanded, onFullscreenChange]);
 
   return (
-    <div ref={observeBox} className="relative isolate" style={{ height }}>
-      {src !== null ? (
-        <>
+    <div className="group/html-render relative">
+      <div ref={observeBox} className="relative max-sm:me-8" style={{ height }}>
+        {src !== null ? (
           <HtmlRenderDocument
             src={src}
             title={title}
             threadRef={props.threadRef}
-            className="absolute inset-0 block size-full"
+            className="block size-full"
             containScroll
             onContentHeight={(height) => {
               rememberContentHeight(attachmentId, height);
@@ -100,7 +100,17 @@ export function HtmlRenderFrame(props: {
             }}
             onFullscreenChange={onFullscreenChange}
           />
-          <div className="sticky top-[calc(var(--timeline-top-inset,0px)+0.5rem)] z-10 ms-auto me-2 w-fit pt-2">
+        ) : failed ? (
+          <p className="flex size-full items-center justify-center text-muted-foreground text-meta">
+            <T>
+              Unable to load <Var>{title}</Var>
+            </T>
+          </p>
+        ) : null}
+      </div>
+      {src !== null ? (
+        <>
+          <div className="pointer-events-none absolute end-0 top-2 flex gap-1 opacity-0 transition-opacity duration-150 focus-within:pointer-events-auto focus-within:opacity-100 group-hover/html-render:pointer-events-auto group-hover/html-render:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 sm:-end-6">
             <SharedTooltipTrigger
               render={
                 <Button
@@ -144,12 +154,6 @@ export function HtmlRenderFrame(props: {
             />
           ) : null}
         </>
-      ) : failed ? (
-        <p className="flex size-full items-center justify-center text-muted-foreground text-meta">
-          <T>
-            Unable to load <Var>{title}</Var>
-          </T>
-        </p>
       ) : null}
     </div>
   );
