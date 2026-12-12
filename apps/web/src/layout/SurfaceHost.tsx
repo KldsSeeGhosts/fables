@@ -95,6 +95,7 @@ import {
   selectLayoutPaneSlots,
   selectLayoutStripSize,
   selectWindowStartPaneId,
+  selectWorkspaceForDisplay,
   type LayoutColumn,
   type LayoutSpan,
   type LayoutSurfaceContent,
@@ -373,7 +374,7 @@ function stackSlotStyle(
  * below md only its focused one, full size.
  */
 function selectShownSlots(
-  workspace: LayoutWorkspace,
+  source: LayoutWorkspace,
   viewport: LayoutViewport,
   narrow: boolean,
   maximizedTabId: string | null,
@@ -384,6 +385,7 @@ function selectShownSlots(
   unitWidth: number;
   paneCount: number;
 } {
+  const workspace = selectWorkspaceForDisplay(source);
   const all = selectLayoutPaneSlots(workspace, viewport);
   const paneCount = all.slots.length;
   // A maximized pane fills the strip (pen O3SkD); below md only the focused one shows.

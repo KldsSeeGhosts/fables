@@ -175,20 +175,45 @@ export function duetProfileWidthBounds(pairWidth: number) {
   return { min, max };
 }
 
-/** An inspector borrows width from the chat it belongs to, immediately to its left. */
-export function isDuetProfileBesideChat(chat: LayoutColumn, profile: LayoutColumn | undefined) {
-  if (profile?.panes.length !== 1) return false;
+function duetProfileThread(profile: LayoutColumn | undefined) {
+  if (profile?.panes.length !== 1) return null;
   const pane = profile.panes[0]!;
   const panel = pane.tabs.find((tab) => tab.id === pane.activeTabId)?.content;
-  if (panel?.kind !== "surface" || panel.surfaceId !== "captain-brief") return false;
+  return panel?.kind === "surface" && panel.surfaceId === "captain-brief" ? panel.threadRef : null;
+}
+
+/** An inspector borrows width from the chat it belongs to, immediately to its left. */
+export function isDuetProfileBesideChat(chat: LayoutColumn, profile: LayoutColumn | undefined) {
+  const thread = duetProfileThread(profile);
+  if (!thread) return false;
   return chat.panes.some(({ tabs, activeTabId }) => {
     const content = tabs.find((tab) => tab.id === activeTabId)?.content;
     return (
       content?.kind === "chat" &&
       content.target.kind === "server" &&
-      scopedThreadKey(content.target.threadRef) === scopedThreadKey(panel.threadRef)
+      scopedThreadKey(content.target.threadRef) === scopedThreadKey(thread)
     );
   });
+}
+
+/** Details needs its chat's portal. Keep the saved split for when the chat replaces Duets again. */
+export function selectWorkspaceForDisplay(workspace: LayoutWorkspace): LayoutWorkspace {
+  const { columns } = workspace;
+  if (columns.length < 2) return workspace;
+  const showingDuets = columns.some((column) =>
+    column.panes.some((pane) =>
+      pane.tabs.some((tab) => tab.id === pane.activeTabId && tab.content.kind === "captains"),
+    ),
+  );
+  if (!showingDuets) return workspace;
+  const visible = columns.filter(
+    (column) =>
+      !duetProfileThread(column) ||
+      column.panes[0]!.tabs.length > 1 ||
+      column.panes[0]!.id === workspace.focusedPaneId ||
+      columns.some((chat) => isDuetProfileBesideChat(chat, column)),
+  );
+  return visible.length === columns.length ? workspace : { ...workspace, columns: visible };
 }
 
 let idCounter = 0;
