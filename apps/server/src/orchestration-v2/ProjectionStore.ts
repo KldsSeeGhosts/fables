@@ -1716,10 +1716,16 @@ const decodeSubagentPayload = Schema.decodeUnknownEffect(
 const decodeProviderSessionPayload = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2ProviderSessionJsonSchema),
 );
-// Older projections stored an estimate label instead of a context category.
+// Older projections stored measurement kinds instead of context categories.
+const legacyContextEntryKind = Schema.Union([
+  Schema.Literal("used").transform("other"),
+  Schema.Literal("estimated").transform("other"),
+  Schema.Literal("inferred").transform("other"),
+  Schema.Literal("buffer").transform("other"),
+]);
 const storedContextEntry = ContextBreakdown.value.mapFields((fields) => ({
   ...fields,
-  kind: Schema.Union([fields.kind, Schema.Literal("estimated").transform("other")]),
+  kind: Schema.Union([fields.kind, legacyContextEntryKind]),
 }));
 const storedContextUsage = ThreadTokenUsageSnapshot.mapFields((fields) => ({
   ...fields,
