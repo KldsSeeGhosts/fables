@@ -2937,7 +2937,6 @@ function renderFeedEntry(
                         onToggle={() =>
                           props.onToggleUserMessage(`message:${message.id}`, entry.id)
                         }
-                        bubbleColor={userBubbleColor}
                       >
                         <UserMessageContent
                           text={renderedText}
