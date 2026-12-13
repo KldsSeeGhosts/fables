@@ -35,8 +35,9 @@ export function CollapsibleUserMessageBody(props: {
   useLayoutEffect(() => {
     const bounds = contentRef.current?.getBoundingClientRect();
     if (bounds === undefined) return;
-    setTallEnough(isTallEnoughToFold(bounds.height));
-    setContentWidth(bounds.width);
+    const nextTallEnough = isTallEnoughToFold(bounds.height);
+    setTallEnough(nextTallEnough);
+    if (nextTallEnough) setContentWidth(bounds.width);
   }, []);
   const canCollapse = props.collapsible && tallEnough;
   const collapsed = canCollapse && !props.expanded;
@@ -46,8 +47,9 @@ export function CollapsibleUserMessageBody(props: {
       onLayout={(event: LayoutChangeEvent) => {
         // Folded, Yoga reports the clipped height, which would read as short and unfold it in a loop.
         if (!collapsed) {
-          setTallEnough(isTallEnoughToFold(event.nativeEvent.layout.height));
-          setContentWidth(event.nativeEvent.layout.width);
+          const nextTallEnough = isTallEnoughToFold(event.nativeEvent.layout.height);
+          setTallEnough(nextTallEnough);
+          if (nextTallEnough) setContentWidth(event.nativeEvent.layout.width);
         }
       }}
     >
