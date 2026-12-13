@@ -431,45 +431,57 @@ it.effect("routes full projection reads to readers and retains uncommitted write
   ),
 );
 
-it.effect("shell reads retain threads with legacy estimated context usage", () =>
+it.effect("shell reads retain threads with legacy mixed context usage", () =>
   Effect.gen(function* () {
     const store = yield* ProjectionStore.ProjectionStoreV2;
     const sql = yield* SqlClient.SqlClient;
     const threadId = yield* addRolledBackRecoveryCandidate("legacy-context");
     const now = yield* DateTime.now;
-    const id = ProviderThreadId.make("provider-thread:legacy-context");
-    yield* store.apply({
-      id: EventId.make("event:legacy-context"),
-      type: "provider-thread.updated",
-      threadId,
-      occurredAt: now,
-      payload: {
-        id,
-        appThreadId: threadId,
-        driver,
-        providerInstanceId,
-        providerSessionId: null,
-        ownerNodeId: null,
-        nativeThreadRef: null,
-        nativeConversationHeadRef: null,
-        lastRunOrdinal: null,
-        handoffIds: [],
-        forkedFrom: null,
-        status: "idle",
-        firstRunOrdinal: 1,
-        createdAt: now,
-        updatedAt: now,
-      },
-    });
-    const totals = { usedTokens: 1200, maxTokens: 200_000 };
+    const legacyCases = [
+      ["pi", ["estimated", "estimated", "estimated", "inferred", "estimated", "estimated"]],
+      ["deepseek", ["estimated", "estimated", "inferred", "estimated", "estimated"]],
+    ] as const;
+    const legacyTokens = [500, 400, 300, 200, 100, 50] as const;
     const messages = { kind: "messages", tokens: 900 } as const;
-    const usage = {
-      ...totals,
-      breakdown: [{ label: "Tools", tokens: 300, kind: "estimated" }, messages],
-    };
-    yield* sql`UPDATE orchestration_v2_projection_provider_threads
-      SET payload_json = json_set(payload_json, '$.contextUsage', json(${JSON.stringify(usage)}))
-      WHERE provider_thread_id = ${id}`;
+    for (const [suffix, kinds] of legacyCases) {
+      const id = ProviderThreadId.make(`provider-thread:legacy-context:${suffix}`);
+      yield* store.apply({
+        id: EventId.make(`event:legacy-context:${suffix}`),
+        type: "provider-thread.updated",
+        threadId,
+        occurredAt: now,
+        payload: {
+          id,
+          appThreadId: threadId,
+          driver,
+          providerInstanceId,
+          providerSessionId: null,
+          ownerNodeId: null,
+          nativeThreadRef: null,
+          nativeConversationHeadRef: null,
+          lastRunOrdinal: null,
+          handoffIds: [],
+          forkedFrom: null,
+          status: "idle",
+          firstRunOrdinal: 1,
+          createdAt: now,
+          updatedAt: now,
+        },
+      });
+      const legacyBreakdown = kinds.map((kind, index) => ({
+        label: `Row ${index + 1}`,
+        tokens: legacyTokens[index]!,
+        kind,
+      }));
+      const usage = {
+        usedTokens: legacyBreakdown.reduce((sum, row) => sum + row.tokens, 0) + messages.tokens,
+        maxTokens: 200_000,
+        breakdown: [...legacyBreakdown, messages],
+      };
+      yield* sql`UPDATE orchestration_v2_projection_provider_threads
+        SET payload_json = json_set(payload_json, '$.contextUsage', json(${JSON.stringify(usage)}))
+        WHERE provider_thread_id = ${id}`;
+    }
 
     const snapshot = yield* store.getShellSnapshot();
     assert.include(
@@ -477,10 +489,22 @@ it.effect("shell reads retain threads with legacy estimated context usage", () =
       threadId,
     );
     const { providerThreads } = yield* store.getThreadRecords(threadId, ["providerThreads"]);
-    assert.deepEqual(providerThreads[0]?.contextUsage, {
-      ...totals,
-      breakdown: [{ kind: "other", tokens: 300 }, messages],
-    });
+    const providerThreadsById = new Map(providerThreads.map((thread) => [thread.id, thread]));
+    for (const [suffix, kinds] of legacyCases) {
+      const expectedBreakdown = [
+        ...kinds.map((_, index) => ({ kind: "other" as const, tokens: legacyTokens[index]! })),
+        messages,
+      ] satisfies ContextBreakdown;
+      assert.deepEqual(
+        providerThreadsById.get(ProviderThreadId.make(`provider-thread:legacy-context:${suffix}`))
+          ?.contextUsage,
+        {
+          usedTokens: expectedBreakdown.reduce((sum, row) => sum + row.tokens, 0),
+          maxTokens: 200_000,
+          breakdown: expectedBreakdown,
+        },
+      );
+    }
   }).pipe(Effect.provide(layerTest)),
 );
 
