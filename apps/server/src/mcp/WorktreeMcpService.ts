@@ -197,10 +197,7 @@ const make = Effect.gen(function* () {
             .pipe(asOperationFailed("Unable to read the Duet profile"))
         : undefined;
     const inline =
-      captains !== undefined &&
-      captain?.kind === "duet" &&
-      captain.coordinatorOnly &&
-      captain.inlineEditsEnabled === true
+      captains !== undefined && captain?.kind === "duet" && captain.coordinatorOnly
         ? yield* Effect.gen(function* () {
             const { thread } = projection;
             if (
@@ -459,7 +456,7 @@ const make = Effect.gen(function* () {
               .findPrimary(scope.thread.threadId)
               .pipe(asOperationFailed("Unable to recheck the Duet profile"));
             registeredInline =
-              current?.inlineEditsEnabled === true &&
+              current !== undefined &&
               current.coordinatorOnly &&
               current.id === inline.captain.id &&
               recheck.thread.projectId === project.id &&

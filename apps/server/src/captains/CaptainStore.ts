@@ -68,7 +68,6 @@ const CaptainRow = Schema.Struct({
   earlierThreadEndReasons: Schema.fromJsonString(Captain.fields.earlierThreadEndReasons),
   scopedProjectIds: Schema.fromJsonString(Captain.fields.scopedProjectIds),
   coordinatorOnly: Schema.BooleanFromBit,
-  inlineEditsEnabled: Schema.BooleanFromBit,
 });
 const RolloverResendJson = Schema.fromJsonString(
   Schema.Struct({
@@ -423,7 +422,7 @@ const make = Effect.gen(function* () {
     primary_thread_id AS primaryThreadId, earlier_thread_ids AS earlierThreadIds,
     earlier_thread_end_reasons AS earlierThreadEndReasons,
     scoped_project_ids AS scopedProjectIds, report_policy AS reportPolicy,
-    coordinator_only AS coordinatorOnly, inline_edits_enabled AS inlineEditsEnabled, kind,
+    coordinator_only AS coordinatorOnly, kind,
     created_at AS createdAt, updated_at AS updatedAt, archived_at AS archivedAt
     FROM captains`;
   const documents = sql`SELECT captain_id AS captainId, name, content, revision,
@@ -1258,19 +1257,18 @@ const make = Effect.gen(function* () {
     function* (captain: Captain) {
       const row = yield* encodeCaptain({
         ...captain,
-        inlineEditsEnabled: captain.inlineEditsEnabled ?? false,
         earlierThreadEndReasons: captain.earlierThreadEndReasons ?? [],
       });
       yield* sql`
       INSERT INTO captains (
         id, name, role, instructions, avatar, primary_thread_id, earlier_thread_ids,
-        earlier_thread_end_reasons, scoped_project_ids, report_policy, coordinator_only, inline_edits_enabled, kind,
+        earlier_thread_end_reasons, scoped_project_ids, report_policy, coordinator_only, kind,
         created_at, updated_at, archived_at
       ) VALUES (
         ${captain.id}, ${captain.name}, ${captain.role}, ${captain.instructions},
         ${row.avatar}, ${captain.primaryThreadId},
         ${row.earlierThreadIds}, ${row.earlierThreadEndReasons}, ${row.scopedProjectIds},
-        ${captain.reportPolicy}, ${row.coordinatorOnly}, ${row.inlineEditsEnabled}, ${captain.kind},
+        ${captain.reportPolicy}, ${row.coordinatorOnly}, ${captain.kind},
         ${captain.createdAt}, ${captain.updatedAt}, ${captain.archivedAt}
       ) ON CONFLICT(id) DO UPDATE SET
         name = excluded.name, role = excluded.role, instructions = excluded.instructions,
@@ -1279,7 +1277,7 @@ const make = Effect.gen(function* () {
         earlier_thread_end_reasons = excluded.earlier_thread_end_reasons,
         scoped_project_ids = excluded.scoped_project_ids,
         report_policy = excluded.report_policy, coordinator_only = excluded.coordinator_only,
-        inline_edits_enabled = excluded.inline_edits_enabled, kind = excluded.kind,
+        kind = excluded.kind,
         updated_at = excluded.updated_at, archived_at = excluded.archived_at
     `;
       return captain;

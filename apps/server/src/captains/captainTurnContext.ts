@@ -62,7 +62,7 @@ const duetWorkRules = (inline: DuetInlineState | undefined) => {
       ? `Inline edits are enabled in your verified worktree ${inline.path} on ${inline.branch} (baseline ${inline.baseCommit}). Do a small, clear edit yourself when it belongs to this project, fits in a few tool calls, and you can check it there. If profile instructions require a Solo for every edit, ask the user which rule to follow. Keep unrelated changes out. Report the change, commit, and check result. Follow the repo's commit and landing rules. Only land when authorized.`
       : [
           inline === undefined || inline.state === "disabled"
-            ? "Inline edits are off for this Duet. Do not edit project files in this turn, even in a worktree."
+            ? "Inline edit verification is unavailable in this briefing. Do not edit project files in this turn, even in a worktree."
             : "",
           inline?.state === "unavailable"
             ? `Inline edits are unavailable because ${inline.reason}. Keep this workspace read-only and explain the reason when the user asks for an edit.`
@@ -1052,7 +1052,7 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
     }
     const { agents, notes, handoff, memories } = storedLookup.success;
     const inlineState =
-      captain.kind === "duet" && captain.coordinatorOnly && captain.inlineEditsEnabled === true
+      captain.kind === "duet" && captain.coordinatorOnly
         ? inlineWorkspace === undefined
           ? ({
               state: "unavailable",

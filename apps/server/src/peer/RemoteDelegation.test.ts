@@ -1300,7 +1300,6 @@ const seedScopedDuet = Effect.fnUntraced(function* (
     avatar: { preset: "compass", color: "violet" },
     scopedProjectIds: [projectId],
     coordinatorOnly: true,
-    inlineEditsEnabled: false,
     reportPolicy: "react",
     createdAt: "2026-11-24T00:00:00.000Z",
     updatedAt: "2026-11-24T00:00:00.000Z",

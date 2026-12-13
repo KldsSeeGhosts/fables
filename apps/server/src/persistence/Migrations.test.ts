@@ -36,6 +36,7 @@ const nightlyMigrations = [
   [160, "StripStoredToolOutputImageBytes"],
   [161, "RefreshLinkLabelSearchText"],
   [162, "ScheduledTaskGateScript"],
+  [163, "DuetInlineEditsStandard"],
 ] as const;
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);

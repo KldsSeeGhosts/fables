@@ -4,13 +4,17 @@ import { Schema } from "effect";
 import {
   Captain,
   CaptainContinuityResult,
+  CaptainCreateInput,
   CaptainResetInput,
+  CaptainUpdateInput,
   CaptainSnapshot,
   captainEarlierConversations,
 } from "./captain.ts";
 import { CaptainPeerMessage } from "./captainPeer.ts";
 
 const decodeCaptain = Schema.decodeUnknownSync(Captain);
+const decodeCaptainCreateInput = Schema.decodeUnknownSync(CaptainCreateInput);
+const decodeCaptainUpdateInput = Schema.decodeUnknownSync(CaptainUpdateInput);
 const decodeContinuity = Schema.decodeUnknownSync(CaptainContinuityResult);
 const decodeReset = Schema.decodeUnknownSync(CaptainResetInput);
 const decodeCurrentSnapshot = Schema.decodeUnknownSync(CaptainSnapshot);
@@ -90,6 +94,31 @@ const olderServerCaptain = {
   updatedAt: "2026-11-24T12:00:00.000Z",
   archivedAt: null,
 };
+
+it("accepts the removed inline-edit flag from older clients and keeps it inert", () => {
+  const create = decodeCaptainCreateInput({
+    captainId: "maria",
+    name: "Maria",
+    role: "Coordinator",
+    instructions: "",
+    avatar: { preset: "compass", color: "violet" },
+    scopedProjectIds: [],
+    reportPolicy: "react",
+    coordinatorOnly: true,
+    inlineEditsEnabled: false,
+    modelSelection: { instanceId: "codex", model: "gpt-5" },
+    runtimeMode: "approval-required",
+    interactionMode: "default",
+  });
+  const update = decodeCaptainUpdateInput({
+    captainId: "maria",
+    inlineEditsEnabled: false,
+  });
+  const captain = decodeCaptain({ ...olderServerCaptain, inlineEditsEnabled: false });
+  expect(create).not.toHaveProperty("inlineEditsEnabled");
+  expect(update).not.toHaveProperty("inlineEditsEnabled");
+  expect(captain).not.toHaveProperty("inlineEditsEnabled");
+});
 
 describe("Captain", () => {
   it("decodes a Captain from a server before Chorus as a non-coordinating Duet", () => {
