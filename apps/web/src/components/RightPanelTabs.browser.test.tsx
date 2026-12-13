@@ -384,6 +384,21 @@ describe("Duet right panel tab visibility", () => {
     expect(shouldShowDuetRightPanelTabs([captainBrief, DIFF_SURFACE])).toBe(true);
     expect(shouldShowDuetRightPanelTabs([DIFF_SURFACE, BROWSER_SURFACE])).toBe(true);
   });
+
+  it("names a Duet's lone Solo only in its drawer header, and tabs it beside others", () => {
+    const duet = ThreadId.make("captain:ye:0");
+    expect(shouldShowDuetRightPanelTabs([threadSurface("task-1")], duet)).toBe(false);
+    expect(
+      shouldShowDuetRightPanelTabs([threadSurface("task-1"), threadSurface("task-2")], duet),
+    ).toBe(true);
+    expect(shouldShowDuetRightPanelTabs([captainBrief, threadSurface("task-1")], duet)).toBe(true);
+    expect(shouldShowDuetRightPanelTabs([DIFF_SURFACE], duet)).toBe(true);
+    // Outside a Duet, a thread surface has no drawer header to name it.
+    expect(shouldShowDuetRightPanelTabs([threadSurface("task-1")], ThreadId.make("plain"))).toBe(
+      true,
+    );
+    expect(shouldShowDuetRightPanelTabs([threadSurface("task-1")])).toBe(true);
+  });
 });
 
 describe("right panel thumb buttons", () => {

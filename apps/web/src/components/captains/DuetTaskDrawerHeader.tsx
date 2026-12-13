@@ -5,9 +5,10 @@ import type { ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT, T } from "gt-react";
 import { ChevronLeftIcon, EllipsisVerticalIcon, GitBranchIcon, XIcon } from "lucide-react";
-import type { ReactNode, Ref } from "react";
+import type { PointerEvent, ReactNode, Ref } from "react";
 
 import { isElectron } from "../../env";
+import { beginLayoutTabDrag } from "../../layout/layoutDrag";
 import { useLayoutPane } from "../../layout/layoutPaneContext";
 import { cn } from "../../lib/utils";
 import { useQuietThreadShell } from "../../state/entities";
@@ -45,10 +46,14 @@ function SoloIdentity({
   shell,
   title,
   channel,
+  named,
+  onPointerDown,
 }: {
   shell: EnvironmentThreadShell;
   title: string;
   channel: ReactNode;
+  named: boolean;
+  onPointerDown: ((event: PointerEvent) => void) | undefined;
 }) {
   const solo = useSoloIdentity(shell);
   const fullMeta = [solo.statusLabel, solo.provider, solo.model, shell.branch]
@@ -56,9 +61,20 @@ function SoloIdentity({
     .join(" · ");
   return (
     <>
-      <SoloMoon driver={solo.driver} state={solo.moonState} disc size={28} className="size-7" />
+      {named ? (
+        <span className="flex shrink-0 [-webkit-app-region:no-drag]" onPointerDown={onPointerDown}>
+          <SoloMoon driver={solo.driver} state={solo.moonState} disc size={28} className="size-7" />
+        </span>
+      ) : null}
       <div className="min-w-0 flex-1">
-        <h2 className="truncate text-[14px] font-medium leading-5 text-foreground">{title}</h2>
+        {named ? (
+          <h2
+            className="w-fit max-w-full truncate text-[14px] font-medium leading-5 text-foreground [-webkit-app-region:no-drag]"
+            onPointerDown={onPointerDown}
+          >
+            {title}
+          </h2>
+        ) : null}
         <SharedTooltipTrigger
           side="bottom"
           align="start"
@@ -113,8 +129,15 @@ export function DuetTaskDrawerHeader({
 }) {
   const gt = useGT();
   const navigate = useNavigate();
-  const { trailingEdge } = useLayoutPane();
+  const { tabId: layoutTabId, trailingEdge } = useLayoutPane();
   const panelTabSlots = usePanelTabSlots();
+  // With the panel tab strip shown, the active tab names the Solo; the header keeps its meta line.
+  const named = panelTabSlots?.showPanelTabs !== true;
+  // With no tab strip, the Solo's name drags its layout tab, like a chat header's title.
+  const dragTab =
+    named && layoutTabId !== null
+      ? (event: PointerEvent) => beginLayoutTabDrag(event, layoutTabId)
+      : undefined;
   const addSurfaceButton =
     panelTabSlots?.showPanelTabs === true ? null : (panelTabSlots?.addSurfaceButton ?? null);
   const childRef = scopeThreadRef(parentThreadRef.environmentId, childThreadId);
@@ -159,10 +182,20 @@ export function DuetTaskDrawerHeader({
           <ChevronLeftIcon />
         </Button>
         {shell ? (
-          <SoloIdentity shell={shell} title={title} channel={channel} />
+          <SoloIdentity
+            shell={shell}
+            title={title}
+            channel={channel}
+            named={named}
+            onPointerDown={dragTab}
+          />
         ) : (
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-[14px] font-medium leading-5 text-foreground">{title}</h2>
+            {named ? (
+              <h2 className="truncate text-[14px] font-medium leading-5 text-foreground">
+                {title}
+              </h2>
+            ) : null}
             <p className="flex text-[12px] leading-4">{channel}</p>
           </div>
         )}

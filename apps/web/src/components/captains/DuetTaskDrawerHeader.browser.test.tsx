@@ -7,6 +7,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
 import { AppAtomRegistryProvider } from "../../rpc/atomRegistry";
+import { PanelTabSlotsContext, type PanelTabSlots } from "../PanelTabBreadcrumb";
 
 const environmentId = EnvironmentId.make("environment");
 const childThreadId = ThreadId.make("solo");
@@ -30,7 +31,7 @@ vi.mock("../../state/entities", () => ({ useQuietThreadShell: () => shell }));
 
 import { DuetTaskDrawerHeader } from "./DuetTaskDrawerHeader";
 
-async function renderDrawer(width: number) {
+async function renderDrawer(width: number, slots: PanelTabSlots | null = null) {
   const onBack = vi.fn();
   const onClose = vi.fn();
   const container = document.createElement("div");
@@ -41,15 +42,17 @@ async function renderDrawer(width: number) {
         Solo card in the Duet
       </div>
       <div data-right-panel-surface-content="" className="h-80">
-        <DuetTaskDrawerHeader
-          parentThreadRef={{ environmentId, threadId: ThreadId.make("captain:ye:0") }}
-          childThreadId={childThreadId}
-          channelName="Ye"
-          onBack={onBack}
-          onClose={onClose}
-        >
-          <div data-chat-column="">Solo chat</div>
-        </DuetTaskDrawerHeader>
+        <PanelTabSlotsContext value={slots}>
+          <DuetTaskDrawerHeader
+            parentThreadRef={{ environmentId, threadId: ThreadId.make("captain:ye:0") }}
+            childThreadId={childThreadId}
+            channelName="Ye"
+            onBack={onBack}
+            onClose={onClose}
+          >
+            <div data-chat-column="">Solo chat</div>
+          </DuetTaskDrawerHeader>
+        </PanelTabSlotsContext>
       </div>
     </AppAtomRegistryProvider>,
     { container },
@@ -120,4 +123,26 @@ it("shows the full title, model and branch from the truncated meta line", async 
   await expect
     .element(page.getByText(/^Working · Codex · .+ · ksg\/duets-overview-m4-redesign$/))
     .toBeVisible();
+});
+
+it("leaves the Solo's name and moon to its tab when the panel shows tabs", async () => {
+  const slots: PanelTabSlots = {
+    breadcrumb: null,
+    actions: null,
+    registerActions: () => () => {},
+    showPanelTabs: true,
+  };
+  const { screen, onBack, onClose } = await renderDrawer(360, slots);
+  await using _ = screen;
+  const header = screen.container.querySelector<HTMLElement>("[data-duet-task-drawer-header]")!;
+  expect(header.querySelector("h2")).toBeNull();
+  expect(header.querySelector("[data-solo-moon]")).toBeNull();
+  expect(header.textContent).toContain("Working");
+  expect(header.textContent).toContain("ksg/duets-overview-m4-redesign");
+  expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
+
+  await userEvent.click(screen.getByRole("button", { name: "Back to the Duet" }));
+  expect(onBack).toHaveBeenCalledOnce();
+  await userEvent.click(screen.getByRole("button", { name: "Close panel" }));
+  expect(onClose).toHaveBeenCalledOnce();
 });

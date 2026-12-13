@@ -879,8 +879,17 @@ const PANE_BODY_SURFACE_CLASS: Partial<Record<RightPanelSurface["kind"], string>
   terminal: "bg-(--terminal-background)",
 };
 
-export function shouldShowDuetRightPanelTabs(surfaces: readonly RightPanelSurface[]): boolean {
-  return surfaces.some((surface) => surface.kind !== "captain-brief");
+export function shouldShowDuetRightPanelTabs(
+  surfaces: readonly RightPanelSurface[],
+  ownerThreadId?: ThreadId,
+): boolean {
+  // A Duet's lone Solo is named by its drawer header (DuetTaskDrawerHeader), so a tab would repeat it.
+  const loneSolo =
+    surfaces.length === 1 &&
+    surfaces[0]?.kind === "thread" &&
+    ownerThreadId !== undefined &&
+    isCaptainThreadId(ownerThreadId);
+  return !loneSolo && surfaces.some((surface) => surface.kind !== "captain-brief");
 }
 
 export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
@@ -919,7 +928,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const notched = props.mode === "embedded" || props.pane === true;
   const hasSiblingLayoutTabs = siblingTabs.before.length > 0 || siblingTabs.after.length > 0;
   const showPanelTabs =
-    !isDuetShell || hasSiblingLayoutTabs || shouldShowDuetRightPanelTabs(props.surfaces);
+    !isDuetShell ||
+    hasSiblingLayoutTabs ||
+    shouldShowDuetRightPanelTabs(props.surfaces, props.ownerThreadId);
   const duetTasksDrawer =
     isDuetShell &&
     !hasSiblingLayoutTabs &&
