@@ -85,21 +85,22 @@ it("stays out of touch and accessibility, veiling the thread in the screen colou
   expect(html).toContain('"backgroundColor":"rgba(7, 7, 26, 0.88)"');
 });
 
-it("veils the daylight thread and a frostier sidebar in one blue-white sky", () => {
+it("veils the daylight thread in desktop's cream and the sidebar in its thinning sage", () => {
   theme.appearance = "light";
   const thread = markup(<FablesSky layer="thread" />);
-  expect(thread).toContain('"backgroundColor":"rgba(242, 247, 253, 0.85)"');
+  expect(thread).toContain('"backgroundColor":"#f5f2e8"');
+  expect(thread).toContain('"backgroundColor":"rgba(245, 242, 232, 0.74)"');
   expect(thread).not.toContain("<radial-gradient>");
-  expect(markup(<FablesSky layer="sidebar" />)).toContain(
-    '"backgroundColor":"rgba(242, 247, 253, 0.9)"',
-  );
+  const sidebar = markup(<FablesSky layer="sidebar" />);
+  expect(sidebar).toContain('data-color="#dbe5e1" data-o="0.85"');
+  expect(sidebar).toContain('data-color="#dbe5e1" data-o="0.8"');
 });
 
 it("deepens the daylight veil when boosted", () => {
   theme.appearance = "light";
   theme.boosted = true;
   const html = markup(<FablesSky layer="thread" />);
-  expect(html).toContain('"backgroundColor":"rgba(242, 247, 253, 0.97)"');
+  expect(html).toContain('"backgroundColor":"rgba(245, 242, 232, 0.97)"');
 });
 
 it("draws the approved user-bubble gradients without touching accessibility or input", () => {
@@ -110,19 +111,27 @@ it("draws the approved user-bubble gradients without touching accessibility or i
   const lightHtml = markup(<FablesUserBubbleGradientOverlay gradient={light!} />);
   expect(lightHtml).toContain('data-pointer-events="none"');
   expect(lightHtml).toContain('data-hidden="true/no-hide-descendants"');
-  expect(lightHtml).toContain('data-color="#d8e5f7" data-o="1"');
-  expect(lightHtml).toContain('data-color="#e8f0fb" data-o="1"');
+  expect(lightHtml).toContain('data-color="#dbe6e1" data-o="1"');
+  expect(lightHtml).toContain('data-color="#efebdd" data-o="1"');
   const darkHtml = markup(<FablesUserBubbleGradientOverlay gradient={dark!} />);
   expect(darkHtml).toContain('data-color="#887bec" data-o="0.25098039215686274"');
   expect(darkHtml).toContain('data-color="#7187fa" data-o="0.047058823529411764"');
 });
 
-it("bares a new chat's sky below a veiled band behind the header", () => {
-  theme.appearance = "light";
+it("bares a new chat's night sky below a veiled band behind the header", () => {
   const html = markup(<FablesSky layer="hero" topInset={100} />);
   expect(html).toContain('"height":148');
-  expect(html).toContain('"backgroundColor":"rgba(242, 247, 253, 0.83)"');
-  expect(html).not.toContain("rgba(242, 247, 253, 0.85)");
+  expect(html).toContain('"backgroundColor":"rgba(7, 7, 26, 0.78)"');
+  expect(html).not.toContain(
+    JSON.stringify([absoluteFill, { backgroundColor: "rgba(7, 7, 26, 0.78)" }]),
+  );
+});
+
+it("keeps a new chat's daylight under the thread's full cream veil, as on desktop", () => {
+  theme.appearance = "light";
+  const veil = JSON.stringify([absoluteFill, { backgroundColor: "rgba(245, 242, 232, 0.74)" }]);
+  expect(markup(<FablesSky layer="hero" topInset={100} />)).toContain(veil);
+  expect(markup(<FablesHeroVeil />)).toBe("");
 });
 
 it("veils the greeting only under Fables", () => {

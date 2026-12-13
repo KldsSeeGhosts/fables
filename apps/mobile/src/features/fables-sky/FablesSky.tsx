@@ -21,6 +21,7 @@ import { flattenThemeColor, themeColorWithAlpha } from "../../lib/mobileTheme";
 import { useDuetTokens } from "../captains/useDuetTokens";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import {
+  FABLES_DAY_SIDEBAR_VEIL,
   FABLES_SKY_INK,
   FABLES_SKY_THEME_ID,
   FABLES_USER_BUBBLE_RADIUS,
@@ -38,10 +39,10 @@ import {
 function skyArt(appearance: "light" | "dark") {
   return appearance === "dark"
     ? require("../../../assets/fables-sky/sky-dark.png")
-    : require("../../../assets/fables-sky/sky-light.jpg");
+    : require("../../../assets/fables-sky/sky-light.png");
 }
 
-/** The night grid's strength, as web's `--fables-sky-gap` shade. */
+/** The grid's strength, as web's `--fables-sky-gap` shade. */
 const GRID_OPACITY = 0.55;
 
 /** How far the hero's veil and the header's band fade out into the bare sky. */
@@ -170,9 +171,8 @@ export function useFablesSkyBoosted(enabled = true): boolean {
 
 /**
  * Fables' sky pinned to the window's bottom-right, so a sidebar and a chat column beside it read
- * as one sky, under the layer's veil. At night a grid in the sky's ink turns the halftone's dots
- * into LEDs; the daylight clouds are sampled smoothly, as on web. Everything here is static, so
- * a scroll above it never repaints it.
+ * as one sky, under the layer's veil. A grid in the sky's ink turns the halftone's dots into
+ * LEDs, as on web. Everything here is static, so a scroll above it never repaints it.
  */
 export function FablesSky(props: {
   readonly layer: FablesSkyLayer;
@@ -225,43 +225,43 @@ export function FablesSky(props: {
               height: geometry.height,
             }}
           />
-          {themeAppearance === "dark" ? (
-            <Svg style={StyleSheet.absoluteFill}>
-              <Defs>
-                <Pattern
-                  id={patternId}
-                  patternUnits="userSpaceOnUse"
-                  x={left}
-                  y={top}
-                  width={geometry.dot}
+          <Svg style={StyleSheet.absoluteFill}>
+            <Defs>
+              <Pattern
+                id={patternId}
+                patternUnits="userSpaceOnUse"
+                x={left}
+                y={top}
+                width={geometry.dot}
+                height={geometry.dot}
+              >
+                <Rect
+                  width={geometry.line}
                   height={geometry.dot}
-                >
-                  <Rect
-                    width={geometry.line}
-                    height={geometry.dot}
-                    fill={ink}
-                    fillOpacity={GRID_OPACITY}
-                  />
-                  <Rect
-                    x={geometry.line}
-                    y={geometry.dot - geometry.line}
-                    width={geometry.dot - geometry.line}
-                    height={geometry.line}
-                    fill={ink}
-                    fillOpacity={GRID_OPACITY}
-                  />
-                </Pattern>
-              </Defs>
-              <Rect width="100%" height="100%" fill={`url(#${patternId})`} />
-            </Svg>
-          ) : null}
+                  fill={ink}
+                  fillOpacity={GRID_OPACITY}
+                />
+                <Rect
+                  x={geometry.line}
+                  y={geometry.dot - geometry.line}
+                  width={geometry.dot - geometry.line}
+                  height={geometry.line}
+                  fill={ink}
+                  fillOpacity={GRID_OPACITY}
+                />
+              </Pattern>
+            </Defs>
+            <Rect width="100%" height="100%" fill={`url(#${patternId})`} />
+          </Svg>
         </>
       )}
-      {props.layer === "hero" && !boosted ? (
+      {props.layer === "hero" && themeAppearance === "dark" && !boosted ? (
         <View style={{ height: (props.topInset ?? 0) + FADE }}>
           <View style={{ flex: 1, backgroundColor: veil }} />
           <VeilFade color={surface} opacity={veilOpacity} height={FADE} direction="out" />
         </View>
+      ) : props.layer === "sidebar" && themeAppearance === "light" && !boosted ? (
+        <DaySidebarVeil color={surface} />
       ) : (
         <View style={[StyleSheet.absoluteFill, { backgroundColor: veil }]} />
       )}
@@ -270,14 +270,14 @@ export function FablesSky(props: {
 }
 
 /**
- * At standard contrast, this band holds the greeting and its controls at 4.5:1.
- * Render it first inside the hero.
+ * At standard contrast, this band holds the night greeting and its controls at 4.5:1. By day the
+ * hero keeps the thread's full veil, as on web. Render it first inside the hero.
  */
 export function FablesHeroVeil() {
   const { themeAppearance, themeId, themeVariables } = useAppearancePreferences();
   const window = useWindowDimensions();
   const boosted = useFablesSkyBoosted();
-  if (themeId !== FABLES_SKY_THEME_ID || boosted) return null;
+  if (themeId !== FABLES_SKY_THEME_ID || themeAppearance === "light" || boosted) return null;
   const surface = themeVariables["--color-screen"];
   const opacity = fablesSkyVeil("hero", themeAppearance, false);
   const veil = themeColorWithAlpha(surface, opacity);
@@ -315,6 +315,28 @@ function VeilFade(props: {
         <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
           <Stop offset="0" stopColor={props.color} stopOpacity={from} />
           <Stop offset="1" stopColor={props.color} stopOpacity={to} />
+        </LinearGradient>
+      </Defs>
+      <Rect width="100%" height="100%" fill={`url(#${id})`} />
+    </Svg>
+  );
+}
+
+/** Daylight's sage sidebar veil, thinning down the pane as web's `--fables-day-pane-veil`. */
+function DaySidebarVeil(props: { readonly color: string }) {
+  const id = `fables-day-sidebar-${useId().replace(/[^A-Za-z0-9_-]/g, "-")}`;
+  return (
+    <Svg style={StyleSheet.absoluteFill}>
+      <Defs>
+        <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          {FABLES_DAY_SIDEBAR_VEIL.map((stop) => (
+            <Stop
+              key={stop.offset}
+              offset={stop.offset}
+              stopColor={props.color}
+              stopOpacity={stop.opacity}
+            />
+          ))}
         </LinearGradient>
       </Defs>
       <Rect width="100%" height="100%" fill={`url(#${id})`} />

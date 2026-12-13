@@ -69,7 +69,7 @@ vi.mock("gt-react-native", () => ({
 }));
 
 import { HTML_RENDER_CONTRAST_SCRIPT } from "../../lib/htmlRenderWebViewScripts";
-import { getMobileThemeVariables } from "../../lib/mobileTheme";
+import { getMobileThemeColors, getMobileThemeVariables } from "../../lib/mobileTheme";
 import { HtmlRenderWebView, ThreadHtmlRender } from "./HtmlRenderWebView";
 
 it("opens a render's issue link the way the thread's own links open", async () => {
@@ -142,7 +142,7 @@ it.each(["light", "dark"] as const)(
         "--background": "transparent",
         "--t3-canvas": palette["--color-screen"],
         "--foreground": palette["--color-foreground"],
-        "--chart-1": palette["--color-primary"],
+        "--chart-1": getMobileThemeColors("ksg-salon", appearance).accent,
       },
     });
     expect(harness.injectedJavaScript).toContain("t3-html-render-layout");

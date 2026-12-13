@@ -438,13 +438,13 @@ it.each([1440, 1024])(
     expect(green - red, "sidebar is blue-green").toBeGreaterThan(5);
     expect(blue - red, "sidebar is blue-green").toBeGreaterThan(0);
 
-    // The cream cloud bank shows through along the panes' lower edges.
+    // The cream cloud banks show through the panes' lower half, warmer than the sky above.
     for (const pane of [sidebar, details]) {
       const warmth = (channels: readonly RgbChannels[]) => -averageBlueShift(channels);
       expect(
-        warmth(band(pane, 0.9, 0.99)),
-        `${pane === sidebar ? "sidebar" : "Details"} clouds at the lower edge`,
-      ).toBeGreaterThan(warmth(band(pane, 0.3, 0.6)) + 6);
+        warmth(band(pane, 0.5, 0.99)),
+        `${pane === sidebar ? "sidebar" : "Details"} clouds in the lower half`,
+      ).toBeGreaterThan(warmth(band(pane, 0.2, 0.29)) + 6);
     }
 
     for (const ink of inks) {
@@ -550,7 +550,7 @@ it.each([
   const narrow = await captureSkyColumn(null);
   const wide = await captureSkyColumn("wide");
   const full = await captureSkyColumn("full");
-  expect(getComputedStyle(header).imageRendering).toBe("auto");
+  expect(getComputedStyle(header).imageRendering).toBe("pixelated");
   expect(getComputedStyle(header).backgroundImage).toContain("sky-light");
   header.style.display = "none";
   const headless = await captureSkyColumn(null);
@@ -769,6 +769,39 @@ it.each([
   expect((artWidth * 9) / 16).toBeGreaterThanOrEqual(height);
   expect(style.imageRendering).toBe("pixelated");
   expect(style.backgroundPosition.split(",").at(-1)!.trim()).toBe("100% 100%");
+});
+
+// Daylight shares the night halftone's grid: whole pixels per dot, centred on a whole pixel
+// so its gaps land between dots and its cloud banks stay balanced.
+it.each([
+  [1280, 800],
+  [1920, 1080],
+  [2560, 1440],
+])("keeps the daylight halftone on whole pixels per dot at %ix%i", async (width, height) => {
+  using _theme = themeSwitch();
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(width, height);
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+  };
+  document.documentElement.classList.remove("dark");
+  applyThemePalette("ksg-salon", "light");
+  await using screen = await render(<AssistantProbe />);
+  void screen;
+  const style = getComputedStyle(document.querySelector<HTMLElement>("[data-chat-column]")!);
+  const sizes = style.backgroundSize.split(",").map((size) => size.trim());
+  const [dotWidth, dotHeight] = sizes[1]!.split(" ").map(parseFloat);
+  const artWidth = parseFloat(sizes[3]!);
+  expect(style.backgroundImage).toContain("sky-light.webp");
+  expect(Number.isInteger(dotWidth), `${width}px dot ${sizes[1]}`).toBe(true);
+  expect(dotHeight).toBe(dotWidth);
+  expect(artWidth).toBe(dotWidth! * 960);
+  expect(style.imageRendering).toBe("pixelated");
+  const positions = style.backgroundPosition.split(",").map((position) => position.trim());
+  const left = parseFloat(positions.at(-1)!);
+  expect(Number.isInteger(left)).toBe(true);
+  expect(Math.abs(left - (width - artWidth) / 2)).toBeLessThanOrEqual(1);
+  expect(new Set(positions.slice(1)).size).toBe(1);
 });
 
 it("paints one continuous night sky across the column with the limb in view", async () => {

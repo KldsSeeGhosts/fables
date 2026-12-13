@@ -82,14 +82,18 @@ html:root[data-theme-id="ksg-salon"] {
     --app-theme-sidebar-border: #c4d1cc !important;
   }
 
-  /* The Fables sky (assets/fables-sky/NOTICE.md). One image is pinned to the
-     window so the sidebar and chat read as one sky; a 1px grid in the sky's ink splits
-     its scaled pixels into LED dots. Veils are the share of the surface colour laid over
-     it: deep enough that text holds 4.5:1 over the aurora's brightest band. */
+  /* The Fables sky (assets/fables-sky/NOTICE.md). Both appearances are one pixel per halftone
+     dot, scaled with nearest-neighbour sampling to whole pixels per dot (2px up to a 1920px
+     window) and pinned to the window so the sidebar and chat read as one sky. Gaps in the
+     sky's ink are drawn over it here; half a pixel lands on one device pixel on Retina
+     screens. Veils are the share of the surface colour laid over it: deep enough that text
+     holds 4.5:1 over the art's darkest and brightest dots. */
   --fables-sky-art: url("../assets/fables-sky/sky-light.webp");
   --fables-sky-ink: #f5f2e8;
-  --fables-sky-width: max(1920px, 100vw, 100dvh * 16 / 9);
-  --fables-sky-dot: calc(var(--fables-sky-width) / 480);
+  --fables-sky-width: round(up, max(1920px, 100vw, 100dvh * 16 / 9), 960px);
+  --fables-sky-dot: calc(var(--fables-sky-width) / 960);
+  --fables-sky-gap: max(0.5px, round(down, var(--fables-sky-dot) * 0.25, 0.5px));
+  --fables-sky-gap-shade: rgb(245 242 232 / 55%);
   --fables-sky-glow: #2b6a71;
   --fables-veil-hero: 78%;
   --fables-veil-header: 74%;
@@ -106,30 +110,21 @@ html:root[data-theme-id="ksg-salon"] {
     color-mix(in srgb, var(--fables-day-sidebar) var(--fables-veil-sidebar), transparent) 25%,
     color-mix(in srgb, var(--fables-day-sidebar) var(--fables-veil-sidebar-low), transparent) 55%
   );
+  /* Daylight's cloud banks rise at the sides and dip in the middle, so its art is centred on
+     a whole pixel; the night limb is pinned bottom-right. */
+  --fables-sky-anchor: round(down, (100vw - var(--fables-sky-width)) / 2, 1px) 100%;
   --fables-sky-image:
-    linear-gradient(90deg, var(--fables-sky-ink) 1px, transparent 0),
-    linear-gradient(0deg, var(--fables-sky-ink) 1px, transparent 0), var(--fables-sky-art);
-  --fables-sky-size:
-    auto, var(--fables-sky-dot) var(--fables-sky-dot), var(--fables-sky-dot) var(--fables-sky-dot),
+    linear-gradient(90deg, var(--fables-sky-gap-shade) var(--fables-sky-gap), transparent 0),
+    linear-gradient(0deg, var(--fables-sky-gap-shade) var(--fables-sky-gap), transparent 0),
+    var(--fables-sky-art);
+  --fables-night-sky-size:
+    var(--fables-sky-dot) var(--fables-sky-dot), var(--fables-sky-dot) var(--fables-sky-dot),
     var(--fables-sky-width) auto;
-  --fables-sky-position: 0 0, 100% 100%, 100% 100%, 100% 100%;
+  --fables-sky-size: auto, var(--fables-night-sky-size);
+  --fables-sky-position:
+    0 0, var(--fables-sky-anchor), var(--fables-sky-anchor), var(--fables-sky-anchor);
   --fables-sky-repeat: no-repeat, repeat, repeat, no-repeat;
   --fables-sky-attachment: scroll, fixed, fixed, fixed;
-
-  /* Daylight is Nyx's counterpart: a 16:9 halftone painting of cumulus banks under a
-     dusty teal sky. It covers the window from the bottom edge, so the banks rise at the
-     sides and dip in the middle at any window shape, and it is sampled smoothly because
-     its cells are drawn at full resolution. The chat column is one cream-veiled sky; the
-     sidebar and Details share one sage veil that thins over the cloud banks. */
-  @variant light {
-    --fables-sky-width: max(100vw, 100dvh * 16 / 9);
-    --fables-sky-image: var(--fables-sky-art);
-    --fables-sky-size: auto, var(--fables-sky-width) auto;
-    --fables-sky-position: 0 0, 50% 100%;
-    --fables-sky-repeat: no-repeat, no-repeat;
-    --fables-sky-attachment: scroll, fixed;
-    --fables-sky-rendering: auto;
-  }
 
   /* Fables at night is quiet charcoal panes over a halftone planet limb: cobalt and
      teal airglow brightening to icy blue and ending in a thin ember. The palette is
@@ -220,23 +215,11 @@ html:root[data-theme-id="ksg-salon"] {
     --duet-details-tray-stroke: #ffffff0d;
     --duet-details-card-fill: #1a1b1f;
 
-    /* The art is one pixel per halftone dot, pinned bottom-right and scaled with
-       nearest-neighbour sampling. Its width snaps to whole pixels per dot (2px up to a 1920px
-       window) so the grain stays fine and crisp, and the darker gaps are drawn over it here;
-       half a pixel lands on one device pixel on Retina screens. */
     --fables-sky-art: url("../assets/fables-sky/sky-dark.webp");
     --fables-sky-ink: #000000;
+    --fables-sky-gap-shade: rgb(0 0 0 / 55%);
     --fables-sky-glow: #8ccaf5;
-    --fables-sky-width: round(up, max(1920px, 100vw, 100dvh * 16 / 9), 960px);
-    --fables-sky-dot: calc(var(--fables-sky-width) / 960);
-    --fables-sky-gap: max(0.5px, round(down, var(--fables-sky-dot) * 0.25, 0.5px));
-    --fables-sky-image:
-      linear-gradient(90deg, rgb(0 0 0 / 55%) var(--fables-sky-gap), transparent 0),
-      linear-gradient(0deg, rgb(0 0 0 / 55%) var(--fables-sky-gap), transparent 0),
-      var(--fables-sky-art);
-    --fables-night-sky-size:
-      var(--fables-sky-dot) var(--fables-sky-dot), var(--fables-sky-dot) var(--fables-sky-dot),
-      var(--fables-sky-width) auto;
+    --fables-sky-anchor: 100% 100%;
     --fables-veil-hero: 86%;
     --fables-veil-header: 82%;
     --fables-veil-thread: 78%;
@@ -275,7 +258,7 @@ html:root[data-theme-id="ksg-salon"] {
     background-position: var(--fables-sky-position);
     background-repeat: var(--fables-sky-repeat);
     background-attachment: var(--fables-sky-attachment);
-    image-rendering: var(--fables-sky-rendering, pixelated);
+    image-rendering: pixelated;
 
     & > * {
       image-rendering: auto;
@@ -309,7 +292,7 @@ html:root[data-theme-id="ksg-salon"] {
         background-position: var(--fables-sky-position);
         background-repeat: var(--fables-sky-repeat);
         background-attachment: var(--fables-sky-attachment);
-        image-rendering: var(--fables-sky-rendering, pixelated);
+        image-rendering: pixelated;
 
         & > * {
           image-rendering: auto;
@@ -512,17 +495,18 @@ html:root[data-theme-id="ksg-salon"] {
       background-color: var(--fables-sky-ink);
       background-image:
         linear-gradient(var(--fables-day-details-band), transparent 8rem),
-        var(--fables-day-pane-veil), var(--fables-sky-art);
-      background-size:
-        auto,
-        auto,
-        var(--fables-sky-width) auto;
+        var(--fables-day-pane-veil), var(--fables-sky-image);
+      background-size: auto, var(--fables-sky-size);
       background-position:
         0 0,
-        0 0,
-        50% 100%;
-      background-repeat: no-repeat;
-      background-attachment: scroll, scroll, fixed;
+        var(--fables-sky-position);
+      background-repeat: no-repeat, var(--fables-sky-repeat);
+      background-attachment: scroll, var(--fables-sky-attachment);
+      image-rendering: pixelated;
+
+      & > * {
+        image-rendering: auto;
+      }
     }
 
     /* At night Details matches the sidebar's restrained charcoal veil over the same pinned limb. */
@@ -669,7 +653,7 @@ html:root[data-theme-id="ksg-salon"][data-app-shell="duet"] [data-chat-column] [
   background-position: var(--fables-sky-position);
   background-repeat: var(--fables-sky-repeat);
   background-attachment: var(--fables-sky-attachment);
-  image-rendering: var(--fables-sky-rendering, pixelated);
+  image-rendering: pixelated;
 
   & > * {
     image-rendering: auto;
