@@ -3,10 +3,13 @@
 `sky-dark.webp` is original artwork for Fables' dark appearance, rendered offline
 by a procedural script and not traced from any image. A planet's limb, an arc of
 a very large circle, sweeps from the upper left to the lower right; above it a
-smooth atmosphere runs from cobalt to teal to ice blue, a thin warm ember sits on
-the limb, and below it the planet is near black. The limb ends low enough on the
-right that a phone's bottom-right crop still shows it. The picture is quantized
-to 29 colours as an ordered halftone with an 8x8 Bayer threshold whose spread
+smooth atmosphere runs from cobalt to teal to ice blue, and a thin warm ember sits
+on the limb. Below it is the planet's night side: a faintly lit ground that runs
+from petrol blue under the horizon to deep indigo, crossed by three soft sheens of
+reflected airglow that follow its curvature and crowd together toward the
+horizon, with one low moon's glint lying along the curve in the lower right. The
+limb and the glint sit far enough right that a phone's bottom-right crop shows
+both. The picture is quantized to 35 colours as an ordered halftone with an 8x8 Bayer threshold whose spread
 grows with brightness, so the dark ground keeps only a faint, even grain. Its
 look follows screenshots posted by jkelleyrtp
 (https://x.com/jkelleyrtp/status/2118843865415463348), which credit no artist, so

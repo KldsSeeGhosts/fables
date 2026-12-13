@@ -735,7 +735,7 @@ it.each([
   const artWidth = parseFloat(sizes[3]!);
   expect(Number.isInteger(dotWidth), `${width}px dot ${sizes[1]}`).toBe(true);
   expect(dotHeight).toBe(dotWidth);
-  expect(artWidth).toBe(dotWidth! * 384);
+  expect(artWidth).toBe(dotWidth! * 960);
   expect(artWidth).toBeGreaterThanOrEqual(width);
   expect((artWidth * 9) / 16).toBeGreaterThanOrEqual(height);
   expect(style.imageRendering).toBe("pixelated");
