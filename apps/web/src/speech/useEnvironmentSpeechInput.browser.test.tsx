@@ -19,7 +19,7 @@ import { act, render, stubGlobal } from "../../test/render";
 import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
 import { VoiceInputSetup } from "../components/chat/VoiceInputSetup";
 import type { createBrowserVoiceInputPlatform } from "./browserVoiceInput";
-import { useEnvironmentSpeechInput } from "./useEnvironmentSpeechInput";
+import { useEnvironmentSpeechInput, useSpeechUnavailableReason } from "./useEnvironmentSpeechInput";
 import {
   chooseAudioDestination,
   chooseTranscriptCleanup,
@@ -30,6 +30,7 @@ import { writeBrowserClientSettings } from "../clientPersistenceStorage";
 
 const mocks = vi.hoisted(() => ({
   voice: undefined as unknown as ReturnType<typeof useEnvironmentSpeechInput>,
+  unavailableReason: undefined as unknown,
   settings: {} as Record<string, unknown>,
   connected: new Set<string>(),
   voiceCapable: new Set<string>(),
@@ -277,12 +278,14 @@ function Probe(props: {
   readonly showWizard?: boolean;
   readonly ownerKey?: string;
   readonly persistent?: boolean;
+  readonly offerSetup?: boolean;
 }) {
   const value = useEnvironmentSpeechInput({
     environmentId: THREAD_ENV as EnvironmentId,
     projectId: props.projectId as ProjectId | undefined,
     projectName: props.projectName,
     cleanup: props.cleanup,
+    offerSetup: props.offerSetup,
     ownerKey: props.ownerKey ?? "draft",
     persistentDraft: props.persistent
       ? {
@@ -299,8 +302,10 @@ function Probe(props: {
     }),
     commitDraft: mocks.committed,
   });
+  const unavailableReason = useSpeechUnavailableReason(value);
   useLayoutEffect(() => {
     mocks.voice = value;
+    mocks.unavailableReason = unavailableReason;
   });
   return props.showWizard ? (
     <VoiceInputSetup
@@ -343,6 +348,25 @@ it.each([["nothing is configured", {}]])(
     expect(localStorage.getItem("t3code:voice-audio-grant:v1")).toBeNull();
   },
 );
+
+it("hides the composer mic until a voice destination is chosen", async () => {
+  setup();
+  await using screen = await render(<Probe offerSetup={false} />);
+  expect(mocks.voice.available).toBe(false);
+  expect(mocks.unavailableReason).toBeNull();
+  await act(() => mocks.voice.start());
+  expect(screen.router?.state.location.pathname).not.toBe("/settings/voice");
+  expectNoAudioSent();
+
+  setDestination("env-a");
+  await screen.rerender(<Probe offerSetup={false} />);
+  await vi.waitFor(() => expect(mocks.voice.available).toBe(true));
+
+  setDestination(null);
+  await screen.rerender(<Probe offerSetup={false} />);
+  expect(mocks.voice.available).toBe(false);
+  expect(mocks.unavailableReason).toBeNull();
+});
 
 it.each([true])(
   "sends audio with silence filtering %s only to the chosen environment",

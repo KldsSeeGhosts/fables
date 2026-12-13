@@ -8,7 +8,13 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import type { ContextMenuSource, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
-import { memo, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import {
+  memo,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
 import { useGT } from "gt-react";
 import { FolderIcon } from "lucide-react";
 
@@ -374,6 +380,15 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
     // Middle-clicking an <a> skips onClick and would open href as a broken app route.
     if (event.button === 1) event.preventDefault();
   };
+  const handleLayoutDragPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
+    if (!layoutDragThreadRef || !panelPath) return;
+    beginLayoutContentDrag(event, {
+      kind: "surface",
+      threadRef: layoutDragThreadRef,
+      surface: fileSurface(panelPath, line ?? null, 0),
+      resolve: async () => fileSurface(await resolvePanelPath(panelPath), line ?? null, 0),
+    });
+  };
 
   const tooltipContent = (
     <WorkspaceEntryTooltip path={iconPath} label={targetPath} environmentId={environmentId} />
@@ -395,15 +410,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       onClick={handlePrimaryClick}
       onAuxClick={preventMiddleClick}
       onContextMenu={handleContextMenu}
-      onPointerDown={(event) => {
-        if (!layoutDragThreadRef || !panelPath) return;
-        beginLayoutContentDrag(event, {
-          kind: "surface",
-          threadRef: layoutDragThreadRef,
-          surface: fileSurface(panelPath, line ?? null, 0),
-          resolve: async () => fileSurface(await resolvePanelPath(panelPath), line ?? null, 0),
-        });
-      }}
+      onPointerDown={handleLayoutDragPointerDown}
       onKeyDown={openContextMenuFromKeyboard}
     >
       <FileTagChipContent
@@ -449,6 +456,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       // Draggable links stop Chromium's triple-click line selection unless text stays selectable.
       <a
         {...nativeDrag}
+        {...(layoutDragThreadRef ? { draggable: false } : {})}
         href={href}
         className="select-text"
         aria-haspopup={hasPrimaryAction ? undefined : "menu"}
@@ -456,6 +464,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
         onClick={hasPrimaryAction ? handlePrimaryClick : handleContextMenu}
         onAuxClick={preventMiddleClick}
         onContextMenu={handleContextMenu}
+        onPointerDown={handleLayoutDragPointerDown}
         onKeyDown={openContextMenuFromKeyboard}
       >
         <MarkdownLinkContext value>{children}</MarkdownLinkContext>

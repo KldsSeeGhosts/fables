@@ -348,7 +348,7 @@ const layoutRefusedDetail = (refusal: string) =>
  * The bindings whose path is `worktreePath` or inside it, as written or once both sides are
  * resolved: a thread can store the worktree through a symbolic link.
  */
-export const findWorktreeThreadIds = Effect.fn("TaskFolders.findWorktreeThreadIds")(function* (
+const findWorktreeThreadIds = Effect.fn("TaskFolders.findWorktreeThreadIds")(function* (
   bindings: ReadonlyArray<{ readonly threadId: ThreadId; readonly worktreePath: string }>,
   worktreePath: string,
 ) {
@@ -445,7 +445,13 @@ const make = Effect.gen(function* () {
 
   const exists = (target: string) =>
     fileSystem.exists(target).pipe(Effect.orElseSucceed(() => false));
-  const isRepository = (folder: string) => exists(path.join(folder, ".git"));
+  // Git needs a gitfile or a `.git` directory with HEAD; tools can leave just `.git/info/exclude`.
+  const isRepository = Effect.fnUntraced(function* (folder: string) {
+    const entry = path.join(folder, ".git");
+    const info = yield* fileSystem.stat(entry).pipe(Effect.option);
+    if (Option.isNone(info)) return false;
+    return info.value.type !== "Directory" || (yield* exists(path.join(entry, "HEAD")));
+  });
   const occupied = Effect.fnUntraced(function* (target: string) {
     if (!(yield* exists(target))) return false;
     const isDirectory = (yield* fileSystem.stat(target).pipe(Effect.option)).pipe(

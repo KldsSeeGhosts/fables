@@ -1,11 +1,12 @@
 import { useLocale, useMessages } from "gt-react-native";
 import { useMemo, useState } from "react";
-import type { MessageId, RunId } from "@t3tools/contracts";
+import type { EnvironmentId, MessageId, RunId } from "@t3tools/contracts";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 
 import {
   createThreadFeedCache,
   deriveThreadFeedPresentation,
+  type ThreadFeedDisplay,
   type ThreadFeedEntry,
   type ThreadFeedLatestRun,
 } from "@t3tools/client-runtime/work-log/thread-feed";
@@ -25,6 +26,9 @@ export function useThreadFeedPresentation(
   expandedWorkGroups: Readonly<Record<string, boolean>>,
   revealedMessageId: MessageId | null,
   childNoun?: "subagent" | "solo",
+  hasSubagents?: boolean,
+  environmentId?: EnvironmentId,
+  childThreadInputs?: ThreadFeedDisplay["childThreadInputs"],
 ) {
   const [feedCache] = useState(createThreadFeedCache);
   const messages = useMessages();
@@ -40,11 +44,21 @@ export function useThreadFeedPresentation(
   );
   const display = useMemo(
     () => ({
+      ...(hasSubagents !== undefined ? { hasSubagents } : {}),
+      ...(environmentId !== undefined ? { environmentId } : {}),
+      ...(childThreadInputs !== undefined ? { childThreadInputs } : {}),
       toolCallVisibility: toolCallVisibility ?? "showAll",
       revealedMessageId,
       ...(childNoun !== undefined ? { childNoun } : {}),
     }),
-    [toolCallVisibility, revealedMessageId, childNoun],
+    [
+      hasSubagents,
+      environmentId,
+      childThreadInputs,
+      toolCallVisibility,
+      revealedMessageId,
+      childNoun,
+    ],
   );
   return useMemo(
     () =>

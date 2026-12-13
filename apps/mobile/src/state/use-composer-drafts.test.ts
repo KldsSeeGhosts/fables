@@ -159,7 +159,7 @@ vi.mock("../lib/composerImages", async (importOriginal) => ({
   removePersistedComposerAttachmentFile: composerAttachmentCleanupMocks.remove,
 }));
 
-vi.mock("../lib/uuid", () => ({ uuidv4: () => "uuid", randomHex: () => "0000" }));
+vi.mock("../lib/uuid", () => ({ uuidv4: () => "uuid" }));
 vi.mock("./assets", () => ({ assetEnvironment: {} }));
 vi.mock("./attachments", () => ({ attachmentEnvironment: {} }));
 vi.mock("./session", () => ({ environmentSession: {} }));
@@ -294,7 +294,9 @@ it.each(["picker open", "reading image"] as const)(
     }
     resolveQuestionImagePreparations(questionKey, threadKey);
     selection.resolve(screenshot);
-    bytes.resolve("YWJj");
+    bytes.resolve(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+    );
     await picking;
 
     expect(getComposerDraftSnapshot(questionKey).attachments).toEqual([]);

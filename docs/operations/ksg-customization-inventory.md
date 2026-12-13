@@ -47,7 +47,8 @@ git grep -n 'fleetChorus' -- packages/contracts/src/rpc.ts apps/web/src/componen
 git grep -n 'export function CaptainEarlierConversations' -- apps/web/src/components/captains/CaptainEarlierConversations.tsx
 git grep -n 'export function DuetHeaderTitle' -- apps/web/src/components/chat/DuetHeaderTitle.tsx
 git grep -n 'resolveThreadToolCallVisibility' -- apps/web/src/components/chat/MessagesTimeline.tsx packages/client-runtime/src/toolCallVisibility.ts
-git grep -n 'openDuetProfile' -- apps/web/src/components/chat/useRightPanelActions.ts
+git grep -n 'isCaptainThreadId(activeThreadRef.threadId)' -- apps/web/src/components/chat/useRightPanelActions.ts
+git grep -n 'openThreadDetails(activeThreadRef)' -- apps/web/src/components/chat/useRightPanelActions.ts
 git grep -n 'data-app-shell="duet"' -- apps/web/index.html
 git grep -n 'duetName={duetComposer' -- apps/web/src/components/ChatView.tsx
 git grep -n 'data-composer-duet={duetDesktop' -- apps/web/src/components/chat/ChatComposer.tsx
@@ -70,6 +71,21 @@ git grep -n '<DuetProfilePortrait' -- apps/mobile/src/features/threads/DuetConve
 git grep -n 'duetShellEnabled' -- apps/mobile/src/features/captains/duetShell.ts
 git grep -n 'duetToolCallVisibility' -- apps/mobile/src/persistence/mobile-preferences.ts packages/contracts/src/settings.ts
 git grep -n 'duetLayout' -- apps/mobile/src/features/threads/ThreadDetailScreen.tsx
+```
+
+## Voice input presentation
+
+Owners: `apps/web/src/speech/useEnvironmentSpeechInput.ts`, `apps/web/src/speech/useTextFieldSpeech.tsx`, `apps/web/src/components/chat/ComposerSpeechButton.tsx`, and the speech integration in `apps/web/src/components/chat/ChatComposer.tsx`.
+
+Must survive: the shared in-place microphone, stop control, level meter, first-use download beside the mic, and the dimmed unavailable state with a specific reason when a configured destination cannot record. Turning dictation off, or having no destination to use, removes the idle composer mic and blocks setup or recording starts instead.
+
+Checks:
+
+```sh
+git grep -n 'useSpeechUnavailableReason' -- apps/web/src/speech/useEnvironmentSpeechInput.ts apps/web/src/components/chat/ChatComposer.tsx apps/web/src/speech/useTextFieldSpeech.tsx
+git grep -n 'COMPOSER_PILL_SLOT_BUTTON_UNAVAILABLE_CLASS_NAME' -- apps/web/src/components/chat/ComposerPrimaryActions.tsx apps/web/src/components/chat/ComposerSpeechButton.tsx
+git grep -n 'offerSetup: false' -- apps/web/src/components/chat/ChatComposer.tsx apps/web/src/components/preview/PreviewAnnotationSpeech.tsx apps/web/src/speech/useTextFieldSpeech.tsx
+git grep -n 'if (!grant) return null' -- apps/web/src/speech/useEnvironmentSpeechInput.ts
 ```
 
 ## Workspace shell, sidebar, and pane layout

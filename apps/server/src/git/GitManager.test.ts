@@ -55,12 +55,18 @@ import {
   fromRunner,
   decodeJsonReply,
 } from "@t3tools/provider-core/server/textGenerationOperations";
+import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProjectConfig from "../vcs/VcsProjectConfig.ts";
 import * as GitWorkflowService from "./GitWorkflowService.ts";
 import { withCheckoutMutationGuard } from "./sharedCheckoutGuard.ts";
+import {
+  withGitCheckoutLease,
+  withWorkspaceLease,
+  withTurnStartLease,
+} from "../workspace/workspaceLease.ts";
 import type {
   SourceControlProvider,
   SourceControlRefSelector,
@@ -2620,6 +2626,62 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       }),
   );
 
+  it.effect(
+    "allows worktree turn startup after checkout while push still excludes branch changes and cleanup",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const cwd = yield* fs.realPath(yield* makeTempDir("t3code-git-manager-"));
+        yield* initRepo(cwd);
+        yield* runGit(cwd, ["remote", "add", "origin", yield* createBareRemote()]);
+        yield* fs.writeFileString(NodePath.join(cwd, "feature.txt"), "feature\n");
+        const gate = {
+          matches: (args: ReadonlyArray<string>) => args.includes("push"),
+          reached: yield* Deferred.make<void>(),
+          release: yield* Deferred.make<void>(),
+        };
+        const { manager } = yield* makeManager({ gitSpawnGate: gate });
+        const workflow = yield* GitWorkflowService.make.pipe(
+          Effect.provideService(GitManager.GitManager, manager),
+          Effect.provide(VcsDriverRegistry.layer.pipe(Layer.provide(VcsProjectConfig.layer))),
+        );
+
+        const events: string[] = [];
+        const record = (name: string) => Effect.sync(() => events.push(name));
+        const action = yield* workflow
+          .runStackedAction(
+            { cwd, actionId: "publish", action: "commit_push", featureBranch: true },
+            {
+              beforeCheckout: Effect.gen(function* () {
+                yield* withTurnStartLease(cwd, record("start")).pipe(
+                  Effect.forkChild({ startImmediately: true }),
+                );
+                events.push("checkout");
+              }),
+            },
+          )
+          .pipe(Effect.forkChild);
+        yield* Deferred.await(gate.reached);
+        const checkout = yield* withGitCheckoutLease(cwd, record("switch")).pipe(
+          Effect.forkChild({ startImmediately: true }),
+        );
+        const later = yield* withTurnStartLease(cwd, record("later")).pipe(
+          Effect.forkChild({ startImmediately: true }),
+        );
+        const cleanup = yield* withWorkspaceLease(cwd, record("cleanup")).pipe(
+          Effect.forkChild({ startImmediately: true }),
+        );
+        const duringPush = [...events];
+        yield* Deferred.succeed(gate.release, undefined);
+        expect((yield* Fiber.join(action)).push.status).toBe("pushed");
+        yield* Fiber.join(checkout);
+        yield* Fiber.join(later);
+        yield* Fiber.join(cleanup);
+        expect(duringPush).toEqual(["checkout", "start"]);
+        expect(events.indexOf("switch")).toBeLessThan(events.indexOf("later"));
+      }),
+  );
+
   it.effect("pushes existing commits without committing dirty worktree changes", () =>
     Effect.gen(function* () {
       const repoDir = yield* makeTempDir("t3code-git-manager-");
@@ -3586,12 +3648,16 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
             body: "Body",
           });
 
-        // A project opened through a symlink to a subdirectory is still this repository.
-        NodeFS.mkdirSync(NodePath.join(repoDir, "packages", "app"), { recursive: true });
-        const linkedDir = NodePath.join(yield* makeTempDir("t3code-git-manager-link-"), "app");
-        NodeFS.symlinkSync(NodePath.join(repoDir, "packages", "app"), linkedDir);
+        let openCwd = repoDir;
+        if (symlinksSupported) {
+          // A project opened through a symlink to a subdirectory is still this repository.
+          NodeFS.mkdirSync(NodePath.join(repoDir, "packages", "app"), { recursive: true });
+          const linkedDir = NodePath.join(yield* makeTempDir("t3code-git-manager-link-"), "app");
+          NodeFS.symlinkSync(NodePath.join(repoDir, "packages", "app"), linkedDir);
+          openCwd = linkedDir;
+        }
         const sibling = yield* makeManager({ providerScenario: { prListSequence: [[], []] } });
-        yield* open(sibling, "feature/sibling", linkedDir);
+        yield* open(sibling, "feature/sibling", openCwd);
         expect(yield* remoteHead("feature/sibling")).toBe(
           (yield* runGit(siblingDir, ["rev-parse", "HEAD"])).stdout.trim(),
         );

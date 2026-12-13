@@ -52,7 +52,7 @@ import {
   CLAUDE_PROVIDER,
   CLAUDE_QUERY_ENDED_BEFORE_TURN_DETAIL,
 } from "./Adapters/ClaudeAdapterV2.ts";
-import { reserveTurnStart, withWorkspaceLease } from "../workspace/workspaceLease.ts";
+import { reserveTurnStart, withTurnStartLease } from "../workspace/workspaceLease.ts";
 import { hostPathsEqual } from "../workspace/workspaceIdentity.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -485,8 +485,10 @@ export const layer: Layer.Layer<
     const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
     const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
     const runtimePolicy = yield* RuntimePolicy.RuntimePolicyV2;
-    const restoreMissingWorktree = yield* makeRestoreMissingWorktree;
     const worktreeRestore = yield* ThreadWorktreeRestore;
+    const restoreMissingWorktree = yield* makeRestoreMissingWorktree(
+      worktreeRestore.markSetupPending,
+    );
     const turnItemPositions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
     const backgroundCompactions = yield* BackgroundCompactionService.BackgroundCompactions;
     const serverSettings = yield* ServerSettings.ServerSettingsService;
@@ -3581,7 +3583,7 @@ export const layer: Layer.Layer<
             );
             return yield* thread.worktreePath === null
               ? settled
-              : withWorkspaceLease(path.resolve(thread.worktreePath), settled);
+              : withTurnStartLease(path.resolve(thread.worktreePath), settled);
           });
           const startReserved = Effect.scoped(startSettled);
           // Cleanup may remove a worktree before startup acquires its lease.

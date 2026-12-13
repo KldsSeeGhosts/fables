@@ -30,6 +30,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 import * as Logger from "effect/Logger";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
@@ -81,10 +82,22 @@ const isProviderProtocolError = Schema.is(ProviderAdapter.ProviderAdapterProtoco
 const decodeJsonLine = Schema.decodeSync(Schema.fromJsonString(Schema.Unknown));
 const encodeJsonLine = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
+const windowsHost = HostProcess.Platform.defaultValue() === "win32";
+const hostSeparator = windowsHost ? "\\" : "/";
+const normalizeHostPath = (path: string) => (windowsHost ? path.replaceAll("/", "\\") : path);
+const fakePath = (path: string) => (windowsHost ? `C:${path.replaceAll("/", "\\")}` : path);
+const joinHostPath = (base: string, name: string) =>
+  normalizeHostPath(`${base}${hostSeparator}${name}`);
+const withWorkspaceDot = (file: string) =>
+  file.replace(
+    `${hostSeparator}--workspace--${hostSeparator}`,
+    `${hostSeparator}--workspace--${hostSeparator}.${hostSeparator}`,
+  );
+
 const PI_INSTANCE_ID = ProviderInstanceId.make("pi");
 const THREAD_ID = ThreadId.make("thread-pi-test");
 const SESSION_ID = ProviderSessionId.make("provider-session-pi-test");
-const FAKE_SESSION_FILE = "/fake/.pi/agent/sessions/--workspace--/0001_abc.jsonl";
+const FAKE_SESSION_FILE = fakePath("/fake/.pi/agent/sessions/--workspace--/0001_abc.jsonl");
 /** Deliberately outside the valid pid range so a group-kill can never land. */
 const FAKE_PID = 999_999_999;
 
@@ -362,7 +375,7 @@ const makeFakePiWithResponses = Effect.fnUntraced(function* (
         const cancelled = vetoNewSession;
         vetoNewSession = false;
         if (!cancelled) {
-          sessionFile = `/fake/new-${++sessionGeneration}.jsonl`;
+          sessionFile = fakePath(`/fake/new-${++sessionGeneration}.jsonl`);
           serviceTier = null;
         }
         return { ...base, data: { cancelled } };
@@ -1080,7 +1093,7 @@ describe("PiAdapterV2", () => {
           assert.isFalse(fake.allRequests().some((request) => request["type"] === "prompt"));
           return;
         }
-        fake.queueState({ sessionFile: "/fake/rolled-back-session.jsonl" });
+        fake.queueState({ sessionFile: fakePath("/fake/rolled-back-session.jsonl") });
         yield* fake.emit({
           type: "response",
           id: fork["id"],
@@ -1093,7 +1106,7 @@ describe("PiAdapterV2", () => {
         if (result._tag !== "Success") return;
         assert.equal(
           result.success.providerThread.nativeThreadRef?.nativeId,
-          "/fake/rolled-back-session.jsonl",
+          fakePath("/fake/rolled-back-session.jsonl"),
         );
         yield* startTurn(runtime, result.success.providerThread);
         const prompt = yield* fake.takeRequest("prompt");
@@ -1597,7 +1610,7 @@ describe("PiAdapterV2", () => {
         yield* Deferred.await(reading);
         yield* TestClock.adjust(Duration.millis(16_820));
         yield* fake.resolveDeferredState({
-          ...recordedIdleState(FAKE_SESSION_FILE.replace("/--workspace--/", "/--workspace--/./")),
+          ...recordedIdleState(withWorkspaceDot(FAKE_SESSION_FILE)),
         });
         const providerThread = yield* Fiber.join(registering);
         assert.equal(providerThread.id, persisted.id);
@@ -1669,7 +1682,7 @@ describe("PiAdapterV2", () => {
         );
         assert.include(failed.lastSpawn().args, "--session");
         yield* Deferred.await(transportDown);
-        replacement.queueState({ sessionFile: "/fake/default-session.jsonl" });
+        replacement.queueState({ sessionFile: fakePath("/fake/default-session.jsonl") });
         const resumed = yield* runtime.resumeThread({ providerThread });
         assert.equal(spawnCount, 2);
         assert.notInclude(replacement.lastSpawn().args, "--session");
@@ -1698,17 +1711,23 @@ describe("PiAdapterV2", () => {
       const fileSystem = yield* FileSystem.FileSystem;
       const fake = yield* makeFakePi;
       const forkFake = yield* makeFakePi;
-      const forkFile = "/fake/forked-into-worktree.jsonl";
+      const forkFile = fakePath("/fake/forked-into-worktree.jsonl");
       const { runtime } = yield* openRuntime(fake, "default", THREAD_ID, SESSION_ID, forkFake);
+      // A relative --session-dir makes Pi report a cwd-relative file; another cwd must not reread it.
+      fake.queueState({ sessionFile: ".pi-sessions/source.jsonl" });
       const providerThread = yield* runtime.ensureThread({
         threadId: THREAD_ID,
         modelSelection: modelSelection("default"),
         runtimePolicy,
       });
+      assert.equal(
+        providerThread.nativeThreadRef?.nativeId,
+        (yield* Path.Path).resolve(host.paths.cwd, ".pi-sessions/source.jsonl"),
+      );
       const dir = yield* fileSystem.makeTempDirectoryScoped();
       const sessionAt = (sessionCwd: string) =>
         Effect.gen(function* () {
-          const file = `${dir}/${sessionCwd.length}.jsonl`;
+          const file = joinHostPath(dir, `${sessionCwd.length}.jsonl`);
           yield* fileSystem.writeFileString(
             file,
             `${JSON.stringify({ type: "session", version: 3, id: "s", cwd: sessionCwd })}\n{}\n`,
@@ -1766,7 +1785,7 @@ describe("PiAdapterV2", () => {
         modelSelection: modelSelection("default"),
         runtimePolicy,
       });
-      fake.queueState({ sessionFile: "/fake/other-session.jsonl" });
+      fake.queueState({ sessionFile: fakePath("/fake/other-session.jsonl") });
       fake.vetoNextSwitch();
       const error = yield* runtime.resumeThread({ providerThread }).pipe(Effect.flip);
       assert.match(String(error.cause), /cancelled the session switch/);
@@ -1818,7 +1837,7 @@ describe("PiAdapterV2", () => {
         modelSelection: modelSelection("default"),
         runtimePolicy,
       });
-      failing.queueState({ sessionFile: "/fake/other-session.jsonl" });
+      failing.queueState({ sessionFile: fakePath("/fake/other-session.jsonl") });
       yield* runtime.resumeThread({ providerThread }).pipe(Effect.flip);
 
       // The turn's recovery path starts the thread over in a new native session.
@@ -1869,7 +1888,7 @@ describe("PiAdapterV2", () => {
         title: "Continue?",
       });
       yield* takeEvent((event) => event.type === "runtime_request.updated");
-      failing.queueState({ sessionFile: "/fake/other-session.jsonl" });
+      failing.queueState({ sessionFile: fakePath("/fake/other-session.jsonl") });
       yield* runtime.resumeThread({ providerThread }).pipe(Effect.flip);
 
       const fresh = yield* runtime.ensureThread({
@@ -1918,7 +1937,7 @@ describe("PiAdapterV2", () => {
         }),
       );
       fake.queueState({
-        sessionFile: "/fake/replacement.jsonl",
+        sessionFile: fakePath("/fake/replacement.jsonl"),
         model: { provider: "anthropic", id: "small", contextWindow: 32_000 },
       });
       yield* runtime.ensureThread({
@@ -2144,7 +2163,7 @@ describe("PiAdapterV2", () => {
         runtimePolicy,
       });
       assert.equal(providerThread.nativeThreadRef?.nativeId, FAKE_SESSION_FILE);
-      const childFile = "/fake/extension-child.jsonl";
+      const childFile = fakePath("/fake/extension-child.jsonl");
 
       // An extension command such as /handoff calls ctx.newSession(); later prompts go to its file.
       yield* startTurn(runtime, providerThread, "default", [], "/handoff", undefined, 1);
@@ -2322,7 +2341,7 @@ describe("PiAdapterV2", () => {
     Effect.gen(function* () {
       const fake = yield* makeFakePi;
       const forkFake = yield* makeFakePi;
-      const forkFile = "/fake/forked.jsonl";
+      const forkFile = fakePath("/fake/forked.jsonl");
       const { runtime, takeEvent } = yield* openRuntime(
         fake,
         "default",
@@ -2337,7 +2356,7 @@ describe("PiAdapterV2", () => {
       });
       const freshSession = {
         driver: PI_PROVIDER,
-        nativeId: "/fake/new-session.jsonl",
+        nativeId: fakePath("/fake/new-session.jsonl"),
         strength: "strong",
       } as const;
       const turn = (ordinal: number): OrchestrationV2ProviderTurn => ({
@@ -3903,9 +3922,9 @@ describe("PiAdapterV2", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const dir = yield* fs.makeTempDirectoryScoped();
-      const original = `${dir}/z-original.jsonl`;
-      const switched = `${dir}/current.jsonl`;
-      const priorFork = `${dir}/fork.jsonl`;
+      const original = joinHostPath(dir, "z-original.jsonl");
+      const switched = joinHostPath(dir, "current.jsonl");
+      const priorFork = joinHostPath(dir, "fork.jsonl");
       const retained = TURN_ONE_ENTRIES;
       const labelled = scenario === "label before the discarded prompt";
       const retry = labelled || scenario === "retry after creating a recovery fork";
@@ -4161,7 +4180,7 @@ describe("PiAdapterV2", () => {
         strength,
       });
       const sessionFile = providerThread.nativeThreadRef!.nativeId!;
-      const forkFile = "/fake/rewound.jsonl";
+      const forkFile = fakePath("/fake/rewound.jsonl");
       const turn = (
         ordinal: number,
         nativeTurnRef: OrchestrationV2ProviderTurn["nativeTurnRef"],
@@ -4220,9 +4239,9 @@ describe("PiAdapterV2", () => {
           turn(
             target.ordinal + 1,
             scenario.handoff === "prompt" ? ref("away") : null,
-            "/fake/other.jsonl",
+            fakePath("/fake/other.jsonl"),
           ),
-          turn(target.ordinal + 2, null, "/fake/clone.jsonl"),
+          turn(target.ordinal + 2, null, fakePath("/fake/clone.jsonl")),
           turn(target.ordinal + 3, null),
           ...(scenario.returnedPrompt ? [turn(target.ordinal + 4, ref("u5"))] : []),
         ],
@@ -4277,7 +4296,7 @@ describe("PiAdapterV2", () => {
       });
       yield* runtime.events.pipe(Stream.runDrain, Effect.forkScoped);
       fake.queueState({ sessionFile: sessionFile! });
-      fake.queueState({ sessionFile: "/fake/rolled-back-session.jsonl" });
+      fake.queueState({ sessionFile: fakePath("/fake/rolled-back-session.jsonl") });
       const result = yield* runtime
         .rollbackThread({
           providerThread,
@@ -4304,7 +4323,7 @@ describe("PiAdapterV2", () => {
       if (result._tag !== "Success") return;
       assert.equal(
         result.success.providerThread.nativeThreadRef?.nativeId,
-        "/fake/rolled-back-session.jsonl",
+        fakePath("/fake/rolled-back-session.jsonl"),
       );
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
@@ -5816,7 +5835,7 @@ describe("PiAdapterV2", () => {
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
         const dir = yield* fileSystem.makeTempDirectoryScoped();
-        const sessionFile = `${dir}/live.jsonl`;
+        const sessionFile = joinHostPath(dir, "live.jsonl");
         // Pi is mid-append: the torn last line must stay out of the copy and the live file.
         const live = [
           JSON.stringify({ type: "session", version: 3, id: "s", cwd: dir }),
@@ -5969,7 +5988,7 @@ describe("PiAdapterV2", () => {
             usage.providerTurn.tokenUsage?.autoCompactThreshold === undefined,
         );
         assert.equal(yield* runtime.compactionThreshold!(sessionFile), 200_000 - 16_384);
-        assert.isUndefined(yield* runtime.compactionThreshold!(`${dir}/other.jsonl`));
+        assert.isUndefined(yield* runtime.compactionThreshold!(joinHostPath(dir, "other.jsonl")));
         // The extension reports its compaction point only once T3 asks, before each turn.
         assert.isTrue(
           fake

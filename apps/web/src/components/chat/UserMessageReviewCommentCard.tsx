@@ -26,7 +26,7 @@ import {
 } from "../../reviewCommentContext";
 import { TimelineRowCtx } from "./timelineRowContext";
 
-const USER_MESSAGE_MARKDOWN: MarkdownExtensions = { userMessage: true };
+const USER_MESSAGE_MARKDOWN: MarkdownExtensions = { userMessage: true, leadingWhitespace: true };
 
 export default function UserMessageReviewCommentCard({
   comment,
@@ -37,13 +37,8 @@ export default function UserMessageReviewCommentCard({
   const renderedAppearance = useRenderedAppearance();
   const diffThemeName = useDiffThemeName(renderedAppearance);
   const ctx = use(TimelineRowCtx);
-  const fenceLanguage = comment.fenceLanguage ?? "diff";
-  const renderablePatch = getRenderablePatch(
-    buildReviewCommentRenderablePatch(comment),
-    `review-comment:${comment.id}`,
-    undefined,
-    m,
-  );
+  const patch = buildReviewCommentRenderablePatch(comment);
+  const renderablePatch = getRenderablePatch(patch, `review-comment:${comment.id}`, undefined, m);
   const sectionTitle = resolveReviewCommentSectionTitle(comment);
 
   return (
@@ -70,9 +65,9 @@ export default function UserMessageReviewCommentCard({
           />
         </div>
       )}
-      {fenceLanguage !== "diff" && comment.diff.trim().length > 0 && (
+      {patch.length === 0 && comment.diff.trim().length > 0 && (
         <ChatMarkdown
-          text={formatReviewCommentFence(fenceLanguage, comment.diff)}
+          text={formatReviewCommentFence(comment.fenceLanguage ?? "diff", comment.diff)}
           cwd={ctx.markdownCwd}
           threadRef={ctx.threadRef ?? undefined}
           skills={ctx.skills}

@@ -35,7 +35,11 @@ import { trimAsciiWhitespace } from "@t3tools/contracts";
 import * as GitManager from "./GitManager.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
-import { canonicalizeHostPath, withGitCheckoutLease } from "../workspace/workspaceLease.ts";
+import {
+  canonicalizeHostPath,
+  withGitActionLease,
+  withGitCheckoutLease,
+} from "../workspace/workspaceLease.ts";
 
 export class GitWorkflowService extends Context.Service<
   GitWorkflowService,
@@ -238,10 +242,9 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
   const path = yield* Path.Path;
 
   // Nested projects and path aliases must share the checkout's branch-mutation lease.
+  const checkoutRoot = (rootPath: string) => canonicalizeHostPath(fileSystem, path, rootPath);
   const withCheckoutLease = <A, E, R>(rootPath: string, effect: Effect.Effect<A, E, R>) =>
-    canonicalizeHostPath(fileSystem, path, rootPath).pipe(
-      Effect.flatMap((cwd) => withGitCheckoutLease(cwd, effect)),
-    );
+    checkoutRoot(rootPath).pipe(Effect.flatMap((cwd) => withGitCheckoutLease(cwd, effect)));
 
   const ensureGit = Effect.fn("GitWorkflowService.ensureGit")(function* (
     operation: string,
@@ -502,10 +505,10 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
     ),
     runStackedAction: Effect.fn("GitWorkflowService.runStackedAction")(function (input, options) {
       return ensureGit("GitWorkflowService.runStackedAction", input.cwd).pipe(
-        Effect.flatMap((handle) =>
-          withCheckoutLease(
-            handle.repository.rootPath,
-            gitManager.runStackedAction(input, options),
+        Effect.flatMap((handle) => checkoutRoot(handle.repository.rootPath)),
+        Effect.flatMap((cwd) =>
+          withGitActionLease(cwd, (withLocalChanges) =>
+            gitManager.runStackedAction(input, { ...options, withLocalChanges }),
           ),
         ),
       );

@@ -58,8 +58,6 @@ export function ThreadHeader(props: {
   readonly onOpenFilesInspector: () => void;
   readonly conversationCaptain?: Captain | null;
   readonly thread?: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
-  readonly hasSubagents?: boolean;
-  readonly onOpenAgentsInspector?: () => void;
   readonly onOpenDuetProfile?: () => void;
 }) {
   const gt = useGT();
@@ -120,17 +118,7 @@ export function ThreadHeader(props: {
           m,
         )
       : null;
-  const agentsVisible = props.inspectorMode === "agents" && panes.auxiliaryPaneVisible;
   const actions: AppBarAction[] = [...captainActions, ...fileActions];
-  if (profile === null && props.hasSubagents && props.onOpenAgentsInspector) {
-    actions.push({
-      accessibilityLabel: gt`Agents`,
-      icon: "person.2",
-      selected: agentsVisible,
-      separateBackground: false,
-      onPress: agentsVisible ? toggleAuxiliaryPane : props.onOpenAgentsInspector,
-    });
-  }
 
   if (props.cwd && serverConfig?.availableEditors.includes("devin")) {
     actions.push({

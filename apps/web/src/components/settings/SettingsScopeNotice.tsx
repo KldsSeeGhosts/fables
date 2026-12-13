@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { useEnvironments, type EnvironmentPresentation } from "../../state/environments";
+import { textDirection } from "../../textDirection";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Button } from "../ui/button";
@@ -160,7 +161,9 @@ export function SettingsScopeNotice({
           <span className="flex min-w-0 flex-1 items-center gap-3 text-left">
             {choice.icon}
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-label">{choice.label}</span>
+              <span className="block truncate text-label" dir={textDirection(choice.label)}>
+                {choice.label}
+              </span>
               {choice.secondary?.length ? (
                 <span className="flex min-w-0 flex-col text-meta text-muted-foreground">
                   {choice.secondary.map((detail) => (

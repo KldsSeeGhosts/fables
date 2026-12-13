@@ -4,7 +4,7 @@ import { readAloudController } from "../../speech/readAloud";
 import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
 import { readAloudSourceAt } from "../../speech/readAloudHighlight";
 import { toastReadAloudError } from "./ReadAloudButton";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { T, useGT, useMessages, Var, part, plural } from "gt-react";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import { resolveThreadToolCallVisibility } from "@t3tools/client-runtime/tool-call-visibility";
 import type {
@@ -406,6 +406,7 @@ interface MessagesTimelineProps {
   /** Off where another region already speaks the thread's status, like a subagent's bar. */
   announceTurnStatus?: boolean;
   onOpenToolDiff?: (target: ToolCallDiffTarget) => void;
+  subagentRequests?: TimelineRowSharedState["subagentRequests"];
   onOpenThread: (
     threadId: OrchestrationV2TurnItem["threadId"],
     environmentId?: EnvironmentId,
@@ -556,6 +557,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   announceTurnStatus = true,
   onOpenToolDiff,
   onOpenThread,
+  subagentRequests,
   renderHtmlRender,
   turnItemSource,
   parentThreadLink = null,
@@ -804,6 +806,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     usageLimitRunId,
     runningRunId,
     expandedRunIds: visibleExpandedRunIds,
+    subagentRequests,
     expandedAttemptIds: visibleExpandedAttemptIds,
     expandedWorkGroupIds: paintedExpandedWorkGroupIds,
     isWorking,
@@ -863,33 +866,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
       }
       return next;
     });
-  });
-  const onToggleWorkGroup = useStableCallback((groupId: string, anchorKey: string) => {
-    preserveDisclosurePosition(anchorKey, true);
-    revealFoldRows(!expandedWorkGroupIds.has(groupId));
-    setExpandedWorkGroupIds((existing) => {
-      const next = new Set(existing);
-      if (next.has(groupId)) {
-        next.delete(groupId);
-      } else {
-        next.add(groupId);
-      }
-      return next;
-    });
-  });
-  const collapseWakeUpsFromRail = useStableCallback((foldId: string) => {
-    if (!expandedWorkGroupIds.has(foldId)) return;
-    const list = listRef.current;
-    const inset = readTimelineTopInset(list?.getScrollableNode());
-    const anchor = list?.anchorVisibleContent({ key: foldId, hold: false });
-    onToggleWorkGroup(foldId, foldId);
-    if (anchor && anchor.offset > -inset) {
-      void list?.scrollToKey({
-        key: foldId,
-        animated: false,
-        viewOffset: inset + CHAT_TIMELINE_ANCHOR_OFFSET,
-      });
-    }
   });
   const workingHistoryOpen = rows.some(
     (row) => row.kind === "working" && row.window?.historyOpen === true,
@@ -1390,10 +1366,21 @@ const ConversationTimeline = memo(function ConversationTimeline({
     readonly threadKey: string;
     readonly position: Parameters<typeof rememberTimelinePosition>[1];
   } | null>(null);
-  const rememberPosition = (followingEnd: boolean) => {
+  const rememberPosition = (
+    followingEnd: boolean,
+    disclosureOverrides?: {
+      readonly workGroups?: ReadonlySet<string>;
+    },
+  ) => {
     const state = listRef.current?.getState?.();
     if (restoringThreadPosition || state?.data !== rows) return undefined;
     const isAtEnd = resolveTimelineIsAtEnd(state);
+    const disclosures = {
+      runs: paintedExpandedRunIds,
+      workGroups: disclosureOverrides?.workGroups ?? paintedExpandedWorkGroupIds,
+      attempts: paintedExpandedAttemptIds,
+      workGroupState: workGroupViewState,
+    };
     const position = state.data.length ? resolveWorkGroupScrollAnchor(state) : undefined;
     if (position && isAtEnd !== undefined) {
       const index = state.indexByKey(position.rowId);
@@ -1405,15 +1392,24 @@ const ConversationTimeline = memo(function ConversationTimeline({
           offsetWithinRow: element.getBoundingClientRect().top - row.getBoundingClientRect().top,
           scrollOffset: element.scrollTop,
           atEnd: isAtEnd,
-          disclosures: {
-            runs: paintedExpandedRunIds,
-            workGroups: paintedExpandedWorkGroupIds,
-            attempts: paintedExpandedAttemptIds,
-            workGroupState: workGroupViewState,
-          },
+          disclosures,
         };
         lastRememberedRef.current = { data: rows, threadKey: listIdentityKey, position: measured };
         rememberTimelinePosition(listIdentityKey, measured, followingEnd);
+        return isAtEnd;
+      }
+    }
+    if (disclosureOverrides !== undefined) {
+      const remembered = readTimelinePosition(listIdentityKey);
+      if (remembered !== undefined) {
+        rememberTimelinePosition(
+          listIdentityKey,
+          {
+            ...remembered,
+            disclosures,
+          },
+          followingEnd,
+        );
       }
     }
     return isAtEnd;
@@ -1454,6 +1450,35 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const rememberPositionOnUnmount = useStableCallback(() => {
     cancelRememberPositionFrame();
     rememberPosition(liveFollowEnabled && !anchoredEndSpace);
+  });
+
+  const onToggleWorkGroup = useStableCallback((groupId: string, anchorKey: string) => {
+    preserveDisclosurePosition(anchorKey, true);
+    revealFoldRows(!expandedWorkGroupIds.has(groupId));
+    const next = new Set(expandedWorkGroupIds);
+    if (next.has(groupId)) {
+      next.delete(groupId);
+    } else {
+      next.add(groupId);
+    }
+    setExpandedWorkGroupIds(next);
+    // Thread switches reuse this list without unmounting it. Save an explicit
+    // disclosure now; waiting for the next scroll frame can already be too late.
+    rememberPosition(liveFollowEnabled && !anchoredEndSpace, { workGroups: next });
+  });
+  const collapseWakeUpsFromRail = useStableCallback((foldId: string) => {
+    if (!expandedWorkGroupIds.has(foldId)) return;
+    const list = listRef.current;
+    const inset = readTimelineTopInset(list?.getScrollableNode());
+    const anchor = list?.anchorVisibleContent({ key: foldId, hold: false });
+    onToggleWorkGroup(foldId, foldId);
+    if (anchor && anchor.offset > -inset) {
+      void list?.scrollToKey({
+        key: foldId,
+        animated: false,
+        viewOffset: inset + CHAT_TIMELINE_ANCHOR_OFFSET,
+      });
+    }
   });
 
   const gapSeamsByRow = historyGapSeamsByRow(
@@ -1799,6 +1824,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     openPullRequest,
     onOpenToolDiff,
     onOpenThread,
+    subagentRequests,
     renderHtmlRender,
     turnItemSource,
     workflowOpening,
@@ -2935,6 +2961,15 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
       ? row.failureMessage
       : row.noticeMessage;
   const limit = row.ending === "limited" && usageLimit?.runId === row.runId ? usageLimit : null;
+  const gt = useGT();
+  const duet = use(DuetStreamContext).desktopConversation;
+  const activeAgents = row.expanded ? 0 : (row.agents?.running ?? 0);
+  const activeAgentsLabel =
+    activeAgents === 0
+      ? null
+      : duet
+        ? gt`${plural({ count: activeAgents }, { one: part`${{ count: activeAgents }} active Solo`, other: part`${{ count: activeAgents }} active Solos` })}`
+        : gt`${plural({ count: activeAgents }, { one: part`${{ count: activeAgents }} active agent`, other: part`${{ count: activeAgents }} active agents` })}`;
 
   return (
     <div>
@@ -2952,7 +2987,10 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
             <CircleAlertIcon aria-hidden className="size-3 shrink-0" />
           ) : null}
           <span>
-            {row.label}
+            <span>{row.label}</span>
+            {activeAgentsLabel ? (
+              <span className="ml-1.5 text-2xs text-muted-foreground">{activeAgentsLabel}</span>
+            ) : null}
             {error ? <span className="block text-error-foreground">{error}</span> : null}
           </span>
         </WorkFoldToggle>

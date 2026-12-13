@@ -104,6 +104,7 @@ import {
   type WorkingWindowItem,
 } from "./MessagesTimeline.logic";
 import { WorktreeSetupRows } from "./WorktreeSetupCard";
+import { DuetStreamContext } from "./DuetTaskContextHeader";
 import { RunningFor } from "./RunningFor";
 import { worktreeSetupAgentStarted } from "@t3tools/client-runtime/worktree-setup";
 import { cn } from "~/lib/utils";
@@ -474,8 +475,22 @@ export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
     <T>Working...</T>
   );
   const historyOpen = window?.historyOpen ?? false;
-  const foldable =
+  const historyFoldable =
     window !== undefined && (historyOpen || (fit.overflows && window.items.length > 0));
+  const agents = row.agents;
+  // KSG's working window already folds a long live history. Where that fold is not
+  // available, the upstream agents disclosure uses the otherwise disabled bar.
+  const agentsToggle = agents !== undefined && !historyFoldable;
+  const foldable = historyFoldable || agentsToggle;
+  const expanded = agentsToggle ? agents.expanded : historyOpen;
+  const collapsedAgentCount = agentsToggle && !agents.expanded ? agents.running : 0;
+  const duet = use(DuetStreamContext).desktopConversation;
+  const collapsedAgentsLabel =
+    collapsedAgentCount === 0
+      ? null
+      : duet
+        ? gt`${plural({ count: collapsedAgentCount }, { one: part`${{ count: collapsedAgentCount }} active Solo`, other: part`${{ count: collapsedAgentCount }} active Solos` })}`
+        : gt`${plural({ count: collapsedAgentCount }, { one: part`${{ count: collapsedAgentCount }} active agent`, other: part`${{ count: collapsedAgentCount }} active agents` })}`;
   const setupLive = worktreeSetup?.phase === "running" && !worktreeSetupAgentStarted(worktreeSetup);
   const terminalId = worktreeSetup?.setupScript?.terminalId ?? null;
   const openTerminal = ctx.onOpenWorktreeSetupTerminal;
@@ -492,16 +507,29 @@ export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
       <div className={WORKING_BAR_CLASS_NAME}>
         <WorkFoldToggle
           togglable={foldable}
-          expanded={historyOpen}
+          expanded={expanded}
           fadeCaret={fit.fade}
           aria-label={
-            foldable ? (historyOpen ? gt`Close work history` : gt`Open work history`) : undefined
+            foldable && !agentsToggle
+              ? expanded
+                ? gt`Close work history`
+                : gt`Open work history`
+              : undefined
           }
           onClick={() => {
-            if (window) ctx.onToggleWorkingHistory(window.key);
+            if (agentsToggle) {
+              ctx.onToggleWorkGroup(agents.groupId, row.id);
+            } else if (window) {
+              ctx.onToggleWorkingHistory(window.key);
+            }
           }}
         >
-          <span className="relative shrink-0 overflow-hidden whitespace-nowrap">{label}</span>
+          <span className="relative shrink-0 overflow-hidden whitespace-nowrap">
+            {label}
+            {collapsedAgentsLabel ? (
+              <span className="ml-1.5 text-2xs text-muted-foreground">{collapsedAgentsLabel}</span>
+            ) : null}
+          </span>
         </WorkFoldToggle>
         {/* One trailing group: two auto margins would split the free space and center the chip. */}
         <div className="ms-auto flex min-w-0 items-center justify-end gap-2">
@@ -777,7 +805,7 @@ export function LiveWorkEntryTimelineRow({
                 text={escapeAsterisksOutsideMath(thoughtLine)}
                 cwd={ctx.markdownCwd}
                 parseRawHtml={false}
-                extensions={thoughtPreviewMarkdown(gt`Thought`)}
+                extensions={thoughtPreviewMarkdown(gt`Thought`, "text")}
               />
             </span>
           }

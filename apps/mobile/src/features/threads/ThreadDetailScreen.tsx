@@ -261,7 +261,7 @@ import {
 import { COMPOSER_POPOVER_GAP, ComposerPopoverHost } from "./ComposerPopoverHost";
 import { ThreadFeed, type ThreadFeedHistoryControls } from "./ThreadFeed";
 import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
-import { useThreadTurnSubagents } from "./ThreadAgentsSheet";
+import { useThreadHasSubagents, useThreadTurnSubagents } from "./ThreadAgentsSheet";
 import { resolveThreadAgentsPillSegment } from "./threadAgentsPresentation";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
@@ -680,6 +680,7 @@ function ThreadDetailBody(
     duetToolCallVisibility: preferencesValue?.duetToolCallVisibility,
   });
   const queuedCount = useThreadQueuedCount(props.selectedThreadDetailRef);
+  const hasSubagents = useThreadHasSubagents(props.selectedThreadDetailRef);
   const turnSubagents = useThreadTurnSubagents(props.selectedThreadDetailRef);
   // A Duet's Solos count in the pill, so it reads like the Agents sheet the pill opens.
   const duetSolos = useDuetSoloCounts(
@@ -695,6 +696,17 @@ function ThreadDetailBody(
     },
     messages,
   );
+  const openAgents = () => {
+    Keyboard.dismiss();
+    if (props.onOpenAgentsInspector) {
+      props.onOpenAgentsInspector();
+      return;
+    }
+    navigation.navigate("ThreadAgents", {
+      environmentId: props.environmentId,
+      threadId: props.selectedThread.id,
+    });
+  };
   const defaultComposerEditorRef = useRef<ComposerEditorHandle>(null);
   const composerEditorRef = props.draftMode?.editorRef ?? defaultComposerEditorRef;
   const isProviderSubagent = isProviderNativeSubagentThread(props.selectedThread.source);
@@ -1889,6 +1901,8 @@ function ThreadDetailBody(
                   detailRef={props.selectedThreadDetailRef}
                   workspaceRoot={props.threadCwd}
                   feed={props.selectedThreadFeed}
+                  childThreadInputs={childThreadInputs}
+                  onOpenAgents={hasSubagents ? openAgents : undefined}
                   pendingHandoff={props.pendingHandoff}
                   statusLines={statusLines}
                   footer={
@@ -2082,18 +2096,8 @@ function ThreadDetailBody(
                     duetLayout={duet !== null}
                     isAtEndAtom={isAtEndAtom}
                     onScrollToEnd={handleScrollToEnd}
-                    agents={agentsSegment}
-                    onOpenAgents={() => {
-                      Keyboard.dismiss();
-                      if (props.onOpenAgentsInspector) {
-                        props.onOpenAgentsInspector();
-                        return;
-                      }
-                      navigation.navigate("ThreadAgents", {
-                        environmentId: props.environmentId,
-                        threadId: props.selectedThread.id,
-                      });
-                    }}
+                    agents={duet === null ? null : agentsSegment}
+                    onOpenAgents={openAgents}
                     queuedCount={queuedCount}
                     onOpenQueue={() => {
                       Keyboard.dismiss();

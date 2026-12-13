@@ -1145,6 +1145,66 @@ describe("MessagesTimeline work rows", () => {
     await vi.waitFor(() => expect(countAgents()).toBe(2));
   });
 
+  it("keeps the work disclosure per thread when a fork shares its agents", async () => {
+    setup();
+    using _threadAtom = vi
+      .spyOn(environmentThreadDetails, "threadAtom")
+      .mockReturnValue(Atom.make({ projection: { subagents: [] } }) as never);
+    const subagent = (id: string) =>
+      ({
+        id,
+        kind: "event",
+        createdAt: CREATED_AT,
+        projectedItem: v2Item("subagent", {
+          id,
+          status: "running",
+          subagentId: id,
+          origin: "app_owned",
+          driver: "codex",
+          providerInstanceId: "codex",
+          childThreadId: `${id}-thread`,
+          prompt: `Inspect ${id}`,
+          result: null,
+        }),
+      }) as Entry;
+    const props = baseProps();
+    const parent = props.routeThreadKey;
+    const fork = `${parent}-fork`;
+    const timeline = (routeThreadKey: string) => (
+      <MessagesTimeline
+        {...props}
+        routeThreadKey={routeThreadKey}
+        isWorking
+        runningRunId={RunId.make("run-1")}
+        timelineEntries={[
+          subagent("child-a"),
+          subagent("child-b"),
+          subagent("child-c"),
+          subagent("child-d"),
+        ]}
+      />
+    );
+    await using screen = await renderElement(timeline(parent));
+    const work = screen.getByRole("button", { name: /Working/ });
+    await vi.waitFor(() => expect(screen.buttons("Open Subagent")).toHaveLength(3));
+    await screen.getByRole("button", { name: "Show 1 more" }).click();
+    await vi.waitFor(() => expect(screen.buttons("Open Subagent")).toHaveLength(4));
+    await screen.getByRole("button", { name: "Show less" }).click();
+    await vi.waitFor(() => expect(screen.buttons("Open Subagent")).toHaveLength(3));
+    await work.click();
+    await expect.element(work).toHaveAttribute("aria-expanded", "false");
+    await vi.waitFor(() => {
+      expect(screen.text()).toContain("4 active agents");
+      expect(screen.buttons("Open Subagent")).toHaveLength(0);
+    });
+
+    await screen.rerender(timeline(fork));
+    await expect.element(work).toHaveAttribute("aria-expanded", "true");
+
+    await screen.rerender(timeline(parent));
+    await expect.element(work).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("resolves a remote subagent tooltip against its child environment and drops the remote driver label when disconnected", async () => {
     const now = DateTime.makeUnsafe(CREATED_AT);
     const parentThreadId = ThreadId.make("thread-1");
@@ -3640,6 +3700,108 @@ describe("MessagesTimeline attachments", () => {
           expect.objectContaining({ name }),
         ),
       }),
+    );
+  });
+
+  it("opens a file reference whose attachment also previews as an image", async () => {
+    const file = {
+      version: 1 as const,
+      kind: "file" as const,
+      contextId: ComposerContextId.make("file_photo"),
+      label: "photo.jfif",
+      attachmentId: "photo",
+      name: "photo.jfif",
+      mimeType: "application/octet-stream",
+      sizeBytes: 70,
+    };
+    const attachment = {
+      type: "file" as const,
+      id: "photo",
+      name: "photo.jfif",
+      mimeType: "application/octet-stream",
+      sizeBytes: 70,
+    };
+    const onFileOpen = vi.fn();
+    await using screen = await renderTimeline(
+      [
+        message(`Look at ${formatComposerContextReference(file)} please`, {
+          attachments: [attachment],
+          context: { version: 1, records: [file] },
+        }),
+      ],
+      { onFileOpen },
+    );
+    await click(screen.button(/^File attachment, photo\.jfif,/));
+    expect(onFileOpen).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "photo" }));
+  });
+
+  it("expands a photo sent as a generic file beside an image attachment", async () => {
+    const previewUrl =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    const onImageExpand = vi.fn<ComponentProps<typeof MessagesTimeline>["onImageExpand"]>();
+    await using screen = await renderTimeline(
+      [
+        message("Compare Photo.jpg and Photo.jfif", {
+          attachments: [
+            {
+              type: "image",
+              id: "jpg",
+              name: "Photo.jpg",
+              mimeType: "image/jpeg",
+              sizeBytes: 70,
+              previewUrl,
+            },
+            {
+              type: "file",
+              id: "jfif",
+              name: "Photo.jfif",
+              mimeType: "application/octet-stream",
+              sizeBytes: 70,
+              previewUrl,
+            },
+          ],
+        }),
+      ],
+      { onImageExpand },
+    );
+    await click(screen.button("Preview Photo.jfif"));
+    expect(onImageExpand).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        index: 1,
+        images: [
+          expect.objectContaining({ name: "Photo.jpg" }),
+          expect.objectContaining({ name: "Photo.jfif", mimeType: "image/jpeg" }),
+        ],
+      }),
+    );
+  });
+
+  it("shows the quoted lines of a file comment on a .diff file", async () => {
+    const comment = {
+      version: 1 as const,
+      kind: "review-comment" as const,
+      contextId: ComposerContextId.make("review-comment_patch"),
+      label: "patches/fix.diff:L5 to L6",
+      sectionId: "file:patches/fix.diff",
+      sectionTitle: "File comment",
+      filePath: "patches/fix.diff",
+      startIndex: 4,
+      endIndex: 5,
+      rangeLabel: "L5 to L6",
+      text: "Is this still needed?",
+      diff: "-const retries = 1;\n+const retries = 3;",
+      fenceLanguage: "diff",
+    };
+    await using screen = await renderTimeline([
+      message(`Please check\n\n${formatComposerContextReference(comment)}`, {
+        context: { version: 1, records: [comment] },
+      }),
+    ]);
+    await click(screen.button(/^Review comment,/));
+    const dialog = page.getByRole("dialog");
+    await expect.element(dialog.getByText("Is this still needed?")).toBeVisible();
+    await vi.waitFor(() =>
+      expect(dialog.element().textContent).toContain("-const retries = 1;\n+const retries = 3;"),
     );
   });
 });

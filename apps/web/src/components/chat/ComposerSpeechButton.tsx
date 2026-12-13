@@ -8,7 +8,6 @@ import {
   useEffect,
   useEffectEvent,
   useRef,
-  useState,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
@@ -100,39 +99,6 @@ const SPEECH_BAR_SAMPLE_OFFSETS = [1, 0, 2] as const;
 const SPEECH_BAR_GAINS = [0.7, 1, 0.85] as const;
 const SPEECH_BAR_RESTING_SCALE = 0.25;
 const SPEECH_BAR_STATIC_SCALE = 0.6;
-
-function formatElapsed(seconds: number) {
-  const minutes = Math.floor(seconds / 60);
-  return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
-export function SpeechRecordingElapsed(props: {
-  readonly recordingStartedAt?: number | null | undefined;
-  readonly recordingLimitSeconds?: number | undefined;
-}) {
-  const [elapsedSeconds, setElapsedSeconds] = useState(() =>
-    props.recordingStartedAt
-      ? Math.max(0, Math.floor((Date.now() - props.recordingStartedAt) / 1_000))
-      : 0,
-  );
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- owns the elapsed recording clock
-  useEffect(() => {
-    const startedAt = props.recordingStartedAt ?? Date.now();
-    const timer = window.setInterval(
-      () => setElapsedSeconds(Math.floor((Date.now() - startedAt) / 1_000)),
-      250,
-    );
-    return () => window.clearInterval(timer);
-  }, [props.recordingStartedAt]);
-  return (
-    <span className="shrink-0 text-meta text-muted-foreground tabular-nums">
-      {formatElapsed(elapsedSeconds)}
-      {props.recordingLimitSeconds === undefined
-        ? null
-        : ` / ${formatElapsed(props.recordingLimitSeconds)}`}
-    </span>
-  );
-}
 
 /** The mic glyph while recording: three bars whose heights follow the microphone level. */
 function ComposerSpeechBars(props: { level: number; inPill: boolean }) {

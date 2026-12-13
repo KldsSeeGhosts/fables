@@ -1159,47 +1159,58 @@ const preparationSettled = (threadId: ThreadId) =>
   });
 
 it.effect.each([
-  { prefix: "my-prefix", collision: null, expected: /^my-prefix\/[0-9a-f]{8}$/ },
-  { prefix: "my-prefix", collision: "my-prefix", expected: /^my-prefix-[0-9a-f]{8}$/ },
-])("keeps prefix '$prefix' with collision '$collision' when naming fails", (scenario) =>
-  Effect.gen(function* () {
-    const namingAttempted = yield* Deferred.make<void>();
-    const harness = makeHarness({
-      serverSettings: {
-        branchNamePrefix: "global-prefix",
-        projectSettingsOverrides: {
-          [projectId]: { branchNamingMode: "static", branchNamePrefix: scenario.prefix },
+  { mode: "static", prefix: "my-prefix", collision: null, expected: /^my-prefix\/[0-9a-f]{8}$/ },
+  {
+    mode: "static",
+    prefix: "my-prefix",
+    collision: "my-prefix",
+    expected: /^my-prefix-[0-9a-f]{8}$/,
+  },
+  { mode: "custom", prefix: "my-prefix", collision: null, expected: /^[0-9a-f]{8}$/ },
+] as const)(
+  "names the temporary branch for $mode prefix '$prefix' (collision '$collision') when naming fails",
+  (scenario) =>
+    Effect.gen(function* () {
+      const namingAttempted = yield* Deferred.make<void>();
+      const harness = makeHarness({
+        serverSettings: {
+          branchNamePrefix: "global-prefix",
+          projectSettingsOverrides: {
+            [projectId]: { branchNamingMode: scenario.mode, branchNamePrefix: scenario.prefix },
+          },
         },
-      },
-      hasCommit: ({ refName }) => Effect.succeed(refName === `refs/heads/${scenario.collision}`),
-      generateBranchName: () =>
-        Deferred.succeed(namingAttempted, undefined).pipe(
-          Effect.andThen(
-            Effect.fail(
-              new TextGenerationError({ operation: "generateBranchName", detail: "Unavailable" }),
+        hasCommit: ({ refName }) => Effect.succeed(refName === `refs/heads/${scenario.collision}`),
+        generateBranchName: () =>
+          Deferred.succeed(namingAttempted, undefined).pipe(
+            Effect.andThen(
+              Effect.fail(
+                new TextGenerationError({ operation: "generateBranchName", detail: "Unavailable" }),
+              ),
             ),
           ),
-        ),
-    });
-    yield* Effect.gen(function* () {
-      const launches = yield* ThreadLaunch.ThreadLaunchService;
-      const launched = yield* launches.launch(
-        launchInput({
-          command: "prefix-launch",
-          thread: "prefix-thread",
-          message: "Fix the parser",
-          workspace: { type: "worktree", baseRef: "main" },
-        }),
-      );
-      const projection = yield* preparationSettled(launched.threadId);
-      assert.match(projection.thread.branch!, scenario.expected);
-      yield* Deferred.await(namingAttempted);
-      assert.equal(projection.runs[0]?.status, "starting");
-      assert.equal(harness.createWorktree.mock.calls[0]?.[0]?.newRefName, projection.thread.branch);
-      assert.equal(harness.renameBranch.mock.calls.length, 0);
-      assert.isFalse(projection.turnItems.some((item) => item.type === "error"));
-    }).pipe(Effect.provide(harness.layer));
-  }),
+      });
+      yield* Effect.gen(function* () {
+        const launches = yield* ThreadLaunch.ThreadLaunchService;
+        const launched = yield* launches.launch(
+          launchInput({
+            command: "prefix-launch",
+            thread: "prefix-thread",
+            message: "Fix the parser",
+            workspace: { type: "worktree", baseRef: "main" },
+          }),
+        );
+        const projection = yield* preparationSettled(launched.threadId);
+        assert.match(projection.thread.branch!, scenario.expected);
+        yield* Deferred.await(namingAttempted);
+        assert.equal(projection.runs[0]?.status, "starting");
+        assert.equal(
+          harness.createWorktree.mock.calls[0]?.[0]?.newRefName,
+          projection.thread.branch,
+        );
+        assert.equal(harness.renameBranch.mock.calls.length, 0);
+        assert.isFalse(projection.turnItems.some((item) => item.type === "error"));
+      }).pipe(Effect.provide(harness.layer));
+    }),
 );
 
 it.effect("renames a temporary branch with a configured prefix when generation succeeds", () => {
@@ -1420,11 +1431,12 @@ it.effect.each(["stable", "upstream/release"])(
   (baseRef) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
       const git = yield* GitVcsDriver.GitVcsDriver;
       const directory = yield* fs.makeTempDirectoryScoped({ prefix: "launch-remote-base-" });
-      const cwd = `${directory}/repo`;
-      const remote = `${directory}/remote.git`;
-      const worktreePath = `${directory}/worktree`;
+      const cwd = path.join(directory, "repo");
+      const remote = path.join(directory, "remote.git");
+      const worktreePath = path.join(directory, "worktree");
       yield* fs.makeDirectory(cwd);
       const command = (at: string, args: string[]) =>
         git.execute({ operation: "launch-test", cwd: at, args });

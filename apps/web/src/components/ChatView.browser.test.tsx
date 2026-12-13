@@ -2799,7 +2799,7 @@ it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full t
   expect(sidePane()).toBe(wideSidePane);
   expect(screen.container.querySelector(`[data-side-chat-pane="${first.id}"]`)).toBeNull();
 
-  const close = screen.getByRole("button", { name: `Close ${second.title}`, exact: true });
+  const close = screen.getByRole("button", { name: "Close panel", exact: true });
   await act(() => (close.element() as HTMLElement).focus());
   await userEvent.keyboard("{Enter}");
   await expect.element(openPane).not.toBeInTheDocument();
@@ -3101,7 +3101,6 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   await expect.element(model).toHaveAttribute("aria-label", "GPT-5.5, High");
   const editor = screen.getByTestId("composer-editor");
   const submit = screen.getByRole("button", { name: "Submit message", exact: true });
-  await expect.element(screen.getByRole("button", { name: "Start voice input" })).toBeVisible();
   await expect.element(submit).toBeDisabled();
   expect(body()!.querySelector("[data-composer-send-pill]")).toBeNull();
   const emptyHeight = body()!.clientHeight;
@@ -3701,6 +3700,8 @@ it("picking /clear while editing a queued message does not arm a fresh session",
 });
 
 it("opening the right panel keeps the chat on screen", async () => {
+  useLayoutStore.getState().reset();
+  using _layout = { [Symbol.dispose]: () => useLayoutStore.getState().reset() };
   const thread = threadWithHistory("thread-panel", 1);
   using _environment = installFakeEnvironment([thread]);
   __setClientSettingsForTests({

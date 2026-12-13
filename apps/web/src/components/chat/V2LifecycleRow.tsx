@@ -20,8 +20,11 @@ import { SubagentPendingApprovals } from "./ChildThreadApprovals";
 import { environmentThreadDetails } from "../../state/threads";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { MiddleTruncate } from "../ui/middle-truncate";
+import ChatMarkdown from "../ChatMarkdown";
+import { sliceThoughtPreviewSource } from "./TimelineWorkEntryRow.logic";
 import * as DateTime from "effect/DateTime";
-import { WorkLogRow, WorkLogTarget, WorkLogVerb } from "./WorkLog";
+import { TimelineRowCtx } from "./timelineRowContext";
+import { WorkLogButton, WorkLogRow, WorkLogTarget, WorkLogVerb } from "./WorkLog";
 import {
   resolveHandoffEndpoints,
   type HandoffEndpoints,
@@ -61,6 +64,7 @@ import {
   RefreshCwIcon,
 } from "lucide-react";
 
+import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
@@ -77,7 +81,6 @@ import { ProviderInstanceIcon, providerTextColor } from "./ProviderInstanceIcon"
 import { cn } from "~/lib/utils";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { formatSubagentEffort } from "@t3tools/client-runtime/state/thread-execution";
-import { Spinner } from "../ui/spinner";
 import { DuetSoloRow } from "./DuetSoloRow";
 import { SoloMoon } from "./SoloMoon";
 import { turnItemMoonState } from "@t3tools/client-runtime/state/night-sky";
@@ -575,6 +578,8 @@ function SubagentModelLabel(props: {
   );
 }
 
+const SUBAGENT_DETAIL_PREVIEW_MAX_LENGTH = 2_048;
+
 function SubagentTimelineLink(props: {
   readonly parentRef: ScopedThreadRef;
   readonly subagentId: NodeId;
@@ -623,7 +628,10 @@ function SubagentTimelineLink(props: {
   const panel = threadId !== null || remoteOpener?.mode === "linked";
   const liveStatus = agent?.status ?? props.status;
   const status = props.event ? props.event.status : liveStatus;
-  const statusLabel = props.event?.label ?? m(subagentStatusVisual(liveStatus).label);
+  const requests = use(TimelineRowCtx)?.subagentRequests;
+  const request = !props.event && threadId ? requests?.get(threadId) : undefined;
+  const attention = request === "approval" ? gt`Needs approval` : request ? gt`Needs input` : null;
+  const statusLabel = props.event?.label ?? attention ?? m(subagentStatusVisual(liveStatus).label);
   const result = (agent?.result ?? props.result)?.trim();
   const progress = (agent?.progress ?? props.progress)?.trim();
   const settled = SETTLED_SUBAGENT_STATUSES.has(status ?? liveStatus);
@@ -635,74 +643,6 @@ function SubagentTimelineLink(props: {
     startedAt: isoOrNull(agent?.startedAt ?? props.startedAt),
     completedAt: isoOrNull(agent?.completedAt ?? props.completedAt),
   };
-  // One quiet line: logo, title, what it is doing, model, time, state.
-  const content = (
-    <>
-      <SoloMoon
-        driver={props.driver}
-        state={turnItemMoonState(status ?? liveStatus)}
-        size={24}
-        // The tool rows' 24px icon column; the pull-back leaves their 5px gap to the label.
-        className="-me-0.75 size-6 p-1"
-      />
-      <span
-        className={cn(
-          "min-w-0 shrink truncate text-label text-foreground",
-          !props.event && "max-sm:flex-1",
-        )}
-      >
-        {props.title}
-      </span>
-      {remote !== undefined ? (
-        <span className="shrink-0 text-caption text-dim-foreground">
-          {gt`on ${{ environment: remote.label }}`}
-        </span>
-      ) : null}
-      <span
-        className={cn(
-          "min-w-0 flex-1 truncate text-body",
-          !props.event && "max-sm:hidden",
-          failed ? "text-error-foreground" : "text-dim-foreground",
-        )}
-      >
-        {detail === null ? null : detail.includes("/") && !detail.includes(" ") ? (
-          <MiddleTruncate value={detail} showTitle={false} className="flex" />
-        ) : (
-          detail
-        )}
-      </span>
-      {agent?.model ? (
-        <SubagentModelLabel
-          environmentId={remote?.environmentId ?? props.parentRef.environmentId}
-          providerInstanceId={props.providerInstanceId}
-          model={agent.model}
-          modelSelection={agent.modelSelection}
-        />
-      ) : null}
-      {props.event ? (
-        <span
-          className={cn(
-            "shrink-0 text-caption",
-            failed ? "text-error-foreground" : "text-muted-foreground",
-          )}
-        >
-          {statusLabel}
-        </span>
-      ) : null}
-      <span
-        className={cn(
-          "shrink-0 text-caption text-dim-foreground tabular-nums",
-          !props.event && "max-sm:hidden",
-        )}
-      >
-        {props.event ? props.event.timestamp : <SubagentElapsed agent={timing} />}
-      </span>
-      {props.event ? null : <SubagentStatusGlyph status={liveStatus} />}
-    </>
-  );
-  // The tool rows' metrics: 24px tall, flush left, the same end inset.
-  const className =
-    "group/subagent flex min-h-6 w-full min-w-0 items-center gap-2 rounded-md pe-1.5 text-left";
   const childThreadKey =
     props.event !== undefined
       ? null
@@ -711,6 +651,90 @@ function SubagentTimelineLink(props: {
         : threadId !== null
           ? scopedThreadKey(scopeThreadRef(props.parentRef.environmentId, threadId))
           : null;
+  const detailVisible = detail !== null && detail !== props.title && detail !== statusLabel;
+  const rowContent = {
+    "data-v2-item-type": "subagent",
+    "aria-description": statusLabel,
+    icon: (
+      <SoloMoon
+        driver={props.driver}
+        state={turnItemMoonState(status ?? liveStatus)}
+        size={24}
+        // The tool rows' 24px icon column; the pull-back leaves their 5px gap to the label.
+        className="-me-0.75 size-6 p-1"
+      />
+    ),
+    label: (
+      <span className="flex min-w-0 items-baseline gap-2">
+        <span
+          className={cn(
+            "min-w-0 shrink truncate text-label text-foreground",
+            !props.event && "max-sm:flex-1",
+          )}
+        >
+          {props.title}
+        </span>
+        {remote !== undefined ? (
+          <span className="shrink-0 text-caption text-dim-foreground">
+            {gt`on ${{ environment: remote.label }}`}
+          </span>
+        ) : null}
+        {attention ? (
+          <span className="shrink-0 text-caption text-warning-foreground">{attention}</span>
+        ) : (
+          <span
+            className={cn(
+              "min-w-0 flex-1 truncate text-body",
+              !props.event && "max-sm:hidden",
+              failed ? "text-error-foreground" : "text-dim-foreground",
+            )}
+          >
+            {detail === null || !detailVisible ? null : detail.includes("/") &&
+              !detail.includes(" ") ? (
+              <MiddleTruncate value={detail} showTitle={false} className="flex" />
+            ) : (
+              <ChatMarkdown
+                inline
+                text={sliceThoughtPreviewSource(rawDetail ?? detail)}
+                cwd={undefined}
+                parseRawHtml={false}
+                extensions={{
+                  preview: {
+                    fallback: detail,
+                    maxLength: SUBAGENT_DETAIL_PREVIEW_MAX_LENGTH,
+                    html: "text",
+                  },
+                }}
+              />
+            )}
+          </span>
+        )}
+      </span>
+    ),
+    trailing: (
+      <span className="flex shrink-0 items-center gap-2 text-caption text-dim-foreground tabular-nums">
+        {agent?.model ? (
+          <SubagentModelLabel
+            environmentId={remote?.environmentId ?? props.parentRef.environmentId}
+            providerInstanceId={props.providerInstanceId}
+            model={agent.model}
+            modelSelection={agent.modelSelection}
+          />
+        ) : null}
+        {props.event ? (
+          <span
+            className={cn("shrink-0", failed ? "text-error-foreground" : "text-muted-foreground")}
+          >
+            {statusLabel}
+          </span>
+        ) : null}
+        <span className={cn("shrink-0", !props.event && "max-sm:hidden")}>
+          {props.event ? props.event.timestamp : <SubagentElapsed agent={timing} />}
+        </span>
+        {props.event ? null : <SubagentStatusGlyph status={liveStatus} />}
+      </span>
+    ),
+  };
   const row = (
     <Tooltip>
       <TooltipTrigger
@@ -738,23 +762,13 @@ function SubagentTimelineLink(props: {
               }
             />
           ) : open === null ? (
-            <div data-v2-item-type="subagent" aria-description={statusLabel} className={className}>
-              {content}
-            </div>
+            <WorkLogRow {...rowContent} tabIndex={0} />
           ) : (
-            <button
-              type="button"
-              data-v2-item-type="subagent"
+            <WorkLogButton
+              {...rowContent}
               aria-label={gt`Open ${{ title: props.title }}`}
-              aria-description={statusLabel}
               {...trigger(open, { panel })}
-              className={cn(
-                className,
-                "cursor-pointer transition-colors hover:surface-ghost-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
-              )}
-            >
-              {content}
-            </button>
+            />
           )
         }
       />

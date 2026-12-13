@@ -10,8 +10,10 @@ import { T, useGT } from "gt-react";
 import { memo } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 
+import { useAtomValue } from "@effect/atom-react";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { isDuetShellEnabled } from "../../hooks/duetShell";
+import { hasMcpFailuresAtom } from "../../state/presentation";
 import { cn } from "../../lib/utils";
 import { observeResize } from "../../lib/observeResize";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
@@ -266,6 +268,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const isOnUtilityPage = useLocation({
     select: (location) => isSidebarUtilityPage(location.pathname),
   });
+  const hasMcpFailures = useAtomValue(hasMcpFailuresAtom);
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
   const workflowsReachable = useWorkflowEnvironmentIds().length > 0;
@@ -320,7 +323,17 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           <SidebarMenuItem className="shrink-0">
             <div className="flex gap-1">
               <SidebarUtilityItem
-                icon={<SettingsIcon className="size-4" />}
+                icon={
+                  <>
+                    <SettingsIcon className="size-4" />
+                    {hasMcpFailures ? (
+                      <span
+                        aria-hidden
+                        className="absolute right-1 top-1 size-2 rounded-full bg-warning ring-2 ring-sidebar"
+                      />
+                    ) : null}
+                  </>
+                }
                 label={gt`Settings`}
                 onClick={handleSettingsClick}
               />
@@ -375,6 +388,7 @@ const DuetSidebarUtilityMenu = memo(function DuetSidebarUtilityMenu() {
   const isOnUtilityPage = useLocation({
     select: (location) => isSidebarUtilityPage(location.pathname),
   });
+  const hasMcpFailures = useAtomValue(hasMcpFailuresAtom);
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
   const workflowsReachable = useWorkflowEnvironmentIds().length > 0;
@@ -397,7 +411,17 @@ const DuetSidebarUtilityMenu = memo(function DuetSidebarUtilityMenu() {
         ) : null}
         <SidebarUtilityItem
           size="header"
-          icon={<SettingsIcon className="size-4" />}
+          icon={
+            <>
+              <SettingsIcon className="size-4" />
+              {hasMcpFailures ? (
+                <span
+                  aria-hidden
+                  className="absolute right-1 top-1 size-2 rounded-full bg-warning ring-2 ring-sidebar"
+                />
+              ) : null}
+            </>
+          }
           label={gt`Settings`}
           onClick={() => {
             closeMobileSidebar();

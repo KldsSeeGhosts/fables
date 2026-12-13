@@ -958,6 +958,7 @@ const sidebarMenuButtonVariants = cva(
         project:
           "h-8 gap-2.5 rounded-[var(--control-radius)] px-(--sidebar-row-content-inset) text-label",
         compact: "h-7.5 gap-2 rounded-lg px-2 text-label",
+        lg: "h-12 rounded-[var(--control-radius)] px-[var(--sidebar-row-content-inset)] py-2 text-label",
         icon: "size-8 justify-center rounded-[var(--control-radius)] p-0",
         sm: "h-7 rounded-control p-2 text-meta",
       },

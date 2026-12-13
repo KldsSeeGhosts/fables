@@ -38,6 +38,7 @@ import { ProjectFavicon } from "../ProjectFavicon";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { type ReactNode, useRef, useState } from "react";
 import { observeIntersection } from "~/lib/observeIntersection";
+import { textDirection } from "~/textDirection";
 
 const ARCHIVE_ACTIONS = [
   {
@@ -305,7 +306,7 @@ export function ArchivedThreadsPanel() {
             contextMenuSourceOf(event),
           );
         }}
-        title={thread.title}
+        title={<span dir={textDirection(thread.title)}>{thread.title}</span>}
         description={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             {hasMultipleEnvironments ? (

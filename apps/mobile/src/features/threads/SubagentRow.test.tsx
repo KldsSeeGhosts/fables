@@ -117,18 +117,21 @@ it("shows a remote Solo's host-reported state with its machine first, though thi
   const html = renderToStaticMarkup(
     <ThreadSubagentGroup
       duetLayout
-      activities={
-        [
-          remoteSolo("running", "Fix flaky checkout test", "running"),
-          remoteSolo("queued", "Draft release notes", "pending"),
-          remoteSolo("failed", "Rotate the token", "failed"),
-        ] as never
+      entry={
+        {
+          type: "activity-group",
+          id: "solos",
+          createdAt: "2026-12-05T10:00:00.000Z",
+          runId: null,
+          activities: [
+            remoteSolo("running", "Fix flaky checkout test", "running"),
+            remoteSolo("queued", "Draft release notes", "pending"),
+            remoteSolo("failed", "Rotate the token", "failed"),
+          ],
+        } as never
       }
       environmentId={"studio" as EnvironmentId}
-      anchorKey="anchor"
-      expandedRows={{}}
-      iconSubtleColor="#000"
-      onToggleRow={() => undefined}
+      onToggle={() => undefined}
     />,
   );
   // Before, every row here read "Offline" because this app had no connection to Forge.

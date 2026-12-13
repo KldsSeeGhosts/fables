@@ -8,6 +8,7 @@ import { cn, normalizeSearchText } from "~/lib/utils";
 import { readLocalApi } from "../../localApi";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { useEnvironments, type EnvironmentPresentation } from "../../state/environments";
+import { textDirection } from "../../textDirection";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Button, ContentButton } from "../ui/button";
@@ -220,7 +221,10 @@ function ScopePopover({
       >
         {trigger}
         {projectLabel || environmentLabel ? (
-          <span className="min-w-0 max-w-[min(100%,18rem)] truncate text-meta text-muted-foreground">
+          <span
+            className="min-w-0 max-w-[min(100%,18rem)] truncate text-meta text-muted-foreground"
+            dir={textDirection(triggerLabel)}
+          >
             {checkoutLabel
               ? gt`${{ scope: triggerLabel }} in ${{ checkout: checkoutLabel }}`
               : triggerLabel}
@@ -397,7 +401,9 @@ function ScopeRow({
       <span className="flex w-full min-w-0 items-center gap-2 text-body">
         <span className="flex shrink-0 items-center">{icon}</span>
         <span className="min-w-0 flex-1 text-left">
-          <span className="block truncate">{label}</span>
+          <span className="block truncate" dir={textDirection(label)}>
+            {label}
+          </span>
           {secondary ? (
             <span className="block truncate text-meta text-dim-foreground">{secondary}</span>
           ) : null}

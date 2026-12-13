@@ -37,6 +37,12 @@ vi.mock("../../components/ui/AppText", () => ({
   AppText: ({ children }: Children) => <span>{children}</span>,
 }));
 vi.mock("../../components/ui/ControlPill", () => ({ ControlPill: () => null }));
+vi.mock("../../components/ui/Chip", () => ({
+  Chip: (props: { label: string }) => <span>{props.label}</span>,
+}));
+vi.mock("../../components/ui/useControlTheme", () => ({
+  useControlTheme: () => ({ colorScheme: "light" }),
+}));
 vi.mock("../../components/ui/Button", () => ({
   Button: (props: { label: string; onPress: () => void; disabled?: boolean }) => (
     <button type="button" onClick={props.onPress} disabled={props.disabled}>

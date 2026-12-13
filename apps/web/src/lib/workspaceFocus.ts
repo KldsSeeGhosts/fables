@@ -434,19 +434,43 @@ export function createWorkspaceFocusController(doc: Document) {
       )
     )
       return false;
-    const groups = new Map<HTMLElement, HTMLElement[]>();
+    const order = (area: HTMLElement) => Number(area.dataset.workspaceOrder);
+    const outermostArea = (area: HTMLElement) => {
+      let outermost = area;
+      for (
+        let outer = area.parentElement?.closest<HTMLElement>(AREA_SELECTOR);
+        outer;
+        outer = outer.parentElement?.closest<HTMLElement>(AREA_SELECTOR)
+      ) {
+        outermost = outer;
+      }
+      return outermost;
+    };
+    const groups = new Map<
+      HTMLElement,
+      { readonly topLevel: HTMLElement[]; readonly areas: HTMLElement[] }
+    >();
     for (const area of (appModal ?? doc).querySelectorAll<HTMLElement>(AREA_SELECTOR)) {
       if (!isWorkspaceElementVisible(area)) continue;
-      const group = area.closest<HTMLElement>(PANE_SELECTOR) ?? area;
-      const areas = groups.get(group) ?? [];
-      areas.push(area);
-      groups.set(group, areas);
+      // Nested areas, like a side chat's in the panel, take their outer area's place in
+      // the cycle. Top-level areas still group with their layout pane.
+      const outermost = outermostArea(area);
+      const groupKey = outermost.closest<HTMLElement>(PANE_SELECTOR) ?? outermost;
+      const group = groups.get(groupKey) ?? { topLevel: [], areas: [] };
+      if (outermost === area) group.topLevel.push(area);
+      group.areas.push(area);
+      groups.set(groupKey, group);
     }
-    const order = (area: HTMLElement) => Number(area.dataset.workspaceOrder);
     const areas = Array.from(groups.values())
-      .map((group) => group.sort((left, right) => order(left) - order(right)))
-      .sort((left, right) => order(left[0]!) - order(right[0]!))
-      .flat();
+      .map((group) => {
+        const ranked = group.topLevel.length > 0 ? group.topLevel : group.areas;
+        return {
+          rank: Math.min(...ranked.map(order)),
+          areas: group.areas.sort((left, right) => order(left) - order(right)),
+        };
+      })
+      .sort((left, right) => left.rank - right.rank)
+      .flatMap((group) => group.areas);
     if (areas.length === 0) return false;
     const activeArea = doc.activeElement ? workspaceArea(doc.activeElement) : null;
     const currentArea = fromArea

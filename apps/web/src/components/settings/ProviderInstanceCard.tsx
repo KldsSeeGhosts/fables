@@ -1315,7 +1315,7 @@ export function ProviderInstanceCard({
           {/* Wraps instead of shrinking, so the name keeps its width and the
               version and chips move to the next line in a narrow column. */}
           <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-            <Text variant="label" truncate>
+            <Text variant="label" truncate dir="auto">
               {displayName}
             </Text>
             {enabled && !updateProgress ? statusDotNode : null}
@@ -1497,7 +1497,7 @@ export function ProviderInstanceCard({
         <div className="flex min-h-7 items-center justify-between gap-2">
           <h2 className="flex min-w-0 items-center gap-2">
             {titleIconNode}
-            <Text variant="label" truncate>
+            <Text variant="label" truncate dir="auto">
               {displayName}
             </Text>
           </h2>
@@ -1524,6 +1524,8 @@ export function ProviderInstanceCard({
                 />
                 <DraftInput
                   id={`provider-instance-${instanceId}-display-name`}
+                  aria-label={gt`Display name`}
+                  dir="auto"
                   size="settings"
                   className="min-w-0 flex-1 @min-[26rem]/settings-row:w-50"
                   value={instance.displayName ?? ""}

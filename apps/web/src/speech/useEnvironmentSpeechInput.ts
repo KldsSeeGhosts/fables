@@ -38,7 +38,7 @@ import { useEnvironmentScope, usePreparedConnection } from "../state/session";
 import { useAppleSpeechLocales } from "./appleSpeech";
 import { preferredSpeechLanguages } from "./preferredSpeechLanguages";
 import { runEnvironmentSpeech } from "./runEnvironmentSpeech";
-import { chooseAudioDestination, useAudioChoice } from "./voiceConsent";
+import { bindAudioGrant, chooseAudioDestination, useAudioChoice } from "./voiceConsent";
 import {
   IDLE_VOICE_STATE,
   presentVoiceOwner,
@@ -204,7 +204,7 @@ export function useSpeechUnavailableReason(speech: {
     return speech.status?.supported === false ? speech.status.reason : gt`Checking voice input.`;
   }
   if (!hydrated) return gt`Loading voice settings.`;
-  if (!grant) return gt`Voice input is off. Turn it on in Settings > Voice.`;
+  if (!grant) return null;
   if (!connection || !environment?.serverConfig) {
     return where
       ? gt`${{ destination: where }} is not connected. Check Settings > Voice.`
@@ -709,7 +709,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
       if (!grantId || !prepared || cloudProvider || onDevice || state.phase !== "idle") return;
       // A cached missing-model status can predate a model selection; the environment decides.
       if (currentStatus?.supported === false) return;
-      prewarmEnvironmentSpeech(prepared, runEnvironmentSpeech);
+      prewarmEnvironmentSpeech(prepared, runEnvironmentSpeech, bindAudioGrant(grantId));
     }),
     submitAfterDictation,
     stop: useStableCallback(() => (owns && session ? session.stop() : Promise.resolve())),
