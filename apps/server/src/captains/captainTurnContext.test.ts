@@ -54,6 +54,8 @@ describe("formatCaptainBriefing", () => {
     expect(briefing(false)).not.toContain("Inline edits are off");
     expect(briefing(false)).not.toContain("Every brief states the objective");
     const coordinated = briefing(true);
+    expect(coordinated).not.toContain("Inline edits are off");
+    expect(coordinated).toContain("Inline edit verification is unavailable");
     expect(coordinated).toContain("Never edit the main checkout");
     expect(coordinated).toContain("How you work:");
     expect(coordinated).toContain('`delegate_task` and `isolation: "worktree"`');
@@ -186,6 +188,13 @@ describe("formatCaptainBriefing", () => {
     });
     expect(verified).toContain("Do a small, clear edit yourself");
     expect(verified).toContain("baseline abcdef");
+    const prepare = formatCaptainBriefing({
+      ...input,
+      inlineWorkspace: { state: "prepare" },
+    });
+    expect(prepare).toContain("first call t3_worktree_handoff");
+    expect(prepare).toContain("runSetupScript: false");
+    expect(prepare).toContain("Wait for the next turn's verified workspace before editing");
   });
 
   it("tells the Captain how finished crew reaches it under each report policy", () => {

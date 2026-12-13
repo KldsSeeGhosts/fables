@@ -367,6 +367,57 @@ it("summarizes running work by Duet, keeps accepted Chorus work waiting and leav
   });
 });
 
+it("orders and labels finished assignments by terminal time across Duets", async () => {
+  const maria = duet("Maria");
+  const iris = duet("Iris");
+  fixture.environments = [
+    { environmentId: home, label: "Studio", status: "ready", captains: [maria, iris] },
+  ];
+  fixture.fleet = null;
+  fixture.shells = [];
+  fixture.subagents = new Map();
+  const finished = (
+    owner: Captain,
+    title: string,
+    updatedAt: string,
+    terminalAt: string,
+  ): CaptainAssignmentSummary => ({
+    ...assignment(owner, title, "completed", updatedAt),
+    terminalAt,
+  });
+  fixture.assignments = selectCaptainAssignments([
+    {
+      environmentId: home,
+      connected: true,
+      page: {
+        assignments: [
+          finished(
+            maria,
+            "Refreshed old scratch",
+            "2026-11-25T09:59:00.000Z",
+            "2026-11-01T10:00:00.000Z",
+          ),
+          finished(iris, "True recent fix", "2026-11-25T09:30:00.000Z", "2026-11-25T09:30:00.000Z"),
+        ],
+        nextCursor: null,
+      },
+    },
+  ]);
+
+  await using screen = await renderScreen();
+  const labels = [...screen.container.querySelectorAll("button")].map((button) =>
+    button.getAttribute("aria-label"),
+  );
+  const staleIndex = labels.findIndex((label) => label?.startsWith("Refreshed old scratch"));
+  const recentIndex = labels.findIndex((label) => label?.startsWith("True recent fix"));
+  expect(recentIndex).toBeGreaterThanOrEqual(0);
+  expect(staleIndex).toBeGreaterThanOrEqual(0);
+  expect(recentIndex).toBeLessThan(staleIndex);
+  expect(labels[recentIndex]).toContain("30m");
+  expect(labels[staleIndex]).toContain("24d");
+  expect(labels[staleIndex]).not.toContain("<1m");
+});
+
 it("shows Needs you first only when something waits, and a Duet working alone in its conversation", async () => {
   const maria = duet("Maria");
   fixture.environments = [

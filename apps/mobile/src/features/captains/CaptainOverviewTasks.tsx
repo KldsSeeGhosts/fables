@@ -12,11 +12,13 @@ import {
   captainSubagentTaskStatus,
   captainTaskActivityMs,
   captainTaskDetail,
+  captainTaskFinishedMs,
   captainThreadTaskStatus,
   type CaptainTaskStatus,
 } from "@t3tools/client-runtime/state/captain-tasks";
 import {
   captainAssignmentCanClearPeerHandoff,
+  captainAssignmentFinishedMs,
   captainAssignmentState,
   captainAssignmentStateLabel,
   captainAssignmentTaskStatus,
@@ -84,6 +86,23 @@ export type OverviewTask =
   | { readonly captainRow: CaptainOverviewRow; readonly subagent: OrchestrationV2Subagent }
   | { readonly captainRow: CaptainOverviewRow; readonly assignment: CaptainAssignmentCard };
 
+function overviewFinishedTaskMs(task: OverviewTask) {
+  if ("assignment" in task) return captainAssignmentFinishedMs(task.assignment);
+  if ("subagent" in task) {
+    return (
+      captainTaskFinishedMs({ subagent: task.subagent }) ??
+      captainTaskActivityMs({
+        status: captainSubagentTaskStatus(task.subagent),
+        subagent: task.subagent,
+      })
+    );
+  }
+  return (
+    captainTaskFinishedMs({ thread: task.thread }) ??
+    captainTaskActivityMs({ status: captainThreadTaskStatus(task.thread), thread: task.thread })
+  );
+}
+
 export function useCaptainOverviewTasks(
   rows: ReadonlyArray<CaptainOverviewRow>,
   assignments: CaptainAssignmentIndex | null,
@@ -147,6 +166,7 @@ export function useCaptainOverviewTasks(
       finished.push({ captainRow, subagent });
     }
   });
+  finished.sort((a, b) => overviewFinishedTaskMs(b) - overviewFinishedTaskMs(a));
   return { works, finished };
 }
 
@@ -397,6 +417,12 @@ function AssignmentRow(
   const state = captainAssignmentState(assignment);
   const shell = useQuietThreadShell(props.grouped ? thread : null);
   const status = captainAssignmentTaskStatus(state);
+  const finished =
+    status === "ready" || status === "failed" || status === "stopped" || status === "done";
+  const finishedMs = Math.max(
+    captainTaskFinishedMs({ thread: shell }) ?? 0,
+    captainAssignmentFinishedMs(assignment),
+  );
   return (
     <TaskRow
       name={props.grouped ? null : captain.name}
@@ -409,9 +435,11 @@ function AssignmentRow(
       machine={props.machineLabel?.(assignment.environmentId)}
       detail={null}
       activityMs={
-        captainTaskActivityMs({ status, thread: shell }) ||
-        Date.parse(assignment.updatedAt) ||
-        props.nowMs
+        finished
+          ? finishedMs || props.nowMs
+          : captainTaskActivityMs({ status, thread: shell }) ||
+            Date.parse(assignment.updatedAt) ||
+            props.nowMs
       }
       nowMs={props.nowMs}
       visible={props.visible}

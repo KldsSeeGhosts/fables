@@ -401,7 +401,7 @@ export const McpToolUseCase = Schema.Struct({
         localProject: Schema.optional(
           Schema.Struct({ id: Contracts.ProjectId, title: Schema.String }),
         ),
-        inlineEdits: Schema.optional(Schema.Boolean),
+        inlineState: Schema.optional(Schema.Literals(["prepare", "unavailable"])),
         workspace: Schema.optional(
           Schema.Struct({ path: Schema.String, branch: Schema.String, baseCommit: Schema.String }),
         ),
@@ -548,17 +548,19 @@ const duetCaptainBriefing = (setup: McpToolUseCase["setup"]["duetBriefing"]) => 
     memories: [],
     agents: "",
     notes: setup?.notes ?? "",
-    ...(setup?.inlineEdits !== true
-      ? {}
-      : {
-          inlineWorkspace:
-            setup.workspace === undefined
-              ? {
-                  state: "unavailable",
-                  reason: "the checkout has no matching Duet workspace record",
-                }
-              : { state: "verified", ...setup.workspace },
-        }),
+    ...(setup?.workspace !== undefined
+      ? { inlineWorkspace: { state: "verified" as const, ...setup.workspace } }
+      : setup?.inlineState === undefined
+        ? {}
+        : {
+            inlineWorkspace:
+              setup.inlineState === "prepare"
+                ? { state: "prepare" as const }
+                : {
+                    state: "unavailable" as const,
+                    reason: "the checkout has no matching Duet workspace record",
+                  },
+          }),
   });
 };
 const chorusCaptainBriefing = (

@@ -102,14 +102,10 @@ it("creates a Duet from a template and leaves its first message in the composer 
     (dialog.getByRole("textbox", { name: "Instructions" }).element() as HTMLTextAreaElement).value,
   ).toContain("Review changes for correctness");
 
-  const inlineEdits = dialog.getByRole("switch", { name: "Allow small edits" });
-  const delegate = dialog.getByRole("switch", { name: "Delegate the work" });
-  await expect.element(inlineEdits).not.toBeChecked();
-  await userEvent.click(inlineEdits);
-  await userEvent.click(delegate);
-  await expect.element(inlineEdits).not.toBeInTheDocument();
-  await userEvent.click(delegate);
-  await expect.element(inlineEdits).toBeChecked();
+  await expect
+    .element(dialog.getByRole("switch", { name: "Allow small edits" }))
+    .not.toBeInTheDocument();
+  await expect.element(dialog.getByRole("switch", { name: "Delegate the work" })).toBeChecked();
   await userEvent.click(dialog.getByRole("button", { name: "Create Duet" }));
 
   expect(state.create).toHaveBeenCalledOnce();
@@ -118,8 +114,8 @@ it("creates a Duet from a template and leaves its first message in the composer 
     role: "Code reviewer",
     kind: "duet",
     coordinatorOnly: true,
-    inlineEditsEnabled: true,
   });
+  expect(state.create.mock.calls[0]![0].input).not.toHaveProperty("inlineEditsEnabled");
   expect(onSave).toHaveBeenCalledWith(environmentId, created);
   expect(
     useComposerDraftStore

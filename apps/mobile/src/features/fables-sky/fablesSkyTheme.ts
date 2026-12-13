@@ -1,6 +1,6 @@
 import {
   FABLES_DAYLIGHT_ACCENT,
-  FABLES_DAYLIGHT_SKY,
+  FABLES_DAYLIGHT_PAPER,
   flattenThemeColor,
   themeColorWithAlpha,
   themeColorWithContrast,
@@ -12,12 +12,35 @@ import type { DuetTokens } from "../captains/duetTokens";
 /** Fables' palette on desktop and web (`ksg-salon.css`) draws its sky; mobile follows it. */
 export const FABLES_SKY_THEME_ID: MobileThemeId = "ksg-salon";
 
-/**
- * Every colour text can land on: the night art's whole indexed palette, and the daylight art's
- * darkest pixels (its text is dark, so only they bound its contrast).
- */
+/** Every colour text can land on: each art's whole indexed palette. */
 export const FABLES_SKY_PALETTE: Record<MobileThemeAppearance, ReadonlyArray<string>> = {
-  light: ["#3e505a", "#3e5251", "#3b525a", "#3b5353", "#3b5357", "#3c5359", "#3b5459", "#3c5458"],
+  light: [
+    "#465658",
+    "#495758",
+    "#4c5857",
+    "#62777a",
+    "#7a745f",
+    "#65797a",
+    "#697a79",
+    "#777a6b",
+    "#7a9599",
+    "#999177",
+    "#7f9799",
+    "#849898",
+    "#959986",
+    "#8eaeb2",
+    "#b3a98b",
+    "#94b0b2",
+    "#9ab2b1",
+    "#aeb29c",
+    "#ccc19f",
+    "#b0cbca",
+    "#c6ccb2",
+    "#e6d9b3",
+    "#dfe5c8",
+    "#fff1c7",
+    "#f8fedf",
+  ],
   dark: [
     "#000000",
     "#040509",
@@ -59,7 +82,7 @@ export const FABLES_SKY_PALETTE: Record<MobileThemeAppearance, ReadonlyArray<str
 
 /** `--fables-sky-ink`: the colour behind the art, and the night grid between its dots. */
 export const FABLES_SKY_INK: Record<MobileThemeAppearance, string> = {
-  light: FABLES_DAYLIGHT_SKY,
+  light: FABLES_DAYLIGHT_PAPER,
   dark: "#000000",
 };
 
@@ -99,12 +122,12 @@ export interface FablesUserBubbleStyle {
 
 const FABLES_USER_BUBBLE = {
   light: {
-    color: "#dce8f7",
-    boostedColor: "#dce8f7",
+    color: "#dbe6e1",
+    boostedColor: "#dbe6e1",
     gradient: {
-      startColor: "#d8e5f7",
+      startColor: "#dbe6e1",
       startOpacity: 1,
-      endColor: "#e8f0fb",
+      endColor: "#efebdd",
       endOpacity: 1,
     },
   },
@@ -137,15 +160,21 @@ export function fablesUserBubbleGradient(
 
 /**
  * The share of the veil colour laid over the sky, as on web. Each holds text at 4.5:1 over
- * the art's brightest colour; reduced transparency and increased contrast keep only a trace.
- * Daylight frosts the sidebar a little more than the chat, in the same hue, so the sky stays
- * one piece while navigation still reads as its own pane, as it does at night.
+ * every art colour; reduced transparency and increased contrast keep only a trace. Daylight
+ * uses desktop's veils: the chat and a new chat share one cream veil, and the sage sidebar's
+ * veil thins from its top (`FABLES_DAY_SIDEBAR_VEIL`) to this, its least.
  */
 const FABLES_SKY_VEIL: Record<FablesSkyLayer, Record<MobileThemeAppearance, number>> = {
-  hero: { light: 0.83, dark: 0.78 },
-  thread: { light: 0.85, dark: 0.88 },
-  sidebar: { light: 0.9, dark: 0.86 },
+  hero: { light: 0.74, dark: 0.78 },
+  thread: { light: 0.74, dark: 0.88 },
+  sidebar: { light: 0.8, dark: 0.86 },
 };
+
+/** Web's `--fables-day-pane-veil`: the sidebar's veil share at a fraction of its height. */
+export const FABLES_DAY_SIDEBAR_VEIL = [
+  { offset: 0.25, opacity: 0.85 },
+  { offset: 0.55, opacity: 0.8 },
+] as const;
 const FABLES_SKY_VEIL_BOOSTED: Record<FablesSkyLayer, number> = {
   hero: 0.92,
   thread: 0.97,
@@ -160,17 +189,17 @@ export function fablesSkyVeil(
   return boosted ? FABLES_SKY_VEIL_BOOSTED[layer] : FABLES_SKY_VEIL[layer][appearance];
 }
 
-/** The night art's dots, baked three device pixels apiece into its PNG; daylight is 16:9 too. */
-const NIGHT_DOTS = { width: 960, height: 540 } as const;
+/** Both arts' dots, baked three device pixels apiece into their PNGs. */
+const SKY_DOTS = { width: 960, height: 540 } as const;
 
 /**
  * The art covers the window at any aspect, anchored bottom-right, so folded, unfolded and
- * rotated layouts all show the horizon. At night a quarter of each dot is grid, as on web.
+ * rotated layouts all show the horizon. A quarter of each dot is grid, as on web.
  */
 export function fablesSkyGeometry(window: { readonly width: number; readonly height: number }) {
   const width = Math.max(window.width, (window.height * 16) / 9);
-  const dot = width / NIGHT_DOTS.width;
-  return { width, height: dot * NIGHT_DOTS.height, dot, line: dot / 4 };
+  const dot = width / SKY_DOTS.width;
+  return { width, height: dot * SKY_DOTS.height, dot, line: dot / 4 };
 }
 
 /** Every surface a veiled sky can put behind text: the bare surface and each art colour under it. */
@@ -222,7 +251,11 @@ function hexAlpha(color: string, alpha: number): string {
     .padStart(2, "0")}`;
 }
 
-const FABLES_ROW: Record<MobileThemeAppearance, number> = { light: 0.15, dark: 0.18 };
+/** A selected row: the glow at night; by day cream paper lifted off the sage, as on web. */
+const FABLES_ROW: Record<MobileThemeAppearance, string> = {
+  light: hexAlpha(FABLES_DAYLIGHT_PAPER, 0.9),
+  dark: hexAlpha(FABLES_SKY_GLOW.dark, 0.18),
+};
 const FABLES_ROW_RIM = 0.26;
 
 /** The glow-tinted rim around a selected Duet row, matching web's `aria-current` row. */
@@ -250,7 +283,7 @@ export function fablesSkyTokens(tokens: DuetTokens, appearance: MobileThemeAppea
   if (cached !== undefined) return cached;
   const sidebar = flattenThemeColor(tokens.sidebar, tokens.background);
   const sky = fablesSkySurfaces(sidebar, appearance, fablesSkyVeil("sidebar", appearance, false));
-  const row = hexAlpha(FABLES_SKY_GLOW[appearance], FABLES_ROW[appearance]);
+  const row = FABLES_ROW[appearance];
   const surfaces = [...sky, ...sky.map((surface) => flattenThemeColor(row, surface))];
   const ink = (color: string) => themeColorWithContrast(color, surfaces);
   const resolved: DuetTokens = Object.freeze({

@@ -399,6 +399,9 @@ const make = Effect.gen(function* () {
           status: shell === null || shell.deletedAt !== null ? ("deleted" as const) : shell.status,
           archived: shell != null && shell.archivedAt !== null,
           pendingRequestKind: shell?.pendingRuntimeRequest?.kind ?? null,
+          ...(shell?.latestRunCompletedAt == null
+            ? {}
+            : { latestRunCompletedAt: DateTime.formatIso(shell.latestRunCompletedAt) }),
         },
       } satisfies ScratchReceipt,
     };

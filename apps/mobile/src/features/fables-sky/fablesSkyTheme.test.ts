@@ -58,11 +58,12 @@ const variables = (appearance: (typeof APPEARANCES)[number], platform = "ios") =
   getMobileThemeRuntimeVariables(FABLES_SKY_THEME_ID, appearance, platform);
 
 describe("fables sky", () => {
-  it("ships the night art at three pixels per dot and knows its every colour", () => {
-    const night = NodePath.join(ASSETS, "sky-dark.png");
-    expect(pngSize(night)).toEqual({ width: 960 * 3, height: 540 * 3 });
-    expect(pngPalette(night)).toEqual(FABLES_SKY_PALETTE.dark);
-    expect(NodeFS.existsSync(NodePath.join(ASSETS, "sky-light.jpg"))).toBe(true);
+  it("ships both halftones at three pixels per dot and knows their every colour", () => {
+    for (const appearance of APPEARANCES) {
+      const art = NodePath.join(ASSETS, `sky-${appearance === "dark" ? "dark" : "light"}.png`);
+      expect(pngSize(art)).toEqual({ width: 960 * 3, height: 540 * 3 });
+      expect(pngPalette(art)).toEqual(FABLES_SKY_PALETTE[appearance]);
+    }
     const notice = NodeFS.readFileSync(NodePath.join(ASSETS, "NOTICE.md"), "utf8");
     expect(notice).not.toContain("Nyx");
   });
@@ -110,11 +111,14 @@ describe("fables sky", () => {
     }
   });
 
-  it("holds the new chat's greeting at 4.5:1 inside its veil, which lets more sky through", () => {
+  it("holds the new chat's greeting at 4.5:1 inside its veil, which lets more night sky through", () => {
+    expect(fablesSkyVeil("hero", "dark", false)).toBeLessThan(
+      fablesSkyVeil("thread", "dark", false),
+    );
+    expect(fablesSkyVeil("hero", "light", false)).toBe(fablesSkyVeil("thread", "light", false));
     for (const appearance of APPEARANCES) {
       const theme = variables(appearance);
       const hero = fablesSkyVeil("hero", appearance, false);
-      expect(hero).toBeLessThan(fablesSkyVeil("thread", appearance, false));
       expect(fablesSkyVeil("hero", appearance, true)).toBeGreaterThan(hero);
       for (const surface of fablesSkySurfaces(theme["--color-screen"], appearance, hero)) {
         for (const role of [
@@ -131,12 +135,15 @@ describe("fables sky", () => {
     }
   });
 
-  it("selects sidebar rows in the sky's glow and holds their ink at 4.5:1 on the veiled sky", () => {
+  it("selects sidebar rows and holds their ink at 4.5:1 on the veiled sky", () => {
     for (const appearance of APPEARANCES) {
       const tokens = resolveDuetTokens(FABLES_SKY_THEME_ID, appearance, variables(appearance));
       const sky = fablesSkyTokens(tokens, appearance);
       expect(sky).toBe(fablesSkyTokens(tokens, appearance));
-      expect(sky.row.startsWith(FABLES_SKY_GLOW[appearance])).toBe(true);
+      // Night rows glow; daylight rows are desktop's cream paper over the sage.
+      expect(sky.row.startsWith(appearance === "dark" ? FABLES_SKY_GLOW.dark : "#f5f2e8")).toBe(
+        true,
+      );
       expect(fablesRowRim(appearance).startsWith(FABLES_SKY_GLOW[appearance])).toBe(true);
       expect(sky.row).not.toBe(duetSkyTokens(tokens, appearance).row);
       const sidebar = flattenThemeColor(tokens.sidebar, tokens.background);
@@ -172,9 +179,9 @@ describe("fables sky", () => {
 
   it("uses the approved daylight and night user-bubble treatments", () => {
     expect(FABLES_USER_BUBBLE_RADIUS).toBe(14);
-    expect(variables("light")["--color-md-body"]).toBe("#1d223b");
-    expect(variables("light")["--color-foreground-secondary"]).toBe("#535f7b");
-    expect(fablesUserBubbleColor("light", false)).toBe("#dce8f7");
+    expect(variables("light")["--color-md-body"]).toBe("#1b2a2e");
+    expect(variables("light")["--color-foreground-secondary"]).toBe("#3b4e53");
+    expect(fablesUserBubbleColor("light", false)).toBe("#dbe6e1");
     expect(fablesUserBubbleColor("dark", false)).toBe("#111027ec");
     expect(fablesUserBubbleColor("dark", true)).toBe("#111027");
     for (const appearance of APPEARANCES) {
@@ -186,9 +193,9 @@ describe("fables sky", () => {
 
     const light = fablesUserBubbleGradient("light", false);
     expect(light).toMatchObject({
-      startColor: "#d8e5f7",
+      startColor: "#dbe6e1",
       startOpacity: 1,
-      endColor: "#e8f0fb",
+      endColor: "#efebdd",
       endOpacity: 1,
     });
     const dark = fablesUserBubbleGradient("dark", false);

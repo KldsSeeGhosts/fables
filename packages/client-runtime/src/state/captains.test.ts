@@ -432,6 +432,105 @@ it("splits the overview by assignment state and falls back for servers without t
   expect(captainOverviewAssignments(null, home, duet, 3)).toBeNull();
 });
 
+it("orders finished overview assignments by terminal time, not refreshed metadata", () => {
+  const home = EnvironmentId.make("terminal-home");
+  const worker = EnvironmentId.make("terminal-worker");
+  const duet = CaptainId.make("terminal-duet");
+  const row = (id: string, title: string, updatedAt: string, terminalAt?: string) =>
+    ({
+      id,
+      captainId: duet,
+      ownerEnvironmentId: home,
+      sourceThreadId: ThreadId.make("captain:terminal-duet:0"),
+      receiptKey: null,
+      destinationProjection: false,
+      environmentId: worker,
+      threadId: ThreadId.make(`${id}-thread`),
+      runId: RunId.make(`${id}-run`),
+      title,
+      delivery: "destination_accepted",
+      execution: "completed",
+      settlement: "none",
+      statusAvailable: true,
+      pendingRequest: null,
+      ...(terminalAt === undefined ? {} : { terminalAt }),
+      updatedAt,
+    }) satisfies CaptainAssignmentSummary;
+  const stale = row(
+    "task:stale",
+    "Stale scratch",
+    "2026-12-13T15:00:00.000Z",
+    "2026-12-02T06:30:00.000Z",
+  );
+  const recent = row(
+    "task:recent",
+    "True recent",
+    "2026-12-13T14:00:00.000Z",
+    "2026-12-13T13:30:00.000Z",
+  );
+  const index = selectCaptainAssignments([
+    {
+      environmentId: home,
+      page: { assignments: [stale, recent], nextCursor: null },
+      connected: true,
+    },
+  ]);
+  expect(
+    captainOverviewAssignments(index, home, duet, 1)?.finished.map(({ title }) => title),
+  ).toEqual(["True recent"]);
+  expect(
+    captainOverviewAssignments(index, home, duet, 2)?.finished.map(({ title }) => title),
+  ).toEqual(["True recent", "Stale scratch"]);
+});
+
+it("uses the newest exact terminal time when source and destination observations merge", () => {
+  const home = EnvironmentId.make("merge-terminal-home");
+  const worker = EnvironmentId.make("merge-terminal-worker");
+  const duet = CaptainId.make("merge-terminal-duet");
+  const sourceThreadId = ThreadId.make("captain:merge-terminal-duet:0");
+  const scratchThreadId = ThreadId.make("merge-terminal-scratch");
+  const acceptedAt = "2026-12-02T05:00:00.000Z";
+  const completedAt = "2026-12-02T06:30:00.000Z";
+  const base = {
+    captainId: duet,
+    ownerEnvironmentId: home,
+    sourceThreadId,
+    receiptKey: `scratch:${scratchThreadId}`,
+    environmentId: worker,
+    threadId: scratchThreadId,
+    runId: RunId.make("merge-terminal-run"),
+    title: "Merged scratch",
+    delivery: "destination_accepted",
+    execution: "completed",
+    settlement: "none",
+    statusAvailable: true,
+    pendingRequest: null,
+  } as const;
+  const source = {
+    ...base,
+    id: "scratch:request",
+    destinationProjection: false,
+    terminalAt: acceptedAt,
+    updatedAt: "2026-12-13T15:00:00.000Z",
+  } satisfies CaptainAssignmentSummary;
+  const destination = {
+    ...base,
+    id: "incoming-scratch:command",
+    destinationProjection: true,
+    terminalAt: completedAt,
+    updatedAt: completedAt,
+  } satisfies CaptainAssignmentSummary;
+  const index = indexCaptainAssignments([
+    { environmentId: home, page: { assignments: [source], nextCursor: null }, connected: true },
+    {
+      environmentId: worker,
+      page: { assignments: [destination], nextCursor: null },
+      connected: true,
+    },
+  ]);
+  expect(index.byEnvironment.get(home)?.get(duet)?.[0]?.terminalAt).toBe(completedAt);
+});
+
 it("counts results awaiting review across 25 Duets and 100 tasks from one index pass", () => {
   const home = EnvironmentId.make("owner");
   const settlements = ["result_produced", "reviewed", "none", "integrated"] as const;

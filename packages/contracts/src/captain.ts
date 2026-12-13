@@ -146,7 +146,6 @@ export const Captain = Schema.Struct({
   ...CaptainProfile.fields,
   // Absent from servers older than the coordinator setting.
   coordinatorOnly: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-  inlineEditsEnabled: Schema.optionalKey(Schema.Boolean),
   // Absent from servers older than Chorus.
   kind: CaptainKind.pipe(Schema.withDecodingDefaultKey(Effect.succeed("duet"))),
   id: CaptainId,
@@ -428,6 +427,8 @@ export const CaptainAssignmentSummary = Schema.Struct({
       createdAt: Schema.optionalKey(IsoDateTime),
     }),
   ),
+  /** Stable terminal time for finished ordering and labels; exact run completion when known. */
+  terminalAt: Schema.optionalKey(IsoDateTime),
   updatedAt: IsoDateTime,
 });
 export type CaptainAssignmentSummary = typeof CaptainAssignmentSummary.Type;
@@ -454,7 +455,6 @@ export const CaptainKey = Schema.Struct({ captainId: CaptainId });
 export const CaptainCreateInput = Schema.Struct({
   ...CaptainProfile.fields,
   coordinatorOnly: Schema.optional(Schema.Boolean),
-  inlineEditsEnabled: Schema.optionalKey(Schema.Boolean),
   kind: Schema.optional(CaptainKind),
   captainId: CaptainId,
   modelSelection: ModelSelection,
@@ -473,7 +473,6 @@ export const CaptainUpdateInput = Schema.Struct({
   scopedProjectIds: Schema.optional(CaptainProfile.fields.scopedProjectIds),
   reportPolicy: Schema.optional(CaptainReportPolicy),
   coordinatorOnly: Schema.optional(Schema.Boolean),
-  inlineEditsEnabled: Schema.optionalKey(Schema.Boolean),
 });
 export type CaptainUpdateInput = typeof CaptainUpdateInput.Type;
 
@@ -529,6 +528,8 @@ export const CaptainScratchThreadState = Schema.Struct({
   status: Schema.Union([OrchestrationV2ShellThreadStatus, Schema.Literal("deleted")]),
   archived: Schema.Boolean,
   pendingRequestKind: Schema.NullOr(OrchestrationV2PendingRuntimeRequestSummary.fields.kind),
+  /** The latest run's own completion time when it has finished; absent from older machines. */
+  latestRunCompletedAt: Schema.optionalKey(IsoDateTime),
 });
 export type CaptainScratchThreadState = typeof CaptainScratchThreadState.Type;
 

@@ -1,5 +1,6 @@
 import {
   captainAssignmentCanClearPeerHandoff,
+  captainAssignmentFinishedMs,
   captainAssignmentState,
   captainAssignmentStateLabel,
   captainAssignmentTaskStatus,
@@ -470,7 +471,7 @@ function FinishedAssignmentRow({
       result={assignment.resultPreview}
       title={title}
       machine={machine}
-      elapsed={elapsedAt(Date.parse(assignment.updatedAt) || nowMs, nowMs, messages)}
+      elapsed={elapsedAt(captainAssignmentFinishedMs(assignment) || nowMs, nowMs, messages)}
       disabled={threadId === null || (!local && opener === null)}
       onOpen={() => {
         if (threadId === null) return;

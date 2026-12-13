@@ -22,13 +22,16 @@ dots drawn over it in CSS. It is covered by the repository license.
 from the Nyx art or traced from any image. Its look follows a UI mockup reposted
 by morrre_dsgn (https://x.com/morrre_dsgn/status/2123935510276288717/photo/4),
 which credits no artist and publishes no bare wallpaper, so no pixels come from
-it. It was rendered offline by a procedural script: layered cumulus banks built
-from lit, overlapping puffs under a dusty teal sky, set in a square-cell
-halftone with variable ink tiles, faint haze tiles and fine grain. It is
-3840x2160 (16:9): the approved 2560x1440 composition (seed 11) drawn natively at
-1.5x with 9px cells, not upscaled, so a 4K screen shows it pixel for pixel. It is
-saved as lossy WebP (quality 90, sharp YUV, no deblocking filter) to keep the
-tile edges, and is meant to cover the window from the bottom edge with smooth
-sampling. It is covered by the repository license.
+it. Its clouds were rendered offline by a procedural script: layered cumulus
+banks built from lit, overlapping puffs under a dusty teal sky (the approved
+2560x1440 composition, seed 11, drawn at 3840x2160). That picture was then
+softened, sampled to the night art's 960x540 dots and set in the night art's
+ordered halftone: each dot keeps one of five hue families and its brightness is
+dithered between seven fixed levels with the same 8x8 Bayer threshold, giving
+25 colours. The darkest level is the clouds' darkest shade, so no dot is darker
+than the veils were tuned for. It is saved as lossless WebP and drawn exactly
+like the night art, except that it is centred on a whole pixel at the bottom
+edge and its gaps are light, in the cream paper colour. It is covered by the
+repository license.
 
 Mobile ships re-encoded copies of both; see `apps/mobile/assets/fables-sky`.

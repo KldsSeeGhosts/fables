@@ -329,6 +329,228 @@ it.effect(
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+it.effect("keeps terminal assignment time stable across refreshes and genuine reruns", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const assignments = yield* makeCaptainAssignments;
+    yield* seedCaptain("duet", "captain:duet:stable");
+    yield* seedExecution("task-workspace");
+    yield* seedTask("captain:duet:stable");
+    const terminalAt = "2026-12-02T06:30:00.000Z";
+    const refreshedAt = "2026-12-13T15:00:00.000Z";
+    yield* sql`
+      UPDATE orchestration_v2_projection_runs SET completed_at = ${terminalAt}
+      WHERE run_id = ${runId}
+    `;
+    yield* sql`
+      UPDATE orchestration_v2_projection_subagents SET completed_at = ${terminalAt},
+        updated_at = ${refreshedAt}
+      WHERE subagent_id = 'task-1'
+    `;
+    const local = (yield* assignments.page(home, {})).assignments.find(
+      (assignment) => assignment.id === "task:task-1",
+    );
+    assert.strictEqual(local?.updatedAt, refreshedAt);
+    assert.strictEqual(local?.terminalAt, terminalAt);
+
+    yield* sql`
+      UPDATE orchestration_v2_projection_runs SET completed_at = NULL WHERE run_id = ${runId}
+    `;
+    yield* sql`
+      UPDATE orchestration_v2_projection_subagents SET completed_at = NULL WHERE subagent_id = 'task-1'
+    `;
+    assert.strictEqual(
+      (yield* assignments.page(home, {})).assignments.find(
+        (assignment) => assignment.id === "task:task-1",
+      )?.terminalAt,
+      at,
+    );
+
+    yield* seedCaptain("chorus", "captain:chorus:stable", "chorus");
+    const scratchThreadId = "scratch-thread-stable";
+    const scratchRunId = "scratch-run-stable";
+    const acceptedAt = "2026-12-02T05:00:00.000Z";
+    const rerunAt = "2026-12-13T08:30:00.000Z";
+    const receipt = (status: string, latestRunCompletedAt?: string) =>
+      JSON.stringify({
+        acceptedAt,
+        launch: { threadId: scratchThreadId, runId: scratchRunId },
+        state: {
+          title: "Refresh stable scratch",
+          status,
+          archived: false,
+          pendingRequestKind: null,
+          ...(latestRunCompletedAt === undefined ? {} : { latestRunCompletedAt }),
+        },
+      });
+    yield* sql`
+      INSERT INTO captain_scratch_launches (request_id, source_environment_id, source_captain_id,
+        source_thread_id, source_kind, source_title, destination_environment_id, destination_label,
+        retry_key, fingerprint, attempts, receipt_json, first_attempt_at, checked_at, confirmed_at,
+        status_available, expected_thread_id)
+      VALUES ('scratch-stable', ${home}, 'chorus', 'captain:chorus:stable', 'chorus', 'Chorus',
+        ${worker}, 'Worker', 'scratch-retry', 'scratch-fingerprint', 1, ${receipt("completed")},
+        ${acceptedAt}, ${refreshedAt}, ${refreshedAt}, 1, ${scratchThreadId})
+    `;
+    const scratchPage = () =>
+      assignments
+        .page(home, {})
+        .pipe(
+          Effect.map((page) =>
+            page.assignments.find((assignment) => assignment.id === "scratch:scratch-stable"),
+          ),
+        );
+    const legacy = yield* scratchPage();
+    assert.strictEqual(legacy?.execution, "completed");
+    assert.strictEqual(legacy?.updatedAt, refreshedAt);
+    assert.strictEqual(legacy?.terminalAt, acceptedAt);
+
+    yield* sql`
+      UPDATE captain_scratch_launches SET receipt_json = ${receipt("completed", terminalAt)}
+      WHERE request_id = 'scratch-stable'
+    `;
+    assert.strictEqual((yield* scratchPage())?.terminalAt, terminalAt);
+
+    yield* sql`
+      UPDATE captain_scratch_launches SET receipt_json = ${receipt("running", terminalAt)}
+      WHERE request_id = 'scratch-stable'
+    `;
+    assert.strictEqual((yield* scratchPage())?.execution, "running");
+    yield* sql`
+      UPDATE captain_scratch_launches SET receipt_json = ${receipt("completed", rerunAt)}
+      WHERE request_id = 'scratch-stable'
+    `;
+    assert.strictEqual((yield* scratchPage())?.terminalAt, rerunAt);
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
+it.effect("follows genuine reruns in incoming Scratch and Solo assignments", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const assignments = yield* makeCaptainAssignments;
+    const scratchThread = "incoming-scratch-thread";
+    const scratchInitialRun = "incoming-scratch-initial";
+    const scratchRerun = "incoming-scratch-rerun";
+    const soloThread = "incoming-solo-thread";
+    const soloInitialRun = "incoming-solo-initial";
+    const soloRerun = "incoming-solo-rerun";
+    yield* seedExecution("scratch-workspace", "completed", scratchThread, scratchInitialRun);
+    yield* seedExecution("solo-workspace", "completed", soloThread, soloInitialRun);
+    yield* sql`
+      INSERT INTO captain_scratch_launch_receipts (
+        command_id, source_environment_id, source_thread_id, source_kind, fingerprint,
+        accepted_at, launch_json, title
+      ) VALUES (
+        'incoming-scratch-command', ${home}, 'captain:chorus:1', 'chorus', 'fingerprint',
+        ${at}, ${JSON.stringify({ threadId: scratchThread, runId: scratchInitialRun })}, 'Scratch'
+      )
+    `;
+    yield* sql`
+      INSERT INTO duet_solo_launch_receipts (
+        command_id, source_environment_id, source_thread_id, fingerprint, launch_json, lineage_json
+      ) VALUES (
+        'incoming-solo-command', ${home}, 'captain:duet:1', 'fingerprint',
+        ${JSON.stringify({ threadId: soloThread, runId: soloInitialRun })}, '{}'
+      )
+    `;
+    const page = () => assignments.page(worker, {});
+    assert.strictEqual(
+      (yield* page()).assignments.find(
+        ({ id }) => id === "incoming-scratch:incoming-scratch-command",
+      )?.execution,
+      "completed",
+    );
+
+    const rerunRequestedAt = "2026-12-13T08:00:00.000Z";
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider, status,
+        requested_at, completed_at, payload_json)
+      VALUES
+        (${scratchRerun}, ${scratchThread}, 2, 'codex', 'running', ${rerunRequestedAt}, NULL, '{}'),
+        (${soloRerun}, ${soloThread}, 2, 'codex', 'running', ${rerunRequestedAt}, NULL, '{}')
+    `;
+    const running = yield* page();
+    for (const id of [
+      "incoming-scratch:incoming-scratch-command",
+      "incoming-solo:incoming-solo-command",
+    ]) {
+      const assignment = running.assignments.find((row) => row.id === id);
+      assert.strictEqual(assignment?.execution, "running");
+      assert.isUndefined(assignment?.terminalAt);
+    }
+
+    const rerunCompletedAt = "2026-12-13T08:30:00.000Z";
+    yield* sql`
+      UPDATE orchestration_v2_projection_runs SET status = 'completed', completed_at = ${rerunCompletedAt}
+      WHERE run_id IN (${scratchRerun}, ${soloRerun})
+    `;
+    const finished = yield* page();
+    for (const id of [
+      "incoming-scratch:incoming-scratch-command",
+      "incoming-solo:incoming-solo-command",
+    ]) {
+      const assignment = finished.assignments.find((row) => row.id === id);
+      assert.strictEqual(assignment?.execution, "completed");
+      assert.strictEqual(assignment?.terminalAt, rerunCompletedAt);
+    }
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
+it.effect(
+  "does not let refreshed old terminal work push newer completions off the first page",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const assignments = yield* makeCaptainAssignments;
+      yield* seedCaptain("chorus", "captain:chorus:paged", "chorus");
+      const acceptedAt = "2026-12-02T05:00:00.000Z";
+      const staleTerminalAt = "2026-12-02T06:30:00.000Z";
+      const staleRefreshAt = "2026-12-13T15:00:00.000Z";
+      const recentTerminalAt = "2026-12-13T13:30:00.000Z";
+      const receipt = (requestId: string, terminalAt: string) =>
+        JSON.stringify({
+          acceptedAt,
+          launch: { threadId: `scratch-thread-${requestId}`, runId: `scratch-run-${requestId}` },
+          state: {
+            title: `Scratch ${requestId}`,
+            status: "completed",
+            archived: false,
+            pendingRequestKind: null,
+            latestRunCompletedAt: terminalAt,
+          },
+        });
+      const insertScratch = (requestId: string, terminalAt: string, confirmedAt: string) => sql`
+      INSERT INTO captain_scratch_launches (request_id, source_environment_id, source_captain_id,
+        source_thread_id, source_kind, source_title, destination_environment_id, destination_label,
+        retry_key, fingerprint, attempts, receipt_json, first_attempt_at, checked_at, confirmed_at,
+        status_available, expected_thread_id)
+      VALUES (${requestId}, ${home}, 'chorus', 'captain:chorus:paged', 'chorus', 'Chorus',
+        ${worker}, 'Worker', ${`retry-${requestId}`}, ${`fingerprint-${requestId}`}, 1,
+        ${receipt(requestId, terminalAt)}, ${acceptedAt}, ${confirmedAt}, ${confirmedAt}, 1,
+        ${`scratch-thread-${requestId}`})
+    `;
+      yield* Effect.forEach(
+        Array.from({ length: 50 }, (_, index) => `stale-${index}`),
+        (requestId) => insertScratch(requestId, staleTerminalAt, staleRefreshAt),
+        { discard: true },
+      );
+      yield* insertScratch("true-recent", recentTerminalAt, recentTerminalAt);
+
+      const page = yield* assignments.page(home, {});
+      assert.strictEqual(page.assignments.length, 50);
+      assert.strictEqual(page.assignments[0]?.id, "scratch:true-recent");
+      assert.isNotNull(page.nextCursor);
+      const second = yield* assignments.page(home, { cursor: page.nextCursor! });
+      assert.strictEqual(second.assignments.length, 1);
+      assert.isNull(second.nextCursor);
+      assert.strictEqual(
+        new Set([...page.assignments, ...second.assignments].map((assignment) => assignment.id))
+          .size,
+        51,
+      );
+    }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
 it.effect(
   "keeps a failed-push patch after cleanup and records review and integration separately",
   () =>

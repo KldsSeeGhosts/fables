@@ -409,7 +409,6 @@ const make = Effect.gen(function* () {
         avatar,
         reportPolicy,
         coordinatorOnly,
-        inlineEditsEnabled: kind === "duet" && input.inlineEditsEnabled === true,
         kind,
         scopedProjectIds,
         primaryThreadId,
@@ -467,9 +466,6 @@ const make = Effect.gen(function* () {
           avatar,
           reportPolicy: input.reportPolicy ?? current.reportPolicy,
           coordinatorOnly: input.coordinatorOnly ?? current.coordinatorOnly,
-          inlineEditsEnabled:
-            current.kind === "duet" &&
-            (input.inlineEditsEnabled ?? current.inlineEditsEnabled) === true,
           scopedProjectIds:
             scopedProjectIds === undefined
               ? current.scopedProjectIds

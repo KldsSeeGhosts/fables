@@ -4,6 +4,7 @@ import {
   CaptainId,
   MessageId,
   ProjectId,
+  ScheduledTaskId,
   ThreadId,
   type Captain,
   type Project,
@@ -70,9 +71,9 @@ it.live("verifies only the dedicated checkout and baseline of the active Duet th
     const timestamp = "2026-11-27T00:00:00.000Z";
     yield* sql`
       INSERT INTO captains (id, name, role, instructions, avatar, primary_thread_id,
-        scoped_project_ids, report_policy, created_at, updated_at, coordinator_only, inline_edits_enabled)
+        scoped_project_ids, report_policy, created_at, updated_at, coordinator_only)
       VALUES (${captainId}, 'Maria', '', '', '{}', ${threadId}, '["acme-web"]', 'context',
-        ${timestamp}, ${timestamp}, 1, 1)
+        ${timestamp}, ${timestamp}, 1)
     `;
     yield* sql`
       INSERT INTO orchestration_v2_projection_threads (
@@ -105,7 +106,6 @@ it.live("verifies only the dedicated checkout and baseline of the active Duet th
       scopedProjectIds: [projectId],
       reportPolicy: "context",
       coordinatorOnly: true,
-      inlineEditsEnabled: true,
       createdAt: timestamp,
       updatedAt: timestamp,
       archivedAt: null,
@@ -177,6 +177,7 @@ it.live("verifies only the dedicated checkout and baseline of the active Duet th
     for (const untrusted of [
       { ...message, createdBy: "agent" as const },
       { ...message, senderThreadId: ThreadId.make("captain:chorus:0") },
+      { ...message, scheduledTaskId: ScheduledTaskId.make("routine:review") },
     ]) {
       expect(yield* workspace.verify(captain, thread, project, untrusted)).toMatchObject({
         state: "unavailable",
@@ -241,7 +242,6 @@ it.live("verifies only the dedicated checkout and baseline of the active Duet th
 
     for (const disable of [
       sql`UPDATE captains SET archived_at = ${timestamp} WHERE id = ${captainId}`,
-      sql`UPDATE captains SET inline_edits_enabled = 0 WHERE id = ${captainId}`,
       sql`UPDATE captains SET coordinator_only = 0 WHERE id = ${captainId}`,
     ]) {
       yield* disable;
@@ -253,7 +253,7 @@ it.live("verifies only the dedicated checkout and baseline of the active Duet th
       expect(yield* workspace.register({ ...receipt, branch: "duet/checkout-v2" })).toBe(false);
       yield* setBinding(checkout);
       yield* sql`
-        UPDATE captains SET archived_at = NULL, coordinator_only = 1, inline_edits_enabled = 1
+        UPDATE captains SET archived_at = NULL, coordinator_only = 1
         WHERE id = ${captainId}
       `;
       expect(yield* isReserved(checkout)).toBe(false);

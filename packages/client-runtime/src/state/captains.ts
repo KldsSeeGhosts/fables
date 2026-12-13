@@ -182,8 +182,19 @@ export function indexCaptainAssignments(
         ? destination
         : identity;
     const { changesRequested: _changesRequested, ...summary } = item;
+    const terminalAt = [item, execution.item, destination?.item, settlement.item].reduce<
+      string | undefined
+    >(
+      (latest, observation) =>
+        observation?.terminalAt !== undefined &&
+        (latest === undefined || Date.parse(observation.terminalAt) > Date.parse(latest))
+          ? observation.terminalAt
+          : latest,
+      undefined,
+    );
     const assignment = {
       ...summary,
+      ...(terminalAt === undefined ? {} : { terminalAt }),
       ...(settlement.item.changesRequested === true ? { changesRequested: true as const } : {}),
       cardKey,
       delivery: destination?.item.delivery ?? item.delivery,
@@ -360,6 +371,20 @@ const OPEN_TASK_STATUSES: ReadonlySet<CaptainTaskStatus> = new Set([
   "unknown",
 ]);
 
+/**
+ * The finish time used by overview rows. `terminalAt` is the server's stable finish time;
+ * `updatedAt` remains the compatibility fallback for assignment pages from older servers.
+ */
+export function captainAssignmentFinishedMs(
+  assignment: Pick<CaptainAssignmentSummary, "terminalAt" | "updatedAt">,
+) {
+  const terminalMs =
+    assignment.terminalAt === undefined ? Number.NaN : Date.parse(assignment.terminalAt);
+  if (Number.isFinite(terminalMs)) return terminalMs;
+  const updatedMs = Date.parse(assignment.updatedAt);
+  return Number.isFinite(updatedMs) ? updatedMs : 0;
+}
+
 /** Shells belong to their own machine. Assignment pages can also report linked workers. */
 export function captainOverviewSources(
   connectedIds: ReadonlyArray<EnvironmentId>,
@@ -395,14 +420,20 @@ export function captainOverviewAssignments(
   if (cards === undefined) return null;
   const inFlight: CaptainAssignmentCard[] = [];
   const finished: CaptainAssignmentCard[] = [];
-  for (const card of [...cards].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) {
+  for (const card of cards) {
     if (OPEN_TASK_STATUSES.has(captainAssignmentTaskStatus(captainAssignmentState(card)))) {
       inFlight.push(card);
-    } else if (finished.length < finishedLimit) {
+    } else {
       finished.push(card);
     }
   }
-  return { inFlight, finished };
+  inFlight.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  finished.sort(
+    (a, b) =>
+      captainAssignmentFinishedMs(b) - captainAssignmentFinishedMs(a) ||
+      b.updatedAt.localeCompare(a.updatedAt),
+  );
+  return { inFlight, finished: finished.slice(0, finishedLimit) };
 }
 
 /**
