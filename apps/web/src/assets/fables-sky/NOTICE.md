@@ -1,17 +1,19 @@
 # Fables sky artwork
 
 `sky-dark.webp` is original artwork for Fables' dark appearance, rendered offline
-by a procedural script and not traced from any image. A planet's limb arcs across
-the window from the upper left to the lower right; above it the atmosphere glows
-deep cobalt and teal, brightens to icy blue and ends at the limb in a fine
-orange ember, and below it the planet is ink black. The picture is quantized as
-an ordered halftone with an 8x8 Bayer threshold, and the dark ground carries a
-sparse grey and coloured stipple. Its look follows a dark UI screenshot the user
-shared as a reference, which credits no artist, so no pixels come from it. It is
-384x216 (16:9), one pixel per halftone dot, saved as lossless WebP. Like the Nyx
-sky it is meant to be scaled up with nearest-neighbour sampling at a whole number
-of pixels per dot and anchored bottom-right, with the gaps between dots drawn
-over it in CSS. It is covered by the repository license.
+by a procedural script and not traced from any image. A planet's limb, an arc of
+a very large circle, sweeps from the upper left to the lower right; above it a
+smooth atmosphere runs from cobalt to teal to ice blue, a thin warm ember sits on
+the limb, and below it the planet is near black. The limb ends low enough on the
+right that a phone's bottom-right crop still shows it. The picture is quantized
+to 29 colours as an ordered halftone with an 8x8 Bayer threshold whose spread
+grows with brightness, so the dark ground keeps only a faint, even grain. Its
+look follows screenshots posted by jkelleyrtp
+(https://x.com/jkelleyrtp/status/2118843865415463348), which credit no artist, so
+no pixels come from them. It is 960x540 (16:9), one pixel per halftone dot, saved
+as lossless WebP. It is meant to be scaled up with nearest-neighbour sampling at
+a whole number of pixels per dot and anchored bottom-right, with the gaps between
+dots drawn over it in CSS. It is covered by the repository license.
 
 `sky-light.webp` is original artwork for Fables' daylight variant, not derived
 from the Nyx art or traced from any image. Its look follows a UI mockup reposted
@@ -25,5 +27,5 @@ halftone with variable ink tiles, faint haze tiles and fine grain. It is
 saved as lossy WebP (quality 90, sharp YUV, no deblocking filter) to keep the
 tile edges, and is meant to cover the window from the bottom edge with smooth
 sampling. It is covered by the repository license.
-Mobile still ships its own copies of the Nyx sky and the earlier remapped light
-art, with their own notice.
+
+Mobile ships re-encoded copies of both; see `apps/mobile/assets/fables-sky`.

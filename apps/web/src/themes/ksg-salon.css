@@ -82,7 +82,7 @@ html:root[data-theme-id="ksg-salon"] {
     --app-theme-sidebar-border: #cbd6d1 !important;
   }
 
-  /* The dithered aurora sky (assets/fables-sky/NOTICE.md). One image is pinned to the
+  /* The Fables sky (assets/fables-sky/NOTICE.md). One image is pinned to the
      window so the sidebar and chat read as one sky; a 1px grid in the sky's ink splits
      its scaled pixels into LED dots. Veils are the share of the surface colour laid over
      it: deep enough that text holds 4.5:1 over the aurora's brightest band. */
@@ -131,8 +131,8 @@ html:root[data-theme-id="ksg-salon"] {
     --fables-sky-rendering: auto;
   }
 
-  /* Fables at night is near-black charcoal panes over a halftone planet limb: deep cobalt
-     and teal airglow brightening to icy blue and ending in a fine ember. The palette is
+  /* Fables at night is near-black charcoal panes over a halftone planet limb: cobalt and
+     teal airglow brightening to icy blue and ending in a thin ember. The palette is
      neutral charcoal with icy-blue actions, overridden here so mobile keeps its own. */
   @variant dark {
     --app-theme-canvas: #0c0d0f !important;
@@ -220,18 +220,19 @@ html:root[data-theme-id="ksg-salon"] {
     --duet-details-tray-stroke: #ffffff0d;
     --duet-details-card-fill: #1a1b1f;
 
-    /* As with Nyx, the art is one pixel per halftone cell, pinned bottom-right and scaled with
-       nearest-neighbour sampling. Its width snaps to whole pixels per cell so the dots stay
-       crisp on any display, and the darker gaps between dots are drawn over it here. */
+    /* The art is one pixel per halftone dot, pinned bottom-right and scaled with
+       nearest-neighbour sampling. Its width snaps to whole pixels per dot (2px up to a 1920px
+       window) so the grain stays fine and crisp, and the darker gaps are drawn over it here;
+       half a pixel lands on one device pixel on Retina screens. */
     --fables-sky-art: url("../assets/fables-sky/sky-dark.webp");
     --fables-sky-ink: #000000;
     --fables-sky-glow: #8ccaf5;
-    --fables-sky-width: round(up, max(1920px, 100vw, 100dvh * 16 / 9), 384px);
-    --fables-sky-dot: calc(var(--fables-sky-width) / 384);
-    --fables-sky-gap: max(1px, round(down, var(--fables-sky-dot) * 0.4, 1px));
+    --fables-sky-width: round(up, max(1920px, 100vw, 100dvh * 16 / 9), 960px);
+    --fables-sky-dot: calc(var(--fables-sky-width) / 960);
+    --fables-sky-gap: max(0.5px, round(down, var(--fables-sky-dot) * 0.25, 0.5px));
     --fables-sky-image:
-      linear-gradient(90deg, rgb(0 0 0 / 60%) var(--fables-sky-gap), transparent 0),
-      linear-gradient(0deg, rgb(0 0 0 / 60%) var(--fables-sky-gap), transparent 0),
+      linear-gradient(90deg, rgb(0 0 0 / 55%) var(--fables-sky-gap), transparent 0),
+      linear-gradient(0deg, rgb(0 0 0 / 55%) var(--fables-sky-gap), transparent 0),
       var(--fables-sky-art);
     --fables-night-sky-size:
       var(--fables-sky-dot) var(--fables-sky-dot), var(--fables-sky-dot) var(--fables-sky-dot),

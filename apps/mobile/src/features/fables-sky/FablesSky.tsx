@@ -39,8 +39,11 @@ import {
 function skyArt(appearance: "light" | "dark") {
   return appearance === "dark"
     ? require("../../../assets/fables-sky/sky-dark.png")
-    : require("../../../assets/fables-sky/sky-light.png");
+    : require("../../../assets/fables-sky/sky-light.jpg");
 }
+
+/** The night grid's strength, as web's `--fables-sky-gap` shade. */
+const GRID_OPACITY = 0.55;
 
 /** How far the hero's veil and the header's band fade out into the bare sky. */
 const FADE = 48;
@@ -192,10 +195,10 @@ function FablesDaylightReadingVeil() {
 }
 
 /**
- * Fables' dithered aurora: the Nyx art pinned to the window's bottom-right, so a sidebar and a
- * chat column beside it read as one sky, with a grid in the sky's ink that turns its scaled
- * pixels into LED dots, under the layer's veil. Everything here is static, so a
- * scroll above it never repaints it.
+ * Fables' sky pinned to the window's bottom-right, so a sidebar and a chat column beside it read
+ * as one sky, under the layer's veil. At night a grid in the sky's ink turns the halftone's dots
+ * into LEDs; the daylight clouds are sampled smoothly, as on web. Everything here is static, so
+ * a scroll above it never repaints it.
  */
 export function FablesSky(props: {
   readonly layer: FablesSkyLayer;
@@ -252,27 +255,36 @@ export function FablesSky(props: {
               height: geometry.height,
             }}
           />
-          <Svg style={StyleSheet.absoluteFill}>
-            <Defs>
-              <Pattern
-                id={patternId}
-                patternUnits="userSpaceOnUse"
-                x={left}
-                y={top}
-                width={geometry.dot}
-                height={geometry.dot}
-              >
-                <Rect width={geometry.line} height={geometry.dot} fill={ink} />
-                <Rect
-                  y={geometry.dot - geometry.line}
+          {themeAppearance === "dark" ? (
+            <Svg style={StyleSheet.absoluteFill}>
+              <Defs>
+                <Pattern
+                  id={patternId}
+                  patternUnits="userSpaceOnUse"
+                  x={left}
+                  y={top}
                   width={geometry.dot}
-                  height={geometry.line}
-                  fill={ink}
-                />
-              </Pattern>
-            </Defs>
-            <Rect width="100%" height="100%" fill={`url(#${patternId})`} />
-          </Svg>
+                  height={geometry.dot}
+                >
+                  <Rect
+                    width={geometry.line}
+                    height={geometry.dot}
+                    fill={ink}
+                    fillOpacity={GRID_OPACITY}
+                  />
+                  <Rect
+                    x={geometry.line}
+                    y={geometry.dot - geometry.line}
+                    width={geometry.dot - geometry.line}
+                    height={geometry.line}
+                    fill={ink}
+                    fillOpacity={GRID_OPACITY}
+                  />
+                </Pattern>
+              </Defs>
+              <Rect width="100%" height="100%" fill={`url(#${patternId})`} />
+            </Svg>
+          ) : null}
         </>
       )}
       {props.layer === "hero" && !boosted ? (

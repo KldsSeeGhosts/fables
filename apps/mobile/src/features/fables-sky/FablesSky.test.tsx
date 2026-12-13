@@ -85,14 +85,14 @@ it("stays out of touch and accessibility, veiling the thread in the screen colou
   expect(html).toContain('"backgroundColor":"rgba(7, 7, 26, 0.88)"');
 });
 
-it("keeps daylight thread edges blue with a quiet near-white reading centre", () => {
+it("keeps daylight thread edges cream with a lighter reading centre", () => {
   theme.appearance = "light";
   const html = markup(<FablesSky layer="thread" />);
-  expect(html).toContain('"backgroundColor":"rgba(220, 234, 255, 0.88)"');
+  expect(html).toContain('"backgroundColor":"rgba(245, 242, 232, 0.88)"');
   expect(html).toContain("<radial-gradient>");
-  expect(html).toContain('data-color="#fcfdff" data-o="0.78"');
-  expect(html).toContain('data-color="#fcfdff" data-o="0.38"');
-  expect(html).toContain('data-color="#fcfdff" data-o="0"');
+  expect(html).toContain('data-color="#fbfaf4" data-o="0.78"');
+  expect(html).toContain('data-color="#fbfaf4" data-o="0.38"');
+  expect(html).toContain('data-color="#fbfaf4" data-o="0"');
 });
 
 it("drops the daylight gradient back to a deep uniform veil when boosted", () => {
@@ -101,7 +101,7 @@ it("drops the daylight gradient back to a deep uniform veil when boosted", () =>
   const html = markup(<FablesSky layer="thread" />);
   expect(html).toContain('"backgroundColor":"rgba(252, 253, 255, 0.97)"');
   expect(html).not.toContain("<radial-gradient>");
-  expect(html).not.toContain("rgba(220, 234, 255");
+  expect(html).not.toContain("rgba(245, 242, 232");
 });
 
 it("draws the approved user-bubble gradients without touching accessibility or input", () => {
@@ -123,7 +123,7 @@ it("bares a new chat's sky below a veiled band behind the header", () => {
   theme.appearance = "light";
   const html = markup(<FablesSky layer="hero" topInset={100} />);
   expect(html).toContain('"height":148');
-  expect(html).toContain('"backgroundColor":"rgba(252, 253, 255, 0.78)"');
+  expect(html).toContain('"backgroundColor":"rgba(252, 253, 255, 0.8)"');
   expect(html).not.toContain("rgba(252, 253, 255, 0.86)");
 });
 

@@ -32,7 +32,11 @@ import {
 
 const APPEARANCES = ["light", "dark"] as const;
 const ASSETS = NodePath.resolve(import.meta.dirname, "../../../assets/fables-sky");
-const WEB_ASSETS = NodePath.resolve(import.meta.dirname, "../../../../web/src/assets/fables-sky");
+
+function pngSize(file: string) {
+  const png = NodeFS.readFileSync(file);
+  return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+}
 
 function pngPalette(file: string): ReadonlyArray<string> {
   const png = NodeFS.readFileSync(file);
@@ -55,17 +59,13 @@ const variables = (appearance: (typeof APPEARANCES)[number], platform = "ios") =
   getMobileThemeRuntimeVariables(FABLES_SKY_THEME_ID, appearance, platform);
 
 describe("fables sky", () => {
-  it("ships web's art unchanged, with its MIT notice, and knows its every colour", () => {
-    for (const appearance of APPEARANCES) {
-      const file = `sky-${appearance}.png`;
-      expect(NodeFS.readFileSync(NodePath.join(ASSETS, file))).toEqual(
-        NodeFS.readFileSync(NodePath.join(WEB_ASSETS, file)),
-      );
-      expect(pngPalette(NodePath.join(ASSETS, file))).toEqual(FABLES_SKY_PALETTE[appearance]);
-    }
+  it("ships the night art at three pixels per dot and knows its every colour", () => {
+    const night = NodePath.join(ASSETS, "sky-dark.png");
+    expect(pngSize(night)).toEqual({ width: 960 * 3, height: 540 * 3 });
+    expect(pngPalette(night)).toEqual(FABLES_SKY_PALETTE.dark);
+    expect(NodeFS.existsSync(NodePath.join(ASSETS, "sky-light.jpg"))).toBe(true);
     const notice = NodeFS.readFileSync(NodePath.join(ASSETS, "NOTICE.md"), "utf8");
-    expect(notice).toContain("MIT License");
-    expect(notice).toContain("Copyright (c) 2026 Deepusleepy");
+    expect(notice).not.toContain("Nyx");
   });
 
   it("covers the window at every fold and rotation, anchored on whole dots", () => {
@@ -79,7 +79,7 @@ describe("fables sky", () => {
       const geometry = fablesSkyGeometry(window);
       expect(geometry.width).toBeGreaterThanOrEqual(window.width);
       expect(geometry.height).toBeGreaterThanOrEqual(window.height - 0.001);
-      expect(geometry.width / geometry.dot).toBeCloseTo(480);
+      expect(geometry.width / geometry.dot).toBeCloseTo(960);
       expect(geometry.line).toBeCloseTo(geometry.dot / 4);
     }
   });
@@ -132,7 +132,7 @@ describe("fables sky", () => {
     }
   });
 
-  it("selects sidebar rows in lavender and holds their ink at 4.5:1 on the veiled sky", () => {
+  it("selects sidebar rows in the sky's glow and holds their ink at 4.5:1 on the veiled sky", () => {
     for (const appearance of APPEARANCES) {
       const tokens = resolveDuetTokens(FABLES_SKY_THEME_ID, appearance, variables(appearance));
       const sky = fablesSkyTokens(tokens, appearance);
@@ -173,8 +173,8 @@ describe("fables sky", () => {
 
   it("uses the approved daylight and night user-bubble treatments", () => {
     expect(FABLES_USER_BUBBLE_RADIUS).toBe(14);
-    expect(FABLES_DAYLIGHT_THREAD.edge).toBe("#dceaff");
-    expect(FABLES_DAYLIGHT_THREAD.reading).toBe("#fcfdff");
+    expect(FABLES_DAYLIGHT_THREAD.edge).toBe("#f5f2e8");
+    expect(FABLES_DAYLIGHT_THREAD.reading).toBe("#fbfaf4");
     expect(variables("light")["--color-md-body"]).toBe("#1d223b");
     expect(variables("light")["--color-foreground-secondary"]).toBe("#535f7b");
     expect(fablesUserBubbleColor("light", false)).toBe("#e1e4ff");
