@@ -4,7 +4,7 @@ html:root[data-theme-id="ksg-salon"] {
   --duet-track: #dae3de;
   --duet-hairline: #d3dcd6;
   --duet-row-active: #f5f2e8;
-  --duet-sidebar-border: #cbd6d1;
+  --duet-sidebar-border: #c4d1cc;
   --duet-chrome-icon: #3b4e53;
   --duet-user-bubble: #dfe8e3;
   --duet-user-bubble-foreground: #1b2a2e;
@@ -79,7 +79,7 @@ html:root[data-theme-id="ksg-salon"] {
     --app-theme-sidebar-row-hover: #e4ebe6 !important;
     --app-theme-sidebar-row-active: #f5f2e8 !important;
     --app-theme-sidebar-row-selected: #f5f2e8 !important;
-    --app-theme-sidebar-border: #cbd6d1 !important;
+    --app-theme-sidebar-border: #c4d1cc !important;
   }
 
   /* The Fables sky (assets/fables-sky/NOTICE.md). One image is pinned to the
@@ -96,8 +96,8 @@ html:root[data-theme-id="ksg-salon"] {
   --fables-veil-header-fade: 0.5;
   --fables-veil-thread: 86%;
   --fables-veil-day: 74%;
-  --fables-veil-sidebar: 82%;
-  --fables-veil-sidebar-low: 76%;
+  --fables-veil-sidebar: 85%;
+  --fables-veil-sidebar-low: 80%;
   --fables-day-paper: #f5f2e8;
   --fables-day-sidebar: #dbe5e1;
   --fables-day-text: #1b2a2e;
@@ -131,7 +131,7 @@ html:root[data-theme-id="ksg-salon"] {
     --fables-sky-rendering: auto;
   }
 
-  /* Fables at night is near-black charcoal panes over a halftone planet limb: cobalt and
+  /* Fables at night is quiet charcoal panes over a halftone planet limb: cobalt and
      teal airglow brightening to icy blue and ending in a thin ember. The palette is
      neutral charcoal with icy-blue actions, overridden here so mobile keeps its own. */
   @variant dark {
@@ -179,7 +179,7 @@ html:root[data-theme-id="ksg-salon"] {
     --app-theme-sidebar-row-hover: #18191c !important;
     --app-theme-sidebar-row-active: #212226 !important;
     --app-theme-sidebar-row-selected: #212226 !important;
-    --app-theme-sidebar-border: #1e1f23 !important;
+    --app-theme-sidebar-border: #222429 !important;
     --app-theme-terminal-background: #0c0d0f !important;
     --app-theme-terminal-cursor: #8ccaf5 !important;
     --app-theme-terminal-selection-background: #1d3444 !important;
@@ -204,7 +204,7 @@ html:root[data-theme-id="ksg-salon"] {
     --duet-link: #9fd2f7;
     --duet-meta: #aeb1b8;
     --duet-chrome-icon: #aeb1b8;
-    --duet-sidebar-border: #1e1f23;
+    --duet-sidebar-border: #222429;
     --duet-quiet-pill-foreground: #c9cbd0;
     --duet-quiet-pill-hover-fill: #1a1b1f;
     --duet-quiet-pill-hover-foreground: #f0f0f2;
@@ -240,8 +240,8 @@ html:root[data-theme-id="ksg-salon"] {
     --fables-veil-hero: 86%;
     --fables-veil-header: 82%;
     --fables-veil-thread: 78%;
-    --fables-veil-sidebar: 95%;
-    --fables-veil-sidebar-low: 93%;
+    --fables-veil-sidebar: 89%;
+    --fables-veil-sidebar-low: 86%;
     --fables-night-pane-veil: linear-gradient(
       color-mix(in srgb, var(--sidebar) var(--fables-veil-sidebar), transparent) 25%,
       color-mix(in srgb, var(--sidebar) var(--fables-veil-sidebar-low), transparent) 55%
@@ -429,10 +429,10 @@ html:root[data-theme-id="ksg-salon"] {
     );
 
     @variant dark {
-      --sidebar-row-hover: #ffffff08;
-      --sidebar-row-active: #ffffff14;
-      --sidebar-row-selected: #ffffff10;
-      --sidebar-row-selected-rim: #ffffff12;
+      --sidebar-row-hover: #ffffff0a;
+      --sidebar-row-active: #ffffff18;
+      --sidebar-row-selected: #ffffff14;
+      --sidebar-row-selected-rim: #ffffff1a;
       --duet-row-active: var(--sidebar-row-selected);
     }
 
@@ -507,7 +507,7 @@ html:root[data-theme-id="ksg-salon"] {
   [data-thread-details-pane] {
     @variant light {
       --details-group-fill: color-mix(in oklab, var(--chorus-sky) 4%, var(--fables-day-paper));
-      --details-group-rim: color-mix(in oklab, var(--chorus-sky) 16%, transparent);
+      --details-group-rim: color-mix(in oklab, var(--chorus-sky) 18%, transparent);
       --fables-day-details-band: color-mix(in oklab, var(--chorus-sky) 10%, transparent);
       background-color: var(--fables-sky-ink);
       background-image:
@@ -525,10 +525,10 @@ html:root[data-theme-id="ksg-salon"] {
       background-attachment: scroll, scroll, fixed;
     }
 
-    /* At night Details matches the sidebar's charcoal veil over the same pinned limb. */
+    /* At night Details matches the sidebar's restrained charcoal veil over the same pinned limb. */
     @variant dark {
-      --details-group-fill: #17181bf0;
-      --details-group-rim: #ffffff0f;
+      --details-group-fill: #15171be6;
+      --details-group-rim: #ffffff14;
       background-color: var(--fables-sky-ink);
       background-image:
         linear-gradient(color-mix(in oklab, var(--chorus-sky) 6%, transparent), transparent 8rem),

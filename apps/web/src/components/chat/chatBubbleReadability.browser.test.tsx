@@ -641,10 +641,10 @@ it("keeps the night limb's charcoal palette and sky apart from Daylight's", asyn
   expect(getComputedStyle(column).backgroundImage).toContain("sky-light");
 });
 
-// Fables at night was violet panes over a pixel aurora. It is now near-black charcoal panes
-// that match each other over a halftone planet limb, with readable pane inks.
+// Fables at night keeps quiet, separated charcoal sidebars over the same pinned planet limb:
+// subtle sky continuity crosses both panes while staying calmer than the chat column and readable.
 it.each([1440, 1024])(
-  "keeps the night sidebar and Details one matching charcoal pair at %spx",
+  "keeps the night sidebar and Details a quiet sky-veiled charcoal pair at %spx",
   async (width) => {
     using _theme = themeSwitch();
     const viewport = { width: window.innerWidth, height: window.innerHeight };
@@ -657,40 +657,69 @@ it.each([1440, 1024])(
     await using screen = await render(<DaylightPanes />);
     void screen;
     const sidebar = document.querySelector<HTMLElement>('[data-slot="sidebar-inner"]')!;
+    const column = document.querySelector<HTMLElement>("[data-chat-column]")!;
     const details = document.querySelector<HTMLElement>("[data-thread-details-pane]")!;
+    column.removeAttribute("data-chat-hero-layout");
     const inks = [...document.querySelectorAll<HTMLElement>("[data-pane-ink]")];
     for (const ink of inks) ink.style.visibility = "hidden";
     const painted = new Map<HTMLElement, PaintedPixels>();
-    for (const pane of [sidebar, details]) {
+    for (const pane of [sidebar, column, details]) {
       painted.set(pane, await captureElementPixels(pane));
     }
     for (const ink of inks) ink.style.visibility = "";
 
-    const middle = (pane: HTMLElement) => {
+    for (const pane of [sidebar, details]) {
+      const style = getComputedStyle(pane);
+      expect(style.backgroundImage).toContain("sky-dark.webp");
+      expect(style.backgroundAttachment.split(",").at(-1)?.trim()).toBe("fixed");
+    }
+
+    const band = (pane: HTMLElement, from: number, height: number) => {
       const bounds = pane.getBoundingClientRect();
-      return averageColor(
-        regionPixels(
-          painted.get(pane)!,
-          bounds,
-          new DOMRect(bounds.x + 4, bounds.y + bounds.height * 0.3, bounds.width - 8, 240),
-        ),
+      return regionPixels(
+        painted.get(pane)!,
+        bounds,
+        new DOMRect(bounds.x + 4, bounds.y + bounds.height * from, bounds.width - 8, height),
       );
     };
-    const [sidebarMiddle, detailsMiddle] = [middle(sidebar), middle(details)];
-    // Both panes veil the same pinned limb, so Details may carry a trace of its airglow.
+    const [sidebarMiddle, detailsMiddle] = [sidebar, details].map((pane) =>
+      averageColor(band(pane, 0.3, 240)),
+    );
+    // Both panes share the same charcoal veil family; Details carries a subtle airglow breath
+    // where the pinned limb crosses the right rail, while staying quiet and dark.
     for (const channel of [0, 1, 2]) {
       expect(
-        Math.abs(sidebarMiddle[channel]! - detailsMiddle[channel]!),
-        `sidebar and Details match (channel ${channel})`,
-      ).toBeLessThanOrEqual(8);
+        Math.abs(sidebarMiddle![channel]! - detailsMiddle![channel]!),
+        `sidebar and Details stay one dark family (channel ${channel})`,
+      ).toBeLessThanOrEqual(16);
     }
-    for (const [red, green, blue] of [sidebarMiddle, detailsMiddle]) {
-      expect(Math.max(red, green, blue), "panes are near-black").toBeLessThan(32);
+    for (const [red, green, blue] of [sidebarMiddle!, detailsMiddle!]) {
+      expect(Math.max(red, green, blue), "panes stay dark and quiet").toBeLessThan(42);
       expect(
         Math.max(red, green, blue) - Math.min(red, green, blue),
-        "panes are neutral",
-      ).toBeLessThanOrEqual(10);
+        "panes stay restrained in saturation",
+      ).toBeLessThanOrEqual(16);
     }
+
+    // The pinned limb breathes subtly into the sidebars rather than stopping at a flat wall,
+    // while the center chat column still reveals more of the sky than either sidebar.
+    const maxChroma = (channels: readonly RgbChannels[]) =>
+      maxOf(
+        channels.map(
+          ([red, green, blue]) => Math.max(red, green, blue) - Math.min(red, green, blue),
+        ),
+      );
+    const sidebarPixels = band(sidebar, 0.05, 720);
+    const detailsPixels = band(details, 0.05, 720);
+    const columnPixels = band(column, 0.05, 720);
+    expect(maxChroma(sidebarPixels), "sidebar carries a subtle sky trace").toBeGreaterThan(8);
+    expect(maxChroma(detailsPixels), "Details carries a subtle sky trace").toBeGreaterThan(8);
+    expect(maxChroma(columnPixels), "chat column stays more open than sidebar").toBeGreaterThan(
+      maxChroma(sidebarPixels),
+    );
+    expect(maxChroma(columnPixels), "chat column stays more open than Details").toBeGreaterThan(
+      maxChroma(detailsPixels),
+    );
 
     for (const ink of inks) {
       const pane = ink.closest<HTMLElement>(
