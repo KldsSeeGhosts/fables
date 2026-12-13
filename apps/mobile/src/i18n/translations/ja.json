@@ -11226,8 +11226,6 @@
   "d53aba287f4be88c": ["Document · ", ["extension"]],
   "d7e8ecca12b8195f": "Linked machines",
   "ba8341d11497781a": "Role",
-  "dcab99fd5d6d37f5": "Allow small edits",
-  "5eb1376bd7ae50f5": "Lets this coordinating Duet handle small edits in its own verified worktree.",
   "4418c7b5ebdd31ab": "Chorus recaps can be incomplete when a linked machine is offline or running an older version.",
   "0035166920d5c726": "Routing to a Duet on another machine requires a full-access link. A confirmed route can show an unknown status while that machine is offline. Routed results appear the next time you message Chorus.",
   "f8abce94738017ae": "コンテキストを圧縮できませんでした。",
