@@ -2,6 +2,7 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 
+import { measuredSvgDimensions, nextSvgCanvasSize } from "../../components/ui/measuredSvgSize";
 import { getMobileThemeRuntimeVariables } from "../../lib/mobileThemeVariables";
 import { resolveDuetTokens } from "../captains/duetTokens";
 import { FablesHeroVeil, FablesSky, FablesUserBubbleGradientOverlay } from "./FablesSky";
@@ -116,6 +117,15 @@ it("draws the approved user-bubble gradients without touching accessibility or i
   const darkHtml = markup(<FablesUserBubbleGradientOverlay gradient={dark!} />);
   expect(darkHtml).toContain('data-color="#887bec" data-o="0.25098039215686274"');
   expect(darkHtml).toContain('data-color="#7187fa" data-o="0.047058823529411764"');
+});
+
+it("invalidates svg canvas geometry after the first layout and each resize", () => {
+  expect(measuredSvgDimensions(null)).toEqual({ width: "100%", height: "100%" });
+  const narrow = nextSvgCanvasSize(null, { width: 494, height: 28 });
+  expect(measuredSvgDimensions(narrow)).toEqual({ width: 494, height: 28 });
+  expect(nextSvgCanvasSize(narrow, { width: 494, height: 28 })).toBe(narrow);
+  const wide = nextSvgCanvasSize(narrow, { width: 1065, height: 28 });
+  expect(measuredSvgDimensions(wide)).toEqual({ width: 1065, height: 28 });
 });
 
 it("bares a new chat's night sky below a veiled band behind the header", () => {
