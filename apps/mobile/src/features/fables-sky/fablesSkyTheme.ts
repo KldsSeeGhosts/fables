@@ -1,4 +1,6 @@
 import {
+  FABLES_DAYLIGHT_ACCENT,
+  FABLES_DAYLIGHT_SKY,
   flattenThemeColor,
   themeColorWithAlpha,
   themeColorWithContrast,
@@ -57,13 +59,13 @@ export const FABLES_SKY_PALETTE: Record<MobileThemeAppearance, ReadonlyArray<str
 
 /** `--fables-sky-ink`: the colour behind the art, and the night grid between its dots. */
 export const FABLES_SKY_INK: Record<MobileThemeAppearance, string> = {
-  light: "#f5f2e8",
+  light: FABLES_DAYLIGHT_SKY,
   dark: "#000000",
 };
 
-/** `--fables-sky-glow`: selection and rim tint. */
+/** `--fables-sky-glow`: selection and rim tint. Daylight uses its one accent. */
 export const FABLES_SKY_GLOW: Record<MobileThemeAppearance, string> = {
-  light: "#2b6a71",
+  light: FABLES_DAYLIGHT_ACCENT,
   dark: "#8ccaf5",
 };
 
@@ -81,14 +83,6 @@ export function fablesColumnSkyLayer(route: {
   return route.params && "draft" in route.params && route.params.draft ? "hero" : "thread";
 }
 
-/** The daylight treatment: web's cream paper at the edges, lighter where the conversation sits. */
-export const FABLES_DAYLIGHT_THREAD = {
-  edge: "#f5f2e8",
-  reading: "#fbfaf4",
-  readingOpacity: 0.78,
-  readingMidOpacity: 0.38,
-} as const;
-
 export interface FablesUserBubbleGradient {
   readonly startColor: string;
   readonly startOpacity: number;
@@ -105,12 +99,12 @@ export interface FablesUserBubbleStyle {
 
 const FABLES_USER_BUBBLE = {
   light: {
-    color: "#e1e4ff",
-    boostedColor: "#e1e4ff",
+    color: "#dce8f7",
+    boostedColor: "#dce8f7",
     gradient: {
-      startColor: "#e1e4ff",
+      startColor: "#d8e5f7",
       startOpacity: 1,
-      endColor: "#edf3ff",
+      endColor: "#e8f0fb",
       endOpacity: 1,
     },
   },
@@ -144,11 +138,13 @@ export function fablesUserBubbleGradient(
 /**
  * The share of the veil colour laid over the sky, as on web. Each holds text at 4.5:1 over
  * the art's brightest colour; reduced transparency and increased contrast keep only a trace.
+ * Daylight frosts the sidebar a little more than the chat, in the same hue, so the sky stays
+ * one piece while navigation still reads as its own pane, as it does at night.
  */
 const FABLES_SKY_VEIL: Record<FablesSkyLayer, Record<MobileThemeAppearance, number>> = {
-  hero: { light: 0.8, dark: 0.78 },
-  thread: { light: 0.88, dark: 0.88 },
-  sidebar: { light: 0.86, dark: 0.86 },
+  hero: { light: 0.83, dark: 0.78 },
+  thread: { light: 0.85, dark: 0.88 },
+  sidebar: { light: 0.9, dark: 0.86 },
 };
 const FABLES_SKY_VEIL_BOOSTED: Record<FablesSkyLayer, number> = {
   hero: 0.92,
@@ -190,31 +186,13 @@ export function fablesSkySurfaces(
   ];
 }
 
-/**
- * Every daylight thread extreme: the blue edge veil, and the reading tint at its strongest.
- * Intermediate radial stops sit between these two treatments.
- */
+/** Every thread-sky colour text can land on; the thread shares the sky's one veil. */
 export function fablesThreadSkySurfaces(
   surface: string,
   appearance: MobileThemeAppearance,
   boosted: boolean,
 ): ReadonlyArray<string> {
-  const veil = fablesSkyVeil("thread", appearance, boosted);
-  if (appearance !== "light" || boosted) {
-    return fablesSkySurfaces(surface, appearance, veil);
-  }
-  const edgeLayer = themeColorWithAlpha(FABLES_DAYLIGHT_THREAD.edge, veil);
-  const readingLayer = themeColorWithAlpha(
-    FABLES_DAYLIGHT_THREAD.reading,
-    FABLES_DAYLIGHT_THREAD.readingOpacity,
-  );
-  const surfaces = new Set<string>([surface]);
-  for (const color of [surface, ...FABLES_SKY_PALETTE.light]) {
-    const edge = flattenThemeColor(edgeLayer, color);
-    surfaces.add(edge);
-    surfaces.add(flattenThemeColor(readingLayer, edge));
-  }
-  return [...surfaces];
+  return fablesSkySurfaces(surface, appearance, fablesSkyVeil("thread", appearance, boosted));
 }
 
 /** The bubble's rendered left and right extremes over every thread-sky colour behind it. */

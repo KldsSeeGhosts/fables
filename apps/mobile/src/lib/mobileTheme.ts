@@ -466,6 +466,107 @@ export function createMobileThemeVariables(
   };
 }
 
+type DuetColors = NonNullable<
+  NonNullable<(typeof BUILT_IN_THEMES)[number]["mobile"]>["duet"]
+>["light"];
+
+/**
+ * Mobile's Fables daylight: one blue-white sky behind the sidebar, chat, header and composer,
+ * blue-tinted neutrals around the approved ink, and a single cobalt accent. Web keeps its own.
+ */
+export const FABLES_DAYLIGHT_SKY = "#f2f7fd";
+export const FABLES_DAYLIGHT_ACCENT = "#1f4fae";
+
+const INK = "#1d223b";
+const INK_MUTED = "#535f7b";
+const HAIRLINE = "#d6e1ee";
+
+export const FABLES_DAYLIGHT_COLORS: Partial<ThemeColors> = {
+  canvas: FABLES_DAYLIGHT_SKY,
+  chrome: FABLES_DAYLIGHT_SKY,
+  toolbar: FABLES_DAYLIGHT_SKY,
+  toolbarForeground: INK,
+  toolbarBorder: HAIRLINE,
+  toolbarControl: "#f8fbff",
+  toolbarControlForeground: "#26324f",
+  toolbarControlHover: "#e3ecf7",
+  surface: "#fafcff",
+  surfaceRaised: "#ffffff",
+  surfaceOverlay: "#fafcff",
+  text: INK,
+  textMuted: INK_MUTED,
+  border: HAIRLINE,
+  input: "#c8d6e6",
+  focus: FABLES_DAYLIGHT_ACCENT,
+  accent: FABLES_DAYLIGHT_ACCENT,
+  accentForeground: "#ffffff",
+  secondary: "#e4edf8",
+  secondaryForeground: INK,
+  muted: "#e7eff9",
+  mutedForeground: INK_MUTED,
+  placeholder: "#5a6782",
+  secondaryLabel: INK_MUTED,
+  iconMuted: "#55627e",
+  update: FABLES_DAYLIGHT_ACCENT,
+  updateForeground: FABLES_DAYLIGHT_ACCENT,
+  updateSurface: "#e2ebf8",
+  accentSurface: "#dde8f8",
+  accentSurfaceForeground: INK,
+  messageSurface: "#dce8f7",
+  messageForeground: INK,
+  messageAction: FABLES_DAYLIGHT_ACCENT,
+  messageActionForeground: "#ffffff",
+  messageActionHover: "#1a4499",
+  codeBackground: "#e5edf7",
+  codeForeground: INK,
+  sidebar: FABLES_DAYLIGHT_SKY,
+  sidebarForeground: INK,
+  sidebarMutedForeground: INK_MUTED,
+  sidebarControlSurface: "#e3ecf7",
+  sidebarRowHover: "#e5edf8",
+  sidebarRowActive: "#d7e4f6",
+  sidebarRowSelected: "#d7e4f6",
+  sidebarBorder: HAIRLINE,
+  terminalBackground: "#f4f8fd",
+  terminalForeground: INK,
+  terminalCursor: FABLES_DAYLIGHT_ACCENT,
+  terminalSelection: "#cfdcf3",
+  terminalScrollbar: "#c8d6e6",
+  terminalScrollbarHover: "#aabdd4",
+};
+
+export const FABLES_DAYLIGHT_DUET: DuetColors = {
+  background: FABLES_DAYLIGHT_SKY,
+  sidebar: FABLES_DAYLIGHT_SKY,
+  foreground: INK,
+  muted: INK_MUTED,
+  placeholder: "#5a6782",
+  meta: INK_MUTED,
+  hairline: HAIRLINE,
+  row: "#d7e4f6",
+  card: "#e7eff9",
+  cardHover: "#e1eaf7",
+  cardActive: "#d7e4f6",
+  cardMuted: INK_MUTED,
+  icon: INK_MUTED,
+  bubble: "#e4edf8",
+  userBubble: "#dce8f7",
+  ready: "#1e7d2c",
+  needsInput: "#9f7832",
+  needsInputRing: "#a98546",
+  working: FABLES_DAYLIGHT_ACCENT,
+  workingText: FABLES_DAYLIGHT_ACCENT,
+  needsInputText: "#86621f",
+  failed: "#bf4d43",
+  link: FABLES_DAYLIGHT_ACCENT,
+  panelFill: "#f8fbff",
+  panelBorder: HAIRLINE,
+  composer: "#f8fbff",
+  codeBackground: "#e5edf7",
+  line: INK,
+  badgeForeground: "#ffffff",
+};
+
 const T3_CODE_DARK_WELL = "#121212";
 
 export function getMobileThemeColors(
@@ -502,6 +603,9 @@ export function getMobileThemeColors(
   }
   const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === themeId) ?? T3_CHAT_THEME;
   const colors = getThemeColorsForAppearance(theme, appearance) ?? theme.colors;
+  if (themeId === FABLES_THEME_ID && appearance === "light") {
+    return { ...colors, ...FABLES_DAYLIGHT_COLORS };
+  }
   if (themeId === "t3-code-classic" && appearance === "dark") {
     // Classic needs the same pane lift above its black chrome as on web.
     const canvas = flattenThemeColor(themeColorWithAlpha(colors.canvas, 0.945), "#ffffff");
@@ -575,8 +679,7 @@ export function getMobileThemePreviewColors(
 ): ThemePreviewColors {
   if (themeId === DEFAULT_MOBILE_THEME_ID || themeId === "material-you")
     return STANDARD_THEME_PREVIEW_COLORS[appearance];
-  const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === themeId) ?? T3_CHAT_THEME;
-  const colors = getThemeColorsForAppearance(theme, appearance) ?? theme.colors;
+  const colors = getMobileThemeColors(themeId, appearance);
   return {
     canvas: themeColorToNativeColor(colors.canvas),
     accent: themeColorToNativeColor(colors.accent),

@@ -3,7 +3,7 @@ import * as NodePath from "node:path";
 import { BUILT_IN_THEMES, getThemeColorsForAppearance } from "@t3tools/shared/themePalettes";
 import { describe, expect, it } from "vite-plus/test";
 
-import { MOBILE_THEME_IDS } from "../../lib/mobileTheme";
+import { getMobileThemeColors, MOBILE_THEME_IDS } from "../../lib/mobileTheme";
 import { getMobileThemeRuntimeVariables } from "../../lib/mobileThemeVariables";
 import { resolveDuetTokens } from "./duetTokens";
 
@@ -16,22 +16,24 @@ describe("duetTokens", () => {
         getMobileThemeRuntimeVariables("ksg-salon", "light", "ios"),
       ),
     ).toMatchObject({
-      background: "#fcfdff",
-      card: "#eeedf8",
-      cardHover: "#e8e6f6",
-      cardActive: "#e2def7",
-      bubble: "#ecebf6",
-      userBubble: "#e1e4ff",
+      background: "#f2f7fd",
+      sidebar: "#f2f7fd",
+      card: "#e7eff9",
+      cardHover: "#e1eaf7",
+      cardActive: "#d7e4f6",
+      bubble: "#e4edf8",
+      userBubble: "#dce8f7",
+      link: "#1f4fae",
       foreground: "#1d223b",
       muted: "#535f7b",
       meta: "#535f7b",
       cardMuted: "#535f7b",
       icon: "#535f7b",
       // The palette's #86621f darkens to hold 4.5:1 on the cooler row and card surfaces.
-      needsInputText: "#815e1e",
+      needsInputText: "#835f1e",
       ready: "#1e7d2c",
-      working: "#6c5fe0",
-      workingText: "#5345c0",
+      working: "#1f4fae",
+      workingText: "#1f4fae",
     });
     expect(
       resolveDuetTokens(
@@ -75,7 +77,10 @@ describe("duetTokens", () => {
   it("shares its surfaces with the ksg-salon palette", () => {
     const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === "ksg-salon")!;
     for (const appearance of ["light", "dark"] as const) {
-      const colors = getThemeColorsForAppearance(theme, appearance)!;
+      const colors =
+        appearance === "light"
+          ? getMobileThemeColors("ksg-salon", appearance)
+          : getThemeColorsForAppearance(theme, appearance)!;
       const variables = getMobileThemeRuntimeVariables("ksg-salon", appearance, "ios");
       const tokens = resolveDuetTokens("ksg-salon", appearance, variables);
       expect(tokens.background).toBe(colors.canvas);
