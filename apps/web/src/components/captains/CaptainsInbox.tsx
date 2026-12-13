@@ -1,6 +1,7 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   withCaptainAssignmentInboxItems,
+  captainAssignmentFinishedMs,
   captainAssignmentStateLabel,
   captainResultsAwaitingReview,
   type CaptainActivity,
@@ -643,14 +644,14 @@ export function CaptainsInbox({
         task,
         time:
           "cardKey" in task
-            ? Date.parse(task.updatedAt)
+            ? captainAssignmentFinishedMs(task)
             : captainTaskActivityMs({ status: captainSubagentTaskStatus(task), subagent: task }),
       }));
     })
     .sort((a, b) => b.time - a.time);
   const recent = finished
-    .slice(0, FINISHED_LIMIT)
-    .filter(({ time }) => nowMs - time < 7 * 86_400_000);
+    .filter(({ time }) => nowMs - time < 7 * 86_400_000)
+    .slice(0, FINISHED_LIMIT);
   const visible = showOlder ? finished : recent;
   const openDuet = (row: OverviewDuet) =>
     onOpenThread(scopeThreadRef(row.environmentId, row.captain.primaryThreadId));

@@ -618,7 +618,8 @@ it("orders finished work across Duets and opens each result on its own host", as
   await expect.element(screen.getByRole("button", { name: /Old build.*Failed/ })).toBeVisible();
   const stale = screen.getByRole("button", { name: /Refreshed scratch 1/ });
   await expect.element(stale).toBeVisible();
-  expect(stale.element().textContent).toContain("24d ago");
+  expect(stale.element().textContent).toContain("24d");
+  expect(stale.element().textContent).not.toContain("just now");
 });
 
 const linkedTask = (id: string, threadId: string) => ({

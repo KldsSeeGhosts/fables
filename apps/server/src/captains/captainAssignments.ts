@@ -241,6 +241,8 @@ export const makeCaptainAssignments = Effect.gen(function* () {
       readonly id: string;
       readonly title: string;
       readonly updatedAt: string;
+      readonly terminalAt: string | null;
+      readonly sortAt: string;
       readonly kind: string;
       readonly status: string | null;
       readonly changesRequested: 0 | 1;
@@ -257,7 +259,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         SELECT captain.id, earlier.value FROM captains captain, json_each(captain.earlier_thread_ids) earlier
       ), assignments (
         id, captain_id, source_thread_id, environment_id, thread_id, run_id, title, kind, status,
-        available, updated_at, owner_environment_id, receipt_key, destination_projection, linked_result_json, solo_lineage_json, solo_ordinal, task_id
+        available, updated_at, owner_environment_id, receipt_key, destination_projection, linked_result_json, solo_lineage_json, solo_ordinal, terminal_at, task_id
       ) AS (
         SELECT CASE WHEN solo.command_id IS NOT NULL THEN 'solo:' || solo.command_id
           ELSE 'task:' || task.subagent_id END,
@@ -281,7 +283,8 @@ export const makeCaptainAssignments = Effect.gen(function* () {
             OR json_extract(task.payload_json, '$.remoteChild.stoppedThere') = 1 THEN 1
             ELSE task.status <> 'failed' AND task.updated_at >= ${freshSince} END, task.updated_at,
           COALESCE(json_extract(solo.intent_json, '$.sender.environmentId'), ${environmentId}),
-          CASE WHEN solo.command_id IS NOT NULL THEN 'solo:' || json_extract(solo.receipt_json, '$.threadId') END, 0, json_extract(task.payload_json, '$.remoteChild.assignmentResult'), json_extract(solo.intent_json, '$.lineage'), solo.rowid, task.subagent_id
+          CASE WHEN solo.command_id IS NOT NULL THEN 'solo:' || json_extract(solo.receipt_json, '$.threadId') END, 0, json_extract(task.payload_json, '$.remoteChild.assignmentResult'), json_extract(solo.intent_json, '$.lineage'), solo.rowid,
+          COALESCE(task.completed_at, task.started_at), task.subagent_id
         FROM conversations conversation
         JOIN orchestration_v2_projection_subagents task ON task.thread_id = conversation.thread_id
         LEFT JOIN duet_solo_launch_intents solo
@@ -300,7 +303,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           CASE WHEN solo.status = 'refused' THEN 'failed' ELSE json_extract(solo.receipt_json, '$.status') END,
           solo.status = 'refused' OR solo.receipt_json IS NOT NULL, solo.checked_at,
           json_extract(solo.intent_json, '$.sender.environmentId'),
-          'solo:' || COALESCE(json_extract(solo.receipt_json, '$.threadId'), solo.command_id), 0, NULL, json_extract(solo.intent_json, '$.lineage'), solo.rowid, NULL
+          'solo:' || COALESCE(json_extract(solo.receipt_json, '$.threadId'), solo.command_id), 0, NULL, json_extract(solo.intent_json, '$.lineage'), solo.rowid, solo.checked_at, NULL
         FROM duet_solo_launch_intents solo
         WHERE solo.status <> 'recorded' AND NOT EXISTS (
           SELECT 1 FROM orchestration_v2_projection_subagents task
@@ -322,7 +325,13 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           scratch.refused = 1 OR (scratch.status_available = 1 AND scratch.confirmed_at >= ${freshSince}),
           COALESCE(scratch.confirmed_at, scratch.first_attempt_at, captain.created_at),
           scratch.source_environment_id,
-          'scratch:' || COALESCE(json_extract(scratch.receipt_json, '$.launch.threadId'), scratch.expected_thread_id), 0, NULL, NULL, NULL, NULL
+          'scratch:' || COALESCE(json_extract(scratch.receipt_json, '$.launch.threadId'), scratch.expected_thread_id), 0, NULL, NULL, NULL,
+          CASE WHEN json_extract(scratch.receipt_json, '$.state.status') IN ('completed', 'failed', 'cancelled', 'interrupted', 'rolled_back')
+            THEN COALESCE(
+              json_extract(scratch.receipt_json, '$.state.latestRunCompletedAt'),
+              json_extract(scratch.receipt_json, '$.acceptedAt')
+            )
+          END, NULL
         FROM captain_scratch_launches scratch
         JOIN captains captain ON captain.id = scratch.source_captain_id
         UNION ALL
@@ -334,13 +343,14 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           route.failure_state IS NOT NULL OR route.attempts = 0 OR (
             route.status_unavailable = 0 AND route.message_id IS NOT NULL
           ), COALESCE(route.settled_at, route.last_confirmed_at, route.sent_at),
-          route.source_environment_id, 'route:' || COALESCE(route.message_id, route.expected_message_id), 0, NULL, NULL, NULL, NULL
+          route.source_environment_id, 'route:' || COALESCE(route.message_id, route.expected_message_id), 0, NULL, NULL, NULL,
+          COALESCE(route.settled_at, route.sent_at), NULL
         FROM chorus_delivery_intents route
         UNION ALL
         SELECT 'local-route:' || route.message_id, route.source_captain_id, route.source_thread_id,
           route.environment_id, route.thread_id, COALESCE(prompt.run_id, route.run_id),
           COALESCE(duet.name, route.duet_id), 'destination_accepted', NULL, 1, route.sent_at,
-          ${environmentId}, NULL, 0, NULL, NULL, NULL, NULL
+          ${environmentId}, NULL, 0, NULL, NULL, NULL, route.sent_at, NULL
         FROM chorus_routes route
         LEFT JOIN orchestration_v2_projection_messages prompt ON prompt.message_id = route.message_id
         LEFT JOIN captains duet ON duet.id = route.duet_id
@@ -348,7 +358,8 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         SELECT 'legacy-route:' || route.environment_id || ':' || route.message_id, route.source_captain_id, NULL,
           route.environment_id, route.thread_id, route.run_id, route.duet_name, 'destination_accepted',
           route.status, route.terminal = 1 OR route.checked_at >= ${freshSince}, route.sent_at,
-          ${environmentId}, 'route:' || route.message_id, 0, NULL, NULL, NULL, NULL
+          ${environmentId}, 'route:' || route.message_id, 0, NULL, NULL, NULL,
+          CASE WHEN route.terminal = 1 THEN COALESCE(route.checked_at, route.sent_at) END, NULL
         FROM chorus_remote_routes route
         UNION ALL
         SELECT 'peer:' || peer.id, conversation.captain_id, peer.source_thread_id,
@@ -367,7 +378,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
             WHEN peer.recipient_environment_id <> ${environmentId}
               AND peer.status IN ('delivered', 'read') THEN 'completed'
             ELSE 'queued' END,
-          1, peer.created_at, peer.source_environment_id, 'peer:' || peer.id, 0, NULL, NULL, NULL, NULL
+          1, peer.created_at, peer.source_environment_id, 'peer:' || peer.id, 0, NULL, NULL, NULL, peer.created_at, NULL
         FROM captain_peer_messages peer
         JOIN conversations conversation ON conversation.thread_id = peer.source_thread_id
         LEFT JOIN orchestration_v2_projection_messages prompt
@@ -384,7 +395,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           peer.recipient_thread_id, prompt.run_id, duet.name,
           CASE WHEN peer.status = 'failed' THEN 'rejected' ELSE 'destination_accepted' END,
           CASE WHEN peer.status = 'failed' THEN 'failed' ELSE NULL END, 1,
-          peer.created_at, peer.source_environment_id, 'peer:' || peer.id, 1, NULL, NULL, NULL, NULL
+          peer.created_at, peer.source_environment_id, 'peer:' || peer.id, 1, NULL, NULL, NULL, peer.created_at, NULL
         FROM captain_peer_messages peer
         JOIN conversations conversation ON conversation.thread_id = peer.recipient_thread_id
         JOIN captains duet ON duet.id = conversation.captain_id
@@ -399,7 +410,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           substr(route.source_thread_id, 9, length(rtrim(route.source_thread_id, '0123456789')) - 9),
           route.source_thread_id, ${environmentId}, route.thread_id,
           COALESCE(route.settled_run_id, route.run_id), duet.name, 'destination_accepted', NULL, 1, run.requested_at,
-          route.source_environment_id, 'route:' || route.message_id, 1, NULL, NULL, NULL, NULL
+          route.source_environment_id, 'route:' || route.message_id, 1, NULL, NULL, NULL, NULL, NULL
         FROM chorus_incoming_routes route
         JOIN orchestration_v2_projection_runs run ON run.run_id = COALESCE(route.settled_run_id, route.run_id)
         JOIN conversations conversation ON conversation.thread_id = route.thread_id
@@ -409,8 +420,12 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         SELECT 'incoming-solo:' || solo.command_id,
           substr(solo.source_thread_id, 9, length(rtrim(solo.source_thread_id, '0123456789')) - 9),
           solo.source_thread_id, ${environmentId}, execution.thread_id,
-          json_extract(solo.launch_json, '$.runId'), execution.title, 'destination_accepted',
-          NULL, 1, execution.created_at, solo.source_environment_id, 'solo:' || execution.thread_id, 1, NULL, solo.lineage_json, solo.rowid, NULL
+          COALESCE(
+            (SELECT latest.run_id FROM orchestration_v2_projection_runs latest
+              WHERE latest.thread_id = execution.thread_id ORDER BY latest.ordinal DESC LIMIT 1),
+            json_extract(solo.launch_json, '$.runId')
+          ), execution.title, 'destination_accepted',
+          NULL, 1, execution.created_at, solo.source_environment_id, 'solo:' || execution.thread_id, 1, NULL, solo.lineage_json, solo.rowid, execution.created_at, NULL
         FROM duet_solo_launch_receipts solo
         JOIN orchestration_v2_projection_threads execution ON execution.thread_id = json_extract(solo.launch_json, '$.threadId')
         WHERE solo.source_thread_id GLOB 'captain:*:[0-9]*'
@@ -418,9 +433,14 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         SELECT 'incoming-scratch:' || scratch.command_id,
           substr(scratch.source_thread_id, 9, length(rtrim(scratch.source_thread_id, '0123456789')) - 9),
           scratch.source_thread_id, ${environmentId}, json_extract(scratch.launch_json, '$.threadId'),
-          json_extract(scratch.launch_json, '$.runId'), scratch.title, 'destination_accepted',
+          COALESCE(
+            (SELECT latest.run_id FROM orchestration_v2_projection_runs latest
+              WHERE latest.thread_id = json_extract(scratch.launch_json, '$.threadId')
+              ORDER BY latest.ordinal DESC LIMIT 1),
+            json_extract(scratch.launch_json, '$.runId')
+          ), scratch.title, 'destination_accepted',
           NULL, 1, scratch.accepted_at, scratch.source_environment_id,
-          'scratch:' || json_extract(scratch.launch_json, '$.threadId'), 1, NULL, NULL, NULL, NULL
+          'scratch:' || json_extract(scratch.launch_json, '$.threadId'), 1, NULL, NULL, NULL, scratch.accepted_at, NULL
         FROM captain_scratch_launch_receipts scratch
         WHERE scratch.source_thread_id GLOB 'captain:*:[0-9]*'
       ), facts AS (
@@ -438,6 +458,9 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           json_extract(solo_lineage_json, '$.previous') AS previousAttempt,
           solo_ordinal AS attemptOrdinal,
           max(assignments.updated_at, COALESCE(run.completed_at, ''), COALESCE(record.updated_at, '')) AS updatedAt,
+          CASE WHEN COALESCE(run.status, assignments.status) IN ('completed', 'failed', 'cancelled', 'interrupted', 'rolled_back')
+            THEN COALESCE(NULLIF(run.completed_at, ''), NULLIF(run.requested_at, ''), assignments.terminal_at)
+          END AS terminalAt,
           CASE WHEN json_extract(record.integration_json, '$.outcome') = 'conflicted' THEN 'integration_conflicted'
             WHEN json_extract(record.integration_json, '$.outcome') = 'failed' THEN 'integration_failed'
             WHEN record.integration_json IS NOT NULL THEN 'integrated'
@@ -471,6 +494,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
             AS actionable FROM facts
       ), grouped AS (
         SELECT *,
+          CASE WHEN open = 1 THEN updatedAt ELSE COALESCE(terminalAt, updatedAt) END AS sortAt,
           row_number() OVER (assignment ORDER BY attemptOrdinal DESC) AS attemptRank
         FROM ranked
         WINDOW assignment AS (
@@ -487,10 +511,10 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           cursor === undefined
             ? sql`1 = 1`
             : sql`open < ${Number(cursor.open)} OR
-              (open = ${Number(cursor.open)} AND (updatedAt < ${cursor.updatedAt} OR
-                (updatedAt = ${cursor.updatedAt} AND id > ${cursor.id})))`
+              (open = ${Number(cursor.open)} AND (sortAt < ${cursor.updatedAt} OR
+                (sortAt = ${cursor.updatedAt} AND id > ${cursor.id})))`
         })
-        ORDER BY open DESC, updatedAt DESC, id LIMIT ${pageSize + 1}
+        ORDER BY open DESC, sortAt DESC, id LIMIT ${pageSize + 1}
       )
       ${
         includeAttention
@@ -499,7 +523,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
               WHERE attemptRank = 1 AND EXISTS (SELECT 1 FROM first_page LIMIT 1 OFFSET ${pageSize})
                 AND open = 1
                 AND id NOT IN (
-                  SELECT id FROM first_page ORDER BY open DESC, updatedAt DESC, id LIMIT ${pageSize}
+                  SELECT id FROM first_page ORDER BY open DESC, sortAt DESC, id LIMIT ${pageSize}
                 )
               ORDER BY actionable DESC, updatedAt DESC, id LIMIT ${pageSize + 1}
             ), limited AS (
@@ -571,8 +595,8 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         AND attempt_lists.groupKey = COALESCE(limited.assignmentId, limited.id)
       ${
         includeAttention
-          ? sql`ORDER BY extra, attentionOrder DESC, open DESC, updatedAt DESC, id`
-          : sql`ORDER BY open DESC, updatedAt DESC, id`
+          ? sql`ORDER BY extra, attentionOrder DESC, open DESC, sortAt DESC, id`
+          : sql`ORDER BY open DESC, sortAt DESC, id`
       }
     `;
     const first = rows.filter(({ extra }) => extra === 0);
@@ -601,6 +625,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         changesRequested,
         linkedResultJson,
         resultPreview,
+        terminalAt,
         ...row
       }) {
         const peerId =
@@ -610,6 +635,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         return yield* decodeAssignment({
           ...row,
           ...(resultPreview ? { resultPreview } : {}),
+          ...(terminalAt === null ? {} : { terminalAt }),
           title: senderHandoffTitle(
             row.title,
             peerId === null ? null : (previewByPeerId.get(peerId) ?? null),
@@ -650,7 +676,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
       nextCursor:
         first.length <= pageSize || last === undefined
           ? null
-          : { open: last.open === 1, updatedAt: last.updatedAt, id: last.id },
+          : { open: last.open === 1, updatedAt: last.sortAt, id: last.id },
       ...(extra[pageSize]?.actionable === 1 ? { attentionTruncated: true as const } : {}),
     } satisfies CaptainAssignmentsPage;
   });

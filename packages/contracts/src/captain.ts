@@ -428,7 +428,7 @@ export const CaptainAssignmentSummary = Schema.Struct({
       createdAt: Schema.optionalKey(IsoDateTime),
     }),
   ),
-  /** The terminal run's own completion time when the server knows it; absent from older servers. */
+  /** Stable terminal time for finished ordering and labels; exact run completion when known. */
   terminalAt: Schema.optionalKey(IsoDateTime),
   updatedAt: IsoDateTime,
 });
@@ -531,6 +531,8 @@ export const CaptainScratchThreadState = Schema.Struct({
   status: Schema.Union([OrchestrationV2ShellThreadStatus, Schema.Literal("deleted")]),
   archived: Schema.Boolean,
   pendingRequestKind: Schema.NullOr(OrchestrationV2PendingRuntimeRequestSummary.fields.kind),
+  /** The latest run's own completion time when it has finished; absent from older machines. */
+  latestRunCompletedAt: Schema.optionalKey(IsoDateTime),
 });
 export type CaptainScratchThreadState = typeof CaptainScratchThreadState.Type;
 
