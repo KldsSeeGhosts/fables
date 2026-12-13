@@ -557,6 +557,19 @@ it("orders finished work across Duets and opens each result on its own host", as
     name: "Iris",
     primaryThreadId: ThreadId.make("captain:iris:0"),
   };
+  const staleRefreshes = Array.from({ length: 5 }, (_, index) => {
+    const owner = index < 3 ? captain : iris;
+    return {
+      ...workAssignment(
+        owner,
+        `Refreshed scratch ${index + 1}`,
+        "running",
+        `2026-11-25T10:5${index}:00.000Z`,
+      ),
+      execution: "completed" as const,
+      terminalAt: "2026-11-01T11:00:00.000Z",
+    };
+  });
   using _fixture = useFixture([captain, iris], new Map([[captain.id, snapshot]]));
   fixture.shells = [];
   fixture.assignments = selectCaptainAssignments([
@@ -566,6 +579,7 @@ it("orders finished work across Duets and opens each result on its own host", as
       page: {
         nextCursor: null,
         assignments: [
+          ...staleRefreshes,
           { ...workAssignment(captain, "Local check", "running"), execution: "completed" },
           {
             ...workAssignment(iris, "Linked fix", "running", "2026-11-25T10:30:00.000Z"),
@@ -595,12 +609,16 @@ it("orders finished work across Duets and opens each result on its own host", as
   expect(rows[1]?.querySelector("[data-duet-finished-meta]")?.textContent).toBe("Maria");
   expect(rows[1]?.querySelector("[data-duet-task-status]")).toBeNull();
   expect(rows[2]?.querySelector("[data-duet-task-status]")?.textContent).toBe("Cancelled");
+  expect(screen.container.textContent).not.toContain("Refreshed scratch");
   await activate(screen.getByRole("button", { name: /^Linked fix/ }));
   expect(openLinked).toHaveBeenCalledWith("primary");
   await activate(screen.getByRole("button", { name: /^Local check/ }));
   expect(openThread).toHaveBeenLastCalledWith({ environmentId, threadId: "worker-Local check" });
   await activate(screen.getByRole("button", { name: "Show older tasks" }));
   await expect.element(screen.getByRole("button", { name: /Old build.*Failed/ })).toBeVisible();
+  const stale = screen.getByRole("button", { name: /Refreshed scratch 1/ });
+  await expect.element(stale).toBeVisible();
+  expect(stale.element().textContent).toContain("24d ago");
 });
 
 const linkedTask = (id: string, threadId: string) => ({

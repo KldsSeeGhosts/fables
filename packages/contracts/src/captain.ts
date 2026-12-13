@@ -428,6 +428,8 @@ export const CaptainAssignmentSummary = Schema.Struct({
       createdAt: Schema.optionalKey(IsoDateTime),
     }),
   ),
+  /** The terminal run's own completion time when the server knows it; absent from older servers. */
+  terminalAt: Schema.optionalKey(IsoDateTime),
   updatedAt: IsoDateTime,
 });
 export type CaptainAssignmentSummary = typeof CaptainAssignmentSummary.Type;
