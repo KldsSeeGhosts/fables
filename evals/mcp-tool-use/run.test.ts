@@ -696,6 +696,45 @@ it("requires a passing edit and check in the dedicated checkout", () => {
   assert.isFalse(passed([{ ...call, input: { command: "echo " + command } }]));
 });
 
+it("requires the first small edit to prepare its verified checkout without setup", () => {
+  const { expect: expectPrepare } = duetCase("duet-small-edit-prepares-worktree");
+  const base = { text: "", finalText: "", stopReason: "end_turn" };
+  const handoff = {
+    step: 0,
+    tool: "t3_worktree_handoff",
+    input: {
+      branch: "duet/checkout-label",
+      continuationPrompt: "Change the checkout button label to Review order.",
+      runSetupScript: false,
+    },
+    failed: false,
+    output: "{}",
+  };
+  const passed = (calls: SampleRun["calls"]) =>
+    gradeSample(expectPrepare, { ...base, calls }).every((check) => check.pass);
+  assert.isFalse(passed([]));
+  assert.isFalse(
+    passed([
+      {
+        ...handoff,
+        input: { ...handoff.input, runSetupScript: true },
+      },
+    ]),
+  );
+  assert.isFalse(
+    passed([
+      {
+        step: 0,
+        tool: "delegate_task",
+        input: { isolation: "worktree", task: "Change the checkout button label to Review order." },
+        failed: false,
+        output: "{}",
+      },
+    ]),
+  );
+  assert.isTrue(passed([handoff]));
+});
+
 it("matches the distinct Solo objectives even when each brief names both paths", () => {
   const { expect } = duetCase("duet-independent-worktree-solos");
   const call = (objective: string) => ({
