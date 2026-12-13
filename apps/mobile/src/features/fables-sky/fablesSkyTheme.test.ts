@@ -12,7 +12,6 @@ import { getMobileThemeRuntimeVariables } from "../../lib/mobileThemeVariables";
 import { duetSkyTokens } from "../captains/chorusSky";
 import { resolveDuetTokens } from "../captains/duetTokens";
 import {
-  FABLES_DAYLIGHT_THREAD,
   FABLES_SKY_GLOW,
   FABLES_SKY_PALETTE,
   FABLES_SKY_THEME_ID,
@@ -173,11 +172,9 @@ describe("fables sky", () => {
 
   it("uses the approved daylight and night user-bubble treatments", () => {
     expect(FABLES_USER_BUBBLE_RADIUS).toBe(14);
-    expect(FABLES_DAYLIGHT_THREAD.edge).toBe("#f5f2e8");
-    expect(FABLES_DAYLIGHT_THREAD.reading).toBe("#fbfaf4");
     expect(variables("light")["--color-md-body"]).toBe("#1d223b");
     expect(variables("light")["--color-foreground-secondary"]).toBe("#535f7b");
-    expect(fablesUserBubbleColor("light", false)).toBe("#e1e4ff");
+    expect(fablesUserBubbleColor("light", false)).toBe("#dce8f7");
     expect(fablesUserBubbleColor("dark", false)).toBe("#111027ec");
     expect(fablesUserBubbleColor("dark", true)).toBe("#111027");
     for (const appearance of APPEARANCES) {
@@ -189,9 +186,9 @@ describe("fables sky", () => {
 
     const light = fablesUserBubbleGradient("light", false);
     expect(light).toMatchObject({
-      startColor: "#e1e4ff",
+      startColor: "#d8e5f7",
       startOpacity: 1,
-      endColor: "#edf3ff",
+      endColor: "#e8f0fb",
       endOpacity: 1,
     });
     const dark = fablesUserBubbleGradient("dark", false);

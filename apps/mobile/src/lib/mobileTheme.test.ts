@@ -69,7 +69,7 @@ describe("mobile themes", () => {
     for (const appearance of ["light", "dark"] as const) {
       const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === themeId);
       const colors =
-        theme && themeId !== "t3-code-classic"
+        theme && themeId !== "t3-code-classic" && themeId !== "ksg-salon"
           ? getThemeColorsForAppearance(theme, appearance)!
           : getMobileThemeColors(themeId, appearance);
       const variables =

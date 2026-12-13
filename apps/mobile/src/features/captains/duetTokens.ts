@@ -1,5 +1,6 @@
 import { BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
 import {
+  FABLES_DAYLIGHT_DUET,
   flattenThemeColor,
   themeColorWithContrast,
   type MobileThemeAppearance,
@@ -32,8 +33,11 @@ function computeDuetTokens(
   appearance: MobileThemeAppearance,
   theme: MobileThemeVariables,
 ) {
-  const overrides = BUILT_IN_THEMES.find((theme) => theme.id === themeId)?.mobile?.duet;
-  const tokens = { ...defaultDuetTokens(appearance, theme), ...overrides?.[appearance] };
+  const overrides =
+    themeId === "ksg-salon" && appearance === "light"
+      ? FABLES_DAYLIGHT_DUET
+      : BUILT_IN_THEMES.find((theme) => theme.id === themeId)?.mobile?.duet?.[appearance];
+  const tokens = { ...defaultDuetTokens(appearance, theme), ...overrides };
   const sidebar = flattenThemeColor(tokens.sidebar, tokens.background);
   const row = flattenThemeColor(tokens.row, sidebar);
   const card = flattenThemeColor(tokens.card, tokens.background);

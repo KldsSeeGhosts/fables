@@ -15,13 +15,12 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import Svg, { Defs, LinearGradient, Pattern, RadialGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Defs, LinearGradient, Pattern, Rect, Stop } from "react-native-svg";
 
 import { flattenThemeColor, themeColorWithAlpha } from "../../lib/mobileTheme";
 import { useDuetTokens } from "../captains/useDuetTokens";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import {
-  FABLES_DAYLIGHT_THREAD,
   FABLES_SKY_INK,
   FABLES_SKY_THEME_ID,
   FABLES_USER_BUBBLE_RADIUS,
@@ -169,31 +168,6 @@ export function useFablesSkyBoosted(enabled = true): boolean {
   );
 }
 
-/** A static near-white centre over the daylight thread sky, fading out so its edges stay blue. */
-function FablesDaylightReadingVeil() {
-  const id = `fables-daylight-reading-${useId().replace(/[^A-Za-z0-9_-]/g, "-")}`;
-  return (
-    <Svg style={StyleSheet.absoluteFill}>
-      <Defs>
-        <RadialGradient id={id} cx="50%" cy="42%" rx="76%" ry="72%">
-          <Stop
-            offset="0"
-            stopColor={FABLES_DAYLIGHT_THREAD.reading}
-            stopOpacity={FABLES_DAYLIGHT_THREAD.readingOpacity}
-          />
-          <Stop
-            offset="0.68"
-            stopColor={FABLES_DAYLIGHT_THREAD.reading}
-            stopOpacity={FABLES_DAYLIGHT_THREAD.readingMidOpacity}
-          />
-          <Stop offset="1" stopColor={FABLES_DAYLIGHT_THREAD.reading} stopOpacity={0} />
-        </RadialGradient>
-      </Defs>
-      <Rect width="100%" height="100%" fill={`url(#${id})`} />
-    </Svg>
-  );
-}
-
 /**
  * Fables' sky pinned to the window's bottom-right, so a sidebar and a chat column beside it read
  * as one sky, under the layer's veil. At night a grid in the sky's ink turns the halftone's dots
@@ -219,11 +193,7 @@ export function FablesSky(props: {
       ? flattenThemeColor(tokens.sidebar, tokens.background)
       : themeVariables["--color-screen"];
   const veilOpacity = fablesSkyVeil(props.layer, themeAppearance, boosted);
-  const daylightThread = props.layer === "thread" && themeAppearance === "light" && !boosted;
-  const veil = themeColorWithAlpha(
-    daylightThread ? FABLES_DAYLIGHT_THREAD.edge : surface,
-    veilOpacity,
-  );
+  const veil = themeColorWithAlpha(surface, veilOpacity);
   const left = origin === null ? 0 : window.width - geometry.width - origin.x;
   const top = origin === null ? 0 : window.height - geometry.height - origin.y;
   return (
@@ -293,10 +263,7 @@ export function FablesSky(props: {
           <VeilFade color={surface} opacity={veilOpacity} height={FADE} direction="out" />
         </View>
       ) : (
-        <>
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: veil }]} />
-          {daylightThread ? <FablesDaylightReadingVeil /> : null}
-        </>
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: veil }]} />
       )}
     </View>
   );
