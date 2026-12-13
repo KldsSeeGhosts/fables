@@ -17,6 +17,7 @@ import {
 } from "react-native";
 import Svg, { Defs, LinearGradient, Pattern, Rect, Stop } from "react-native-svg";
 
+import { MeasuredSvg } from "../../components/ui/MeasuredSvg";
 import { flattenThemeColor, themeColorWithAlpha } from "../../lib/mobileTheme";
 import { useDuetTokens } from "../captains/useDuetTokens";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
@@ -88,30 +89,28 @@ export function FablesUserBubbleGradientOverlay(props: {
 }) {
   const id = `fables-user-bubble-${useId().replace(/[^A-Za-z0-9_-]/g, "-")}`;
   return (
-    <View
+    <MeasuredSvg
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       pointerEvents="none"
       style={StyleSheet.absoluteFill}
     >
-      <Svg style={StyleSheet.absoluteFill}>
-        <Defs>
-          <LinearGradient id={id} x1="0" y1="0" x2="1" y2="0.18">
-            <Stop
-              offset="0"
-              stopColor={props.gradient.startColor}
-              stopOpacity={props.gradient.startOpacity}
-            />
-            <Stop
-              offset="1"
-              stopColor={props.gradient.endColor}
-              stopOpacity={props.gradient.endOpacity}
-            />
-          </LinearGradient>
-        </Defs>
-        <Rect width="100%" height="100%" fill={`url(#${id})`} />
-      </Svg>
-    </View>
+      <Defs>
+        <LinearGradient id={id} x1="0" y1="0" x2="1" y2="0.18">
+          <Stop
+            offset="0"
+            stopColor={props.gradient.startColor}
+            stopOpacity={props.gradient.startOpacity}
+          />
+          <Stop
+            offset="1"
+            stopColor={props.gradient.endColor}
+            stopOpacity={props.gradient.endOpacity}
+          />
+        </LinearGradient>
+      </Defs>
+      <Rect width="100%" height="100%" fill={`url(#${id})`} />
+    </MeasuredSvg>
   );
 }
 

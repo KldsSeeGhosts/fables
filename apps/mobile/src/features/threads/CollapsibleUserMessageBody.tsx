@@ -7,8 +7,9 @@ import {
   type LayoutChangeEvent,
   type ViewInstance,
 } from "react-native";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { AppText as Text } from "../../components/ui/AppText";
+import { MeasuredSvg } from "../../components/ui/MeasuredSvg";
 
 const FOLDED_HEIGHT = 176;
 
@@ -46,17 +47,15 @@ export function CollapsibleUserMessageBody(props: {
           {props.children}
         </View>
         {collapsed ? (
-          <View pointerEvents="none" className="absolute inset-x-0 bottom-0 h-7">
-            <Svg width="100%" height="100%">
-              <Defs>
-                <LinearGradient id={gradientId} x1="0%" x2="0%" y1="0%" y2="100%">
-                  <Stop offset={0} stopColor={props.bubbleColor} stopOpacity={0} />
-                  <Stop offset={1} stopColor={props.bubbleColor} stopOpacity={1} />
-                </LinearGradient>
-              </Defs>
-              <Rect width="100%" height="100%" fill={`url(#${gradientId})`} />
-            </Svg>
-          </View>
+          <MeasuredSvg pointerEvents="none" className="absolute inset-x-0 bottom-0 h-7">
+            <Defs>
+              <LinearGradient id={gradientId} x1="0%" x2="0%" y1="0%" y2="100%">
+                <Stop offset={0} stopColor={props.bubbleColor} stopOpacity={0} />
+                <Stop offset={1} stopColor={props.bubbleColor} stopOpacity={1} />
+              </LinearGradient>
+            </Defs>
+            <Rect width="100%" height="100%" fill={`url(#${gradientId})`} />
+          </MeasuredSvg>
         ) : null}
       </View>
       {canCollapse ? (
