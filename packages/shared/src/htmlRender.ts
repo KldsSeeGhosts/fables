@@ -10,10 +10,10 @@ import { graphemeCutIndex } from "./String.ts";
 
 export const HTML_RENDER_TOOL_NAME = "html_render";
 export const HTML_RENDER_MIN_HEIGHT = 80;
-export const HTML_RENDER_MAX_HEIGHT = 2000;
 // A client fits the frame to the live page up to this height. It only stops a
 // page that grows with its frame, since vh units are rejected at publish.
 export const HTML_RENDER_MAX_FIT_HEIGHT = 20_000;
+export const HTML_RENDER_MAX_HEIGHT = HTML_RENDER_MAX_FIT_HEIGHT;
 export const HTML_RENDER_MAX_TITLE_LENGTH = 200;
 
 export interface HtmlRenderReference {
@@ -113,11 +113,7 @@ export function htmlRenderFrameHeight(
   if (heights === undefined || heights.length === 0) {
     return clampHtmlRenderHeight(reference.height);
   }
-  const cap =
-    measuredHeight(heights, HTML_RENDER_COLUMN_WIDTH) > reference.height
-      ? reference.height
-      : HTML_RENDER_MAX_HEIGHT;
-  return clampHtmlRenderHeight(Math.min(cap, measuredHeight(heights, width)));
+  return clampHtmlRenderHeight(measuredHeight(heights, width));
 }
 
 export function htmlRenderFileName(title: string) {

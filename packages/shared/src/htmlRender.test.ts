@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   htmlRenderFrameHeight,
+  readHtmlRenderReference,
   htmlRenderTheme,
   injectHtmlRenderBootstrap,
   inlineHtmlRenderTheme,
@@ -38,6 +39,19 @@ describe("htmlRenderFrameHeight", () => {
       [1144, 250],
     ],
   } as const;
+
+  it("fits saved tall measurements despite an old short hint and caps runaway growth", () => {
+    const report = readHtmlRenderReference({
+      ...reference,
+      heights: [
+        [375, 8457],
+        [728, 7457],
+      ],
+    })!;
+    expect(htmlRenderFrameHeight(report, 375)).toBe(8457);
+    expect(htmlRenderFrameHeight(report, 728)).toBe(7457);
+    expect(htmlRenderFrameHeight(report, 728, 25_000)).toBe(20_000);
+  });
 
   it("uses the last measured height at and above the widest sampled width", () => {
     expect(

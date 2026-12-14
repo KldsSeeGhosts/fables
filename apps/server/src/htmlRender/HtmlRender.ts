@@ -224,7 +224,7 @@ export class HtmlRender extends Context.Service<
       input: HtmlRenderSource & {
         readonly threadId: ThreadId;
         readonly title: string;
-        readonly height: number;
+        readonly height?: number | undefined;
         readonly localImages: boolean;
       },
     ) => Effect.Effect<
@@ -794,7 +794,7 @@ const make = Effect.gen(function* () {
     input: HtmlRenderSource & {
       readonly threadId: ThreadId;
       readonly title: string;
-      readonly height: number;
+      readonly height?: number | undefined;
       readonly localImages: boolean;
     },
   ) {
@@ -815,7 +815,7 @@ const make = Effect.gen(function* () {
     const baseReference: HtmlRenderReference = {
       attachmentId,
       title: input.title.trim().slice(0, HTML_RENDER_MAX_TITLE_LENGTH) || "HTML",
-      height: clampHtmlRenderHeight(input.height),
+      height: clampHtmlRenderHeight(input.height ?? 400),
     };
     return yield* fileSystem.writeFileString(filePath, html).pipe(
       Effect.mapError((cause) => new HtmlRenderStoreError({ cause })),
@@ -824,6 +824,10 @@ const make = Effect.gen(function* () {
       Effect.andThen((heights) => {
         const reference: HtmlRenderReference = {
           ...baseReference,
+          height: clampHtmlRenderHeight(
+            heights?.find(([width]) => width === HTML_RENDER_COLUMN_WIDTH)?.[1] ??
+              baseReference.height,
+          ),
           ...(heights === undefined ? {} : { heights }),
         };
         return mcpSessions
@@ -833,7 +837,7 @@ const make = Effect.gen(function* () {
               html: source.html,
               path: "path" in input ? input.path : undefined,
               title: input.title,
-              height: input.height,
+              height: input.height ?? reference.height,
             },
             reference,
           )

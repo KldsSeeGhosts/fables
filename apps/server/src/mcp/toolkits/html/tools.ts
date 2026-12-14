@@ -4,7 +4,6 @@ import {
   HTML_RENDER_INLINE_GUIDE,
   HTML_RENDER_LAYOUT_GUIDE,
   HTML_RENDER_MAX_FIT_HEIGHT,
-  HTML_RENDER_MAX_HEIGHT,
   HTML_RENDER_MAX_TITLE_LENGTH,
   HTML_RENDER_MIN_HEIGHT,
   HTML_RENDER_THEME_GUIDE,
@@ -84,9 +83,11 @@ const HtmlRenderTool = Tool.make(HTML_RENDER_TOOL_NAME, {
       Schema.isMinLength(1),
       Schema.isMaxLength(HTML_RENDER_MAX_TITLE_LENGTH),
     ),
-    height: Schema.Int.annotate({
-      description: `Frame height in CSS pixels, ${HTML_RENDER_MIN_HEIGHT} to ${HTML_RENDER_MAX_HEIGHT}. Use the contentHeight from html_preview.`,
-    }),
+    height: Schema.optional(
+      Schema.Int.annotate({
+        description: `Omit for automatic sizing. Fallback only if measurement fails, clamped to ${HTML_RENDER_MIN_HEIGHT} to ${HTML_RENDER_MAX_FIT_HEIGHT} CSS pixels.`,
+      }),
+    ),
   }),
   success: Schema.Struct({
     htmlRender: Schema.Struct({

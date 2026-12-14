@@ -461,7 +461,7 @@ describe("HtmlRender", () => {
       expect(reference).toEqual({
         attachmentId: expect.any(String),
         title: "Revenue",
-        height: 2_000,
+        height: 9_000,
       });
       const stored = resolveAttachmentPathById({
         attachmentsDir: config.attachmentsDir,
@@ -802,6 +802,25 @@ fs.createReadStream(null, { fd: 3 }).on("end", quit).on("data", (chunk) => {
         }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
       );
     },
+  );
+
+  it.live("measures tall reports at phone and desktop widths without a height hint", (ctx) =>
+    Effect.gen(function* () {
+      const executable = (yield* HostProcess.Environment)[TEST_BROWSER_ENV];
+      if (!executable) return ctx.skip(`Set ${TEST_BROWSER_ENV} to run this test.`);
+      yield* Effect.gen(function* () {
+        const renderer = yield* HtmlRender.HtmlRender;
+        const report = yield* renderer.publish({
+          threadId: ThreadId.make("tall-report"),
+          localImages: false,
+          title: "Report",
+          html: "<!doctype html><style>main{height:7441px}@media(max-width:500px){main{height:8441px}}</style><main>Report</main>",
+        });
+        expect(report.height).toBe(7457);
+        expect(report.heights).toContainEqual([375, 8457]);
+        expect(report.heights).toContainEqual([728, 7457]);
+      }).pipe(Effect.provide(layerHtmlRender(executable)));
+    }),
   );
 
   it.live("matches preview media queries and text colors to the requested appearance", (ctx) =>
