@@ -238,6 +238,8 @@ import { ProviderSubagentBar } from "./ProviderSubagentBar";
 import { ThreadCreationFailedCard } from "./ThreadCreationFailedCard";
 import {
   FLOATING_WORKING_CONTROL_COVERAGE,
+  FLOATING_WORKING_CONTROL_ENTER_DURATION_MS,
+  FLOATING_WORKING_CONTROL_EXIT_DURATION_MS,
   FloatingWorkingControl,
 } from "./floating-working-control";
 import {
@@ -1512,7 +1514,14 @@ function ThreadDetailBody(
   const reduceMotion = useReducedMotion();
   const floatingCoverageTarget = showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0;
   const floatingControlCoverage = useDerivedValue(
-    () => withTiming(floatingCoverageTarget, { duration: 180, reduceMotion: ReduceMotion.System }),
+    () =>
+      withTiming(floatingCoverageTarget, {
+        duration:
+          floatingCoverageTarget === 0
+            ? FLOATING_WORKING_CONTROL_EXIT_DURATION_MS
+            : FLOATING_WORKING_CONTROL_ENTER_DURATION_MS,
+        reduceMotion: ReduceMotion.System,
+      }),
     [floatingCoverageTarget],
   );
   const userInputCoverageApplies =

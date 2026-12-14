@@ -32,8 +32,14 @@ const CONTROL_HEIGHT = 44;
 const CONTROL_GAP = 10;
 const COMPOSER_CAPSULE_INSET = 6;
 const GLASS_MERGE_SPACING = 12;
-const CONTROL_ENTERING = FadeIn.duration(180).reduceMotion(ReduceMotion.System);
-const CONTROL_EXITING = FadeOut.duration(120).reduceMotion(ReduceMotion.System);
+export const FLOATING_WORKING_CONTROL_ENTER_DURATION_MS = 180;
+export const FLOATING_WORKING_CONTROL_EXIT_DURATION_MS = 120;
+const CONTROL_ENTERING = FadeIn.duration(FLOATING_WORKING_CONTROL_ENTER_DURATION_MS).reduceMotion(
+  ReduceMotion.System,
+);
+const CONTROL_EXITING = FadeOut.duration(FLOATING_WORKING_CONTROL_EXIT_DURATION_MS).reduceMotion(
+  ReduceMotion.System,
+);
 const CONTROL_TIMING = {
   duration: 240,
   easing: Easing.out(Easing.cubic),
