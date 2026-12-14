@@ -60,25 +60,8 @@ export function useThreadFeedPresentation(
       childNoun,
     ],
   );
-  return useMemo(
-    () =>
-      appendPendingThreadMessages(
-        deriveThreadFeedPresentation(
-          feed,
-          latestRun,
-          expandedTurnIds,
-          expandedWorkGroupIds,
-          activeWorkStartedAt,
-          runlessWorkActive,
-          feedCache,
-          display,
-          messages,
-          locale,
-        ),
-        feed,
-        queuedMessages,
-      ),
-    [
+  return useMemo(() => {
+    const rows = deriveThreadFeedPresentation(
       feed,
       latestRun,
       expandedTurnIds,
@@ -89,7 +72,22 @@ export function useThreadFeedPresentation(
       display,
       messages,
       locale,
-      queuedMessages,
-    ],
-  );
+    );
+    // Duets already expose the roster in their details. Keep real work folds and their Solo counts.
+    const last = rows.at(-1);
+    const hideRoster = display.childNoun === "solo" && last?.type === "run-fold" && last.agentsOnly;
+    return appendPendingThreadMessages(hideRoster ? rows.slice(0, -1) : rows, feed, queuedMessages);
+  }, [
+    feed,
+    latestRun,
+    expandedTurnIds,
+    expandedWorkGroupIds,
+    activeWorkStartedAt,
+    runlessWorkActive,
+    feedCache,
+    display,
+    messages,
+    locale,
+    queuedMessages,
+  ]);
 }

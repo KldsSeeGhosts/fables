@@ -6,14 +6,13 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import type { ThreadFeedEntry } from "@t3tools/client-runtime/work-log/thread-feed";
 import { useThreadFeedPresentation } from "./thread-feed-presentation";
 
-const messages = {};
 vi.mock("gt-react-native", () => ({
-  useMessages: () => messages,
+  useMessages: () => undefined,
   useLocale: () => "en",
 }));
 
 describe("useThreadFeedPresentation", () => {
-  it("keeps the presented rows reference stable across re-renders with unchanged data inputs", async () => {
+  it("omits the standalone Duet roster and keeps rows stable across layout changes", async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     using _globals = { [Symbol.dispose]: () => vi.unstubAllGlobals() };
 
@@ -33,6 +32,8 @@ describe("useThreadFeedPresentation", () => {
         expandedTurnIds,
         props.expandedWorkGroups,
         null,
+        "solo",
+        true,
       );
       useLayoutEffect(() => {
         seen.push(rows);
@@ -54,6 +55,7 @@ describe("useThreadFeedPresentation", () => {
     await render(expandedWorkGroups, 0);
     await render(expandedWorkGroups, 1);
     await render(expandedWorkGroups, 2);
+    expect(seen[0]).toEqual([]);
     expect(seen).toHaveLength(3);
     expect(seen[1]).toBe(seen[0]);
     expect(seen[2]).toBe(seen[0]);
