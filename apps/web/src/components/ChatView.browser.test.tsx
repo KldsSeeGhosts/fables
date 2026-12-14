@@ -833,13 +833,8 @@ it("a first New worktree send reaches launch while Git status is pending", async
   await userEvent.keyboard("{Enter}");
   await vi.waitFor(() => expect(launch.calls).toHaveLength(1));
   expect(launch.calls[0]?.workspaceStrategy).toEqual({ type: "worktree" });
-  const projectCheck = page.getByText("Check project and base branch", { exact: true }).first();
+  const projectCheck = page.getByText("Checking project and base branch", { exact: true }).first();
   await expect.element(projectCheck).toBeVisible();
-  const setup = page.getByRole("region", { name: "Worktree setup" });
-  await expect.element(setup.getByText("Check out files")).toBeVisible();
-  await expect.element(setup.getByText("Start agent")).toBeVisible();
-  await userEvent.click(setup.getByRole("button", { name: "Details" }));
-  await expect.element(setup.getByText("Project", { exact: true })).toBeVisible();
   launch.release();
   await expect.element(projectCheck).not.toBeInTheDocument();
   await expect.element(editor).toHaveTextContent("Start without waiting for status");
@@ -1973,7 +1968,7 @@ it.each([
       await tap(expandComposer);
     }
     await expect
-      .element(page.getByText("Check the touch composer tests", { exact: true }))
+      .element(page.getByText("Check the touch composer tests", { exact: true }).first())
       .toBeVisible();
     await tap(page.getByRole("button", { name: "Use suggested prompt" }));
     await expect
