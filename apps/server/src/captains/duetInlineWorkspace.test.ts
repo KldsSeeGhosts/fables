@@ -181,6 +181,16 @@ it.live("verifies only the dedicated checkout and baseline of the active Duet th
         creationSource: "mcp",
       }),
     ).toMatchObject({ state: "unavailable" });
+    expect(yield* workspace.register({ ...replacement, legacyIdentity: "stale" })).toBe(false);
+    expect(
+      yield* workspace.verify(captain, legacy, project, {
+        ...message,
+        scheduledTaskId: ScheduledTaskId.make("routine:review"),
+      }),
+    ).toMatchObject({ state: "unavailable" });
+    expect(
+      yield* workspace.verify(captain, { ...legacy, branch: "other" }, project, message),
+    ).toMatchObject({ state: "unavailable" });
     const oldHead = yield* workspace.resolveBase(legacyPath, "HEAD");
     expect(oldHead).not.toBe(commitSha);
     expect(
@@ -212,7 +222,12 @@ it.live("verifies only the dedicated checkout and baseline of the active Duet th
     yield* setBinding(null);
     expect(yield* workspace.register(replacement)).toBe(false);
     yield* setBinding(legacyPath);
+    yield* fs.writeFileString(path.join(checkout, "draft.txt"), "new work");
+    expect(yield* workspace.register(replacement)).toBe(false);
+    yield* fs.remove(path.join(checkout, "draft.txt"));
     expect(yield* workspace.register(replacement)).toBe(true);
+    yield* workspace.release(threadId, legacyPath);
+    expect(yield* isReserved(checkout)).toBe(true);
     expect(yield* prepare()).toMatchObject({ state: "unavailable" });
     expect(yield* workspace.register(replacement)).toBe(false);
     yield* emit("thread.metadata-updated", 1, { worktreePath: checkout });
@@ -226,7 +241,20 @@ it.live("verifies only the dedicated checkout and baseline of the active Duet th
       branch: thread.branch,
       baseCommit: commitSha,
     };
-    expect(yield* workspace.verify(captain, thread, project, message)).toEqual(verified);
+    expect(
+      yield* workspace.verify(captain, thread, project, {
+        id: continuationId,
+        createdBy: "agent",
+        creationSource: "mcp",
+      }),
+    ).toEqual(verified);
+    expect(
+      yield* workspace.verify(captain, thread, project, {
+        ...message,
+        id: MessageId.make("next-direct"),
+        creationSource: "mobile",
+      }),
+    ).toEqual(verified);
     yield* run(checkout, "switch", "-c", "duet/checkout-v2");
     const verifiedOnNewBranch = { ...verified, branch: "duet/checkout-v2" };
     expect(yield* workspace.verify(captain, thread, project, message)).toEqual(verifiedOnNewBranch);

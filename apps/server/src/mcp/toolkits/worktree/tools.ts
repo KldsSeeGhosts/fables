@@ -27,7 +27,7 @@ const WorktreeToolFailure = Schema.Union([WorktreeMcpFailure, OrchestratorMcpFai
 
 const WorktreeHandoffTool = Tool.make("t3_worktree_handoff", {
   description:
-    "Move this thread to a new worktree and branch. For a Solo use `delegate_task`; for a user-requested standalone thread use `t3_thread_launch`. Call last: the move ends the live session. `continuationPrompt` queues the next turn. The setup script runs by default except for a dedicated Duet checkout. The worktree survives thread deletion. Fails if already attached.",
+    "Move this thread to a new worktree and branch. Use `delegate_task` for Solos and `t3_thread_launch` for user-requested standalone threads. Call last: it ends the session. `continuationPrompt` queues the next turn. Setup runs by default except for dedicated Duet checkouts. The worktree survives thread deletion. Already attached? Only Duet preparation can move it.",
   parameters: WorktreeMcpHandoffInput,
   success: WorktreeMcpHandoffResult,
   failure: WorktreeToolFailure,
