@@ -636,6 +636,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
     () => new Map(),
   );
   const [fullscreenAppRowId, setFullscreenAppRowId] = useState<string | null>(null);
+  // Opening a tool output at the end is reading, not following; resume when the user returns.
+  const [disclosurePaused, setDisclosurePaused] = useState(false);
   let paintedExpandedRunIds = expandedRunIds;
   let paintedExpandedWorkGroupIds = expandedWorkGroupIds;
   let paintedExpandedAttemptIds = expandedAttemptIds;
@@ -658,6 +660,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     setFullscreenAppRowId(null);
     setOpenHistoryRunId(null);
     setFoldRevealBaseIds(null);
+    setDisclosurePaused(false);
     paintedExpandedRunIds = rememberedPosition?.disclosures?.runs ?? new Set();
     paintedExpandedWorkGroupIds = rememberedPosition?.disclosures?.workGroups ?? new Set();
     paintedExpandedAttemptIds = rememberedPosition?.disclosures?.attempts ?? new Set();
@@ -689,7 +692,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const normalizedFindQuery = findQuery.trim();
   const findActive = findExpanded;
 
-  const preserveDisclosurePosition = (anchorKey: string, pauseLiveFollow = false) => {
+  const preserveDisclosurePosition = (
+    anchorKey: string,
+    pauseLiveFollow = false,
+    pauseFollow = false,
+  ) => {
+    if (pauseFollow) setDisclosurePaused(true);
     const list = listRef.current;
     if (!list || (!pauseLiveFollow && isWorking && list.getState().isFollowingEnd)) return;
     list.cancelScroll();
@@ -1254,6 +1262,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const workingHistoryCollapsing = workingHistoryMoving && !workingHistoryOpen;
   const followHeldOff =
     citationPositioning ||
+    disclosurePaused ||
     (restoringThreadPosition && rememberedPosition?.atEnd === false) ||
     anchoredEndSpace !== undefined ||
     !liveFollowEnabled ||
@@ -1581,6 +1590,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     const state = listRef.current?.getState?.();
     if (restoringThreadPosition || state?.data !== rows) return;
     const isAtEnd = resolveTimelineIsAtEnd(state);
+    if (isAtEnd === true && disclosurePaused) setDisclosurePaused(false);
     scheduleRememberPosition(liveFollowEnabled && !anchoredEndSpace);
     if (isAtEnd !== undefined && !citationPositioning) {
       onIsAtEndChange(isAtEnd);
@@ -1918,7 +1928,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     onToggleTurnFold,
     onToggleAttemptFold,
     onToggleWorkGroup,
-    onToggleWorkEntry: (anchorKey) => preserveDisclosurePosition(anchorKey, true),
+    onToggleWorkEntry: (anchorKey) => preserveDisclosurePosition(anchorKey, true, true),
     onCancelWorktreeSetup: onCancelWorktreeSetup ?? null,
     retryableWorkspacePreparationRunIds,
     onRetryWorkspacePreparation: onRetryWorkspacePreparation ?? null,
