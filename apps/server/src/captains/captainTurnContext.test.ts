@@ -62,7 +62,9 @@ describe("formatCaptainBriefing", () => {
     expect(update).toContain("checkout moved");
     expect(update).toContain("Read-only:");
     expect(update).toContain("Never write.");
-    expect(update).toContain('no commands/setters. delegate_task isolation:"worktree"');
+    expect(update).toContain(
+      'ONLY delegate_task isolation:"worktree" (inspect/edit/test). No shell/setters.',
+    );
     expect(update).not.toContain("remaining authorized edits");
     expect(update).not.toContain("Brief: goal");
     changed.add("coordination");
@@ -239,7 +241,9 @@ describe("formatCaptainBriefing", () => {
     });
     expect(unverified).toContain("Read-only: the Git root changed.");
     expect(unverified).toContain("Never write.");
-    expect(unverified).toContain('no commands/setters. delegate_task isolation:"worktree"');
+    expect(unverified).toContain(
+      'ONLY delegate_task isolation:"worktree" (inspect/edit/test). No shell/setters.',
+    );
     expect(unverified).toContain("Never edit main checkout or share editing checkouts");
     expect(unverified).toContain("remaining authorized edits");
     expect(unverified).toContain("Respect approvals/ownership/scope/Plan mode");
@@ -261,7 +265,7 @@ describe("formatCaptainBriefing", () => {
       inlineWorkspace: { state: "prepare" },
     });
     expect(prepare).toContain("Read-only. Never write.");
-    expect(prepare).toContain("no commands/setters. Call t3_worktree_handoff FIRST");
+    expect(prepare).toContain("no shell/setters. Call t3_worktree_handoff FIRST");
     expect(prepare).toContain('Editing Solos require isolation:"worktree"');
     expect(prepare).toContain("runSetupScript:false");
     expect(prepare).toContain("Await next verified turn");
