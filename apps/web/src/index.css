@@ -1097,6 +1097,109 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
+@utility rounded-kbd {
+  border-radius: var(--radius-kbd);
+}
+
+@utility rounded-badge {
+  border-radius: var(--radius-badge);
+}
+
+@utility rounded-row {
+  border-radius: var(--radius-row);
+}
+
+@utility rounded-item {
+  border-radius: var(--radius-item);
+}
+
+@utility rounded-control {
+  border-radius: var(--radius-control);
+}
+
+@utility rounded-card {
+  border-radius: var(--radius-card);
+}
+
+@utility rounded-pane {
+  border-radius: var(--radius-pane);
+}
+
+@utility rounded-model-tag {
+  border-radius: var(--radius-model-tag);
+}
+
+@utility rounded-project-icon {
+  border-radius: var(--radius-project-icon);
+}
+
+@utility rounded-row-card {
+  border-radius: var(--radius-row-card);
+}
+
+@utility rounded-composer-pill {
+  border-radius: var(--radius-composer-pill);
+}
+
+@utility rounded-composer-pill-button {
+  border-radius: var(--radius-composer-pill-button);
+}
+
+@utility rounded-t-card {
+  border-top-left-radius: var(--radius-card);
+  border-top-right-radius: var(--radius-card);
+}
+
+@utility rounded-b-card {
+  border-bottom-left-radius: var(--radius-card);
+  border-bottom-right-radius: var(--radius-card);
+}
+
+@utility rounded-t-pane {
+  border-top-left-radius: var(--radius-pane);
+  border-top-right-radius: var(--radius-pane);
+}
+
+@utility rounded-b-pane {
+  border-bottom-left-radius: var(--radius-pane);
+  border-bottom-right-radius: var(--radius-pane);
+}
+
+@utility rounded-t-row {
+  border-top-left-radius: var(--radius-row);
+  border-top-right-radius: var(--radius-row);
+}
+
+@utility rounded-tl-row {
+  border-top-left-radius: var(--radius-row);
+}
+
+@utility rounded-tr-row {
+  border-top-right-radius: var(--radius-row);
+}
+
+@utility rounded-l-item {
+  border-top-left-radius: var(--radius-item);
+  border-bottom-left-radius: var(--radius-item);
+}
+
+@utility rounded-r-item {
+  border-top-right-radius: var(--radius-item);
+  border-bottom-right-radius: var(--radius-item);
+}
+
+@utility rounded-bl-item {
+  border-bottom-left-radius: var(--radius-item);
+}
+
+@utility rounded-tr-joined {
+  border-top-right-radius: var(--radius-joined);
+}
+
+@utility rounded-br-joined {
+  border-bottom-right-radius: var(--radius-joined);
+}
+
 @utility sidebar-rename-ring {
   @apply ring-[1.5px];
 }
@@ -1827,6 +1930,45 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 @property --virtualized-scroll-fade-mask {
   syntax: "*";
   inherits: false;
+}
+
+@utility topbar-scroll-fade {
+  -webkit-mask-image:
+    linear-gradient(
+      to bottom,
+      transparent 0%,
+      rgb(0 0 0 / 10%) 10%,
+      rgb(0 0 0 / 30%) 24%,
+      rgb(0 0 0 / 58%) 42%,
+      rgb(0 0 0 / 82%) 62%,
+      rgb(0 0 0 / 96%) 82%,
+      black 100%
+    ),
+    linear-gradient(black, black), linear-gradient(black, black);
+  -webkit-mask-position: top, bottom, right;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-size:
+    100% calc(var(--workspace-titlebar-scroll-fade-height) + 1px),
+    100% calc(100% - var(--workspace-titlebar-scroll-fade-height)),
+    var(--app-scrollbar-width) 100%;
+  mask-image:
+    linear-gradient(
+      to bottom,
+      transparent 0%,
+      rgb(0 0 0 / 10%) 10%,
+      rgb(0 0 0 / 30%) 24%,
+      rgb(0 0 0 / 58%) 42%,
+      rgb(0 0 0 / 82%) 62%,
+      rgb(0 0 0 / 96%) 82%,
+      black 100%
+    ),
+    linear-gradient(black, black), linear-gradient(black, black);
+  mask-position: top, bottom, right;
+  mask-repeat: no-repeat;
+  mask-size:
+    100% calc(var(--workspace-titlebar-scroll-fade-height) + 1px),
+    100% calc(100% - var(--workspace-titlebar-scroll-fade-height)),
+    var(--app-scrollbar-width) 100%;
 }
 
 /* Virtualizers own their native scroll element, so they cannot use ScrollArea's
@@ -5939,6 +6081,11 @@ body {
   --chat-lane-inset-start: initial;
   --chat-lane-inset-end: initial;
   --chat-timeline-gutter: initial;
+}
+
+/* Inert controls are hidden and unclickable, so they must not punch no-drag holes. */
+.drag-region [inert] * {
+  -webkit-app-region: initial;
 }
 
 /* A no-drag scroll strip already covers its own visible box. Resetting its

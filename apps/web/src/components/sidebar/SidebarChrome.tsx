@@ -306,9 +306,10 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     void navigateToMainApp();
   };
 
+  // Keep room for undo, updates, and host pressure at the minimum sidebar width.
   return (
     <TooltipProvider>
-      <SidebarMenu className="flex-row items-center">
+      <SidebarMenu className="flex-row items-center @max-[14.5rem]:has-[[data-host-pressure]]:[&_[data-size=icon]]:max-w-6">
         {isOnUtilityPage ? (
           <SidebarMenuItem className="min-w-0 flex-1">
             <SidebarMenuButton size="control" onClick={handleBackClick}>
@@ -374,6 +375,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
         <SidebarThreadUndoNotice />
         <SidebarUpstreamUpdatePill />
         <SidebarUpdatePill />
+        <SidebarHostPressureWarning />
       </SidebarMenu>
     </TooltipProvider>
   );
@@ -477,33 +479,37 @@ const DuetSidebarUtilityMenu = memo(function DuetSidebarUtilityMenu() {
           <SidebarThreadUndoNotice />
           <SidebarUpstreamUpdatePill />
           <SidebarUpdatePill />
+          <SidebarHostPressureWarning />
         </ul>
       </div>
     </TooltipProvider>
   );
 });
 
-export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
+export const SidebarChromeFooter = memo(function SidebarChromeFooter({
+  isElectron,
+}: {
+  isElectron: boolean;
+}) {
   const isDuet = isDuetShellEnabled();
-  const content = isDuet ? <DuetSidebarUtilityMenu /> : <SidebarUtilityMenu />;
   return isDuet ? (
     <div data-sidebar="footer" className="flex flex-col">
       <SidebarCustomFrontendNotice />
       <SidebarProviderUpdatePill />
       <SidebarUpdateArchitectureWarning />
-      {content}
+      <DuetSidebarUtilityMenu />
     </div>
   ) : (
-    <SidebarFooter>
+    <SidebarFooter className="@container">
       {/* Half the footer's gap: the icon buttons below already have space above their icons. */}
       <div className="-mb-1 flex flex-col gap-2 empty:hidden">
         <SidebarCustomFrontendNotice />
-        <SidebarHostPressureWarning />
         <SidebarProviderUpdatePill />
         <SidebarUpdateArchitectureWarning />
       </div>
-      <SidebarUtilityMenu />
-      {content}
+      <div className={cn(isElectron && "drag-region")}>
+        <SidebarUtilityMenu />
+      </div>
     </SidebarFooter>
   );
 });

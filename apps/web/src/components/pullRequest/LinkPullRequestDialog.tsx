@@ -1,5 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ScopedThreadRef } from "@t3tools/contracts";
 import {
   pullRequestLinkProject,
   resolveLinkPullRequestInput,
@@ -22,6 +22,7 @@ import { useEnvironmentQuery } from "~/state/query";
 import { usePullRequestLinking } from "~/hooks/usePullRequestLinking";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { textDirection } from "~/textDirection";
 import { threadPopoutWindow } from "~/threadPopoutStore";
 import { registerChatOverlay } from "../chat/threadOverlayRetention";
 import { Atom } from "effect/reactivity";
@@ -30,6 +31,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Dialog, DialogDescription, DialogPopup, DialogTitle } from "../ui/dialog";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
+import { MiddleTruncate } from "../ui/middle-truncate";
 import { resolvePullRequestState } from "./pullRequestPresentation";
 import { PullRequestGlyph } from "./pullRequestIcons";
 import { changeRequestTermKind } from "./changeRequestTerm";
@@ -109,25 +111,27 @@ const STATE_BADGE_VARIANT = {
  */
 function LinkPullRequestPreview({
   environmentId,
+  projectId,
   link,
 }: {
   environmentId: EnvironmentId;
+  projectId: ProjectId | undefined;
   link: ResolvedLink;
 }) {
   const messages = useMessages();
   // Typing a URL resolves a new number per keystroke; only ask the host once it settles.
   const settledUrl = useDebouncedValue(link.url, 300);
-  const target = usePullRequestPreviewTarget(environmentId, settledUrl, undefined);
+  const target = usePullRequestPreviewTarget(environmentId, settledUrl, projectId);
   const preview = useEnvironmentQuery(
     target !== null && settledUrl === link.url ? linkedPullRequestDetailAtom(target) : null,
   ).data;
-  if (preview === null) {
-    return (
-      <p className="truncate text-muted-foreground text-meta">
-        {link.host}/{link.repository} #{link.number}
-      </p>
-    );
-  }
+  const identity = (
+    <p className="flex min-w-0 items-baseline gap-1 text-dim-foreground text-meta">
+      <MiddleTruncate value={`${link.host}/${link.repository}`} />
+      <span className="shrink-0 tabular-nums">#{link.number}</span>
+    </p>
+  );
+  if (preview === null) return identity;
   const state = resolvePullRequestState(
     {
       state: preview.state,
@@ -141,15 +145,15 @@ function LinkPullRequestPreview({
     <div className="flex min-w-0 items-center gap-2.5 rounded-lg border border-border surface-card px-3 py-2.5">
       <state.Icon aria-hidden className={cn("size-4 shrink-0", state.toneClassName)} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <p className="truncate text-foreground text-label">{preview.title}</p>
-        <div className="flex min-w-0 items-baseline gap-1.5 text-dim-foreground text-meta">
-          <span className="shrink-0">#{preview.number}</span>
-          <p className="truncate">
-            <T>
-              <Var>{author}</Var> wants to merge into <Var>{preview.baseBranch}</Var>
-            </T>
-          </p>
-        </div>
+        <p className="truncate text-foreground text-label" dir={textDirection(preview.title)}>
+          {preview.title}
+        </p>
+        {identity}
+        <p className="truncate text-dim-foreground text-meta">
+          <T>
+            <Var>{author}</Var> wants to merge into <Var>{preview.baseBranch}</Var>
+          </T>
+        </p>
       </div>
       <Badge variant={STATE_BADGE_VARIANT[stateKey]}>{state.label}</Badge>
     </div>
@@ -304,6 +308,7 @@ function LinkPullRequestDialog({
             {resolved !== null && "link" in resolved ? (
               <LinkPullRequestPreview
                 environmentId={threadRef.environmentId}
+                projectId={project?.id}
                 link={resolved.link}
               />
             ) : null}

@@ -61,6 +61,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`same as other threads`,
   ],
   SettingsThreadRows: [
+    msg("Swipe actions"),
+    msg("Full swipe"),
     msg({ context: "settings search keyword" })`thread list`,
     msg({ context: "settings search keyword" })`customize`,
     msg({ context: "settings search keyword" })`layout`,

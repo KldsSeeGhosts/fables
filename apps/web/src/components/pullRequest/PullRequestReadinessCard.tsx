@@ -44,6 +44,7 @@ import {
   PullRequestCheckStatusIcon,
   pullRequestCheckStatusLabel,
   pullRequestChecksStatePresentation,
+  PullRequestReviewDecisionGlyph,
   PullRequestReviewOutcomeIcon,
   PullRequestReviewOutcomeAvatarBadge,
   pullRequestReviewOutcomeLabel,
@@ -431,9 +432,11 @@ export function PullRequestReadinessCard({
         >
           <div className="flex min-w-0 flex-wrap items-center gap-1.5 py-1">
             {reviewerEntries.length === 0 ? (
-              <span className="px-1.5 text-meta leading-5 text-muted-foreground">
-                <T>Nobody has been asked yet.</T>
-              </span>
+              detail.reviewDecision ? null : (
+                <span className="px-1.5 text-meta leading-5 text-muted-foreground">
+                  <T>Nobody has been asked yet.</T>
+                </span>
+              )
             ) : (
               reviewerEntries.map((entry) => {
                 const verdict = entry.outcome
@@ -478,6 +481,9 @@ export function PullRequestReadinessCard({
                 );
               })
             )}
+            {detail.reviewDecision ? (
+              <PullRequestReviewDecisionGlyph decision={detail.reviewDecision} labeled />
+            ) : null}
             {/* Shown wherever the host can take a review request at all, and disabled with the
                 reason where this account may not make one. */}
             {detail.capabilities.reviewers.request &&

@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import {
   htmlRenderFileName,
   htmlRenderFrameHeight,
@@ -9,13 +9,14 @@ import {
 } from "@t3tools/shared/htmlRender";
 import { msg } from "gt-i18n";
 import { useEffect, useRef, useState } from "react";
-import { useRoute } from "nitro-ui-navigation";
+import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { refreshAssetUrl, useAssetUrlState } from "../../state/assets.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
+import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { type PostToPage, WebView } from "../../ui/WebView.tsx";
@@ -23,6 +24,7 @@ import { useTimelineEmbedWidth } from "./embedWidth.ts";
 import { useHtmlRenderTheme } from "./htmlRenderTheme.ts";
 
 const ROW_BOTTOM_MARGIN = 8;
+const ACTION_ROW_HEIGHT = 32;
 const FULL_SCREEN_GUTTER = 16;
 
 const OVERFLOW_MESSAGE_TYPE = "t3-html-render-overflow";
@@ -151,12 +153,15 @@ function HtmlRenderFrame(props: {
   );
 }
 
+/** apps/mobile's ThreadHtmlRender: the page at its measured height, with a full-screen button. */
 export function TimelineHtmlRender(props: {
   readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
   readonly render: HtmlRenderReference;
 }) {
   const theme = useTheme();
   const m = useMessages();
+  const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const width = useTimelineEmbedWidth();
   const { attachmentId, title } = props.render;
   const height = htmlRenderFrameHeight(props.render, width);
@@ -183,6 +188,41 @@ export function TimelineHtmlRender(props: {
   const showing = uri !== null && !failed;
   return (
     <View layout={{ paddingLeft: 16, paddingRight: 16, marginBottom: ROW_BOTTOM_MARGIN }}>
+      <View
+        layout={{
+          height: ACTION_ROW_HEIGHT,
+          flexDirection: "row",
+          alignItems: "flex-start",
+          justifyContent: "flex-end",
+        }}
+      >
+        {showing ? (
+          <Pressable
+            onPress={() =>
+              navigation.navigate("HtmlRender", {
+                environmentId: props.environmentId,
+                threadId: props.threadId,
+                attachmentId,
+                title,
+              })
+            }
+            layout={{
+              width: 28,
+              height: 28,
+              alignItems: "center",
+              justifyContent: "center",
+              borderWidth: 1,
+            }}
+            style={{
+              background: `${theme.card}cc`,
+              borderColor: `${theme.border}99`,
+              cornerRadius: 14,
+            }}
+          >
+            <Icon name="arrow.up.left.and.arrow.down.right" size={12} color={theme.iconSubtle} />
+          </Pressable>
+        ) : null}
+      </View>
       <View layout={{ height }}>
         {showing ? (
           <HtmlRenderFrame

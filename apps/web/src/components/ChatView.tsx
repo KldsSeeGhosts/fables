@@ -1836,6 +1836,11 @@ export default function ChatView(props: ChatViewProps) {
     setThreadError,
     focusRequestId,
   });
+  const questionProvider = activePendingUserInput
+    ? serverProjection?.runtimeRequests.find(
+        (request) => request.id === activePendingUserInput.requestId,
+      )?.nativeRequestRef?.driver
+    : undefined;
   const [heldApprovalRequestIds, setHeldApprovalRequestIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -3052,6 +3057,8 @@ export default function ChatView(props: ChatViewProps) {
     supportsPullRequests,
     pullRequestsSurfaceAvailable: linkedItemsSurfaceAvailable,
     subagentsSurfaceAvailable,
+    gitCwd,
+    activeProjectCwd,
     onDiffPanelOpen,
   });
   const {
@@ -4786,6 +4793,7 @@ export default function ChatView(props: ChatViewProps) {
                               pendingApprovals={pendingApprovals}
                               onHeldRequestIdsChange={onHeldRequestIdsChange}
                               pendingUserInputs={pendingUserInputs}
+                              questionProvider={questionProvider}
                               activePendingIsResponding={activePendingIsResponding}
                               respondingRequestIds={respondingRequestIds}
                               workspaceFileDragActive={isWorkspaceFileDragActive}
@@ -4965,7 +4973,7 @@ export default function ChatView(props: ChatViewProps) {
               ) : null}
             </div>
 
-            {canOperatePreview && activeThreadRef && activeEnvironmentServerBrowser && !embedded ? (
+            {canOperatePreview && activeThreadRef && activeEnvironmentServerBrowser ? (
               <PreviewSessionSync threadRef={activeThreadRef} />
             ) : null}
             {activeThreadRef && shownPreviewMiniPlayer && !embedded ? (

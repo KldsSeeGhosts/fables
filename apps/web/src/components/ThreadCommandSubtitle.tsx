@@ -2,6 +2,7 @@ import type { ProviderDriverKind } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { ProjectFavicon, type ProjectFaviconProject } from "./ProjectFavicon";
 import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 
 export type ThreadCommandSubtitleVariant =
@@ -32,7 +33,7 @@ export function ThreadCommandSubtitle(props: {
     props.branch,
     props.providerDisplayName,
     props.isCurrent ? gt`Current thread` : null,
-  ].filter((part) => part && part !== label);
+  ].filter((part): part is string => typeof part === "string" && part.length > 0 && part !== label);
   return (
     <Tooltip>
       <TooltipTrigger
@@ -49,12 +50,16 @@ export function ThreadCommandSubtitle(props: {
         {props.project ? (
           <ProjectFavicon project={props.project} className="size-3 shrink-0" />
         ) : null}
-        <span className="truncate">{label}</span>
+        <span className="truncate" dir={textDirection(label)}>
+          {label}
+        </span>
       </TooltipTrigger>
       <TooltipPopup>
-        <span className="block">{label}</span>
+        <span className="block" dir={textDirection(label)}>
+          {label}
+        </span>
         {details.map((part) => (
-          <span className="block" key={part}>
+          <span className="block" dir={textDirection(part)} key={part}>
             {part}
           </span>
         ))}

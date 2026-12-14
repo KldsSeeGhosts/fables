@@ -1,5 +1,10 @@
-import { handleHighlightedPinKeyDown, useSetEnvironmentPinned } from "../hooks/useEnvironmentPin";
+import {
+  handleHighlightedPinKeyDown,
+  isPinnedSectionBoundary,
+  useSetEnvironmentPinned,
+} from "../hooks/useEnvironmentPin";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
+import { shortcutLabelForCommand } from "../keybindings";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { contextMenuSourceOf } from "../contextMenuSource";
@@ -28,6 +33,7 @@ import {
   ScaleIcon,
 } from "lucide-react";
 import {
+  Fragment,
   type Ref,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
@@ -45,6 +51,7 @@ import {
 } from "@t3tools/client-runtime/environment-lifetime";
 import { EnvironmentLifetimeDetail } from "./EnvironmentLifetimeBadge";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
+import { ProjectPinButton } from "./ProjectPinButton";
 import { useProject, useServerConfigs, useThreadShellsForProjectRefs } from "../state/entities";
 import {
   ADD_TO_MACHINE_LABEL_CLASS,
@@ -111,6 +118,7 @@ import {
 import { NoProjectChip } from "./chat/NoProjectChip";
 import { useComposerMenuProps } from "./chat/composerEventScope";
 import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
 
 import { observeResize } from "~/lib/observeResize";
 
@@ -438,23 +446,31 @@ const WorkspaceMenu = memo(function WorkspaceMenu({
 function RunOnEnvironmentRow({
   environment,
   lifetime,
+  trailing,
   children,
 }: {
   environment: EnvironmentOption;
   lifetime: EnvironmentLifetimeCopy | null;
+  trailing?: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <span className="flex min-w-0 items-start gap-2">
+    <span className="flex w-full min-w-0 items-start gap-2">
       <EnvironmentMachineIcon
         kind={environment.machine}
         className="mt-0.5 size-4 shrink-0 text-muted-foreground"
       />
-      <span className="min-w-0">
-        <span className="block whitespace-normal wrap-anywhere">{environment.label}</span>
+      <span className="min-w-0 flex-1">
+        <span
+          className="block whitespace-normal wrap-anywhere"
+          dir={textDirection(environment.label)}
+        >
+          {environment.label}
+        </span>
         {lifetime !== null ? <EnvironmentLifetimeDetail lifetime={lifetime} /> : null}
         {children}
       </span>
+      {trailing}
     </span>
   );
 }
@@ -643,7 +659,9 @@ const MachineMenu = memo(function MachineMenu({
                   >
                     <span className="flex min-w-0 items-center gap-1.5">
                       <EnvironmentMachineIcon kind={target.machine} className="size-3" />
-                      <span className="min-w-0 truncate">{target.label}</span>
+                      <span className="min-w-0 truncate" dir={textDirection(target.label)}>
+                        {target.label}
+                      </span>
                     </span>
                   </MenuItem>
                 ))}
@@ -753,6 +771,7 @@ const RunContextSelector = memo(function RunContextSelector({
   const [menuOpen, setMenuOpen] = useState(false);
   const setEnvironmentPinned = useSetEnvironmentPinned();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const pinShortcutLabel = shortcutLabelForCommand(keybindings, "thread.pin");
   const composerFloatingLayerProps = useComposerMenuProps();
   const orderedEnvironments = useOrderWhileOpen(
     availableEnvironments ?? [],
@@ -798,7 +817,8 @@ const RunContextSelector = memo(function RunContextSelector({
     section !== "workspace" && !autoEnvironmentLabel
       ? environmentLifetimeCopy(activeEnvironment?.lifetimeDescriptor ?? null, m)
       : null;
-  const showWorkspaceGroup = section !== "machine" && offersWorkspaceModes;
+  const showWorkspaceGroup =
+    section !== "machine" && offersWorkspaceModes && (!isPanel || !forceNewWorktree);
   const showPathGroup = isPanel && workspacePath !== null && section !== "workspace";
   const environmentActions = isPanel && section !== "workspace" ? panelEnvironmentActions : null;
   const runContextLabel =
@@ -869,12 +889,23 @@ const RunContextSelector = memo(function RunContextSelector({
         icon
       )}
       <ComposerContextLabel displayMode={displayMode}>
-        {section === "workspace"
-          ? workspaceLabel
-          : (autoEnvironmentLabel ??
-            (isPanel || showEnvironmentIndicator
-              ? (activeEnvironment?.label ?? gt`Run on`)
-              : workspaceLabel))}
+        {section === "workspace" ? (
+          workspaceLabel
+        ) : (
+          <span
+            dir={textDirection(
+              autoEnvironmentLabel ??
+                (isPanel || showEnvironmentIndicator
+                  ? (activeEnvironment?.label ?? gt`Run on`)
+                  : workspaceLabel),
+            )}
+          >
+            {autoEnvironmentLabel ??
+              (isPanel || showEnvironmentIndicator
+                ? (activeEnvironment?.label ?? gt`Run on`)
+                : workspaceLabel)}
+          </span>
+        )}
       </ComposerContextLabel>
     </>
   );
@@ -930,8 +961,8 @@ const RunContextSelector = memo(function RunContextSelector({
         aria-label={isPanel ? runContextLabel : undefined}
         data-composer-context-control
         data-composer-shortcut={[
-          showEnvironmentPicker && !envLocked ? "composer.host" : "",
-          !workspaceModesLocked ? "composer.workspace" : "",
+          showEnvironmentPicker && !envLocked && section !== "workspace" ? "composer.host" : "",
+          !workspaceModesLocked && section !== "machine" ? "composer.workspace" : "",
         ].join(" ")}
       >
         {triggerContent}
@@ -1007,19 +1038,38 @@ const RunContextSelector = memo(function RunContextSelector({
                     </span>
                   </MenuRadioItem>
                 )}
-                {runOnEnvironments.map((env) => {
+                {orderedEnvironments.map((env, index) => {
                   const details = environmentLifetimeCopy(env.lifetimeDescriptor ?? null, m);
+                  const showPinnedBreak = isPinnedSectionBoundary(
+                    orderedEnvironments,
+                    index,
+                    (candidate) => candidate.pinned === true,
+                  );
                   return (
-                    <MenuRadioItem
-                      key={env.environmentId}
-                      disabled={
-                        envLocked || (!onEnvironmentChange && env.environmentId !== environmentId)
-                      }
-                      value={env.environmentId}
-                      closeOnClick
-                    >
-                      <RunOnEnvironmentRow environment={env} lifetime={details} />
-                    </MenuRadioItem>
+                    <Fragment key={env.environmentId}>
+                      {showPinnedBreak ? <MenuSeparator /> : null}
+                      <MenuRadioItem
+                        data-pin-item-id={env.environmentId}
+                        disabled={
+                          envLocked || (!onEnvironmentChange && env.environmentId !== environmentId)
+                        }
+                        value={env.environmentId}
+                        closeOnClick
+                      >
+                        <RunOnEnvironmentRow
+                          environment={env}
+                          lifetime={details}
+                          trailing={
+                            <ProjectPinButton
+                              name={env.label}
+                              pinned={env.pinned === true}
+                              shortcutLabel={pinShortcutLabel}
+                              onToggle={() => setEnvironmentPinned(env.environmentId, !env.pinned)}
+                            />
+                          }
+                        />
+                      </MenuRadioItem>
+                    </Fragment>
                   );
                 })}
               </MenuRadioGroup>

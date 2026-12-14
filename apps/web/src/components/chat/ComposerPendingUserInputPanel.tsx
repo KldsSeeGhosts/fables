@@ -54,7 +54,8 @@ interface PendingUserInputPanelProps {
   respondingRequestIds: RuntimeRequestId[];
   answers: Record<string, PendingUserInputDraftAnswer>;
   questionIndex: number;
-  onToggleOption: (questionId: string, optionValue: string) => void;
+  /** False when the option could not be taken; the panel then does not select it. */
+  onToggleOption: (questionId: string, optionValue: string) => boolean;
   onDismiss: (requestId: RuntimeRequestId) => void;
   /** Provider display name for the header, such as "Codex". */
   providerLabel?: string | null;
@@ -141,7 +142,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   isResponding: boolean;
   answers: Record<string, PendingUserInputDraftAnswer>;
   questionIndex: number;
-  onToggleOption: (questionId: string, optionValue: string) => void;
+  /** False when the option could not be taken; the panel then does not select it. */
+  onToggleOption: (questionId: string, optionValue: string) => boolean;
   onDismiss: (requestId: RuntimeRequestId) => void;
   providerLabel: string | null;
   primaryAction: PendingUserInputPrimaryAction | null;
@@ -268,6 +270,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       .join(" "),
   );
   const questionTextAlign = promptDirection === "rtl" ? "text-right" : "text-left";
+  const topic = questionTopic(activeQuestion.header);
   const writeOptionKey =
     activeQuestion.options.length < 9 ? activeQuestion.options.length + 1 : null;
   const hint = customAnswerActive
@@ -444,10 +447,13 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
             >
               {activeQuestion.question}
             </span>
-          ) : providerLabel ? (
-            gt`${{ provider: providerLabel }} needs an answer`
           ) : (
-            gt`The agent needs an answer`
+            <span dir={textDirection(topic)}>
+              {topic ||
+                (providerLabel
+                  ? gt`${{ provider: providerLabel }} needs an answer`
+                  : gt`The agent needs an answer`)}
+            </span>
           )
         }
         trailing={
@@ -650,6 +656,12 @@ function QuestionOptionRow({
       )}
     </button>
   );
+}
+
+// Providers with no topic send "Question" or "Question 2" as the header; that is not a topic.
+function questionTopic(header: string): string {
+  const topic = header.trim();
+  return /^question(\s+\d+)?$/i.test(topic) ? "" : topic;
 }
 
 function isComposerEditorElement(target: EventTarget | null): boolean {

@@ -3,6 +3,7 @@ import { useAtomValue } from "@effect/atom-react";
 import * as Option from "effect/Option";
 import { ChevronDownIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { textDirection } from "../../textDirection";
 import type {
   SourceControlDiscoveryResult,
   SourceControlProviderAuth,
@@ -352,7 +353,7 @@ function SourceControlSectionSkeleton({
   title,
   headerAction,
 }: {
-  readonly title: string;
+  readonly title: ReactNode;
   readonly headerAction?: ReactNode;
 }) {
   return (
@@ -421,7 +422,9 @@ export function SourceControlSettingsPanel() {
   const aggregate = scope.environmentIds.length !== 1 && connectedEnvironments.length > 1;
   const environmentContext =
     aggregate && environment ? (
-      <span className="text-meta text-muted-foreground">{environment.label}</span>
+      <span className="text-meta text-muted-foreground" dir={textDirection(environment.label)}>
+        {environment.label}
+      </span>
     ) : null;
   const discovery = useEnvironmentQuery(
     environmentId === null
@@ -539,7 +542,6 @@ export function SourceControlSettingsPanel() {
     />
   );
 
-  const providersTitle = gt`Source control providers`;
   return (
     <SettingsPageContainer className="max-w-[688px]">
       <ProjectDefaultsSettings category="source-control" />
@@ -555,7 +557,18 @@ export function SourceControlSettingsPanel() {
           </p>
         </SettingsSection>
       ) : isInitialScanPending ? (
-        <SourceControlSectionSkeleton title={providersTitle} headerAction={scanButton} />
+        <>
+          <SourceControlSectionSkeleton
+            title={
+              <span className="inline-flex items-center gap-2">
+                {gt`Version control`}
+                {environmentContext}
+              </span>
+            }
+            headerAction={scanButton}
+          />
+          <SourceControlSectionSkeleton title={gt`Source control providers`} />
+        </>
       ) : hasDiscoveryItems ? (
         <>
           {hasVersionControlSystems ? (
