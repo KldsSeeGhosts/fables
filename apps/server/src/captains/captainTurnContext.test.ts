@@ -258,6 +258,7 @@ describe("formatCaptainBriefing", () => {
       ...input,
       inlineWorkspace: { state: "prepare" },
     });
+    expect(prepare).toContain("Read-only this turn, including shell and setters");
     expect(prepare).toContain("first call t3_worktree_handoff");
     expect(prepare).toContain("runSetupScript: false");
     expect(prepare).toContain("Wait for the next turn's verified workspace before editing");
