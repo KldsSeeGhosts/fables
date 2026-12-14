@@ -60,8 +60,8 @@ describe("formatCaptainBriefing", () => {
     const changed = new Set(["duetWorkRules"]);
     const update = formatCaptainBriefing(input, { changed, full: false });
     expect(update).toContain("checkout moved");
-    expect(update).toContain("Keep this workspace read-only");
-    expect(update).toContain("Never use delegation to bypass approvals");
+    expect(update).toContain("Read-only:");
+    expect(update).not.toContain("Delegate authorized code edits");
     expect(update).not.toContain("Every brief states");
     changed.add("coordination");
     expect(formatCaptainBriefing(input, { changed, full: false })).toContain("Every brief states");
@@ -220,8 +220,9 @@ describe("formatCaptainBriefing", () => {
       ...input,
       inlineWorkspace: { state: "unavailable", reason: "the Git root changed" },
     });
-    expect(unverified).toContain("Inline edits are unavailable because the Git root changed.");
+    expect(unverified).toContain("Read-only: the Git root changed.");
     expect(unverified).toContain("Delegate authorized code edits");
+    expect(unverified).toContain("Never bypass approvals, ownership, scope or Plan mode");
     expect(unverified).not.toContain("Do a small, clear edit yourself");
     const verified = formatCaptainBriefing({
       ...input,
