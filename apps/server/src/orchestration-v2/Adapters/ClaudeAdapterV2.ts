@@ -259,6 +259,7 @@ import {
   T3_CODE_BROWSER_TOOL_INSTRUCTIONS,
   T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
   T3_CODE_ORCHESTRATION_INSTRUCTIONS,
+  T3_CODE_VISUAL_INSTRUCTIONS,
 } from "@t3tools/provider-core/server/orchestrationInstructions";
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 import {
@@ -3006,9 +3007,9 @@ export function makeClaudeQueryOptions(input: {
               : { ENABLE_TOOL_SEARCH: input.toolSearchOverride }),
           },
         } as ClaudeSdkSettings);
-  const browserInstructions =
-    input.mcpServers !== undefined && input.browserToolsAvailable === true;
-  const deviceInstructions = input.mcpServers !== undefined && input.deviceToolsAvailable === true;
+  const hasT3Mcp = input.mcpServers?.[CLAUDE_T3_MCP_SERVER] !== undefined;
+  const browserInstructions = hasT3Mcp && input.browserToolsAvailable === true;
+  const deviceInstructions = hasT3Mcp && input.deviceToolsAvailable === true;
   const environment =
     input.claudeInChrome === true && browserInstructions && input.environment !== undefined
       ? { ...input.environment, CLAUDE_CODE_ENABLE_CFC: "1" }
@@ -3072,7 +3073,7 @@ export function makeClaudeQueryOptions(input: {
           agentFeedback,
           runtimePolicy: { cwd: input.cwd, workspace: input.workspace },
         }) +
-          (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined
+          (!hasT3Mcp
             ? ""
             : T3_CODE_ORCHESTRATION_INSTRUCTIONS +
               CLAUDE_BACKGROUND_WAIT_INSTRUCTIONS +
@@ -3084,16 +3085,17 @@ export function makeClaudeQueryOptions(input: {
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
-    ...(deviceInstructions || browserInstructions || input.onStop !== undefined
+    ...(hasT3Mcp || input.onStop !== undefined
       ? {
           hooks: {
-            ...(deviceInstructions || browserInstructions
+            ...(hasT3Mcp
               ? {
                   SubagentStart: [
                     {
                       hooks: [
                         subagentInstructions(
                           [
+                            T3_CODE_VISUAL_INSTRUCTIONS,
                             ...(browserInstructions ? [CLAUDE_BROWSER_INSTRUCTIONS] : []),
                             ...(deviceInstructions
                               ? [T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH]
