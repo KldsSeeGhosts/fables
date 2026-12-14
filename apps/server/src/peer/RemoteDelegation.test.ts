@@ -58,6 +58,7 @@ import * as DuetSoloJournal from "./DuetSoloJournal.ts";
 import {
   DuetSoloReceiptResult,
   duetSoloPreflightTool,
+  duetSoloClaimTool,
   duetSoloReceiptTool,
   durableDuetSoloTool,
 } from "./duetSoloProtocol.ts";
@@ -919,7 +920,12 @@ const adapter = {
   openSession: () => Effect.die("No provider process needed"),
 } as ProviderAdapter.ProviderAdapterV2["Service"];
 
-const placementResources = (cpuUtilization: Effect.Effect<number>, ageMs = Effect.succeed(0)) =>
+const placementResources = (
+  cpuUtilization: Effect.Effect<number>,
+  ageMs = Effect.succeed(0),
+  pressure = CALM_HOST_PRESSURE,
+  diskFreeBytes = Effect.succeed(100_000_000_000),
+) =>
   Layer.mock(HostResources.HostResources)({
     read: Effect.gen(function* () {
       const cpu = yield* cpuUtilization;
@@ -928,10 +934,11 @@ const placementResources = (cpuUtilization: Effect.Effect<number>, ageMs = Effec
         cpuUtilization: cpu,
         totalMemoryBytes: 16_000_000_000,
         availableMemoryBytes: 12_000_000_000,
+        diskFreeBytes: yield* diskFreeBytes,
         sampledAt: DateTime.toEpochMillis(yield* DateTime.now) - (yield* ageMs),
       };
     }),
-    readPressure: Effect.succeed(CALM_HOST_PRESSURE),
+    readPressure: Effect.succeed(pressure),
   });
 
 const sourcePlacementProvider: ServerProvider = {
@@ -969,6 +976,7 @@ const makeLaptop = (
   /** Runs as each follow attempt here starts, on its follower's fiber. */
   beforeFollow: Effect.Effect<void, Orchestrator.OrchestratorV2Error> = Effect.void,
   auto?: {
+    readonly pressure?: typeof CALM_HOST_PRESSURE;
     readonly baseRevision: string;
     readonly cpu: Ref.Ref<number>;
     readonly loadAgeMs?: Ref.Ref<number>;
@@ -1063,6 +1071,7 @@ const makeLaptop = (
               auto === undefined || auto.loadAgeMs === undefined
                 ? Effect.succeed(0)
                 : Ref.get(auto.loadAgeMs),
+              auto?.pressure,
             ),
           ),
           Layer.provide(
@@ -1283,6 +1292,7 @@ const seedScopedDuet = Effect.fnUntraced(function* (
   source: Effect.Success<ReturnType<typeof makeLaptop>>,
   parentProjectId: ProjectId = laptopProject,
   placement?: {
+    readonly parentModel?: typeof modelSelection;
     readonly weights?: Readonly<Record<string, number>> | null;
     readonly second?: boolean;
   },
@@ -1322,7 +1332,7 @@ const seedScopedDuet = Effect.fnUntraced(function* (
       threadId,
       projectId: parentProjectId,
       title: profile.name,
-      modelSelection,
+      modelSelection: placement.parentModel ?? modelSelection,
       runtimeMode: "full-access",
       interactionMode: "default",
       branch: null,
@@ -1430,11 +1440,17 @@ const serveSoloBoxOn = Effect.fnUntraced(function* (descriptor: ExecutionEnviron
   );
   const launchCount = yield* Ref.make(0);
   const loadAgeMs = yield* Ref.make(0);
+  const diskFreeBytes = yield* Ref.make(100_000_000_000);
   const providers = yield* Ref.make<ReadonlyArray<ServerProvider>>([boxClaude]);
   const layerServices = Layer.mergeAll(
     projects,
     CaptainStore.layer.pipe(Layer.provide(database)),
-    placementResources(Effect.succeed(0.25), Ref.get(loadAgeMs)),
+    placementResources(
+      Effect.succeed(0.25),
+      Ref.get(loadAgeMs),
+      CALM_HOST_PRESSURE,
+      Ref.get(diskFreeBytes),
+    ),
     settings,
     Layer.succeed(GitVcsDriver.GitVcsDriver, git),
     Layer.mock(GitWorkflow.GitWorkflowService)({
@@ -1529,6 +1545,8 @@ const serveSoloBoxOn = Effect.fnUntraced(function* (descriptor: ExecutionEnviron
     secondMatch,
     registrations,
     loadAgeMs,
+    diskFreeBytes,
+    journal: Context.get(services, DuetSoloJournal.DuetSoloJournal),
     providers,
     launchCount,
     captains: Context.get(services, CaptainStore.CaptainStore),
@@ -1566,7 +1584,9 @@ const makeSoloLaptop = Effect.fnUntraced(function* (
     peer: PeerMcpClient.PeerMcpClient["Service"],
   ) => PeerMcpClient.PeerMcpClient["Service"] = (peer) => peer,
   auto?: {
+    readonly pressure?: typeof CALM_HOST_PRESSURE;
     readonly weights?: Readonly<Record<string, number>> | null;
+    readonly parentModel?: typeof modelSelection;
     readonly baseRevision: string;
     readonly cpu: Ref.Ref<number>;
     readonly loadAgeMs?: Ref.Ref<number>;
@@ -1940,6 +1960,117 @@ it.live("never falls back to a manual-only home but honors explicit pins", () =>
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
+it.live(
+  "splits simultaneous implicit Solos across equal peers for two independent pressured owners",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const other = descriptorOf("environment-other", "Other", { runScopedThreadWait: true });
+        const otherServer = yield* Layer.build(Layer.fresh(NodeHttpServer.layerTest));
+        const [first, second] = yield* Effect.all(
+          [serveSoloBox, serveSoloBoxOn(other).pipe(Effect.provide(otherServer))],
+          { concurrency: "unbounded" },
+        );
+        const baseRevision = yield* first.head(first.workspace);
+        const bothReady = yield* Deferred.make<void>();
+        const arrivals = yield* Ref.make(0);
+        const submit = Effect.fnUntraced(function* (owner: ExecutionEnvironmentDescriptor) {
+          const { source } = yield* makeSoloLaptop(
+            (peer) => ({
+              call: (input) =>
+                Effect.gen(function* () {
+                  if (input.tool === duetSoloClaimTool && input.arguments.expected === 0) {
+                    if ((yield* Ref.updateAndGet(arrivals, (n) => n + 1)) === 2)
+                      yield* Deferred.succeed(bothReady, undefined);
+                    yield* Deferred.await(bothReady);
+                  }
+                  return yield* peer.call(input);
+                }),
+            }),
+            {
+              baseRevision,
+              cpu: yield* Ref.make(0.01),
+              weights: null,
+              parentModel: { instanceId: boxClaude.instanceId, model: "claude-sonnet-4-6" },
+              pressure: { ...CALM_HOST_PRESSURE, memory: "severe" },
+            },
+            owner,
+          );
+          yield* linkTo(source.links, first.peer);
+          yield* linkTo(source.links, second.peer);
+          const scope = {
+            ...duetScope,
+            environmentId: owner.environmentId,
+            thread: { ...duetScope.thread, providerInstanceId: boxClaude.instanceId },
+          };
+          const launch = source.call(
+            "delegate_task",
+            {
+              task: "Run the focused checks.",
+              clientRequestId: "simultaneous",
+              runtimeMode: "auto-accept-edits",
+            },
+            scope,
+          );
+          const task = soloTask(yield* launch);
+          expect(soloTask(yield* launch).taskId).toBe(task.taskId);
+          return task.remoteChild?.environmentId;
+        });
+        const hosts = yield* Effect.forEach(
+          [laptop, descriptorOf("second-owner", "Second owner")],
+          submit,
+          { concurrency: "unbounded" },
+        );
+        expect(hosts.toSorted()).toEqual([box.environmentId, other.environmentId]);
+        for (const destination of [first, second]) {
+          expect(yield* destination.journal.placementLoad).toBe(1);
+          expect(yield* Ref.get(destination.launchCount)).toBe(1);
+        }
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live("releases placement on refused launch and cancellation, and skips an offline peer", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const refuse = yield* Ref.make(true);
+      const { source } = yield* makeSoloLaptop(
+        (peer) => ({
+          call: (input) =>
+            Effect.gen(function* () {
+              if (input.tool === durableDuetSoloTool && (yield* Ref.get(refuse))) {
+                return yield* PeerMcpClient.beforeTool(
+                  new OrchestratorMcpFailure({
+                    code: "invalid_request",
+                    message: "Refused before launch.",
+                  }),
+                );
+              }
+              return yield* peer.call(input);
+            }),
+        }),
+        { baseRevision: yield* destination.head(destination.workspace), cpu: yield* Ref.make(0.6) },
+      );
+      yield* linkTo(source.links, destination.peer);
+      expect(soloFailure(yield* automaticSolo(source, "refused"))).toMatchObject({
+        code: "invalid_request",
+      });
+      expect(yield* destination.journal.placementLoad).toBe(0);
+      yield* Ref.set(refuse, false);
+      const task = soloTask(yield* automaticSolo(source, "accepted"));
+      expect(task.remoteChild?.environmentId).toBe(box.environmentId);
+      yield* awaitSoloWorktree(destination, task.remoteChild!.threadId);
+      expect(yield* destination.journal.placementLoad).toBe(1);
+      const cancelled = yield* source.call("task_cancel", { taskId: task.taskId }, duetScope);
+      expect(cancelled.isError).toBe(false);
+      expect(yield* destination.journal.placementLoad).toBe(0);
+      yield* Ref.set(destination.peer.asleep, true);
+      expect(soloTask(yield* automaticSolo(source, "offline")).childThreadId).not.toBeNull();
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
 it.live("shares burst reservations between scoped Duets on one owner", () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -2067,6 +2198,9 @@ it.live("excludes peers whose exact options, project, access or samples cannot b
       yield* Ref.set(destination.loadAgeMs, 30_000);
       expect(soloTask(yield* automaticSolo(source, "stale")).childThreadId).not.toBeNull();
       yield* Ref.set(destination.loadAgeMs, 0);
+      yield* Ref.set(destination.diskFreeBytes, 100_000_000);
+      expect(soloTask(yield* automaticSolo(source, "disk-full")).childThreadId).not.toBeNull();
+      yield* Ref.set(destination.diskFreeBytes, 100_000_000_000);
       expect(
         soloFailure(
           yield* automaticSolo(source, "no-sdk", {
