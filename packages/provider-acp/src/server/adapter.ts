@@ -13235,6 +13235,10 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                       subagent.rootSessionId === providerThread.nativeThreadRef?.nativeId,
                   ),
                 ),
+          hasLiveContext: (id) =>
+            Ref.getUnsafe(activeSessionId) === id &&
+            !Ref.getUnsafe(runtimeRestartRequired) &&
+            !Ref.getUnsafe(compactionMarkers).has(id),
           ensureThread: Effect.fn("AcpAdapterV2.ensureThread")(
             function* (threadInput: ProviderAdapter.ProviderAdapterV2EnsureThreadInput) {
               return yield* runtimeTransitionPermit.withPermit(

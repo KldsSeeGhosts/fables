@@ -836,6 +836,8 @@ export interface ProviderAdapterV2SessionRuntime {
     cwd?: string | null,
   ) => number | undefined;
   readonly canReuseContextUsage?: (previous: ModelSelection, next: ModelSelection) => boolean;
+  /** The adapter can lose a live conversation while its session manager is still running. */
+  readonly hasLiveContext?: (nativeThreadId: string) => boolean;
   /**
    * False when the native session no longer holds a cancelled turn's request. Set only by
    * providers that can drop one, so a turn a restart cut off is settled like a Stop.

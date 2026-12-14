@@ -3185,7 +3185,8 @@ export const layer: Layer.Layer<
             previous?.status === "completed" &&
             // A native restart can continue without submitting the assembled prompt.
             previous.restartContinuationOfRunId === undefined &&
-            targetThread.nativeThreadRef !== null;
+            targetThread.nativeThreadRef?.nativeId != null &&
+            session.hasLiveContext?.(targetThread.nativeThreadRef.nativeId) !== false;
           const captain =
             compact || slashCommand || (turnInput.resume && !pendingPrompt)
               ? undefined

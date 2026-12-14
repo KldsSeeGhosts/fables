@@ -17262,6 +17262,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             return false;
           }),
           hasPendingBackgroundWorkForThread,
+          hasLiveContext: (id) => {
+            const live = Ref.getUnsafe(queryContext);
+            return live?.nativeThreadId === id && !live.stopping;
+          },
           ensureThread: Effect.fn("ClaudeAdapterV2.ensureThread")(
             function* (threadInput: ProviderAdapter.ProviderAdapterV2EnsureThreadInput) {
               const createdAt = yield* DateTime.now;

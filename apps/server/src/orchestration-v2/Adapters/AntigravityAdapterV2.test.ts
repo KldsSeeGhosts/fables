@@ -4849,9 +4849,12 @@ describe("AntigravityAdapterV2 runtime restart", () => {
           return Option.map(terminal, (event) => event.status);
         });
       assert.deepEqual(yield* send(1), Option.some("completed"));
+      const nativeId = providerThread.nativeThreadRef!.nativeId!;
+      assert.isTrue(session.hasLiveContext?.(nativeId));
       yield* terminate!(
         new EffectAcpErrors.AcpTransportError({ detail: "agent exited", cause: "exit" }),
       );
+      assert.isFalse(session.hasLiveContext?.(nativeId));
       return { send, activations };
     });
 
