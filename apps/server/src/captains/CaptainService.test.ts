@@ -1362,6 +1362,9 @@ it.effect(
         assert.notInclude(changed.text, "Do your project work directly");
         const retry = yield* readContext(primaryThread, delivery);
         assert.equal(retry.text, changed.text);
+        const pressured = yield* readContext(primaryThread, { ...delivery, maxTokens: 1_200 });
+        assert.include(pressured.text, "Context check:");
+        assert.include(pressured.text, "Notes changed.");
         yield* retry.delivered;
         assert.equal((yield* readContext(primaryThread, delivery)).text, second.text);
         yield* service.updateDocument({
@@ -1372,7 +1375,17 @@ it.effect(
         });
         const removed = yield* readContext(primaryThread, delivery);
         assert.include(removed.text, "NOTES.md removed");
-        yield* removed.delivered;
+        const partial = yield* readContext(primaryThread, { ...delivery, maxBytes: 70 });
+        assert.isAtMost(Buffer.byteLength(partial.text), 70);
+        yield* partial.delivered;
+        const recovered = yield* readContext(primaryThread, delivery);
+        assert.include(recovered.text, "NOTES.md removed");
+        assert.include(recovered.text, "Always mention this");
+        yield* recovered.delivered;
+        yield* recovered.revoke;
+        const replay = yield* readContext(primaryThread, delivery);
+        assert.include(replay.text, "NOTES.md removed");
+        yield* replay.delivered;
         assert.equal((yield* readContext(primaryThread, delivery)).text, second.text);
         yield* service.updateDocument({
           captainId: captain.id,

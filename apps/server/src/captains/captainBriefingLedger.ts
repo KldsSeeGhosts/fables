@@ -95,7 +95,9 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
           hashes: complete ? hashes : new Map([...(previous?.hashes ?? []), ...hashes]),
           incomplete: !complete,
           turnsSince: full ? 0 : previous!.turnsSince + 1,
-          usedTokens: delivery.usedTokens ?? previous?.usedTokens ?? null,
+          usedTokens: complete
+            ? (delivery.usedTokens ?? previous?.usedTokens ?? null)
+            : (previous?.usedTokens ?? null),
           deliveredAt: full && complete ? offeredAt : (previous?.deliveredAt ?? offeredAt),
           ...(delivery.model === undefined ? {} : { model: delivery.model }),
         });
