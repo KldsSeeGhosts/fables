@@ -1,10 +1,11 @@
 import { isLinkedThreadWorking, linkedThreadFailure } from "@t3tools/client-runtime/linked-thread";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import { isCaptainThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { EyeIcon, PlugIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { SubagentPaneHeader } from "./SideThreadPane";
 
+import { isDuetShellEnabled } from "../../hooks/duetShell";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { type LinkedThreadSurface, linkedThreadTitle } from "../../linkedThreadSurface";
 import { useEnvironment } from "../../state/environments";
@@ -189,6 +190,9 @@ export function LinkedThread(props: {
     // `data-chat-canvas` gives the timeline the side gutters it has in a thread's own chat.
     <div
       data-chat-canvas
+      data-duet-task-drawer={
+        panelRef && isCaptainThreadId(panelRef.threadId) && isDuetShellEnabled() ? "" : undefined
+      }
       className="flex h-full min-h-0 flex-col [--chat-lane-inset-end:0px] [--chat-lane-inset-start:0px] [--chat-timeline-gutter:0px]"
     >
       {props.renderHeader?.(

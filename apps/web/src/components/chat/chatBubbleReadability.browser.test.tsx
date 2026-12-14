@@ -1,3 +1,7 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { linkedThreadSurface } from "../../linkedThreadSurface";
+import { AppAtomRegistryProvider } from "../../rpc/atomRegistry";
+import { LinkedThreadPane } from "./LinkedThreadPane";
 import { BUILT_IN_THEME_IDS } from "@t3tools/shared/themePalettes";
 import type { ReactNode } from "react";
 import { expect, it, vi } from "vite-plus/test";
@@ -876,5 +880,46 @@ it("keeps daylight text readable with reduced transparency and high contrast", a
     await expectAssistantReadability("light");
   } finally {
     await session.send("Emulation.setEmulatedMedia", { features: [] });
+  }
+});
+
+it("pins the linked read-only Solo drawer to the same sky as the chat in both appearances", async () => {
+  using _theme = themeSwitch();
+  const root = document.documentElement;
+  const previous = root.dataset.appShell;
+  root.dataset.appShell = "duet";
+  const environmentId = EnvironmentId.make("studio");
+  try {
+    await using screen = await render(
+      <AppAtomRegistryProvider>
+        <div data-chat-column="" />
+        <LinkedThreadPane
+          panelRef={{ environmentId, threadId: ThreadId.make("captain:mado:0") }}
+          surface={linkedThreadSurface({
+            viaEnvironmentId: environmentId,
+            environmentId: EnvironmentId.make("remote"),
+            threadId: ThreadId.make("solo"),
+            label: "KidsSeeGhosts",
+            title: "First playable morning",
+          })}
+          visible={false}
+          onClose={() => {}}
+          onBackToSubagents={() => {}}
+        />
+      </AppAtomRegistryProvider>,
+    );
+    await expect.element(screen.getByRole("button", { name: "Connect to interact" })).toBeVisible();
+    const drawer = screen.container.querySelector("[data-chat-canvas]")!;
+    const column = screen.container.querySelector("[data-chat-column]")!;
+    for (const appearance of ["dark", "light"] as const) {
+      root.classList.toggle("dark", appearance === "dark");
+      applyThemePalette("ksg-salon", appearance);
+      const style = getComputedStyle(drawer);
+      expect(style.backgroundImage).toContain(`sky-${appearance}`);
+      expect(style.background).toBe(getComputedStyle(column).background);
+    }
+  } finally {
+    if (previous === undefined) delete root.dataset.appShell;
+    else root.dataset.appShell = previous;
   }
 });
