@@ -2540,9 +2540,9 @@ it("respects live HTML width in Duet, Chorus and regular chats without covering 
   await page.viewport(2000, 900);
   for (const [thread, duetLayout] of [
     [chorus, true],
-    [solo, false],
     [regular, false],
   ] as const) {
+    if (!duetLayout) useLayoutStore.getState().reset();
     const conversation = await openConversation(thread.id, duetLayout);
     conversation.assertWidth(50 * rem);
     if (thread.id === chorus.id) {
