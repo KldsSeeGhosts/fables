@@ -32,6 +32,7 @@ interface SentBriefing {
   readonly runId: string | undefined;
   readonly hashes: SectionHashes;
   readonly notes: string | undefined;
+  readonly reports: ReadonlySet<string> | undefined;
   readonly incomplete: boolean;
   readonly retrySections: readonly string[];
   readonly retryOpenLoops: boolean;
@@ -59,7 +60,12 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
       sent.delete(key);
     },
     /** Strings are indivisible Chorus and crew briefings. Duet sends named sections. */
-    plan(delivery: CaptainBriefingDelivery, briefing: string | SectionHashes, notes?: string) {
+    plan(
+      delivery: CaptainBriefingDelivery,
+      briefing: string | SectionHashes,
+      notes?: string,
+      reports?: ReadonlySet<string>,
+    ) {
       const key = captainBriefingLedgerKey(delivery);
       const indivisible = typeof briefing === "string";
       const hashes = indivisible ? new Map([["briefing", briefing]]) : briefing;
@@ -109,6 +115,7 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
           hashes: reusable ? hashes : new Map([...(previous?.hashes ?? []), ...hashes]),
           runId: delivery.continuity?.runId,
           notes: reusable && !retrySections.includes("NOTES.md") ? notes : undefined,
+          reports: reusable && !retrySections.includes("reports") ? reports : undefined,
           incomplete: !reusable,
           retrySections,
           retryOpenLoops: includeOpenLoops && !complete,
@@ -124,7 +131,17 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
         }
       };
       const previousNotes = full || !delivery.nativeThreadId ? undefined : previous.notes;
-      return { key, full, changed, compacted, includeOpenLoops, commit, previousNotes };
+      const previousReports = full || !delivery.nativeThreadId ? undefined : previous.reports;
+      return {
+        key,
+        full,
+        changed,
+        compacted,
+        includeOpenLoops,
+        commit,
+        previousNotes,
+        previousReports,
+      };
     },
   };
 }

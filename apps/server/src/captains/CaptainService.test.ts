@@ -1424,6 +1424,46 @@ it.effect(
         assert.notInclude(secondCrew.text, "keep a progress note in your worktree");
         assert.include(secondCrew.text, "rules for Solos are unchanged");
 
+        const nativeCrewDelivery = {
+          providerThreadId: "crew-provider-thread",
+          nativeThreadId: "crew-native-1",
+          usedTokens: 1_000,
+        };
+        const firstNativeCrew = yield* readContext(crewThread, nativeCrewDelivery);
+        assert.include(firstNativeCrew.text, "keep a progress note in your worktree");
+        yield* firstNativeCrew.delivered;
+        const secondNativeCrew = yield* readContext(crewThread, nativeCrewDelivery);
+        assert.equal(secondNativeCrew.text, "");
+        yield* secondNativeCrew.delivered;
+        // Persisted compaction on the Solo thread forces full crew rules back even without a usage drop.
+        const compactedCrew = yield* readContext(crewThread, {
+          ...nativeCrewDelivery,
+          latestCompletedCompactionAt: "2099-01-01T00:00:00.000Z",
+        });
+        assert.include(compactedCrew.text, "keep a progress note in your worktree");
+        assert.include(compactedCrew.text, "Run the tests before reporting.");
+        yield* compactedCrew.delivered;
+        // Editing CREW.md re-sends updated crew rules immediately on the next native turn.
+        yield* service.updateDocument({
+          captainId: captain.id,
+          name: "CREW.md",
+          content: "Run focused tests and report exact counts.",
+          expectedRevision: 1,
+        });
+        const editedCrew = yield* readContext(crewThread, nativeCrewDelivery);
+        assert.include(editedCrew.text, "Run focused tests and report exact counts.");
+        yield* editedCrew.delivered;
+        // Revoking a dropped turn re-sends full crew rules on retry.
+        yield* editedCrew.revoke;
+        const retriedCrew = yield* readContext(crewThread, nativeCrewDelivery);
+        assert.include(retriedCrew.text, "Run focused tests and report exact counts.");
+        yield* service.updateDocument({
+          captainId: captain.id,
+          name: "CREW.md",
+          content: "Run the tests before reporting.",
+          expectedRevision: 2,
+        });
+
         const noCustomCrew = yield* service.create({
           ...input,
           captainId: CaptainId.make("plain"),
@@ -2138,6 +2178,34 @@ it.effect("builds a bounded Chorus roster from local state and sends it only whe
       assert.include(updatedRoster, "Linked machines: Build Mac. Use `duet_list`");
       assert.isBelow(updatedRoster.match(/^- duet-/gm)?.length ?? 12, 12);
       assert.isAtMost(updatedRoster.length, 2_000);
+
+      // Native Chorus sessions stay silent when unchanged and send only changed sections on updates.
+      const nativeDelivery = {
+        providerThreadId: "chorus-session",
+        nativeThreadId: "chorus-native-1",
+        usedTokens: 100,
+      };
+      const firstNative = yield* readContext(thread, nativeDelivery);
+      assert.include(firstNative.text, "Duets on this machine:");
+      assert.include(firstNative.text, "Duet profile: Chorus (Coordinator)");
+      yield* firstNative.delivered;
+      const unchangedNative = yield* readContext(thread, nativeDelivery);
+      assert.equal(unchangedNative.text, "");
+      yield* unchangedNative.delivered;
+
+      yield* writeDigest(duets[0]!.id, "Shipped v2 router", 2);
+      const rosterOnly = yield* readContext(thread, nativeDelivery);
+      assert.include(rosterOnly.text, "Replace listed sections only.");
+      assert.include(rosterOnly.text, "Shipped v2 router");
+      assert.notInclude(rosterOnly.text, "Duet profile: Chorus (Coordinator)");
+      yield* rosterOnly.delivered;
+
+      const afterCompaction = yield* readContext(thread, {
+        ...nativeDelivery,
+        latestCompletedCompactionAt: "2099-01-01T00:00:00.000Z",
+      });
+      assert.include(afterCompaction.text, "Duet profile: Chorus (Coordinator)");
+      assert.include(afterCompaction.text, "Shipped v2 router");
     }).pipe(
       Effect.provide(
         Layer.merge(
@@ -2180,12 +2248,17 @@ it.effect("surfaces reports from conversations before a reset on the current con
         ) VALUES (${next.primaryThreadId}, ${scratch}, 'Maria', 'codex', 'approval-required',
           'default', '2026-11-24T10:00:00.000Z', '2026-11-24T10:00:00.000Z', '{}')
       `;
-      const report = (id: string, threadId: ThreadId, completedAt: string) => sql`
+      const report = (
+        id: string,
+        threadId: ThreadId,
+        completedAt: string,
+        result = `${id} result`,
+      ) => sql`
         INSERT INTO orchestration_v2_projection_subagents (
           subagent_id, thread_id, parent_node_id, provider, origin, status,
           completed_at, updated_at, payload_json
         ) VALUES (${id}, ${threadId}, 'node', 'codex', 'app_owned', 'completed',
-          ${completedAt}, ${completedAt}, ${JSON.stringify({ title: id, result: `${id} result` })})
+          ${completedAt}, ${completedAt}, ${JSON.stringify({ title: id, result })})
       `;
       yield* report("before-reset", captain.primaryThreadId, "2026-11-24T09:00:00.000Z");
       yield* report("after-reset", captain.primaryThreadId, "2026-11-24T11:00:00.000Z");
@@ -2215,11 +2288,41 @@ it.effect("surfaces reports from conversations before a reset on the current con
       assert.include(initial.text, "current result");
       yield* initial.delivered;
       assert.equal((yield* readContext(primaryThread, native)).text, "");
-      yield* report("new", next.primaryThreadId, "2026-11-24T12:10:00.000Z");
+      yield* report(
+        "new",
+        next.primaryThreadId,
+        "2026-11-24T12:10:00.000Z",
+        "new result" + "x".repeat(4000) + "\n\nCannot ship. Revert 123abcd?",
+      );
       const updated = yield* readContext(primaryThread, native);
       assert.include(updated.text, "new result");
+      assert.include(updated.text, "Cannot ship. Revert 123abcd?");
+      assert.notInclude(updated.text, "x".repeat(560));
+      assert.notInclude(updated.text, "current result");
+      assert.notInclude(updated.text, "after-reset result");
       yield* updated.delivered;
-      yield* updated.revoke;
+      // Removing a previously delivered report must not re-send already-delivered siblings.
+      yield* sql`
+        DELETE FROM orchestration_v2_projection_subagents WHERE subagent_id = 'new'
+      `;
+      assert.equal((yield* readContext(primaryThread, native)).text, "");
+      // Re-inserting an amended report delivers only that amended report, keeping middle approvals visible.
+      yield* report(
+        "new",
+        next.primaryThreadId,
+        "2026-11-24T12:10:00.000Z",
+        "new result " +
+          "x".repeat(1500) +
+          " Approval needed: drop staging index? " +
+          "y".repeat(1500) +
+          " Cannot ship. Revert 123abcd?",
+      );
+      const amended = yield* readContext(primaryThread, native);
+      assert.include(amended.text, "Approval needed: drop staging index?");
+      assert.include(amended.text, "Cannot ship. Revert 123abcd?");
+      assert.notInclude(amended.text, "current result");
+      yield* amended.delivered;
+      yield* amended.revoke;
       assert.include((yield* readContext(primaryThread, native)).text, "new result");
 
       yield* service.update({

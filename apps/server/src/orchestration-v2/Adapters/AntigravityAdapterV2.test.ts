@@ -5001,6 +5001,154 @@ describe("AntigravityAdapterV2 session system prompt", () => {
         assert.include(sent, "<pull_request_linking>");
       }).pipe(Effect.provide(layerSession)),
   );
+
+  it.effect(
+    "omits already-delivered PR linking and orchestration rules on mid-thread mode and model switches",
+    () =>
+      Effect.gen(function* () {
+        const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const crypto = yield* SecureRandom.SecureRandom;
+        const mockAgentPath = yield* path.fromFileUrl(
+          new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
+        );
+        type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
+        const prompts: Array<string> = [];
+        const instanceId = ProviderInstanceId.make("antigravity-dedup-test");
+        const adapter = yield* makeAntigravityAdapterV2({
+          instanceId,
+          selfInvocation: yield* resolveSelfInvocation(),
+          makeRuntime: (input) =>
+            makeAntigravityAcpRuntime({
+              ...input,
+              childProcessSpawner,
+              spawn: {
+                command: process.execPath,
+                args: [mockAgentPath],
+                cwd: input.cwd,
+                env: {
+                  T3_ACP_ANTIGRAVITY: "1",
+                  T3_ACP_AGENT_VERSION: "1.5.1",
+                },
+              },
+            }).pipe(
+              Effect.provideService(SecureRandom.SecureRandom, crypto),
+              Effect.map((runtime): RuntimeService => ({
+                ...runtime,
+                prompt: (request) =>
+                  Effect.sync(() => {
+                    prompts.push(JSON.stringify(request.prompt));
+                  }).pipe(Effect.andThen(runtime.prompt(request))),
+              })),
+            ),
+          withProcess: (_stop, task) => task,
+          defaultModel: Effect.undefined,
+        });
+        const workspace = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-ag-dedup-" });
+        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          cwd: workspace,
+        });
+        const threadId = ThreadId.make("thread-antigravity-dedup");
+        const firstModel = { instanceId, model: "gemini-test-low" } as const;
+        const secondModel = { instanceId, model: "gemini-test-high" } as const;
+        const session = yield* adapter.openSession({
+          threadId,
+          providerSessionId: ProviderSessionId.make("provider-session-antigravity-dedup"),
+          modelSelection: firstModel,
+          runtimePolicy,
+        });
+        const providerThread = yield* session.ensureThread({
+          threadId,
+          modelSelection: firstModel,
+          runtimePolicy,
+        });
+        const now = yield* DateTime.now;
+        const makeTurn = (
+          ordinal: number,
+          modelSelection: typeof firstModel | typeof secondModel,
+          interactionMode: "default" | "plan",
+          text: string,
+        ) => {
+          const policy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+            runtimeMode: "full-access",
+            interactionMode,
+            cwd: workspace,
+          });
+          return {
+            appThread: {
+              createdBy: "user" as const,
+              creationSource: "web" as const,
+              id: threadId,
+              projectId: ProjectId.make("project-antigravity-dedup"),
+              title: "Antigravity dedup",
+              providerInstanceId: instanceId,
+              modelSelection,
+              runtimeMode: "full-access" as const,
+              interactionMode,
+              branch: null,
+              worktreePath: null,
+              activeProviderThreadId: providerThread.id,
+              lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
+              forkedFrom: null,
+              createdAt: now,
+              updatedAt: now,
+              archivedAt: null,
+              settledOverride: null,
+              settledAt: null,
+              lastVisitedAt: null,
+              deletedAt: null,
+            },
+            threadId,
+            runId: RunId.make(`run-antigravity-dedup-${ordinal}`),
+            runOrdinal: ordinal,
+            providerTurnOrdinal: ordinal,
+            attemptId: RunAttemptId.make(`attempt-antigravity-dedup-${ordinal}`),
+            rootNodeId: NodeId.make(`node-antigravity-dedup-${ordinal}`),
+            providerThread,
+            message: {
+              createdBy: "user" as const,
+              creationSource: "web" as const,
+              messageId: MessageId.make(`message-antigravity-dedup-${ordinal}`),
+              text,
+              attachments: [],
+            },
+            modelSelection,
+            runtimePolicy: policy,
+          };
+        };
+
+        const runAndWait = (turn: ReturnType<typeof makeTurn>) =>
+          Effect.gen(function* () {
+            const terminal = yield* session.events.pipe(
+              Stream.filter((event) => event.type === "turn.terminal"),
+              Stream.runHead,
+              Effect.forkScoped,
+            );
+            yield* session.startTurn(turn);
+            yield* Fiber.join(terminal);
+          });
+
+        yield* runAndWait(makeTurn(1, firstModel, "default", "first turn"));
+        yield* runAndWait(makeTurn(2, secondModel, "plan", "switch mode and model"));
+        yield* runAndWait(makeTurn(3, secondModel, "plan", "steady follow-up"));
+
+        assert.lengthOf(prompts, 3);
+        assert.include(prompts[0]!, "## T3 Code interaction mode: Default");
+        assert.include(prompts[0]!, "through the Antigravity harness, as gemini-test-low");
+        assert.include(prompts[0]!, "<pull_request_linking>");
+
+        assert.include(prompts[1]!, "## T3 Code interaction mode: Plan");
+        assert.include(prompts[1]!, "through the Antigravity harness, as gemini-test-high");
+        assert.notInclude(prompts[1]!, "<pull_request_linking>");
+
+        assert.notInclude(prompts[2]!, "<t3_code_instructions>");
+        assert.notInclude(prompts[2]!, "<runtime_info>");
+        assert.notInclude(prompts[2]!, "<pull_request_linking>");
+      }).pipe(Effect.provide(layerSession)),
+  );
 });
 
 describe("AntigravityAdapterV2 update_steps checklist", () => {

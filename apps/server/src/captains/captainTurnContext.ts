@@ -523,7 +523,7 @@ const captainBriefingSections = (
     name: "reports",
     text: formatCaptainReports(reports, threadId),
     priority: 30,
-    omission: `Recent reports omitted. Task IDs: ${reports.map(({ id }) => id).join(", ")}. Use captain_assignment_list [thread ${threadId}].`,
+    omission: `Recent reports omitted. ${reports.map((report) => reportReference(report, threadId)).join(" ")}`,
   });
   const openLoops = boundedSection({
     name: "openLoops",
@@ -543,6 +543,67 @@ const captainBriefingSections = (
     simpleSection({ name: "pressure", text: turn.pressure ?? "", priority: 97, required: true }),
     openLoops,
   ];
+
+  const selectChangedSections = (
+    sections: ReadonlyArray<CaptainSectionInput>,
+    turnLiveSections: ReadonlyArray<CaptainSectionInput>,
+  ): ReadonlyArray<CaptainSectionInput> => {
+    const { changed } = turn;
+    if (changed === undefined || turn.unchanged) return sections;
+
+    let editedNotes = false;
+    let replacesSections = false;
+    const selected = sections.flatMap((section) => {
+      if (changed.has(section.name)) {
+        if (
+          captain.kind === "duet" &&
+          section.name === "duetWorkRules" &&
+          captain.coordinatorOnly &&
+          turn.full === false &&
+          !changed.has("coordination")
+        ) {
+          return [
+            requiredSection(section.name, duetEditingRule(input.inlineWorkspace), section.priority),
+          ];
+        }
+        if (section.name === "reports" && reports.length > 0 && !turn.full) {
+          return [section];
+        }
+        if (section.name === "NOTES.md" && !turn.full && turn.previousNotes !== undefined) {
+          const edit = notesEdit(turn.previousNotes, section.text);
+          if (edit !== undefined) {
+            editedNotes = true;
+            return [simpleSection({ name: section.name, text: edit, priority: section.priority })];
+          }
+        }
+        replacesSections = true;
+        if (section.text !== "") return [section];
+        const label =
+          section.name === "memories"
+            ? "Essential memories"
+            : section.name === "repeatSoloProjects"
+              ? "Repeat Solo projects"
+              : section.name;
+        return [
+          requiredSection(section.name, label + " removed. Disregard its previous contents.", 95),
+        ];
+      }
+      return turn.full || turnLiveSections.includes(section) || section === reportSection
+        ? [section]
+        : [];
+    });
+    if (turn.full || !replacesSections) return selected;
+    return [
+      requiredSection(
+        "update",
+        editedNotes
+          ? "Apply edits once. Replace other sections listed."
+          : "Replace listed sections only.",
+        100,
+      ),
+      ...selected,
+    ];
+  };
 
   if (captain.kind === "duet") {
     const sections = turn.unchanged
@@ -593,52 +654,7 @@ const captainBriefingSections = (
             omission: `Essential memories omitted. Use captain_memory_search ${source}.`,
           }),
         ];
-    const { changed } = turn;
-    if (changed === undefined || turn.unchanged) return sections;
-
-    let editedNotes = false;
-    let replacesSections = false;
-    const selected = sections.flatMap((section) => {
-      if (changed.has(section.name)) {
-        if (
-          section.name === "duetWorkRules" &&
-          captain.coordinatorOnly &&
-          turn.full === false &&
-          !changed.has("coordination")
-        ) {
-          return [
-            requiredSection(section.name, duetEditingRule(input.inlineWorkspace), section.priority),
-          ];
-        }
-        if (section.name === "NOTES.md" && !turn.full && turn.previousNotes !== undefined) {
-          const edit = notesEdit(turn.previousNotes, section.text);
-          if (edit !== undefined) {
-            editedNotes = true;
-            return [simpleSection({ name: section.name, text: edit, priority: section.priority })];
-          }
-        }
-        replacesSections = true;
-        if (section.text !== "") return [section];
-        const label = section.name === "memories" ? "Essential memories" : section.name;
-        return [
-          requiredSection(section.name, label + " removed. Disregard its previous contents.", 95),
-        ];
-      }
-      return turn.full || liveSections.includes(section) || section === reportSection
-        ? [section]
-        : [];
-    });
-    if (turn.full || !replacesSections) return selected;
-    return [
-      requiredSection(
-        "update",
-        editedNotes
-          ? "Apply edits once. Replace other sections listed."
-          : "Replace listed sections only.",
-        100,
-      ),
-      ...selected,
-    ];
+    return selectChangedSections(sections, liveSections);
   }
 
   const roster = input.fleetRoster ?? scope;
@@ -664,7 +680,14 @@ const captainBriefingSections = (
     simpleSection({ name: "pressure", text: turn.pressure ?? "", priority: 97, required: true }),
   ];
   const sections = turn.unchanged
-    ? [requiredSection("unchanged", unchangedBriefing(captain), 100), ...chorusLiveSections]
+    ? [
+        requiredSection(
+          "unchanged",
+          turn.omitUnchangedNotice ? "" : unchangedBriefing(captain),
+          100,
+        ),
+        ...chorusLiveSections,
+      ]
     : [
         requiredSection("core", core.join("\n\n"), 100),
         instructions,
@@ -698,7 +721,7 @@ const captainBriefingSections = (
         documentSection("NOTES.md", notesBody, 6_000, "Use captain_document_read.", 25),
         ...chorusLiveSections,
       ];
-  return sections;
+  return selectChangedSections(sections, chorusLiveSections);
 };
 
 export const formatCaptainBriefingDetailed = (
@@ -718,29 +741,71 @@ const firstParagraph = (result: string) => {
   return prefix(paragraph.replace(/\s+/g, " ").trim(), 280);
 };
 
-// task_status only finds tasks of the calling conversation, so earlier ones point at their thread.
-const reportReference = (
-  report: {
-    readonly id: string;
-    readonly threadId?: string;
-    readonly childThreadId?: string | null;
-  },
-  currentThreadId: string | undefined,
-) =>
-  report.threadId === undefined || report.threadId === currentThreadId
-    ? `[full report: task_status(taskId: "${report.id}")]`
-    : report.childThreadId
-      ? `[${report.id}, earlier conversation: t3_thread_read(threadId: "${report.childThreadId}")]`
-      : `[${report.id}]`;
+interface CaptainReport {
+  readonly id: string;
+  readonly title: string | null;
+  readonly result: string;
+  readonly threadId?: string;
+  readonly childThreadId?: string | null;
+  readonly environmentId?: string | null;
+  readonly status?: string;
+}
+
+// task_status only finds tasks of the calling conversation.
+const reportReference = (report: CaptainReport, currentThreadId: string | undefined) => {
+  if (report.threadId === undefined || report.threadId === currentThreadId) {
+    return `[task_status(taskId: "${report.id}")]`;
+  }
+  if (!report.childThreadId) return `[${report.id}]`;
+  const environment = report.environmentId ? `, environmentId: "${report.environmentId}"` : "";
+  return `[${report.id}, earlier conversation: t3_thread_read(threadId: "${report.childThreadId}"${environment})]`;
+};
+
+const CAPTAIN_REPORT_MAX_CHARS = 560;
+const CAPTAIN_REPORT_MIDDLE_SIGNAL =
+  /\b(?:approv\w*|block(?:ed|er|ing)?|confirm\w*|permission|decision)\b|\?/i;
+
+const trimSurrogatePrefix = (text: string, length: number) => {
+  if (text.length <= length) return text;
+  const last = text.charCodeAt(length - 1);
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? length - 1 : length);
+};
+
+const trimSurrogateSuffix = (text: string, length: number) => {
+  if (text.length <= length) return text;
+  const start = text.length - length;
+  const first = text.charCodeAt(start);
+  return text.slice(first >= 0xdc00 && first <= 0xdfff ? start + 1 : start);
+};
+
+const middleReportSignal = (middle: string, limit: number): string | undefined => {
+  const match = CAPTAIN_REPORT_MIDDLE_SIGNAL.exec(middle);
+  if (match === null) return undefined;
+  const rawStart = Math.max(0, match.index - Math.floor(limit / 3));
+  const start =
+    rawStart > 0 && middle.charCodeAt(rawStart) >= 0xdc00 && middle.charCodeAt(rawStart) <= 0xdfff
+      ? rawStart + 1
+      : rawStart;
+  return trimSurrogatePrefix(middle.slice(start), limit).trim();
+};
+
+const formatCaptainReportSummary = (result: string) => {
+  const normalized = result.replace(/\s+/g, " ").trim();
+  if (normalized.length <= CAPTAIN_REPORT_MAX_CHARS) return normalized;
+  const omitted = normalized.slice(280, -280);
+  const signal = middleReportSignal(omitted, 120);
+  if (signal !== undefined && signal !== "") {
+    const head = trimSurrogatePrefix(normalized, 210).trimEnd();
+    const tail = trimSurrogateSuffix(normalized, 210).trimStart();
+    return `${head} […] ${signal} […] ${tail}`;
+  }
+  const head = trimSurrogatePrefix(normalized, 275).trimEnd();
+  const tail = trimSurrogateSuffix(normalized, 275).trimStart();
+  return `${head} […] ${tail}`;
+};
 
 export const formatCaptainReports = (
-  reports: ReadonlyArray<{
-    readonly id: string;
-    readonly title: string | null;
-    readonly result: string;
-    readonly threadId?: string;
-    readonly childThreadId?: string | null;
-  }>,
+  reports: ReadonlyArray<CaptainReport>,
   currentThreadId?: string,
 ) =>
   reports.length === 0
@@ -748,10 +813,13 @@ export const formatCaptainReports = (
     : `Recent delegated task reports:\n${reports
         .slice(0, 6)
         .map((report) => {
-          const summary = firstParagraph(report.result);
           const title = report.title ? prefix(report.title, 140) + " " : "";
-          const label = title + reportReference(report, currentThreadId);
-          return summary === "" ? `- ${label}` : `- ${label}: ${summary}`;
+          const status = report.status && report.status !== "completed" ? report.status + " " : "";
+          const summary = formatCaptainReportSummary(report.result);
+          const reference = reportReference(report, currentThreadId);
+          return summary === ""
+            ? `- ${status}${title}${reference}`
+            : `- ${status}${title}${reference}: ${summary}`;
         })
         .join("\n")}`;
 
@@ -801,7 +869,7 @@ ${updates
   .join("\n")}`;
 
 const soloCrewRules = (label: string) =>
-  `Rules for Solos from ${label}:\n- Work only in your own working directory and the folders listed with it. If the brief gives a path in another checkout, use the matching folder in yours.\n- For multi-step work, keep a progress note in your worktree and commit after each step.\n- Run the focused tests or checks that prove the change, and report the evidence.\n- Do not report done until the done-check from your brief passes.\n- End your final message with a 2 to 4 sentence summary first, then details.\n- If you took a screenshot or made an image of the result, put the clearest one in that final message as a markdown image with its absolute path.`;
+  `Rules for Solos from ${label}:\n- Work only in your own working directory and the folders listed with it. If the brief gives a path in another checkout, use the matching folder in yours.\n- For multi-step work, keep a progress note in your worktree and commit after each step.\n- Run focused checks.\n- Do not report done until the done-check from your brief passes.\n- Report once, briefly. Lead with outcome, blockers or questions. Include relevant decisions, caveats, exact commits, check results, failures, PR links and next steps. Skip logs unless requested.\n- If you took a screenshot or made an image of the result, put the clearest one in that final message as a markdown image with its absolute path.`;
 
 const formatCaptainCrewRulesDetailed = (
   captain: Captain,
@@ -1091,8 +1159,36 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
     };
   };
 
+  const withLatestCompaction = Effect.fnUntraced(function* (
+    threadId: ThreadId,
+    delivery: CaptainBriefingDelivery | undefined,
+    ledger: ReturnType<typeof makeCaptainBriefingLedger>,
+  ) {
+    if (delivery === undefined || Option.isNone(store)) return delivery;
+    const latestCompletedCompactionAt =
+      delivery.nativeThreadId == null || delivery.latestCompletedCompactionAt !== undefined
+        ? delivery.latestCompletedCompactionAt
+        : yield* store.value
+            .latestCompletedCompactionAt(
+              threadId,
+              ProviderThreadId.make(delivery.providerThreadId),
+              delivery.nativeThreadId,
+            )
+            .pipe(
+              Effect.orElseSucceed(() => {
+                ledger.forget(captainBriefingLedgerKey(delivery));
+                return undefined;
+              }),
+            );
+    return {
+      ...delivery,
+      ...(latestCompletedCompactionAt === undefined ? {} : { latestCompletedCompactionAt }),
+    };
+  });
+
   // A delegated child gets the Captain's crew rules only, never its private profile or memories.
   const readCrewContext = Effect.fn("CaptainService.crewContext")(function* (
+    threadId: ThreadId,
     parentThreadId: ThreadId,
     delivery?: CaptainBriefingDelivery,
   ) {
@@ -1117,18 +1213,38 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
     }
     const crew = crewLookup === null ? "" : crewLookup.success.content;
     const rules = formatCaptainCrewRulesDetailed(captain, crew, maxBytes);
+    const offeredAt = yield* DateTime.now;
+    const deliveryWithCompaction = yield* withLatestCompaction(threadId, delivery, crewBriefings);
     const plan =
-      delivery === undefined ? undefined : crewBriefings.plan(delivery, briefingHash(rules.text));
+      deliveryWithCompaction === undefined
+        ? undefined
+        : crewBriefings.plan(
+            deliveryWithCompaction,
+            new Map([["crewRules", briefingHash(rules.text)]]),
+          );
+    const unchanged = plan?.full === false && plan.changed.size === 0;
+    let revoked = false;
     return {
-      text: plan?.full === false ? unchangedCrewRules(captain) : rules.text,
+      text: unchanged
+        ? deliveryWithCompaction?.nativeThreadId
+          ? ""
+          : unchangedCrewRules(captain)
+        : rules.text,
       delivered:
-        plan === undefined || (plan.full && !rules.complete)
+        plan === undefined || (!unchanged && !rules.complete)
           ? Effect.void
-          : Effect.gen(function* () {
-              const now = yield* DateTime.now;
-              yield* Effect.sync(() => plan.commit(DateTime.formatIso(now)));
+          : Effect.sync(() => {
+              if (revoked) return;
+              plan.commit(DateTime.formatIso(offeredAt));
             }),
-      revoke: plan === undefined ? Effect.void : Effect.sync(() => crewBriefings.forget(plan.key)),
+      revoke:
+        plan === undefined
+          ? Effect.void
+          : Effect.sync(() => {
+              if (revoked) return;
+              revoked = true;
+              plan.commit(DateTime.formatIso(offeredAt), false);
+            }),
     };
   });
 
@@ -1149,7 +1265,7 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
       return relationshipToParent === "subagent" &&
         parentThreadId !== null &&
         isCaptainThreadId(parentThreadId)
-        ? yield* readCrewContext(parentThreadId, delivery)
+        ? yield* readCrewContext(threadId, parentThreadId, delivery)
         : NO_CONTEXT;
     }
     const maxBytes = delivery?.maxBytes ?? captainBriefingMaxBytes(delivery?.maxTokens);
@@ -1216,16 +1332,12 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
     const onlySinceLastTurn = captain.reportPolicy === "react";
     const reports =
       reportThreadIds.length > 0 && Option.isSome(sql)
-        ? yield* sql.value<{
-            readonly id: string;
-            readonly title: string | null;
-            readonly result: string;
-            readonly threadId: string;
-            readonly childThreadId: string | null;
-          }>`
-          SELECT subagent_id AS id, json_extract(payload_json, '$.title') AS title,
-            substr(json_extract(payload_json, '$.result'), 1, 281) AS result,
-            thread_id AS threadId, child_thread_id AS childThreadId
+        ? yield* sql.value<CaptainReport>`
+          SELECT subagent_id AS id, json_extract(payload_json, '$.title') AS title, status,
+            json_extract(payload_json, '$.result') AS result,
+            thread_id AS threadId,
+            coalesce(child_thread_id, json_extract(payload_json, '$.remoteChild.threadId')) AS childThreadId,
+            json_extract(payload_json, '$.remoteChild.environmentId') AS environmentId
           FROM orchestration_v2_projection_subagents
           WHERE ${sql.value.in("thread_id", reportThreadIds)}
             AND origin = 'app_owned'
@@ -1301,50 +1413,48 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
 
     // The provider can compact the offered prompt before startTurn returns.
     const offeredAt = yield* DateTime.now;
-    const latestCompletedCompactionAt =
-      delivery?.nativeThreadId == null || delivery.latestCompletedCompactionAt !== undefined
-        ? delivery?.latestCompletedCompactionAt
-        : yield* store.value
-            .latestCompletedCompactionAt(
-              threadId,
-              ProviderThreadId.make(delivery.providerThreadId),
-              delivery.nativeThreadId,
-            )
-            .pipe(
-              Effect.orElseSucceed(() => {
-                briefings.forget(captainBriefingLedgerKey(delivery));
-                return undefined;
-              }),
-            );
-    const deliveryWithCompaction =
-      delivery === undefined
-        ? undefined
-        : {
-            ...delivery,
-            ...(latestCompletedCompactionAt === undefined ? {} : { latestCompletedCompactionAt }),
-          };
+    const deliveryWithCompaction = yield* withLatestCompaction(threadId, delivery, briefings);
     const trackReports =
       captain.reportPolicy === "context" && Boolean(deliveryWithCompaction?.nativeThreadId);
+    const reportHashes = trackReports
+      ? reports.map((report) => briefingHash(formatCaptainReports([report], threadId)))
+      : [];
     const canonical =
-      deliveryWithCompaction !== undefined && captain.kind === "duet"
-        ? captainBriefingSections(briefingInput, { reports: trackReports ? reports : [] }).filter(
-            ({ text }) => text !== "",
-          )
-        : undefined;
-    const plan =
       deliveryWithCompaction === undefined
+        ? undefined
+        : captainBriefingSections(briefingInput, { reports: trackReports ? reports : [] }).filter(
+            ({ text }) => text !== "",
+          );
+    const sectionHashes =
+      canonical === undefined
+        ? undefined
+        : new Map(canonical.map(({ name, text }) => [name, briefingHash(text)] as const));
+    if (sectionHashes !== undefined && captain.kind === "duet") {
+      sectionHashes.set("coordination", captain.coordinatorOnly ? captain.reportPolicy : "direct");
+    }
+    const plan =
+      deliveryWithCompaction === undefined || sectionHashes === undefined
         ? undefined
         : briefings.plan(
             deliveryWithCompaction,
-            canonical === undefined
-              ? briefingHash(formatCaptainBriefing(briefingInput, { maxBytes }))
-              : new Map(canonical.map(({ name, text }) => [name, briefingHash(text)] as const)).set(
-                  "coordination",
-                  captain.coordinatorOnly ? captain.reportPolicy : "direct",
-                ),
+            sectionHashes,
             canonical?.find(({ name }) => name === "NOTES.md")?.text,
+            trackReports ? new Set(reportHashes) : undefined,
           );
-    const unchanged = plan?.full === false && plan.changed.size === 0;
+    const previousReports = plan?.previousReports;
+    const newReports =
+      previousReports === undefined
+        ? reports
+        : reports.filter((_, index) => !previousReports.has(reportHashes[index]!));
+    const skipUnchangedReports =
+      previousReports !== undefined && reports.length > 0 && newReports.length === 0;
+    const effectiveChanged =
+      plan === undefined
+        ? undefined
+        : skipUnchangedReports && plan.changed.has("reports")
+          ? new Set([...plan.changed].filter((name) => name !== "reports"))
+          : plan.changed;
+    const unchanged = plan?.full === false && effectiveChanged?.size === 0;
     const compactionOpenLoops =
       plan?.includeOpenLoops === true && Option.isSome(sql)
         ? formatCaptainCompactionOpenLoops(
@@ -1367,13 +1477,15 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
           );
     const turn = {
       openLoops: compactionOpenLoops,
-      reports: trackReports && plan?.full === false && !plan.changed.has("reports") ? [] : reports,
+      reports: skipUnchangedReports ? [] : newReports,
       routedByChorus,
       chorusRouteUpdates: formatChorusRouteUpdates(chorusRouteUpdates, offeredAt),
       pressure,
       unchanged,
       omitUnchangedNotice: Boolean(delivery?.nativeThreadId),
-      ...(plan === undefined ? {} : { changed: plan.changed, full: plan.full }),
+      ...(plan === undefined || effectiveChanged === undefined
+        ? {}
+        : { changed: effectiveChanged, full: plan.full }),
       maxBytes,
     };
     const candidate = formatCaptainBriefingDetailed(briefingInput, {
@@ -1385,7 +1497,7 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
       !candidate.complete && plan?.previousNotes !== undefined && plan.changed.has("NOTES.md")
         ? formatCaptainBriefingDetailed(briefingInput, turn)
         : candidate;
-    const complete = formatted.complete || (unchanged && captain.kind !== "duet");
+    const complete = formatted.complete;
     // A continuous session can finish a capped snapshot on the next turn. Never credit
     // a partial rule, removal, live notice or edit header as a usable baseline.
     const omitted = formatted.sections
@@ -1418,11 +1530,9 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
           ? Effect.void
           : Effect.gen(function* () {
               if (revoked) return;
-              if (complete || captain.kind === "duet") {
-                yield* Effect.sync(() =>
-                  plan.commit(DateTime.formatIso(offeredAt), complete, retrySections),
-                );
-              }
+              yield* Effect.sync(() =>
+                plan.commit(DateTime.formatIso(offeredAt), complete, retrySections),
+              );
               if (deliveredRouteUpdates) {
                 // A crash before acknowledgement can replay an accepted routed result.
                 routeDeliveryReversal = yield* markChorusRoutesDelivered(
@@ -1438,8 +1548,7 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
               if (revoked) return;
               revoked = true;
               yield* Effect.sync(() => {
-                if (captain.kind === "duet") plan.commit(DateTime.formatIso(offeredAt), false);
-                else briefings.forget(plan.key);
+                plan.commit(DateTime.formatIso(offeredAt), false);
               });
               if (routeDeliveryReversal === undefined) return;
               yield* store.value

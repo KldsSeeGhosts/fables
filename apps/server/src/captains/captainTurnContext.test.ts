@@ -213,7 +213,7 @@ describe("formatCaptainBriefing", () => {
     expect(text).toContain("- Fix checkout.");
     expect(text).toContain(route);
     expect(text).toContain(openLoops);
-    expect(text).toContain("Recent reports omitted. Task IDs: task-0");
+    expect(text).toContain('Recent reports omitted. [task_status(taskId: "task-0")]');
     const withoutReports = formatCaptainBriefing(input, { routedByChorus: route, openLoops });
     expect(withoutReports).toContain("Scoped local projects:");
     expect(withoutReports).not.toContain("omitted");
@@ -448,20 +448,19 @@ describe("captainBriefingMaxBytes", () => {
 });
 
 describe("formatCaptainReports", () => {
-  it("uses the first paragraph as a summary and points to the full report", () => {
+  it("keeps late questions in short multi-paragraph reports", () => {
     const formatted = formatCaptainReports([
       {
         id: "task-1",
         title: "Fix the flaky test",
-        result:
-          "Fixed the flaky test.\nIt now waits for the close event.\n\nDetails that stay in the child.",
+        result: "Fixed the flaky test.\nIt now waits for the close event.\n\nCan we deploy?",
       },
     ]);
 
     expect(formatted).toContain(
-      '- Fix the flaky test [full report: task_status(taskId: "task-1")]: Fixed the flaky test. It now waits for the close event.',
+      '- Fix the flaky test [task_status(taskId: "task-1")]: Fixed the flaky test. It now waits for the close event.',
     );
-    expect(formatted).not.toContain("Details that stay in the child.");
+    expect(formatted).toContain("Can we deploy?");
   });
 
   it("points reports from an earlier conversation at their task thread", () => {
@@ -475,27 +474,84 @@ describe("formatCaptainReports", () => {
           threadId: "captain:maria:0",
           childThreadId: "thread:child-0",
         },
+        {
+          id: "linked",
+          title: "Linked",
+          result: "Needs review.",
+          threadId: "captain:maria:0",
+          childThreadId: "thread:box-1",
+          environmentId: "box",
+        },
       ],
       "captain:maria:1",
     );
 
-    expect(formatted).toContain('[full report: task_status(taskId: "task-1")]');
+    expect(formatted).toContain('[task_status(taskId: "task-1")]');
     expect(formatted).toContain(
       '[task-0, earlier conversation: t3_thread_read(threadId: "thread:child-0")]',
     );
+    expect(formatted).toContain('t3_thread_read(threadId: "thread:box-1", environmentId: "box")');
     expect(formatted).not.toContain('task_status(taskId: "task-0")');
   });
 
-  it("truncates a long first paragraph and keeps at most six reports", () => {
+  it("surfaces middle-only approval requests and late blockers while staying bounded and preserving retrieval refs", () => {
+    const middleApproval = "Approval needed: may I rotate the production signing key?";
+    const lateBlocker = "Cannot ship. Revert 123abcd?";
+    const localResult =
+      "Started audit.\n" +
+      "x".repeat(900) +
+      `\n${middleApproval}\n` +
+      "y".repeat(900) +
+      `\n${lateBlocker}`;
+    const linkedResult =
+      "Box checks started.\n" +
+      "🗂".repeat(450) +
+      `\n${middleApproval}\n` +
+      "🗂".repeat(450) +
+      "\nRoutine cleanup done.";
+    const formatted = formatCaptainReports(
+      [
+        {
+          id: "task-local",
+          title: "Local audit",
+          result: localResult,
+          threadId: "captain:maria:1",
+        },
+        {
+          id: "task-linked",
+          title: "Linked audit",
+          result: linkedResult,
+          threadId: "captain:maria:0",
+          childThreadId: "thread:box-9",
+          environmentId: "box",
+        },
+        { id: "task-empty", title: "Silent", result: "   ", threadId: "captain:maria:1" },
+      ],
+      "captain:maria:1",
+    );
+
+    expect(formatted).toContain(middleApproval);
+    expect(formatted).toContain(lateBlocker);
+    expect(formatted).toContain('[task_status(taskId: "task-local")]');
+    expect(formatted).toContain(
+      '[task-linked, earlier conversation: t3_thread_read(threadId: "thread:box-9", environmentId: "box")]',
+    );
+    expect(formatted).toContain('- Silent [task_status(taskId: "task-empty")]');
+    expect(formatted).not.toContain('- Silent [task_status(taskId: "task-empty")]:');
+    expect(formatted).not.toContain("x".repeat(400));
+    expect(formatted).not.toContain("\uFFFD");
+  });
+
+  it("keeps at most six reports", () => {
     const formatted = formatCaptainReports(
       Array.from({ length: 7 }, (_, index) => ({
         id: `task-${index}`,
         title: null,
-        result: index === 0 ? "x".repeat(300) : `Result ${index}`,
+        result: `Result ${index}`,
       })),
     );
 
-    expect(formatted).toContain(`${"x".repeat(280)}…`);
+    expect(formatted).toContain("Result 0");
     expect(formatted).toContain("task-5");
     expect(formatted).not.toContain("task-6");
   });
