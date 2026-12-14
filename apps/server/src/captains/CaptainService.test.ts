@@ -1424,6 +1424,46 @@ it.effect(
         assert.notInclude(secondCrew.text, "keep a progress note in your worktree");
         assert.include(secondCrew.text, "rules for Solos are unchanged");
 
+        const nativeCrewDelivery = {
+          providerThreadId: "crew-provider-thread",
+          nativeThreadId: "crew-native-1",
+          usedTokens: 1_000,
+        };
+        const firstNativeCrew = yield* readContext(crewThread, nativeCrewDelivery);
+        assert.include(firstNativeCrew.text, "keep a progress note in your worktree");
+        yield* firstNativeCrew.delivered;
+        const secondNativeCrew = yield* readContext(crewThread, nativeCrewDelivery);
+        assert.equal(secondNativeCrew.text, "");
+        yield* secondNativeCrew.delivered;
+        // Persisted compaction on the Solo thread forces full crew rules back even without a usage drop.
+        const compactedCrew = yield* readContext(crewThread, {
+          ...nativeCrewDelivery,
+          latestCompletedCompactionAt: "2099-01-01T00:00:00.000Z",
+        });
+        assert.include(compactedCrew.text, "keep a progress note in your worktree");
+        assert.include(compactedCrew.text, "Run the tests before reporting.");
+        yield* compactedCrew.delivered;
+        // Editing CREW.md re-sends updated crew rules immediately on the next native turn.
+        yield* service.updateDocument({
+          captainId: captain.id,
+          name: "CREW.md",
+          content: "Run focused tests and report exact counts.",
+          expectedRevision: 1,
+        });
+        const editedCrew = yield* readContext(crewThread, nativeCrewDelivery);
+        assert.include(editedCrew.text, "Run focused tests and report exact counts.");
+        yield* editedCrew.delivered;
+        // Revoking a dropped turn re-sends full crew rules on retry.
+        yield* editedCrew.revoke;
+        const retriedCrew = yield* readContext(crewThread, nativeCrewDelivery);
+        assert.include(retriedCrew.text, "Run focused tests and report exact counts.");
+        yield* service.updateDocument({
+          captainId: captain.id,
+          name: "CREW.md",
+          content: "Run the tests before reporting.",
+          expectedRevision: 2,
+        });
+
         const noCustomCrew = yield* service.create({
           ...input,
           captainId: CaptainId.make("plain"),
@@ -2138,6 +2178,34 @@ it.effect("builds a bounded Chorus roster from local state and sends it only whe
       assert.include(updatedRoster, "Linked machines: Build Mac. Use `duet_list`");
       assert.isBelow(updatedRoster.match(/^- duet-/gm)?.length ?? 12, 12);
       assert.isAtMost(updatedRoster.length, 2_000);
+
+      // Native Chorus sessions stay silent when unchanged and send only changed sections on updates.
+      const nativeDelivery = {
+        providerThreadId: "chorus-session",
+        nativeThreadId: "chorus-native-1",
+        usedTokens: 100,
+      };
+      const firstNative = yield* readContext(thread, nativeDelivery);
+      assert.include(firstNative.text, "Duets on this machine:");
+      assert.include(firstNative.text, "Duet profile: Chorus (Coordinator)");
+      yield* firstNative.delivered;
+      const unchangedNative = yield* readContext(thread, nativeDelivery);
+      assert.equal(unchangedNative.text, "");
+      yield* unchangedNative.delivered;
+
+      yield* writeDigest(duets[0]!.id, "Shipped v2 router", 2);
+      const rosterOnly = yield* readContext(thread, nativeDelivery);
+      assert.include(rosterOnly.text, "Replace listed sections only.");
+      assert.include(rosterOnly.text, "Shipped v2 router");
+      assert.notInclude(rosterOnly.text, "Duet profile: Chorus (Coordinator)");
+      yield* rosterOnly.delivered;
+
+      const afterCompaction = yield* readContext(thread, {
+        ...nativeDelivery,
+        latestCompletedCompactionAt: "2099-01-01T00:00:00.000Z",
+      });
+      assert.include(afterCompaction.text, "Duet profile: Chorus (Coordinator)");
+      assert.include(afterCompaction.text, "Shipped v2 router");
     }).pipe(
       Effect.provide(
         Layer.merge(
