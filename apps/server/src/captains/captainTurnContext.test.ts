@@ -61,8 +61,8 @@ describe("formatCaptainBriefing", () => {
     const update = formatCaptainBriefing(input, { changed, full: false });
     expect(update).toContain("checkout moved");
     expect(update).toContain("Read-only:");
-    expect(update).toContain("Never write (including shell/setters)");
-    expect(update).toContain("delegate_task FIRST (inspect/edit/test)");
+    expect(update).toContain("Never write.");
+    expect(update).toContain('no commands/setters. delegate_task isolation:"worktree"');
     expect(update).not.toContain("remaining authorized edits");
     expect(update).not.toContain("Brief: goal");
     changed.add("coordination");
@@ -119,12 +119,11 @@ describe("formatCaptainBriefing", () => {
     expect(briefing(false)).not.toContain("Brief: goal");
     const coordinated = briefing(true);
     expect(coordinated).not.toContain("Inline edits are off");
-    expect(coordinated).toContain("Inline edit verification is unavailable");
-    expect(coordinated).toContain("Never write (including shell/setters)");
-    expect(coordinated).toContain('Editing Solos: separate isolation:"worktree"');
+    expect(coordinated).toContain("this checkout has no verified Duet workspace");
+    expect(coordinated).toContain("Never write.");
+    expect(coordinated).toContain('delegate_task isolation:"worktree"');
     expect(coordinated).toContain("Never edit main checkout");
     expect(coordinated).toContain("Check locally.");
-    expect(coordinated).toContain('isolation:"worktree"');
     expect(coordinated).toContain("captain_document_write");
     expect(coordinated).toContain("repositories: tracked folders only");
     expect(coordinated).toContain("Relative paths");
@@ -239,9 +238,9 @@ describe("formatCaptainBriefing", () => {
       inlineWorkspace: { state: "unavailable", reason: "the Git root changed" },
     });
     expect(unverified).toContain("Read-only: the Git root changed.");
-    expect(unverified).toContain("Never write (including shell/setters)");
-    expect(unverified).toContain("delegate_task FIRST (inspect/edit/test)");
-    expect(unverified).toContain('Editing Solos: separate isolation:"worktree"');
+    expect(unverified).toContain("Never write.");
+    expect(unverified).toContain('no commands/setters. delegate_task isolation:"worktree"');
+    expect(unverified).toContain("Never edit main checkout or share editing checkouts");
     expect(unverified).toContain("remaining authorized edits");
     expect(unverified).toContain("Respect approvals/ownership/scope/Plan mode");
     expect(unverified).not.toContain("Do a small, clear edit yourself");
@@ -256,12 +255,14 @@ describe("formatCaptainBriefing", () => {
     });
     expect(verified).toContain("Do a small, clear edit yourself");
     expect(verified).toContain("baseline abcdef");
+    expect(verified).toContain('Editing Solos require isolation:"worktree"');
     const prepare = formatCaptainBriefing({
       ...input,
       inlineWorkspace: { state: "prepare" },
     });
-    expect(prepare).toContain("Read-only. Never write (including shell/setters)");
-    expect(prepare).toContain("t3_worktree_handoff FIRST");
+    expect(prepare).toContain("Read-only. Never write.");
+    expect(prepare).toContain("no commands/setters. Call t3_worktree_handoff FIRST");
+    expect(prepare).toContain('Editing Solos require isolation:"worktree"');
     expect(prepare).toContain("runSetupScript:false");
     expect(prepare).toContain("Await next verified turn");
   });
@@ -275,11 +276,11 @@ describe("formatCaptainBriefing", () => {
         agents: "",
         notes: "",
       });
-    expect(rule("react")).toContain("Solos wake you");
+    expect(rule("react")).toContain("Solo wakeup");
     expect(rule("context")).toContain("Reports with next user message only");
-    expect(rule("context")).not.toContain("Solos wake you");
+    expect(rule("context")).not.toContain("Solo wakeup");
     expect(rule("ignore")).toContain("You are not told when a Solo finishes");
-    expect(rule("ignore")).not.toContain("Solos wake you");
+    expect(rule("ignore")).not.toContain("Solo wakeup");
   });
 
   it("gives Chorus the repeat-project rule and formats recent Solo hints", () => {
