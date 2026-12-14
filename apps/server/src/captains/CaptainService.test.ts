@@ -1295,7 +1295,7 @@ it.effect(
         assert.notInclude(context, "Run the tests before reporting.");
         assert.notInclude(context, "Brief: goal");
         assert.include(context, "Do your project work directly");
-        assert.notInclude(context, "Never edit the main checkout");
+        assert.notInclude(context, "Never edit main or share editing checkouts");
         assert.isAtMost(Buffer.byteLength(context), DUET_CONTEXT_MAX_BYTES);
         yield* service.update({ captainId: captain.id, coordinatorOnly: true });
         const coordinated = yield* read(captain.primaryThreadId);
@@ -2272,7 +2272,7 @@ it.effect("surfaces reports from conversations before a reset on the current con
       const removed = yield* readContext(primaryThread, capped);
       assert.include(removed.text, "reports removed");
       assert.include(removed.text, "You are not told when a Solo finishes");
-      assert.include(removed.text, "Never edit the main checkout");
+      assert.include(removed.text, "Never edit main or share editing checkouts");
       yield* removed.delivered;
       assert.notInclude((yield* readContext(primaryThread, capped)).text, "reports removed");
     }).pipe(Effect.provide(layer));

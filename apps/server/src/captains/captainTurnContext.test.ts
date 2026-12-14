@@ -61,9 +61,9 @@ describe("formatCaptainBriefing", () => {
     const update = formatCaptainBriefing(input, { changed, full: false });
     expect(update).toContain("checkout moved");
     expect(update).toContain("Read-only:");
-    expect(update).toContain("Never write, even via shell or setters");
-    expect(update).toContain('delegate_task with isolation:"worktree"');
-    expect(update).not.toContain("Delegate other authorized edits");
+    expect(update).toContain("No writes (even shell/setters)");
+    expect(update).toContain("delegate inspection/edit/tests first");
+    expect(update).not.toContain("remaining authorized edits");
     expect(update).not.toContain("Brief: goal");
     changed.add("coordination");
     expect(formatCaptainBriefing(input, { changed, full: false })).toContain("Brief: goal");
@@ -114,20 +114,20 @@ describe("formatCaptainBriefing", () => {
 
   it("allows direct editing for noncoordinators and preserves coordinator rules", () => {
     expect(briefing(false)).toContain("Do your project work directly");
-    expect(briefing(false)).not.toContain("Never edit the main checkout");
+    expect(briefing(false)).not.toContain("Never edit main or share editing checkouts");
     expect(briefing(false)).not.toContain("Inline edits are off");
     expect(briefing(false)).not.toContain("Brief: goal");
     const coordinated = briefing(true);
     expect(coordinated).not.toContain("Inline edits are off");
     expect(coordinated).toContain("Inline edit verification is unavailable");
-    expect(coordinated).toContain("Never write, even via shell or setters");
-    expect(coordinated).toContain('immediately call delegate_task with isolation:"worktree"');
-    expect(coordinated).toContain("Never edit the main checkout");
+    expect(coordinated).toContain("No writes (even shell/setters)");
+    expect(coordinated).toContain('Each editing Solo requires isolation:"worktree"');
+    expect(coordinated).toContain("Never edit main or share editing checkouts");
     expect(coordinated).toContain("Check locally.");
     expect(coordinated).toContain('isolation:"worktree"');
     expect(coordinated).toContain("captain_document_write");
-    expect(coordinated).toContain("Specify repositories only to select tracked folders");
-    expect(coordinated).toContain("Use relative paths");
+    expect(coordinated).toContain("repositories: tracked folders only");
+    expect(coordinated).toContain("Relative paths");
   });
 
   it("keeps UTF-8 prefixes of oversized one-line instructions and notes", () => {
@@ -239,10 +239,11 @@ describe("formatCaptainBriefing", () => {
       inlineWorkspace: { state: "unavailable", reason: "the Git root changed" },
     });
     expect(unverified).toContain("Read-only: the Git root changed.");
-    expect(unverified).toContain("Never write, even via shell or setters");
-    expect(unverified).toContain('delegate_task with isolation:"worktree"');
-    expect(unverified).toContain("Delegate other authorized edits");
-    expect(unverified).toContain("Respect approvals, ownership, scope and Plan mode");
+    expect(unverified).toContain("No writes (even shell/setters)");
+    expect(unverified).toContain("delegate inspection/edit/tests first");
+    expect(unverified).toContain('Each editing Solo requires isolation:"worktree"');
+    expect(unverified).toContain("remaining authorized edits");
+    expect(unverified).toContain("Respect approvals/ownership/scope/Plan mode");
     expect(unverified).not.toContain("Do a small, clear edit yourself");
     const verified = formatCaptainBriefing({
       ...input,
@@ -259,10 +260,10 @@ describe("formatCaptainBriefing", () => {
       ...input,
       inlineWorkspace: { state: "prepare" },
     });
-    expect(prepare).toContain("Read-only this turn. Never write, even via shell or setters");
-    expect(prepare).toContain("first call t3_worktree_handoff");
-    expect(prepare).toContain("runSetupScript: false");
-    expect(prepare).toContain("Wait for the next turn's verified workspace before editing");
+    expect(prepare).toContain("Read-only (no shell/setter writes)");
+    expect(prepare).toContain("t3_worktree_handoff first");
+    expect(prepare).toContain("runSetupScript:false");
+    expect(prepare).toContain("Await next verified turn");
   });
 
   it("tells the Captain how finished crew reaches it under each report policy", () => {
@@ -274,11 +275,11 @@ describe("formatCaptainBriefing", () => {
         agents: "",
         notes: "",
       });
-    expect(rule("react")).toContain("let completion wake you");
-    expect(rule("context")).toContain("arrive with the user's next message");
-    expect(rule("context")).not.toContain("let completion wake you");
+    expect(rule("react")).toContain("Solo completion wakes you");
+    expect(rule("context")).toContain("arrive with next user message only");
+    expect(rule("context")).not.toContain("Solo completion wakes you");
     expect(rule("ignore")).toContain("You are not told when a Solo finishes");
-    expect(rule("ignore")).not.toContain("let completion wake you");
+    expect(rule("ignore")).not.toContain("Solo completion wakes you");
   });
 
   it("gives Chorus the repeat-project rule and formats recent Solo hints", () => {
