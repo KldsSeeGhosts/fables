@@ -166,8 +166,16 @@ vi.mock(import("../../hooks/useDuetNavigation"), () => ({
 }));
 vi.mock(import("../../state/linkedThreadView"), async (importOriginal) => ({
   ...(await importOriginal()),
-  useLinkedThreadOpener: (_panel: unknown, thread: unknown) =>
-    thread === undefined ? null : { mode: "linked" as const, open: openLinked },
+  useLinkedThreadOpener: (panel, thread, title, options) =>
+    thread === undefined
+      ? null
+      : {
+          mode: "linked" as const,
+          open: openLinked,
+          ...(options?.offerLinkedPanel
+            ? { panelTarget: { ...thread, viaEnvironmentId: panel.environmentId, title } }
+            : {}),
+        },
 }));
 vi.mock(import("../../state/session"), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -179,7 +187,15 @@ vi.mock(import("../../state/use-atom-command"), () => ({
     return atomCommand.result;
   }) as never,
 }));
-vi.mock(import("./captainNavigation"), () => ({ useOpenCaptainThread: () => openThread }));
+vi.mock(import("./captainNavigation"), async (original) => {
+  const actual = await original();
+  return {
+    useOpenCaptainThread: (placement) => {
+      const navigate = actual.useOpenCaptainThread(placement);
+      return useLayoutPane().paneId === null ? openThread : navigate;
+    },
+  };
+});
 vi.mock(import("./captainsDirectory"), () => ({
   useCaptainEnvironments: () => ({ supporting: [], key: "", results: [] }),
   useFleetChorus: () =>
@@ -226,12 +242,18 @@ vi.mock(import("../../state/query"), async (importOriginal) => ({
     }) as never,
 }));
 
+import { selectFocusedWorkspace, selectFocusedPane } from "../../layout/layoutModel";
+import { useLayoutPane, LayoutPaneContext } from "../../layout/layoutPaneContext";
+import { useLayoutSurfaceSync } from "../../layout/surfaceSync";
+import { setLayoutStripViewportWidth, useLayoutStore } from "../../layout/layoutStore";
 import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
 import { CaptainsWorkspace } from "./CaptainsWorkspace";
 
 const threadRef = { environmentId, threadId: captain.primaryThreadId };
 
 function useFixture(captains: Captain[], snapshots: Map<string, CaptainSnapshot>) {
+  useRightPanelStore.setState(useRightPanelStore.getInitialState());
+  setLayoutStripViewportWidth(1100);
   fixture.captains = captains;
   fixture.snapshots = snapshots;
   fixture.canOperate = true;
@@ -240,6 +262,7 @@ function useFixture(captains: Captain[], snapshots: Map<string, CaptainSnapshot>
   openThread.mockClear();
   return {
     [Symbol.dispose]() {
+      setLayoutStripViewportWidth(0);
       fixture.connected = true;
       fixture.canOperate = true;
       fixture.captains = [];
@@ -257,6 +280,20 @@ function useFixture(captains: Captain[], snapshots: Map<string, CaptainSnapshot>
 async function activate(locator: Locator) {
   (locator.element() as HTMLElement).focus();
   await userEvent.keyboard("{Enter}");
+}
+
+function expectSolo(owner: Captain, threadId: string, host = environmentId) {
+  const parent = { environmentId, threadId: owner.primaryThreadId };
+  expect(openThread).toHaveBeenLastCalledWith(parent);
+  const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, parent);
+  expect(panel.isOpen).toBe(true);
+  expect(panel.surfaces).toMatchObject([
+    host === environmentId
+      ? { kind: "thread", threadId }
+      : { kind: "linked-thread", viaEnvironmentId: environmentId, environmentId: host, threadId },
+  ]);
+  expect(panel.activeSurfaceId).toBe(panel.surfaces[0]!.id);
+  expect(panel.lineageThreadSurfaceId).toBe(panel.activeSurfaceId);
 }
 
 const detailsOpen = (ref: typeof threadRef) =>
@@ -283,7 +320,7 @@ it("lays out Duets, active work and a markdown brief, and opens cards in the con
 
   openThread.mockClear();
   await activate(screen.getByRole("button", { name: /^Review release/ }));
-  expect(openThread).toHaveBeenLastCalledWith({ environmentId, threadId: childThreadId });
+  expectSolo(captain, childThreadId);
 
   openThread.mockClear();
   await activate(screen.getByRole("button", { name: "Review" }));
@@ -550,6 +587,68 @@ const workAssignment = (
   pendingRequest: null,
   updatedAt,
 });
+it("replaces the overview and stale Details with the owner and the finished Solo transcript", async () => {
+  using _fixture = useFixture([captain], new Map());
+  fixture.shells = [];
+  fixture.assignments = selectCaptainAssignments([
+    {
+      environmentId,
+      connected: true,
+      page: {
+        nextCursor: null,
+        assignments: [
+          {
+            ...workAssignment(captain, "Linked fix", "running"),
+            environmentId: studio,
+            execution: "completed",
+          },
+          { ...workAssignment(captain, "Local check", "running"), execution: "completed" },
+        ],
+      },
+    },
+  ]);
+  const store = useLayoutStore.getState();
+  using _layout = {
+    [Symbol.dispose]() {
+      useLayoutStore.setState({ layout: store.layout, singleViewPanes: store.singleViewPanes });
+    },
+  };
+  store.reset();
+  useLayoutStore.setState({ singleViewPanes: true });
+  store.openTab({ kind: "captains", href: "/captains" });
+  const paneId = selectFocusedPane(useLayoutStore.getState().layout)!.id;
+  function Overview() {
+    useLayoutSurfaceSync();
+    const pane = useLayoutPane();
+    return (
+      <LayoutPaneContext value={{ ...pane, paneId }}>
+        <CaptainsWorkspace />
+      </LayoutPaneContext>
+    );
+  }
+  await using screen = await render(<Overview />, { router: "/captains" });
+  const previous = { environmentId, threadId: ThreadId.make("captain:previous:0") };
+  await act(() => useRightPanelStore.getState().open(previous, "captain-brief"));
+  store.focusPane(paneId);
+  const columns = () => selectFocusedWorkspace(useLayoutStore.getState().layout).columns;
+  await screen.getByRole("button", { name: /^Linked fix/ }).click();
+  const active = () =>
+    columns().map(
+      ({ panes }) => panes[0]!.tabs.find(({ id }) => id === panes[0]!.activeTabId)?.content,
+    );
+  expect(active()).toMatchObject([
+    { kind: "chat", target: { threadRef } },
+    { kind: "surface", threadRef, surfaceId: expect.stringContaining("linked-thread:") },
+  ]);
+  const split = columns()[1]!.id;
+  await screen.getByRole("button", { name: /^Local check/ }).click();
+  expect(active()).toMatchObject([
+    { kind: "chat", target: { threadRef } },
+    { kind: "surface", threadRef, surfaceId: "thread:worker-Local check" },
+  ]);
+  expect(columns()[1]!.id).toBe(split);
+});
+
 it("orders finished work across Duets and opens each result on its own host", async () => {
   const iris = {
     ...captain,
@@ -610,10 +709,13 @@ it("orders finished work across Duets and opens each result on its own host", as
   expect(rows[1]?.querySelector("[data-duet-task-status]")).toBeNull();
   expect(rows[2]?.querySelector("[data-duet-task-status]")?.textContent).toBe("Cancelled");
   expect(screen.container.textContent).not.toContain("Refreshed scratch");
+  useRightPanelStore
+    .getState()
+    .open({ environmentId, threadId: iris.primaryThreadId }, "captain-brief");
   await activate(screen.getByRole("button", { name: /^Linked fix/ }));
-  expect(openLinked).toHaveBeenCalledWith("primary");
+  expectSolo(iris, "worker-Linked fix", studio);
   await activate(screen.getByRole("button", { name: /^Local check/ }));
-  expect(openThread).toHaveBeenLastCalledWith({ environmentId, threadId: "worker-Local check" });
+  expectSolo(captain, "worker-Local check");
   await activate(screen.getByRole("button", { name: "Show older tasks" }));
   await expect.element(screen.getByRole("button", { name: /Old build.*Failed/ })).toBeVisible();
   const stale = screen.getByRole("button", { name: /Refreshed scratch 1/ });
@@ -723,12 +825,11 @@ it("counts Duets working and tasks running once, keeps accepted work waiting and
   await expect.element(idle.getByRole("button", { name: /^Open Fleet/ })).not.toBeInTheDocument();
 
   await activate(screen.getByRole("button", { name: /^Ye release/ }));
-  expect(openThread).toHaveBeenLastCalledWith({
-    environmentId,
-    threadId: ThreadId.make("worker-Ye release"),
-  });
+  expectSolo(ye, "worker-Ye release");
   await activate(screen.getByRole("button", { name: /^Remote build/ }));
-  expect(openLinked).toHaveBeenLastCalledWith("primary");
+  expectSolo(caelestia, "remote-build", studio);
+  await activate(screen.getByRole("button", { name: /^Caelestia local/ }));
+  expectSolo(caelestia, "Caelestia local");
   await expect.element(screen.getByRole("img", { name: "Windows box" })).toBeVisible();
   await activate(screen.getByRole("button", { name: "Open Comfy, 3 running" }));
   expect(openThread).toHaveBeenLastCalledWith({
@@ -1005,16 +1106,10 @@ it("names each Solo's model and folds its open progress behind the row's own con
 
   // The row stays one click to the chat, by keyboard and by pointer.
   await activate(row);
-  expect(openThread).toHaveBeenLastCalledWith({
-    environmentId,
-    threadId: ThreadId.make("Ship the release"),
-  });
+  expectSolo(ye, "Ship the release");
   openThread.mockClear();
   await row.click();
-  expect(openThread).toHaveBeenLastCalledWith({
-    environmentId,
-    threadId: ThreadId.make("Ship the release"),
-  });
+  expectSolo(ye, "Ship the release");
 
   await activate(show);
   const hide = screen.getByRole("button", { name: "Hide details for Ship the release" });
@@ -1092,7 +1187,6 @@ it("opens a Duet and its task by keyboard and by click", async () => {
 
   const header = screen.getByRole("button", { name: "Open Ye, 1 running" });
   const task = screen.getByRole("button", { name: /^Ship the release/ });
-  const taskRef = { environmentId, threadId: ThreadId.make("Ship the release") };
 
   await activate(header);
   expect(openThread).toHaveBeenLastCalledWith({ environmentId, threadId: ye.primaryThreadId });
@@ -1102,10 +1196,10 @@ it("opens a Duet and its task by keyboard and by click", async () => {
 
   openThread.mockClear();
   await activate(task);
-  expect(openThread).toHaveBeenLastCalledWith(taskRef);
+  expectSolo(ye, "Ship the release");
   openThread.mockClear();
   await task.click();
-  expect(openThread).toHaveBeenLastCalledWith(taskRef);
+  expectSolo(ye, "Ship the release");
 });
 
 it("keeps every Duet and its open tasks in a laptop pane, in both themes, and stacks on a phone", async () => {

@@ -142,7 +142,7 @@ import { useNowMinute } from "../../hooks/useNowMinute";
 import { openSoloHistory } from "./threadDetailsTab";
 import { useCaptain } from "../captains/useCaptain";
 import { useCaptainScratchLineage } from "../captains/useCaptainScratchLineage";
-import { useDuetThreadTrigger } from "../captains/useDuetThreadTrigger";
+import { useDuetThreadTrigger, useDuetThreadTriggers } from "../captains/useDuetThreadTrigger";
 import { useDuetSolos } from "../captains/useDuetSolos";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
@@ -569,7 +569,10 @@ function RemoteSubagentRow(props: {
       })
     : null;
   // Same two lines as a local child: title and state, then where and what it runs on, and its time.
-  const opener = useLinkedThreadOpener(props.parentRef, remoteChild, title);
+  const opener = useLinkedThreadOpener(props.parentRef, remoteChild, title, {
+    offerLinkedPanel: !!props.soloMeta,
+  });
+  const soloTrigger = useDuetThreadTrigger(props.parentRef, null, opener);
   const trigger = useSideThreadTrigger();
   return (
     <li className="group relative flex min-h-9 items-center rounded-lg">
@@ -582,7 +585,11 @@ function RemoteSubagentRow(props: {
               variant="ghost"
               part="row"
               className={THREAD_LINEAGE_ROW_CLASS}
-              {...(opener ? trigger(opener.open, { panel: opener.mode === "linked" }) : {})}
+              {...(props.soloMeta
+                ? soloTrigger
+                : opener
+                  ? trigger(opener.open, { panel: opener.mode === "linked" })
+                  : {})}
             />
           }
         >
@@ -1447,6 +1454,7 @@ export function ThreadRelationshipsPanel(props: {
   const m = useMessages();
 
   const duetParent = duetId !== undefined;
+  const soloTrigger = useDuetThreadTriggers(ref);
   const profile = props.presentation === "profile";
   const delegatedFrom = currentThread?.delegatedFrom;
 
@@ -1580,8 +1588,9 @@ export function ThreadRelationshipsPanel(props: {
       m,
     );
     const isSideChat = node?.thread?.lineage.sideChat === true && !isParent;
-    const openProps =
-      isSideChat || (isSubagent && !isParent)
+    const openProps = soloMeta
+      ? soloTrigger(threadId)
+      : isSideChat || (isSubagent && !isParent)
         ? trigger((intent) => openSideThreadRow(threadId, intent))
         : { onClick: () => openThread(threadId) };
     const RelationshipPopup = agent ? ThreadHoverCardPopup : TooltipPopup;

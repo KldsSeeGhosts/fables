@@ -1340,6 +1340,19 @@ it("lists only a Duet's live Solos and leaves finished ones to History", async (
   expect(outcomeTitles[0]).toContain("Newest success");
   expect(outcomeTitles[1]).toContain("Middle failure");
   expect(outcomeTitles[2]).toContain("Oldest kept stop");
+  const { innerWidth, innerHeight } = window;
+  await using _viewport = { [Symbol.asyncDispose]: () => page.viewport(innerWidth, innerHeight) };
+  await page.viewport(1100, 850);
+  await screen.getByRole("button", { name: /Newest success/ }).click();
+  await screen.getByRole("button", { name: /Middle failure/ }).click();
+  const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, {
+    environmentId,
+    threadId: captainThreadId,
+  });
+  expect(panel.surfaces).toMatchObject([
+    { kind: "linked-thread", title: "Middle failure", viaEnvironmentId: environmentId },
+  ]);
+  expect(panel.lineageThreadSurfaceId).toBe(panel.surfaces[0]!.id);
   await expect.element(screen.getByText("Capped failure", { exact: true })).not.toBeInTheDocument();
   await expect.element(screen.getByText("Stale failure", { exact: true })).not.toBeInTheDocument();
   await expect

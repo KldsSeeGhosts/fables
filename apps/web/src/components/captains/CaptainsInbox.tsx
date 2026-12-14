@@ -419,7 +419,6 @@ function DuetWorkGroup({
               parent={parent}
               task={task}
               nowMs={nowMs}
-              onOpenThread={onOpenThread}
             />
           ))}
           {hiddenCount > 0 ? (
@@ -797,7 +796,6 @@ export function CaptainsInbox({
                   task={task}
                   owner={captain}
                   nowMs={nowMs}
-                  onOpen={(threadId) => onOpenThread(scopeThreadRef(environmentId, threadId))}
                 />
               ))}
             </ul>
