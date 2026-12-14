@@ -375,6 +375,13 @@ it("guards timeline approval shortcuts, arrow-cycles actions, and keeps disabled
 describe("MessagesTimeline work rows", () => {
   it("stays at the end when a shorter question reveals an unmeasured earlier reply", async () => {
     setup();
+    const session = cdp();
+    await session.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+    });
+    onTestFinished(() => {
+      void session.send("Emulation.setEmulatedMedia", { features: [] });
+    });
     const props = baseProps();
     const runId = RunId.make("active");
     const entries = [
