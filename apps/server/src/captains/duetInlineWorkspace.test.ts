@@ -62,6 +62,19 @@ it.live("verifies only the dedicated checkout and baseline of the active Duet th
       "-m",
       "Base",
     );
+    const legacyPath = path.join(parent, "legacy");
+    yield* run(root, "worktree", "add", "-b", "legacy", legacyPath);
+    yield* run(
+      root,
+      "-c",
+      "user.name=Acme",
+      "-c",
+      "user.email=dev@acme.test",
+      "commit",
+      "--allow-empty",
+      "-m",
+      "Current",
+    );
     const { commitSha } = yield* git.resolveCommit({ cwd: root, revision: "HEAD" });
     yield* run(root, "worktree", "add", "-b", "duet/checkout", checkout, commitSha);
     yield* runMigrations();
@@ -153,7 +166,55 @@ it.live("verifies only the dedicated checkout and baseline of the active Duet th
     expect(
       yield* workspace.verify(captain, { ...thread, worktreePath: null }, project, message),
     ).toEqual({ state: "prepare" });
-    expect(yield* workspace.register(receipt)).toBe(true);
+    const legacy = { ...thread, worktreePath: legacyPath, branch: "legacy" };
+    yield* setBinding(legacyPath);
+    const prepare = () => workspace.verify(captain, legacy, project, message);
+    const replacement = { ...receipt, thread: legacy };
+    expect(yield* prepare()).toEqual({ state: "prepare" });
+    expect(yield* isReserved(legacyPath)).toBe(false);
+    expect(
+      yield* workspace.verify(captain, legacy, project, {
+        id: continuationId,
+        createdBy: "agent",
+        creationSource: "mcp",
+      }),
+    ).toMatchObject({ state: "unavailable" });
+    const oldHead = yield* workspace.resolveBase(legacyPath, "HEAD");
+    expect(oldHead).not.toBe(commitSha);
+    expect(
+      yield* workspace.register({
+        ...replacement,
+        worktreePath: legacyPath,
+        branch: "legacy",
+        baseCommit: oldHead,
+      }),
+    ).toBe(false);
+    const draft = path.join(legacyPath, "draft.txt");
+    yield* fs.writeFileString(draft, "pending");
+    expect(yield* prepare()).toMatchObject({ state: "unavailable" });
+    expect(yield* workspace.register(replacement)).toBe(false);
+    expect(yield* fs.readFileString(draft)).toBe("pending");
+    yield* fs.remove(draft);
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_threads (
+        thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+        created_at, updated_at, payload_json
+      )
+      SELECT 'shared', project_id, 'Other', default_provider, runtime_mode, interaction_mode,
+        created_at, updated_at, payload_json
+      FROM orchestration_v2_projection_threads WHERE thread_id = ${threadId}
+    `;
+    expect(yield* prepare()).toMatchObject({ state: "unavailable" });
+    expect(yield* workspace.register(replacement)).toBe(false);
+    yield* sql`DELETE FROM orchestration_v2_projection_threads WHERE thread_id = 'shared'`;
+    yield* setBinding(null);
+    expect(yield* workspace.register(replacement)).toBe(false);
+    yield* setBinding(legacyPath);
+    expect(yield* workspace.register(replacement)).toBe(true);
+    expect(yield* prepare()).toMatchObject({ state: "unavailable" });
+    expect(yield* workspace.register(replacement)).toBe(false);
+    yield* emit("thread.metadata-updated", 1, { worktreePath: checkout });
+    expect(yield* workspace.resolveBase(legacyPath, "HEAD")).toBe(oldHead);
     yield* setBinding(checkout);
     expect(yield* isReserved(checkout)).toBe(true);
     expect(yield* isReserved(root)).toBe(false);
@@ -202,7 +263,7 @@ it.live("verifies only the dedicated checkout and baseline of the active Duet th
     expect((yield* run(root, "diff", "--cached", "--name-only")).stdout).toBe("");
     expect(yield* fs.readFileString(path.join(root, "label.txt"))).toBe("Place order");
 
-    yield* emit("thread.archived", 1);
+    yield* emit("thread.archived", 2);
     yield* sql`
       UPDATE orchestration_v2_projection_threads SET archived_at = ${timestamp}
       WHERE thread_id = ${threadId}
@@ -281,14 +342,14 @@ it.live("verifies only the dedicated checkout and baseline of the active Duet th
       reason: "the checkout no longer contains its recorded baseline",
     });
     yield* run(checkout, "switch", "duet/checkout");
-    yield* emit("thread.metadata-updated", 2, { worktreePath: checkout });
+    yield* emit("thread.metadata-updated", 3, { worktreePath: checkout });
     expect(yield* isReserved(checkout)).toBe(true);
-    yield* emit("thread.metadata-updated", 3, { worktreePath: null });
+    yield* emit("thread.metadata-updated", 4, { worktreePath: null });
     expect(yield* isReserved(checkout)).toBe(false);
     yield* setBinding(null);
     expect(yield* workspace.register(receipt)).toBe(true);
     yield* setBinding(checkout);
-    yield* emit("thread.deleted", 4);
+    yield* emit("thread.deleted", 5);
     yield* sql`
       UPDATE orchestration_v2_projection_threads SET deleted_at = ${timestamp}
       WHERE thread_id = ${threadId}
