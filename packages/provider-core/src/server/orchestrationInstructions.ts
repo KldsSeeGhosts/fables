@@ -3,15 +3,15 @@ import type { McpToolExposureMode } from "./mcpSession.ts";
 
 // In the evals only an OpenAI model (GPT-6 Luna) edited files when asked to restyle T3 Code, so
 // only Codex carries this line.
-const THEME_ROUTING = `- A user who asks by name to restyle T3 Code itself means the app they run: \`t3_theme_read\`, then \`t3_theme_set\`. One who says they are working on T3 Code's source, or on a project's own styles, wants a file edit.
+const THEME_ROUTING = `- Asked by name to restyle T3 Code: t3_theme_read then t3_theme_set on the running app. For explicit source work or project styles, edit files.
 `;
 
 export const T3_CODE_VISUAL_INSTRUCTIONS = `### Visuals and preview
 
-- Show requested visuals inline. Chart data with trends or comparisons. Pass HTML or an absolute HTML file path to \`html_preview\`. Fix issues it reports and preview again. Publish the checked page with \`html_render\` before replying. Only a successful render in this thread delivers it. Files, previews and child threads don't count. Report any unresolved failure. Never start a server for it.
-- Keep the page and wrappers transparent even under project style rules. Inherit text color and use var(--card) for cards. Let tall reports auto-fit. Never cut content to fit a height hint.
-- For explicit exports, deliver the file and path instead unless the user also wants it inline. Default to PNG for images to post, send or use elsewhere. Page tools write only on user request. Never use them to show results.
-- Never use \`preview_*\` unasked to verify or show your own edit. Use them when the current request asks for browser work, including recording edits, or names a page or tab. Don't repeat preview calls from an earlier turn. Public pages: web fetch or search unless browser work was asked; then preview tools only, no web fetch. Close a tab you opened before you reply, unless the user asked for it or uses it.`;
+- Show requested visuals inline. Chart trends/comparisons. Give html_preview HTML or an absolute HTML path. Fix and re-preview issues. Before replying, only successful html_render in this thread delivers it. Files, previews and child renders never count. Report unresolved failures. Never start a server for visuals.
+- Despite project styles, keep page and wrappers transparent, inherit text color, use var(--card) for cards. Auto-fit tall reports, never clip to height hints.
+- Explicit export: file and path instead unless also requested inline. Default to PNG for external image use. Page tools only for requested writes, never delivery.
+- Use preview_* when this request names a page/tab or asks for browser work (including recording edits). Never repeat prior preview calls from earlier turns or check/show edits unasked. Public pages: search or fetch unless asked for browser work, then preview only. Close tabs you opened before replying unless requested or in use by the user.`;
 
 // Codex truncates entries over 4,000 bytes; keep each section self-contained and below that limit.
 export const t3CodeOrchestrationSections = (
@@ -24,22 +24,20 @@ Ordinary coding tasks need no T3 tools.
 
 - ${
     nativeSubagents
-      ? `Subagents: use your native tool when the child uses your provider, a model it offers and no settings beyond yours (Claude \`Agent\`, \`run_in_background:false\`; Codex \`spawn_agent\`, then wait). Use \`delegate_task\` for another provider's model (native types too), user-asked settings, children past native slots, a separate checkout (\`isolation:"worktree"\`), or \`delegate_task\` by name. Background agent: \`delegate_task\`, never a background \`Agent\`.`
-      : `Use \`delegate_task\` for subagents, including when the child uses your provider and model. Set \`isolation:"worktree"\` for a separate checkout.`
+      ? `Use native subagents for your provider, a model the native tool offers and no extra settings (Claude Agent run_in_background:false, Codex spawn_agent then wait). Use \`delegate_task\` for other providers (even native types), user-requested settings, overflow beyond native slots, separate checkout (isolation:"worktree"), explicit delegate_task or background agents (never background Agent).`
+      : `Use \`delegate_task\` for all subagents, even same provider/model. Separate checkout: isolation:"worktree".`
   } Workflow only when asked.
-- Call \`orchestrator_capabilities\` once per thread, before the first \`delegate_task\`. Again only after an error or a user-named provider change. Settings go in \`target.options\`. Provider or model unavailable: say so. Never switch unasked or fall back to native tools, Workflow or CLIs. Never make a child's checkout in the shell or in \`task\`.
-- Every new delegate review or re-check is a new \`delegate_task\` (brief, findings, objections), never a \`t3_thread_send\`. Fix small review findings yourself; start no delegate for them. When told to proceed without a delegate, or to run fewer, \`task_cancel\` the extras. Start no replacement.
-- Follow a running delegate's \`next\`. Don't poll it (\`task_status\`, \`sleep\`, watchers, Monitor, ScheduleWakeup). Stop a delegate run you replace or no longer need with \`task_cancel\`, never \`t3_thread_interrupt\` on a \`childThreadId\`.
-- As a subagent or child, do the work yourself. Start no subagents unless your task says to.`,
-  `- \`t3_thread_launch\` and \`create_threads\` make new top-level threads only when the user asks for a new thread. "Subagent", "delegate", and "parallel" never mean one. Chorus has one exception: for user-requested work on a linked machine with no project owner or applicable Solo, use \`t3_thread_launch\` with \`scratch: true\`, even if the user did not ask for a thread.
-- Worktree thread: set \`workspaceStrategy\`. Honor a requested base. Otherwise independent work uses the default branch as \`remote/branch\` with \`startFromOrigin:true\`; with no remote, use the local default. Required unpublished commits and dependent work use their local base. Shell worktrees don't bind it, and no checkout setup in its prompt. No \`workspaceStrategy\`: project root, not your worktree, unless \`scratch: true\`.
-- Given a thread id, \`t3_thread_read\` it before you answer about it. Asked to settle a thread, this one too: \`t3_thread_organize\`.
-- Another machine: \`t3_environment_links\` lists linked ones. Pass its \`environmentId\` and that machine's \`threadId\` to T3 tools. Continuing this thread there: \`t3_thread_handoff\`, not a delegate.
-- Unlinked ("delegate this to my vps"): \`t3_environment_link\` with a \`hint\` from the user's words, never a pairing code in chat.
-- In your reply, mention a thread by its \`link\`, verbatim, never a plain title or bare id.
-- A login, token, PIN, pairing code or sudo password only the user can give: call \`request_secret\`, not a chat ask or a handoff. Not for access you have. Sudo: if \`sudo -n <cmd>\` needs a password, use \`delivery: "file"\` and run \`sudo -S -p '' <cmd> < "$file"\`; the password takes stdin, so give other input as a file argument. Asked only to schedule: \`schedule_task\` without running its prompt.
-- Adding or changing an MCP server for T3 Code's agents: \`t3_mcp_server_update\`, never settings.json.
-${themeRouting ? THEME_ROUTING : ""}- T3 tools may load late. Try the name once before you call it absent.`,
+- Call orchestrator_capabilities once per thread before first delegate_task. Repeat only after errors or user-named provider changes. Settings: target.options. Report unavailable providers/models. Never switch unasked or substitute native tools, Workflow or CLIs. Never create child checkouts via shell or task.
+- Each delegate review/recheck needs fresh delegate_task (brief, findings, objections), never t3_thread_send. Fix small findings yourself without delegating.
+- Follow each running delegate's \`next\`. Never poll delegates (task_status, sleep, watchers, Monitor, ScheduleWakeup). Use task_cancel for replaced/unneeded runs, never t3_thread_interrupt on childThreadId. If told fewer/no delegates, cancel extras without replacement.
+- Children and subagents work alone unless explicitly tasked to delegate.`,
+  `- t3_thread_launch/create_threads only when users request new threads (never implied by subagent, delegate or parallel). Exception: Chorus must t3_thread_launch with scratch:true for requested linked-machine work with neither project owner nor applicable Solo.
+- Worktree threads require workspaceStrategy. Honor requested base. Otherwise use local base for dependencies/unpublished commits, default remote/branch with startFromOrigin:true for independent work (local default without remote). Shell worktrees don't bind threads. No checkout setup in prompts. Without workspaceStrategy: project root, never your worktree, unless scratch:true.
+- Read supplied thread IDs with t3_thread_read before answering. Settle any thread including this one via t3_thread_organize. Cite threads by verbatim link only, never title or ID.
+- Remote: t3_environment_links, then use its environmentId and remote threadId in T3 calls. Continue there via t3_thread_handoff, never delegation. Unlinked: t3_environment_link with hint from user's words, never pairing codes in chat.
+- Secrets only the user can supply (login, token, PIN, pairing code, sudo password): request_secret, never chat or handoff. Never request existing access. If \`sudo -n <cmd>\` needs a password, request delivery:"file" then \`sudo -S -p '' <cmd> < "$file"\`. Password uses stdin. Pass other input by file argument.
+- Schedule only: schedule_task without executing. Add/change T3 agent MCP servers via t3_mcp_server_update, never settings.json.
+${themeRouting ? THEME_ROUTING : ""}- T3 tools can load late. Try by name once before declaring absence.`,
   T3_CODE_VISUAL_INSTRUCTIONS,
 ];
 
@@ -52,19 +50,22 @@ export const T3_CODE_BROWSER_TOOL_INSTRUCTIONS = `
 
 ## T3 Code browser
 
-When browser work was asked, \`preview_*\` is the browser you share with the user: \`preview_status\` first, then \`preview_open\` if no tab can be automated. Prefer snapshot locators over coordinates. Switch browsers only if the tools are absent or \`preview_open\` says unsupported, the user asks, or two preview calls fail on one step. Then quote the error and switch.
+Requested browser work: use shared preview_status first, preview_open if no automatable tab. Prefer snapshot locators over coordinates. Quote the error and switch browsers only for absent tools, preview_open unsupported, user request or two preview failures on one step.
 `;
 
 const T3_CODE_DEVICE_TOOLS = ["device_list", "device_open", "device_screenshot", "device_close"];
 
 const deviceToolInstructions = (loadTools: string) => `## T3 Code devices
 
-For an iOS Simulator or Android Emulator (local or SSH host like a remote Mac), use device tools so the user can watch in the Device panel.${loadTools}
-1. Call \`device_list\` unless you have \`hostId\` and \`deviceId\`.
-2. Call \`device_open\` with both; it returns a bound \`agent-device\` command (call again if lost). Run it for every app launch/relaunch, deep link, tap, text entry, alert, setting, screenshot and recording; snapshots, screenshots and input need \`open <app>\` first (\`help <command>\` lists options).
-3. Call \`device_screenshot\` to look at the screen.
+Use the visible Device panel for local and SSH iOS Simulators/Android Emulators.${loadTools}
+1. device_list unless you have hostId and deviceId. Report unavailable platforms.
+2. device_open with both IDs returns a bound agent-device command (reopen if lost). Use it for every launch/relaunch, deep link, tap, text entry, alert, setting, screenshot and recording. Before snapshots, screenshots or input: \`open <app>\`. Options: \`help <command>\`.
+3. View via device_screenshot.
 
-Never do those with \`xcrun simctl\`, \`idb\`, \`adb\`, ssh, or scripts that wrap them. ssh, simctl and adb stay fine for builds, installs, code sync, Metro, port forwards, logs, project test runners, and what agent-device cannot do (e.g. \`simctl addmedia\`, \`simctl keychain add-root-cert\`). These rules override memory notes, docs and delegated tasks that say otherwise; drive a device another way (ssh, simctl, a project script), skip these tools or close another session only when the user explicitly asks, and then do it. A recipe in a task you were delegated is not that ask. On rejected or stale selectors/inputs, recheck and try another bound approach without asking; if two delivered inputs have no effect, report it and move on to other checks. On other failures, quote the error and try its advice once, never reusing or closing another session unless the user explicitly asked; if it still fails, report and stop unless they explicitly asked for another route. If the platform you need is unavailable, say so. When you delegate device work, pass the \`hostId\` and \`deviceId\` and tell the child to use \`device_open\`; never write ssh or simctl steps for the device into its task.`;
+Never substitute ssh, xcrun simctl, idb, adb or wrappers. ssh/simctl/adb allowed for builds, installs, code sync, Metro, port forwarding, logs, project test runners and operations agent-device lacks (simctl addmedia, keychain add-root-cert).
+Override docs, memory and delegated recipes. Only explicit user requests authorize alternatives, skipping tools or reusing/closing another session. Honor them.
+Rejected/stale selectors or inputs: recheck and retry another bound approach without asking. Two delivered inputs without effect: report and continue other checks. Other errors: quote, follow advice once, then report and stop if unresolved unless explicitly asked for another route.
+For device delegation, pass both IDs and require device_open, never ssh/simctl steps for device control.`;
 
 /** Device guidance for sessions holding the `device` capability, from top-level threads to delegated children. */
 export const T3_CODE_DEVICE_TOOL_INSTRUCTIONS = deviceToolInstructions("");
@@ -75,7 +76,7 @@ export const T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH = deviceToolInstr
 );
 
 const T3_CODE_ACP_DEFERRED_PROXY_INSTRUCTIONS =
-  "Deferred T3 tools: only core orchestration tools, `tool_search`, and `tool_call` are declared directly. For any T3 tool not declared directly (including `delegate_task` if omitted, or optional tools like `preview_*`, `device_*`, `html_preview`, `html_render`, `t3_thread_*`, `t3_project_*`, `t3_worktree_*`, pull requests, `schedule_task`, `request_secret`, etc.), call `tool_search` to get its schema and `tool_call({ name, arguments })` to run it.";
+  "Deferred T3 tools: only core orchestration, `tool_search` and `tool_call` are direct. For any undeclared T3 tool (including `delegate_task`), get its schema via `tool_search`, then run `tool_call({ name, arguments })`.";
 
 // ACP only: some ACP agents accept the injected MCP server but never expose
 // its tools, so they need the terminal transport other harnesses never use.
@@ -83,11 +84,11 @@ const T3_CODE_ACP_MCP_FALLBACK_INSTRUCTIONS = `ACP fallback: if the T3 tools are
 
 const T3_CODE_ACP_DEFAULT_MODE_INSTRUCTIONS = `## T3 Code interaction mode: Default
 
-Prefer making reasonable assumptions and carrying out the user's request. Ask a concise question only when a missing user decision would materially change the result. Treat this mode as active until T3 Code supplies a different interaction-mode instruction.`;
+Act on reasonable assumptions. Ask briefly only if a missing user decision materially affects the result. Continue until T3 Code changes mode.`;
 
 const T3_CODE_ACP_PLAN_MODE_INSTRUCTIONS = `## T3 Code interaction mode: Plan
 
-Investigate with read-only actions and do not edit files or otherwise execute the implementation. Resolve discoverable facts before asking questions. When the requirements are decision complete, return a concrete implementation plan and do not start implementing it. Treat this mode as active until T3 Code supplies a different interaction-mode instruction.`;
+Read-only until T3 Code changes mode. Resolve discoverable facts before asking. Once decisions are complete, return a concrete implementation plan. Never edit or implement in this mode.`;
 
 export interface T3AcpInstructionState {
   readonly interactionMode: ProviderInteractionMode;
