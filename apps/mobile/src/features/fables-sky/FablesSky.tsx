@@ -1,5 +1,7 @@
 import {
   createContext,
+  useCallback,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -177,6 +179,7 @@ type FablesSkyProps = {
   readonly layer: FablesSkyLayer;
   /** For `hero`: the header's height, which keeps a band of veil behind its controls. */
   readonly topInset?: number;
+  readonly remeasureKey?: unknown;
 };
 
 export function FablesSky(props: FablesSkyProps) {
@@ -195,6 +198,18 @@ function FablesSkyCanvas(props: FablesSkyProps & { readonly hideUntilMeasured?: 
   const patternId = `fables-sky-${useId().replace(/[^A-Za-z0-9_-]/g, "-")}`;
   const ref = useRef<ComponentRef<typeof View>>(null);
   const [origin, setOrigin] = useState<{ readonly x: number; readonly y: number } | null>(null);
+  const measure = useCallback(() => {
+    ref.current?.measureInWindow((x, y) =>
+      setOrigin((old) => (old?.x === x && old.y === y ? old : { x, y })),
+    );
+  }, []);
+  const lastRemeasureKey = useRef(props.remeasureKey);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the native view's window origin after a keyboard-driven move
+  useEffect(() => {
+    if (lastRemeasureKey.current === props.remeasureKey) return;
+    lastRemeasureKey.current = props.remeasureKey;
+    measure();
+  }, [measure, props.remeasureKey]);
   const geometry = fablesSkyGeometry(window);
   const ink = FABLES_SKY_INK[themeAppearance];
   const surface =
@@ -231,11 +246,7 @@ function FablesSkyCanvas(props: FablesSkyProps & { readonly hideUntilMeasured?: 
           backgroundColor: origin === null && props.hideUntilMeasured ? "transparent" : ink,
         },
       ]}
-      onLayout={() =>
-        ref.current?.measureInWindow((x, y) =>
-          setOrigin((old) => (old?.x === x && old.y === y ? old : { x, y })),
-        )
-      }
+      onLayout={measure}
     >
       {origin === null ? null : (
         <>

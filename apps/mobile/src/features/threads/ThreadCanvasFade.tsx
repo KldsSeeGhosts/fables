@@ -1,6 +1,7 @@
 import { MaskedView } from "@expo/ui/community/masked-view";
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { KeyboardEvents } from "react-native-keyboard-controller";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
 import { useResolveClassNames } from "uniwind";
@@ -25,8 +26,25 @@ export function ThreadCanvasFade({ height }: { readonly height: number }) {
   );
 }
 
+function useKeyboardSettledVersion() {
+  const [version, setVersion] = useState(0);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to native keyboard settle events while the cover is mounted
+  useEffect(() => {
+    const settle = () => setVersion((current) => current + 1);
+    const subscriptions = [
+      KeyboardEvents.addListener("keyboardDidShow", settle),
+      KeyboardEvents.addListener("keyboardDidHide", settle),
+    ];
+    return () => {
+      for (const subscription of subscriptions) subscription.remove();
+    };
+  }, []);
+  return version;
+}
+
 function ThreadCanvasSkyCover({ mask }: { readonly mask: ThreadCanvasSkyMask }) {
   const id = `thread-canvas-sky-${useId().replace(/[^A-Za-z0-9_-]/g, "-")}`;
+  const keyboardSettledVersion = useKeyboardSettledVersion();
   return (
     <MaskedView
       style={StyleSheet.absoluteFill}
@@ -55,7 +73,7 @@ function ThreadCanvasSkyCover({ mask }: { readonly mask: ThreadCanvasSkyMask }) 
         </MeasuredSvg>
       }
     >
-      <FablesSkyCover layer="thread" />
+      <FablesSkyCover layer="thread" remeasureKey={keyboardSettledVersion} />
     </MaskedView>
   );
 }
