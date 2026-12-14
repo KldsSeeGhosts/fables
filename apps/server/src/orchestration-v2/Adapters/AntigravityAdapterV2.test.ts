@@ -123,14 +123,26 @@ const agyInit = (version = "1.5.11", overrides: Partial<EffectAcpSchema.Initiali
 
 const agyStartResult = (
   id = SESSION_ID,
-  opts?: { readonly omitConfig?: boolean; readonly version?: string },
+  opts?: {
+    readonly omitConfig?: boolean;
+    readonly version?: string;
+    readonly currentModelId?: string;
+    readonly omitModels?: boolean;
+  },
 ): AcpSessionRuntime.AcpSessionRuntimeStartResult => ({
   sessionId: id,
   initializeResult: agyInit(opts?.version),
   sessionSetupResult: {
     sessionId: id,
     modes: agyModes(),
-    models: agyModels(),
+    ...(opts?.omitModels === true
+      ? {}
+      : {
+          models:
+            opts?.currentModelId === undefined
+              ? agyModels()
+              : { currentModelId: opts.currentModelId, availableModels: [...AGY_MODELS] },
+        }),
     ...(opts?.omitConfig ? {} : { configOptions: agyConfigOptions() }),
   },
   modelConfigId: opts?.omitConfig ? undefined : "model",
@@ -2711,6 +2723,10 @@ describe("AntigravityAdapterV2 runtime restart", () => {
       );
     const agy = yield* openAgyHarness({
       runtime: () => ({
+        // The fake runtime never syncs config from a start result, so the constructor's config
+        // would stay stale across the omitting resume. These scenarios are about sessions whose
+        // config is absent or dropped, never about one that keeps advertising it.
+        configOptions: [],
         onLoadSession: (id) => {
           activations.push("load");
           configOmitted = omits === "load";
@@ -2719,7 +2735,14 @@ describe("AntigravityAdapterV2 runtime restart", () => {
         onResumeSession: (id) => {
           activations.push("resume");
           configOmitted = omits === "first-resume" && ++resumeCalls === 1;
-          return Effect.succeed(agyStartResult(id, { omitConfig: configOmitted }));
+          return Effect.succeed(
+            agyStartResult(id, {
+              omitConfig: configOmitted,
+              // A resume that drops config also drops the model list the adapter would trust
+              // to skip re-applying the selection, so the send must re-apply it and fail here.
+              ...(configOmitted ? { omitModels: true } : {}),
+            }),
+          );
         },
         onSetConfigOption: () =>
           configOmitted ? unknownModelErr() : Effect.succeed({ configOptions: agyConfigOptions() }),

@@ -763,7 +763,14 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         const originalUnit = yield* fs.readFileString(unitPath);
         const dbPath = path.join(baseDir, "userdata", "statev2.sqlite");
         yield* fs.makeDirectory(path.dirname(dbPath), { recursive: true });
-        yield* fs.writeFileString(dbPath, "previous database");
+        // The staged runtime preflight reads this database before the install validates the
+        // cancelled layout, so it must be a real SQLite database with a readable history.
+        yield* Effect.sync(() => {
+          const db = new NodeSqlite.DatabaseSync(dbPath);
+          db.exec("CREATE TABLE previous_content (value TEXT)");
+          db.close();
+        });
+        const databaseBefore = yield* fs.readFile(dbPath);
         yield* Effect.promise(() => NodeFSP.link(dbPath, `${dbPath}-shm`));
         const cancelled = JSON.stringify({
           protocol: SERVICE_LAUNCHER_PROTOCOL,
@@ -785,7 +792,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         );
         expect(yield* fs.readFileString(statePath)).toBe(cancelled);
         expect(yield* fs.readFileString(unitPath)).toBe(originalUnit);
-        expect(yield* fs.readFileString(dbPath)).toBe("previous database");
+        expect(yield* fs.readFile(dbPath)).toEqual(databaseBefore);
 
         yield* fs.remove(`${dbPath}-shm`);
         yield* newer.install({ start });
