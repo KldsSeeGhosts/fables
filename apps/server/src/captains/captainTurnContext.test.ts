@@ -120,6 +120,7 @@ describe("formatCaptainBriefing", () => {
     const coordinated = briefing(true);
     expect(coordinated).not.toContain("Inline edits are off");
     expect(coordinated).toContain("Inline edit verification is unavailable");
+    expect(coordinated).toContain('delegate_task with isolation:"worktree"');
     expect(coordinated).toContain("Never edit the main checkout");
     expect(coordinated).toContain("Check locally.");
     expect(coordinated).toContain('isolation:"worktree"');
@@ -450,7 +451,7 @@ describe("formatCaptainReports", () => {
     ]);
 
     expect(formatted).toContain(
-      '- Fix the flaky test [task-1]: Fixed the flaky test. It now waits for the close event. Read the full report with task_status(taskId: "task-1").',
+      '- Fix the flaky test [full report: task_status(taskId: "task-1")]: Fixed the flaky test. It now waits for the close event.',
     );
     expect(formatted).not.toContain("Details that stay in the child.");
   });
@@ -470,8 +471,10 @@ describe("formatCaptainReports", () => {
       "captain:maria:1",
     );
 
-    expect(formatted).toContain('Read the full report with task_status(taskId: "task-1").');
-    expect(formatted).toContain('t3_thread_read(threadId: "thread:child-0")');
+    expect(formatted).toContain('[full report: task_status(taskId: "task-1")]');
+    expect(formatted).toContain(
+      '[task-0, earlier conversation: t3_thread_read(threadId: "thread:child-0")]',
+    );
     expect(formatted).not.toContain('task_status(taskId: "task-0")');
   });
 
