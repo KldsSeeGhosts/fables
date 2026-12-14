@@ -195,6 +195,68 @@ describe("McpProviderSessions tool results", () => {
   );
 });
 
+describe("McpProviderSessions html renders", () => {
+  const threadId = ThreadId.make("thread-html-renders");
+  const page = (id: string, height = 640) => ({ attachmentId: id, title: "Report", height });
+
+  it.effect("recovers inline pages by their original height input, once and per thread", () =>
+    Effect.gen(function* () {
+      const sessions = yield* McpProviderSessions.McpProviderSessions;
+      const input = { html: "<p>Report</p>", title: "Report" };
+      const explicit = page("inline-explicit", 300);
+      const automatic = page("inline-automatic", 640);
+      yield* sessions.recordHtmlRender(threadId, { ...input, height: 300 }, explicit);
+      yield* sessions.recordHtmlRender(threadId, input, automatic);
+
+      assert.isUndefined(
+        yield* sessions.takeHtmlRender(ThreadId.make("thread-other-html-renders"), input),
+      );
+      assert.isUndefined(yield* sessions.takeHtmlRender(threadId, { ...input, height: 640 }));
+      assert.deepEqual(yield* sessions.takeHtmlRender(threadId, input), automatic);
+      assert.isUndefined(yield* sessions.takeHtmlRender(threadId, input));
+      assert.deepEqual(
+        yield* sessions.takeHtmlRender(threadId, { ...input, height: "300" }),
+        explicit,
+      );
+      assert.isUndefined(yield* sessions.takeHtmlRender(threadId, { ...input, height: "300" }));
+
+      const nullHeight = page("inline-null-height", 720);
+      yield* sessions.recordHtmlRender(threadId, input, nullHeight);
+      assert.deepEqual(
+        yield* sessions.takeHtmlRender(threadId, { ...input, height: null }),
+        nullHeight,
+      );
+    }).pipe(Effect.provide(McpProviderSessions.layer)),
+  );
+
+  it.effect("keeps explicit and omitted heights apart for the same path and title", () =>
+    Effect.gen(function* () {
+      const sessions = yield* McpProviderSessions.McpProviderSessions;
+      const input = { path: "/tmp/report.html", title: "Report" };
+      const explicit = page("path-explicit", 300);
+      const automatic = page("path-automatic", 640);
+      yield* sessions.recordHtmlRender(
+        threadId,
+        { ...input, html: "<!doctype html><p>First draft</p>", height: 300 },
+        explicit,
+      );
+      yield* sessions.recordHtmlRender(
+        threadId,
+        { ...input, html: "<!doctype html><p>Second draft</p>" },
+        automatic,
+      );
+
+      assert.isUndefined(yield* sessions.takeHtmlRender(threadId, { ...input, height: 640 }));
+      assert.deepEqual(yield* sessions.takeHtmlRender(threadId, input), automatic);
+      assert.deepEqual(
+        yield* sessions.takeHtmlRender(threadId, { ...input, height: "300" }),
+        explicit,
+      );
+      assert.isUndefined(yield* sessions.takeHtmlRender(threadId, input));
+    }).pipe(Effect.provide(McpProviderSessions.layer)),
+  );
+});
+
 describe("McpProviderSessions approval requests", () => {
   const threadId = ThreadId.make("thread-approval-requests");
   const pushHooks = { branch: "tools", files: [".husky/pre-push"], commands: [] };

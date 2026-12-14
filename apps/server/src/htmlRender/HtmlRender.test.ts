@@ -512,6 +512,29 @@ describe("HtmlRender", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect("recovers a render whose height was omitted by its original input", () =>
+    Effect.gen(function* () {
+      const htmlRender = yield* HtmlRender.HtmlRender;
+      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      const threadId = ThreadId.make("thread-html-auto-height");
+      const input = { html: "<p>Automatic report</p>", title: "Report" };
+
+      const explicit = yield* htmlRender.publish({
+        localImages: true,
+        threadId,
+        ...input,
+        height: 400,
+      });
+      const automatic = yield* htmlRender.publish({ localImages: true, threadId, ...input });
+
+      expect(automatic.height).toBe(400);
+      expect(yield* mcpSessions.takeHtmlRender(threadId, input)).toEqual(automatic);
+      expect(yield* mcpSessions.takeHtmlRender(threadId, { ...input, height: 400 })).toEqual(
+        explicit,
+      );
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect("publishes a page from an .html file as a snapshot that path calls recover", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;

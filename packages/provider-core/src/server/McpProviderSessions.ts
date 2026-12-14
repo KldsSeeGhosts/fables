@@ -36,7 +36,7 @@ const KEPT_HTML_END_LENGTH = 8_000;
 interface KeptHtmlRender {
   readonly path: string | undefined;
   readonly title: string;
-  readonly height: number;
+  readonly inputHeight: number | undefined;
   readonly htmlLength: number;
   readonly htmlHash: string;
   readonly htmlEnd: string;
@@ -103,7 +103,7 @@ export class McpProviderSessions extends Context.Service<
         readonly html: string;
         readonly path?: string | undefined;
         readonly title: string;
-        readonly height: number;
+        readonly height?: number | undefined;
       },
       reference: HtmlRenderReference,
     ) => Effect.Effect<void>;
@@ -188,7 +188,8 @@ const matchingPageIndex = (kept: ReadonlyArray<KeptHtmlRender>, input: PageInput
     typeof input.height === "string" && input.height.trim() !== ""
       ? Number(input.height)
       : input.height;
-  const sameFrame = (page: KeptHtmlRender) => page.title === input.title && page.height === height;
+  const sameFrame = (page: KeptHtmlRender) =>
+    page.title === input.title && page.inputHeight === height;
   const path = input.path;
   // The handler refuses a call with both sources, so it published nothing to recover. Its decoder
   // reads null as an omitted source.
@@ -391,7 +392,7 @@ const make = Effect.gen(function* () {
               {
                 path: input.path,
                 title: input.title,
-                height: input.height,
+                inputHeight: input.height,
                 htmlLength: input.html.length,
                 htmlHash: hashText(input.html),
                 // Copy the tail so its backing storage cannot retain the entire HTML string.
