@@ -19,10 +19,8 @@ it.each([
   { header: "standard", ScrollView: ThreadFeedScrollView },
   { header: "glass", ScrollView: ThreadFeedGlassScrollView },
 ])(
-  "lets a drag on the iOS transcript dismiss the keyboard under the $header header",
+  "starts dismissing the keyboard on either iOS drag direction under the $header header",
   ({ ScrollView }) => {
-    expect(renderToStaticMarkup(<ScrollView />)).toContain(
-      'data-keyboard-dismiss-mode="interactive"',
-    );
+    expect(renderToStaticMarkup(<ScrollView />)).toContain('data-keyboard-dismiss-mode="on-drag"');
   },
 );

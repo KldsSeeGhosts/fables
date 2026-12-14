@@ -592,6 +592,7 @@ function ThreadDetailBody(
   // Android can lose IME hide callbacks on backgrounding. Quarantine translation on resume unless focused input retained its keyboard.
   const [keyboardStateSuspect, setKeyboardStateSuspect] = useState(false);
   const ownedInputFocusedRef = useRef(false);
+  const inputFocusGeneration = useRef(0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to AppState on Android to mark keyboard state suspect when the app resumes
   useEffect(() => {
     if (Platform.OS !== "android") {
@@ -614,6 +615,7 @@ function ThreadDetailBody(
   }, [isKeyboardVisible, liveKeyboardHeight]);
   const handleOwnedInputFocusChange = (focused: boolean) => {
     ownedInputFocusedRef.current = focused;
+    inputFocusGeneration.current++;
     if (focused) {
       if (deviceType === "duo-folded" || deviceType === "duo-unfolded")
         setComposerOwnsKeyboard(true);
@@ -709,6 +711,12 @@ function ThreadDetailBody(
   };
   const defaultComposerEditorRef = useRef<ComposerEditorHandle>(null);
   const composerEditorRef = props.draftMode?.editorRef ?? defaultComposerEditorRef;
+  // The split view can replace the keyed chat body without blurring its navigation route.
+  const blurLeavingComposer = useStableCallback(() => {
+    if (Platform.OS === "ios" && ownedInputFocusedRef.current) composerEditorRef.current?.blur();
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- resign the outgoing native editor while it is still mounted
+  useLayoutEffect(() => () => blurLeavingComposer(), [blurLeavingComposer]);
   const isProviderSubagent = isProviderNativeSubagentThread(props.selectedThread.source);
   const editingRunId = props.queuedRunEdit?.runId ?? null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- focuses the composer editor on the next animation frame when a queued run edit starts
@@ -1689,12 +1697,14 @@ function ThreadDetailBody(
             );
           }
         : undefined;
+    const sendFocus = inputFocusGeneration.current;
     let dismissingKeyboard = false;
     const messageId = await props.onSendMessage(followUp, declineBeforeDispatch, () => {
       if (
         scope.aborted ||
         Platform.OS !== "ios" ||
-        !hasUserMessage ||
+        !ownedInputFocusedRef.current ||
+        sendFocus !== inputFocusGeneration.current ||
         !KeyboardController.isVisible()
       )
         return;
@@ -1716,6 +1726,7 @@ function ThreadDetailBody(
       deliveryDeferred: props.connectionStateLabel !== "connected",
     });
     setAnchorMessageId(nextAnchorMessageId);
+    if (Platform.OS === "ios" && sendFocus !== inputFocusGeneration.current) return messageId;
     if (!dismissingKeyboard) composerEditorRef.current?.blur();
     const followSubmission =
       contentPresentationKind === "ready" &&
@@ -1724,8 +1735,13 @@ function ThreadDetailBody(
       // Commit the optimistic row before UIKit chooses the closing scroll offset.
       requestAnimationFrame(() => {
         if (scope.aborted) return;
-        // Scrolling freezes the keyboard inset, so wait until dismissal has removed it.
-        void KeyboardController.dismiss()
+        // Scrolling freezes the keyboard inset. A newly focused input owns its own keyboard.
+        if (Platform.OS === "ios" && sendFocus !== inputFocusGeneration.current) return;
+        const dismissal =
+          Platform.OS === "ios" && !dismissingKeyboard
+            ? Promise.resolve()
+            : KeyboardController.dismiss();
+        void dismissal
           .then(() => {
             if (!followSubmission || scope.aborted) return;
             return scrollMessageToEnd({ animated: !reduceMotion, closeKeyboard: false });
@@ -1762,6 +1778,10 @@ function ThreadDetailBody(
   const handleJumpedToMessage = useStableCallback(() => finishThreadMessageJump(selectedThreadKey));
 
   const collapseComposer = () => {
+    if (Platform.OS === "ios" && ownedInputFocusedRef.current && KeyboardController.isVisible()) {
+      void KeyboardController.dismiss();
+      return;
+    }
     composerEditorRef.current?.blur();
   };
 

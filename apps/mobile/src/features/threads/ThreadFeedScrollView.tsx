@@ -22,7 +22,7 @@ export function ThreadFeedScrollView({
       style={{ flex: 1 }}
       scrollEdgeEffects={glass ? THREAD_SCROLL_EDGE_EFFECTS : undefined}
     >
-      <Animated.ScrollView {...props} keyboardDismissMode="interactive" />
+      <Animated.ScrollView {...props} keyboardDismissMode="on-drag" />
     </NativeScrollViewMarker>
   );
 }
