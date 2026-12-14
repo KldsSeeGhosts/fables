@@ -184,10 +184,9 @@ interface PageInput {
 }
 
 const matchingPageIndex = (kept: ReadonlyArray<KeptHtmlRender>, input: PageInput): number => {
+  const rawHeight = input.height === null ? undefined : input.height;
   const height =
-    typeof input.height === "string" && input.height.trim() !== ""
-      ? Number(input.height)
-      : input.height;
+    typeof rawHeight === "string" && rawHeight.trim() !== "" ? Number(rawHeight) : rawHeight;
   const sameFrame = (page: KeptHtmlRender) =>
     page.title === input.title && page.inputHeight === height;
   const path = input.path;

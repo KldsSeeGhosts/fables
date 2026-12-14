@@ -844,7 +844,7 @@ const make = Effect.gen(function* () {
               html: source.html,
               path: "path" in input ? input.path : undefined,
               title: input.title,
-              height: input.height ?? reference.height,
+              height: input.height,
             },
             reference,
           )
