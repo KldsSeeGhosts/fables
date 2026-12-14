@@ -616,15 +616,20 @@ it.effect("a read-only client reads threads and is refused every write before it
 );
 const dispatched: Array<string> = [];
 
-it.effect("generic tools cannot route or mutate work across Duets, or wake the Chorus", () => {
+it.effect("direct Duet messages preserve thread ownership and Chorus isolation", () => {
   const chorus = ThreadId.make("captain:chorus:0");
   const duet = ThreadId.make("captain:duet:0");
+  const recipient = ThreadId.make("captain:recipient:0");
+  const sends: ThreadManagement.ThreadManagementSendInput[] = [];
   const duetSolo = ThreadId.make("duet-solo");
   const chorusSolo = ThreadId.make("chorus-solo");
   const ordinary = ThreadId.make("ordinary-thread");
   const scheduleId = "bound-to-chorus";
   const shell = (id: ThreadId) => {
-    const own = McpToolAccessTestkit.liveThreadShell(id);
+    const own = McpToolAccessTestkit.liveThreadShell(
+      id,
+      id === recipient ? { activeRunId: null } : {},
+    );
     const parent = id === duetSolo ? duet : id === chorusSolo ? chorus : null;
     return parent === null
       ? own
@@ -676,6 +681,14 @@ it.effect("generic tools cannot route or mutate work across Duets, or wake the C
     Layer.mock(ThreadImportService.ThreadImportService)({}),
     Layer.mock(ThreadManagement.ThreadManagementService)({
       getThreadShell: (id) => Effect.succeed(shell(id)),
+      sendToThread: (input) =>
+        Effect.sync(() => {
+          sends.push(input);
+          return {
+            run: { id: RunId.make("received"), status: "running" },
+            delivery: "started",
+          } as never;
+        }),
       getThreadRecords: (id) =>
         Effect.succeed(McpToolAccessTestkit.idleThreadProjection(shell(id))),
       getProjectThreadRecords: ({ threadId }) =>
@@ -721,6 +734,12 @@ it.effect("generic tools cannot route or mutate work across Duets, or wake the C
         reportPolicy: kind === "chorus" ? "react" : "context",
       } satisfies Captain);
     }
+    yield* store.save({
+      ...(yield* store.byThread(duet))!,
+      id: CaptainId.make("recipient"),
+      primaryThreadId: recipient,
+      name: "Recipient",
+    });
     const from = (threadId: ThreadId) => ({
       ...scope,
       thread: { ...scope.thread!, threadId },
@@ -773,6 +792,20 @@ it.effect("generic tools cannot route or mutate work across Duets, or wake the C
       });
       yield* deny(caller, "run_scheduled_task_now", { taskId: scheduleId });
     }
+    const request = { threadId: recipient, message: "Please follow up.", clientRequestId: "retry" };
+    for (const mode of ["restart", "steer"]) {
+      yield* deny(from(duet), "t3_thread_send", { ...request, mode });
+    }
+    yield* deny(from(duetSolo), "t3_thread_send", request);
+    yield* deny(forwarded, "t3_thread_send", request);
+    yield* deny(from(duet), "t3_thread_interrupt", { threadId: recipient });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const sent = yield* call(from(duet), "t3_thread_send", request);
+      expect(declaredFailure(sent)).toBeUndefined();
+      expect(sent.structuredContent).toMatchObject({ delivery: "started" });
+    }
+    expect(sends[0]).toMatchObject({ senderThreadId: duet, threadId: recipient, mode: "queue" });
+    expect(sends[1]?.commandId).toBe(sends[0]?.commandId);
     yield* deny(from(duetSolo), "schedule_task", {
       scheduledTaskId: scheduleId,
       prompt: "Different work",

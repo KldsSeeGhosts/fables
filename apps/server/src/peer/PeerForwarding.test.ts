@@ -966,12 +966,30 @@ const serveScratchBox = Effect.gen(function* () {
       models,
       clones,
       layerScratch,
+      layerNoTaskFolders,
+      layerAdapters,
+      CaptainStore.layer.pipe(Layer.provide(layerDatabase)),
     ),
   );
   const peer = yield* servePeer(
     box,
-    McpHttpServer.layerProjectRegistration.pipe(
+    Layer.merge(
+      McpHttpServer.layerProjectRegistration,
+      McpHttpServer.layerOrchestratorToolkit,
+    ).pipe(
       Layer.provide(Layer.succeedContext(services)),
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+          Layer.mock(SecretRequests.SecretRequests)({}),
+          Layer.mock(PeerForwarding.PeerForwarding)({}),
+          Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+          Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
+          Layer.mock(PeerLinks.PeerLinks)({ disabled: undefined }),
+          Layer.mock(ThreadImportService.ThreadImportService)({}),
+          HandoffTestkit.layerUnused,
+        ),
+      ),
       Layer.provide(DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer))),
       Layer.provide(NodeCrypto.layer),
       Layer.provide(
@@ -986,11 +1004,80 @@ const serveScratchBox = Effect.gen(function* () {
     ...peer,
     workspace,
     turns,
+    store: Context.get(services, CaptainStore.CaptainStore),
     sql: Context.get(services, SqlClient.SqlClient),
     orchestrator: Context.get(services, Orchestrator.OrchestratorV2),
     sink: Context.get(services, EventSink.EventSinkV2),
   };
 });
+
+it.effect(
+  "queues attributed messages from linked root chats and primary Duets to a busy Duet",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const b = yield* serveScratchBox;
+        const a = yield* makeLaptop;
+        yield* linkTo(a.links, b, "full-access");
+        const id = CaptainId.make("02738ee3-6179-43c0-8564-2aab470a7673");
+        const threadId = ThreadId.make(`captain:${id}:0`);
+        yield* b.store.save({
+          ...a.chorus,
+          id,
+          kind: "duet",
+          name: "Recipient",
+          primaryThreadId: threadId,
+          coordinatorOnly: false,
+          reportPolicy: "context",
+        });
+        yield* b.orchestrator.dispatch({
+          type: "thread.create",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make("create-duet"),
+          threadId,
+          projectId: boxScratch,
+          title: "Recipient",
+          modelSelection: scratchModel,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: b.workspace,
+        });
+        const target = { environmentId: box.environmentId, threadId };
+        const args = { ...target, mode: "queue", message: "Please follow up." };
+        const root = "b441373b-b4d7-4173-bd63-690587e127bd";
+        for (const caller of [root, duetThread]) {
+          const sent = yield* a.call(caller, "t3_thread_send", args);
+          expect(failureOf(sent), caller).toBeUndefined();
+          expect(sent.structuredContent).toMatchObject({
+            threadId,
+            delivery: caller === root ? "started" : "queued",
+          });
+          expect(failureOf(yield* a.call(caller, "t3_thread_interrupt", target))).toMatchObject({
+            code: "capability_denied",
+          });
+        }
+        const retry = { ...args, clientRequestId: "retry" };
+        for (let attempt = 0; attempt < 2; attempt++) {
+          expect((yield* a.call(root, "t3_thread_send", retry)).structuredContent).toMatchObject({
+            delivery: "queued",
+          });
+        }
+        for (const caller of [chorusThread, "thread:laptop-plan"]) {
+          expect((yield* a.call(caller, "t3_thread_send", args)).isError).toBe(true);
+        }
+        const projection = yield* b.orchestrator.getThreadProjection(threadId);
+        expect(projection.messages.map((message) => message.linkedSender)).toEqual(
+          [root, duetThread, root].map((caller) => ({
+            environmentId: laptop.environmentId,
+            threadId: caller,
+            title: caller,
+          })),
+        );
+      }),
+    ).pipe(Effect.provide(Layer.merge(NodeHttpServer.layerTest, NodeServices.layer))),
+);
 
 it.effect(
   "launches ownerless work as linked Scratch and keeps its initiating Captain and receipt",
