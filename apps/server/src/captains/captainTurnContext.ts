@@ -69,16 +69,19 @@ const duetEditingRule = (inline: DuetInlineState | undefined) => {
         inline?.state === "unavailable"
           ? inline.reason
           : "Inline edit verification is unavailable even in worktrees";
-      return `Read-only: ${reason}. Never write, even via shell or setters. Explain on edit requests. For authorized edits call delegate_task with isolation:"worktree" before any local commands. Only the Solo may edit.`;
+      return `Read-only: ${reason}. Never write, even via shell or setters. Explain on edit requests. For any authorized edit, even trivial, immediately call delegate_task with isolation:"worktree". Leave all file inspection, edits and tests for that change to the Solo.`;
     }
   }
 };
 
-const duetWorkRules = (inline: DuetInlineState | undefined) => `Inline: ${duetEditingRule(inline)}
-Check locally. Isolate writes/services.
+const duetWorkRules = (
+  inline: DuetInlineState | undefined,
+) => `Check locally. Isolate writes/services.
 Delegate other authorized edits. Respect approvals, ownership, scope and Plan mode.
 Solos: on request, separate checkout/host/model, review or parallel jobs. Delegate broad research only when worthwhile.
-Editing Solos require isolation:"worktree". Never edit the main checkout or share editing checkouts. Specify repositories only to select tracked folders. Use relative paths. Dependencies: commit and pass exact base revision.`;
+Editing Solos require isolation:"worktree". Never edit the main checkout or share editing checkouts. Specify repositories only to select tracked folders. Use relative paths. Dependencies: commit and pass exact base revision.
+
+Current editing permission: ${duetEditingRule(inline)}`;
 
 const coordinatorBriefing = (captain: Captain) => `
 Brief: goal, output, owned/excluded areas, done-check.

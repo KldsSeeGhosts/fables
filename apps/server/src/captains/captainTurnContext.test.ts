@@ -121,9 +121,7 @@ describe("formatCaptainBriefing", () => {
     expect(coordinated).not.toContain("Inline edits are off");
     expect(coordinated).toContain("Inline edit verification is unavailable");
     expect(coordinated).toContain("Never write, even via shell or setters");
-    expect(coordinated).toContain(
-      'delegate_task with isolation:"worktree" before any local commands',
-    );
+    expect(coordinated).toContain('immediately call delegate_task with isolation:"worktree"');
     expect(coordinated).toContain("Never edit the main checkout");
     expect(coordinated).toContain("Check locally.");
     expect(coordinated).toContain('isolation:"worktree"');
