@@ -61,6 +61,7 @@ export const readPlacementLoad = Effect.fn("HostResources.readPlacementLoad")(fu
     cpuUtilization,
     availableMemoryBytes,
     totalMemoryBytes,
+    diskFreeBytes: resources.diskFreeBytes ?? null,
     pressure: worstHostPressureLevel(pressure),
   };
 });

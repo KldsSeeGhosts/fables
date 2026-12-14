@@ -73,6 +73,7 @@ import {
   DuetSoloReceiptResult,
   duetSoloReceiptTool,
   duetSoloPreflightTool,
+  duetSoloClaimTool,
   durableDuetSoloTool,
   restartDuetSoloTool,
   legacyDuetSoloTool,
@@ -293,6 +294,8 @@ const DuetSoloPreflightTool = Tool.make(duetSoloPreflightTool, {
       Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
     ),
     availableMemoryBytes: NonNegativeInt,
+    diskFreeBytes: Schema.optionalKey(Schema.NullOr(NonNegativeInt)),
+    assignments: Schema.optionalKey(NonNegativeInt),
     totalMemoryBytes: NonNegativeInt,
     pressure: HostPressureLevel,
   }),
@@ -302,10 +305,29 @@ const DuetSoloPreflightTool = Tool.make(duetSoloPreflightTool, {
     ProviderAdapterRegistry.ProviderAdapterRegistryV2,
     Path.Path,
     HostResources.HostResources,
+    DuetSoloJournal.DuetSoloJournal,
     TaskFolders.TaskFolders,
   ],
 })
   .annotate(Tool.Readonly, true)
+  .annotate(McpInvocationContext.ListedWhen, () => false);
+const DuetSoloClaimTool = Tool.make(duetSoloClaimTool, {
+  ...shared,
+  description: "Claim or release capacity for a verified linked Solo.",
+  parameters: Schema.Struct({
+    token: DuetSoloReceiptId,
+    expected: Schema.NullOr(NonNegativeInt),
+    runtimeMode: scratchFields.runtimeMode,
+    interactionMode: scratchFields.interactionMode,
+  }),
+  success: Schema.Struct({ accepted: Schema.Boolean, load: NonNegativeInt }),
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    DuetSoloJournal.DuetSoloJournal,
+  ],
+})
+  .annotate(Tool.Destructive, true)
   .annotate(McpInvocationContext.ListedWhen, () => false);
 const duetSoloLaunchOptions = {
   ...threadLaunchOptions,
@@ -431,6 +453,7 @@ export const ProjectToolkit = Toolkit.make(
 );
 
 export const DuetSoloToolkit = Toolkit.make(
+  DuetSoloClaimTool,
   DuetSoloPreflightTool,
   DuetSoloLaunchTool,
   DurableDuetSoloLaunchTool,

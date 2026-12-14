@@ -1,6 +1,7 @@
 import {
   durableDuetSoloTool,
   duetSoloPreflightTool,
+  duetSoloClaimTool,
   legacyDuetSoloTool,
   restartDuetSoloTool,
 } from "./duetSoloProtocol.ts";
@@ -195,7 +196,10 @@ const make = Effect.gen(function* () {
       const chorus = McpInvocationContext.chorusOnly(scope);
       const durableSolo = toolName === durableDuetSoloTool || toolName === restartDuetSoloTool;
       const duetSolo =
-        durableSolo || toolName === legacyDuetSoloTool || toolName === duetSoloPreflightTool;
+        durableSolo ||
+        toolName === legacyDuetSoloTool ||
+        toolName === duetSoloPreflightTool ||
+        toolName === duetSoloClaimTool;
       const encoded = (yield* Schema.encodeUnknownEffect(parameters as Schema.Encoder<unknown>)(
         params,
       ).pipe(Effect.mapError(unavailable))) as Record<string, unknown>;
