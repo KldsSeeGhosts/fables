@@ -38,7 +38,7 @@ import { useCaptainOfThread } from "../captains/useCaptainsDirectory";
 import { useDuetConversationHeroHeight } from "./DuetConversationHero";
 import { threadHandoffClosesComposer } from "@t3tools/client-runtime/state/peerLinks";
 import { ThreadHandoffCard } from "./ThreadHandoffCard";
-import { ThreadCanvasFade } from "./ThreadCanvasFade";
+import { ThreadCanvasBackdrop } from "./ThreadCanvasFade";
 import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
 import { useAppActive } from "../../lib/appState";
 import {
@@ -2085,8 +2085,7 @@ function ThreadDetailBody(
                       bottom: -controlInsets.bottom,
                     }}
                   >
-                    <ThreadCanvasFade height={8} />
-                    <View className="flex-1 bg-screen" />
+                    <ThreadCanvasBackdrop fablesSky={fablesSky} height={8} />
                   </View>
                 ) : null}
                 <View className="w-full self-center" style={{ maxWidth: contentMaxWidth }}>

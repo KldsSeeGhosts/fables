@@ -173,11 +173,21 @@ export function useFablesSkyBoosted(enabled = true): boolean {
  * as one sky, under the layer's veil. A grid in the sky's ink turns the halftone's dots into
  * LEDs, as on web. Everything here is static, so a scroll above it never repaints it.
  */
-export function FablesSky(props: {
+type FablesSkyProps = {
   readonly layer: FablesSkyLayer;
   /** For `hero`: the header's height, which keeps a band of veil behind its controls. */
   readonly topInset?: number;
-}) {
+};
+
+export function FablesSky(props: FablesSkyProps) {
+  return <FablesSkyCanvas {...props} />;
+}
+
+export function FablesSkyCover(props: FablesSkyProps) {
+  return <FablesSkyCanvas {...props} hideUntilMeasured />;
+}
+
+function FablesSkyCanvas(props: FablesSkyProps & { readonly hideUntilMeasured?: boolean }) {
   const { themeAppearance, themeVariables } = useAppearancePreferences();
   const tokens = useDuetTokens();
   const window = useWindowDimensions();
@@ -195,6 +205,17 @@ export function FablesSky(props: {
   const veil = themeColorWithAlpha(surface, veilOpacity);
   const left = origin === null ? 0 : window.width - geometry.width - origin.x;
   const top = origin === null ? 0 : window.height - geometry.height - origin.y;
+  const veilContent =
+    props.layer === "hero" && themeAppearance === "dark" && !boosted ? (
+      <View style={{ height: (props.topInset ?? 0) + FADE }}>
+        <View style={{ flex: 1, backgroundColor: veil }} />
+        <VeilFade color={surface} opacity={veilOpacity} height={FADE} direction="out" />
+      </View>
+    ) : props.layer === "sidebar" && themeAppearance === "light" && !boosted ? (
+      <DaySidebarVeil color={surface} />
+    ) : (
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: veil }]} />
+    );
   return (
     <View
       // A fold, unfold or rotation remounts the sky so it measures where it now sits.
@@ -203,7 +224,13 @@ export function FablesSky(props: {
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       pointerEvents="none"
-      style={[StyleSheet.absoluteFill, { overflow: "hidden", backgroundColor: ink }]}
+      style={[
+        StyleSheet.absoluteFill,
+        {
+          overflow: "hidden",
+          backgroundColor: origin === null && props.hideUntilMeasured ? "transparent" : ink,
+        },
+      ]}
       onLayout={() =>
         ref.current?.measureInWindow((x, y) =>
           setOrigin((old) => (old?.x === x && old.y === y ? old : { x, y })),
@@ -254,16 +281,7 @@ export function FablesSky(props: {
           </Svg>
         </>
       )}
-      {props.layer === "hero" && themeAppearance === "dark" && !boosted ? (
-        <View style={{ height: (props.topInset ?? 0) + FADE }}>
-          <View style={{ flex: 1, backgroundColor: veil }} />
-          <VeilFade color={surface} opacity={veilOpacity} height={FADE} direction="out" />
-        </View>
-      ) : props.layer === "sidebar" && themeAppearance === "light" && !boosted ? (
-        <DaySidebarVeil color={surface} />
-      ) : (
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: veil }]} />
-      )}
+      {origin === null && props.hideUntilMeasured ? null : veilContent}
     </View>
   );
 }

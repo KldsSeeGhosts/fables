@@ -5,7 +5,12 @@ import { afterEach, expect, it, vi } from "vite-plus/test";
 import { measuredSvgDimensions, nextSvgCanvasSize } from "../../components/ui/measuredSvgSize";
 import { getMobileThemeRuntimeVariables } from "../../lib/mobileThemeVariables";
 import { resolveDuetTokens } from "../captains/duetTokens";
-import { FablesHeroVeil, FablesSky, FablesUserBubbleGradientOverlay } from "./FablesSky";
+import {
+  FablesHeroVeil,
+  FablesSky,
+  FablesSkyCover,
+  FablesUserBubbleGradientOverlay,
+} from "./FablesSky";
 import { fablesUserBubbleGradient } from "./fablesSkyTheme";
 
 const { theme, absoluteFill } = vi.hoisted(() => ({
@@ -102,6 +107,14 @@ it("deepens the daylight veil when boosted", () => {
   theme.boosted = true;
   const html = markup(<FablesSky layer="thread" />);
   expect(html).toContain('"backgroundColor":"rgba(245, 242, 232, 0.97)"');
+});
+
+it("keeps a sky cover transparent until it measures its window origin", () => {
+  theme.appearance = "light";
+  const html = markup(<FablesSkyCover layer="thread" />);
+  expect(html).toContain('"backgroundColor":"transparent"');
+  expect(html).not.toContain('"backgroundColor":"rgba(245, 242, 232, 0.74)"');
+  expect(html).not.toContain("<img");
 });
 
 it("draws the approved user-bubble gradients without touching accessibility or input", () => {
