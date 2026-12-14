@@ -61,8 +61,8 @@ describe("formatCaptainBriefing", () => {
     const update = formatCaptainBriefing(input, { changed, full: false });
     expect(update).toContain("checkout moved");
     expect(update).toContain("Read-only:");
-    expect(update).toContain("No writes (even shell/setters)");
-    expect(update).toContain("delegate inspection/edit/tests first");
+    expect(update).toContain("Never write (including shell/setters)");
+    expect(update).toContain("delegate_task FIRST (inspect/edit/test)");
     expect(update).not.toContain("remaining authorized edits");
     expect(update).not.toContain("Brief: goal");
     changed.add("coordination");
@@ -114,15 +114,15 @@ describe("formatCaptainBriefing", () => {
 
   it("allows direct editing for noncoordinators and preserves coordinator rules", () => {
     expect(briefing(false)).toContain("Do your project work directly");
-    expect(briefing(false)).not.toContain("Never edit main or share editing checkouts");
+    expect(briefing(false)).not.toContain("Never edit main checkout");
     expect(briefing(false)).not.toContain("Inline edits are off");
     expect(briefing(false)).not.toContain("Brief: goal");
     const coordinated = briefing(true);
     expect(coordinated).not.toContain("Inline edits are off");
     expect(coordinated).toContain("Inline edit verification is unavailable");
-    expect(coordinated).toContain("No writes (even shell/setters)");
-    expect(coordinated).toContain('Each editing Solo requires isolation:"worktree"');
-    expect(coordinated).toContain("Never edit main or share editing checkouts");
+    expect(coordinated).toContain("Never write (including shell/setters)");
+    expect(coordinated).toContain('Editing Solos: separate isolation:"worktree"');
+    expect(coordinated).toContain("Never edit main checkout");
     expect(coordinated).toContain("Check locally.");
     expect(coordinated).toContain('isolation:"worktree"');
     expect(coordinated).toContain("captain_document_write");
@@ -239,9 +239,9 @@ describe("formatCaptainBriefing", () => {
       inlineWorkspace: { state: "unavailable", reason: "the Git root changed" },
     });
     expect(unverified).toContain("Read-only: the Git root changed.");
-    expect(unverified).toContain("No writes (even shell/setters)");
-    expect(unverified).toContain("delegate inspection/edit/tests first");
-    expect(unverified).toContain('Each editing Solo requires isolation:"worktree"');
+    expect(unverified).toContain("Never write (including shell/setters)");
+    expect(unverified).toContain("delegate_task FIRST (inspect/edit/test)");
+    expect(unverified).toContain('Editing Solos: separate isolation:"worktree"');
     expect(unverified).toContain("remaining authorized edits");
     expect(unverified).toContain("Respect approvals/ownership/scope/Plan mode");
     expect(unverified).not.toContain("Do a small, clear edit yourself");
@@ -260,8 +260,8 @@ describe("formatCaptainBriefing", () => {
       ...input,
       inlineWorkspace: { state: "prepare" },
     });
-    expect(prepare).toContain("Read-only (no shell/setter writes)");
-    expect(prepare).toContain("t3_worktree_handoff first");
+    expect(prepare).toContain("Read-only. Never write (including shell/setters)");
+    expect(prepare).toContain("t3_worktree_handoff FIRST");
     expect(prepare).toContain("runSetupScript:false");
     expect(prepare).toContain("Await next verified turn");
   });
@@ -275,11 +275,11 @@ describe("formatCaptainBriefing", () => {
         agents: "",
         notes: "",
       });
-    expect(rule("react")).toContain("Solo completion wakes you");
-    expect(rule("context")).toContain("arrive with next user message only");
-    expect(rule("context")).not.toContain("Solo completion wakes you");
+    expect(rule("react")).toContain("Solos wake you");
+    expect(rule("context")).toContain("Reports with next user message only");
+    expect(rule("context")).not.toContain("Solos wake you");
     expect(rule("ignore")).toContain("You are not told when a Solo finishes");
-    expect(rule("ignore")).not.toContain("Solo completion wakes you");
+    expect(rule("ignore")).not.toContain("Solos wake you");
   });
 
   it("gives Chorus the repeat-project rule and formats recent Solo hints", () => {
