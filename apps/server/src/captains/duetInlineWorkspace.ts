@@ -270,10 +270,7 @@ export const makeDuetInlineWorkspace = Effect.gen(function* () {
       return unavailable(
         "the old checkout does not match the project and branch. Check the thread's worktree binding before retrying",
       );
-    if (yield* occupiedByOther(thread, old.worktree))
-      return unavailable(
-        "another active thread uses the old checkout. Move it to its own workspace before retrying",
-      );
+    // Preparation only leaves this checkout. Exclusivity applies to the new edit destination.
     if (!(yield* isClean(old.worktree)))
       return unavailable(
         "the old checkout has pending changes. Save them in Git there and retry the direct request",

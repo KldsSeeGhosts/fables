@@ -320,7 +320,7 @@ const make = Effect.gen(function* () {
 
     // A legacy conversation can still name its obsolete branch or an older remote base.
     const recovering = inline?.legacyIdentity !== undefined;
-    let baseRef = recovering ? undefined : input.baseRef;
+    let baseRef = recovering ? (localStatus.refName ?? "HEAD") : input.baseRef;
     if (baseRef === undefined && !projectIsRepository) {
       // Each repository starts from its own default branch.
       baseRef = "HEAD";
@@ -359,7 +359,7 @@ const make = Effect.gen(function* () {
       inline === undefined
         ? undefined
         : yield* inline.workspace
-            .resolveBase(projectCwd, worktreeBaseRef)
+            .resolveBase(projectCwd, recovering ? "HEAD" : worktreeBaseRef)
             .pipe(asOperationFailed("Unable to resolve the dedicated Duet checkout baseline"));
     worktreeBaseRef = inlineBase ?? worktreeBaseRef;
 

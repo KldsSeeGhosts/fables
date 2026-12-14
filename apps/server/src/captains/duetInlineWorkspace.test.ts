@@ -168,6 +168,23 @@ it.live("verifies only the dedicated checkout and baseline of the active Duet th
     ).toEqual({ state: "prepare" });
     const legacy = { ...thread, worktreePath: legacyPath, branch: "legacy" };
     yield* setBinding(legacyPath);
+    yield* sql`
+      WITH RECURSIVE peers(n) AS (
+        SELECT 1 UNION ALL SELECT n + 1 FROM peers WHERE n < 43
+      )
+      INSERT INTO orchestration_v2_projection_threads (
+        thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+        created_at, updated_at, payload_json
+      )
+      SELECT 'shared-' || n, project_id, 'Other', default_provider, runtime_mode, interaction_mode,
+        created_at, updated_at, payload_json
+      FROM orchestration_v2_projection_threads CROSS JOIN peers WHERE thread_id = ${threadId}
+    `;
+    const movePeer = (worktreePath: string) => sql`
+      UPDATE orchestration_v2_projection_threads
+      SET payload_json = json_set(payload_json, '$.worktreePath', ${worktreePath})
+      WHERE thread_id = 'shared-1'
+    `;
     const prepare = () => workspace.verify(captain, legacy, project, message);
     const ready = yield* workspace.prepare(captain, legacy, project);
     if (ready.state !== "prepare") return yield* Effect.die(ready.reason);
@@ -207,24 +224,15 @@ it.live("verifies only the dedicated checkout and baseline of the active Duet th
     expect(yield* workspace.register(replacement)).toBe(false);
     expect(yield* fs.readFileString(draft)).toBe("pending");
     yield* fs.remove(draft);
-    yield* sql`
-      INSERT INTO orchestration_v2_projection_threads (
-        thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
-        created_at, updated_at, payload_json
-      )
-      SELECT 'shared', project_id, 'Other', default_provider, runtime_mode, interaction_mode,
-        created_at, updated_at, payload_json
-      FROM orchestration_v2_projection_threads WHERE thread_id = ${threadId}
-    `;
-    expect(yield* prepare()).toMatchObject({ state: "unavailable" });
-    expect(yield* workspace.register(replacement)).toBe(false);
-    yield* sql`DELETE FROM orchestration_v2_projection_threads WHERE thread_id = 'shared'`;
     yield* setBinding(null);
     expect(yield* workspace.register(replacement)).toBe(false);
     yield* setBinding(legacyPath);
     yield* fs.writeFileString(path.join(checkout, "draft.txt"), "new work");
     expect(yield* workspace.register(replacement)).toBe(false);
     yield* fs.remove(path.join(checkout, "draft.txt"));
+    yield* movePeer(checkout);
+    expect(yield* workspace.register(replacement)).toBe(false);
+    yield* movePeer(legacyPath);
     expect(yield* workspace.register(replacement)).toBe(true);
     yield* workspace.release(threadId, legacyPath);
     expect(yield* isReserved(checkout)).toBe(true);
@@ -255,6 +263,17 @@ it.live("verifies only the dedicated checkout and baseline of the active Duet th
         creationSource: "mobile",
       }),
     ).toEqual(verified);
+    expect(yield* isReserved(legacyPath)).toBe(false);
+    const [peers] = yield* sql`
+      SELECT count(*) AS remaining FROM orchestration_v2_projection_threads
+      WHERE thread_id LIKE 'shared-%' AND json_extract(payload_json, '$.worktreePath') = ${legacyPath}
+    `;
+    expect(peers?.remaining).toBe(43);
+    yield* movePeer(checkout);
+    expect(yield* workspace.verify(captain, thread, project, message)).toMatchObject({
+      state: "unavailable",
+    });
+    yield* movePeer(legacyPath);
     yield* run(checkout, "switch", "-c", "duet/checkout-v2");
     const verifiedOnNewBranch = { ...verified, branch: "duet/checkout-v2" };
     expect(yield* workspace.verify(captain, thread, project, message)).toEqual(verifiedOnNewBranch);
