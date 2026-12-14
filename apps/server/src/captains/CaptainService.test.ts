@@ -2218,6 +2218,8 @@ it.effect("surfaces reports from conversations before a reset on the current con
       yield* report("new", next.primaryThreadId, "2026-11-24T12:10:00.000Z");
       const updated = yield* readContext(primaryThread, native);
       assert.include(updated.text, "new result");
+      assert.notInclude(updated.text, "current result");
+      assert.notInclude(updated.text, "after-reset result");
       yield* updated.delivered;
       yield* updated.revoke;
       assert.include((yield* readContext(primaryThread, native)).text, "new result");
