@@ -13,6 +13,7 @@ import { userEvent } from "vite-plus/test/browser";
 import {
   compileResolvedKeybindingsConfig,
   DEFAULT_RESOLVED_KEYBINDINGS,
+  isMacPlatform,
 } from "@t3tools/shared/keybindings";
 import { isEditableFocused } from "~/lib/editableFocus";
 import { isElementOfAnyWindow, OwnerWindowContext } from "~/lib/ownerWindow";
@@ -43,6 +44,9 @@ const ctrl = (key: string, command: KeybindingCommand, shiftKey = false) => ({
   command,
   shortcut: { key, metaKey: false, ctrlKey: true, shiftKey, altKey: false, modKey: false },
 });
+
+// The find bar follows the platform's mod key; the bindings below stay on ctrl everywhere.
+const findStepMod = isMacPlatform(navigator.platform) ? "Meta" : "Control";
 
 // Stands in for the right panel's launcher, which needs the whole app around it. Like the
 // real one it takes focus, advertises its letters in `data-surface-launcher-keys`, and
@@ -581,8 +585,8 @@ it("steps find matches with Mod+G and Mod+Shift+G from the find input", async ()
   );
   await userEvent.click(screen.getByRole("searchbox", { name: "Find in thread" }));
 
-  await userEvent.keyboard("{Control>}g{/Control}");
-  await userEvent.keyboard("{Control>}{Shift>}G{/Shift}{/Control}");
+  await userEvent.keyboard(`{${findStepMod}>}g{/${findStepMod}}`);
+  await userEvent.keyboard(`{${findStepMod}>}{Shift>}G{/Shift}{/${findStepMod}}`);
 
   expect(steps).toEqual([1, -1]);
 });
@@ -635,7 +639,7 @@ it("lets the find input take Mod+Shift+G before the branch picker binding", asyn
     options,
   );
   await userEvent.click(screen.getByRole("searchbox", { name: "Find in thread" }));
-  await userEvent.keyboard("{Control>}{Shift>}G{/Shift}{/Control}");
+  await userEvent.keyboard(`{${findStepMod}>}{Shift>}G{/Shift}{/${findStepMod}}`);
   expect(steps).toEqual([-1]);
   expect(branchOpens).toEqual([]);
 
