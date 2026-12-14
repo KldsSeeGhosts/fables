@@ -103,7 +103,9 @@ describe("ExpandedImageDialog", () => {
       Promise.withResolvers<string | undefined>(),
     ];
     let pausedCount = 0;
+    const pausedIds: string[] = [];
     const paused = (event: { networkId?: string }) => {
+      if (event.networkId) pausedIds.push(event.networkId);
       pausedRequests[pausedCount++]?.resolve(event.networkId);
     };
     const cancellations = new Map<string, PromiseWithResolvers<void>>();
@@ -120,8 +122,11 @@ describe("ExpandedImageDialog", () => {
     await session.send("Network.enable");
     try {
       await session.send("Fetch.enable", { patterns: [{ urlPattern: "*/gallery-pending-*.png" }] });
-      const first = { src: "/gallery-pending-one.png", name: "one.png" };
-      const images = [first, { src: "/gallery-pending-two.png", name: "two.png" }];
+      const first = { src: "/gallery-pending-one.png", name: "one.png", thumbnailSrc: PIXEL };
+      const images = [
+        first,
+        { src: "/gallery-pending-two.png", name: "two.png", thumbnailSrc: PIXEL },
+      ];
       // A discarded render must not keep the first slide's request alive.
       const Pending = lazy(() => Promise.withResolvers<never>().promise);
       await using screen = await render(
@@ -148,6 +153,10 @@ describe("ExpandedImageDialog", () => {
     } finally {
       session.off("Fetch.requestPaused", paused);
       session.off("Network.loadingFailed", failed);
+      // A failed assertion can leave a slide's request paused; release it so later tests can load.
+      for (const requestId of pausedIds) {
+        await session.send("Fetch.continueRequest", { requestId }).catch(() => {});
+      }
       await session.send("Fetch.disable");
       await session.send("Network.disable");
     }

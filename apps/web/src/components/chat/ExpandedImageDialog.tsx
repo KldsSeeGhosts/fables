@@ -183,13 +183,14 @@ function MediaBarButton({
 
 function MediaThumbnail({ item }: { item: ExpandedImageItem }) {
   const [failed, setFailed] = useState(false);
-  if (item.type === "video" || item.src === null || failed) {
+  const src = item.thumbnailSrc ?? item.src;
+  if (item.type === "video" || src === null || failed) {
     const Icon = item.type === "video" ? VideoIcon : ImageIcon;
     return <Icon aria-hidden="true" className="size-3.5 text-dim-foreground" />;
   }
   return (
     <img
-      src={item.src}
+      src={src}
       alt=""
       aria-hidden="true"
       draggable={false}

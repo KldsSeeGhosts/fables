@@ -10,7 +10,7 @@ import { MessageId, type TurnItemId } from "@t3tools/contracts";
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
 import { agentWorkingDirectories } from "@t3tools/client-runtime/workspace-basename-lookup";
 import { T, useGT, useMessages } from "gt-react";
-import { use, useState } from "react";
+import { memo, use, useState } from "react";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
 import { GitForkIcon, ReplyIcon } from "lucide-react";
@@ -520,15 +520,21 @@ export function HtmlRenderTimelineRow({
   );
 }
 
-function CustomHtmlRenderRow({
-  row,
-  render,
-}: {
-  row: Extract<TimelineRow, { kind: "html-render" }>;
-  render: NonNullable<import("./timelineRowContext").TimelineRowSharedState["renderHtmlRender"]>;
-}) {
-  return render(row);
-}
+const CustomHtmlRenderRow = memo(
+  function CustomHtmlRenderRow({
+    row,
+    render,
+  }: {
+    row: Extract<TimelineRow, { kind: "html-render" }>;
+    render: NonNullable<import("./timelineRowContext").TimelineRowSharedState["renderHtmlRender"]>;
+  }) {
+    return render(row);
+  },
+  (previous, next) =>
+    previous.render === next.render &&
+    previous.row.id === next.row.id &&
+    previous.row.htmlRender === next.row.htmlRender,
+);
 
 export function McpAppTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "mcp-app" }> }) {
   const ctx = use(TimelineRowCtx);

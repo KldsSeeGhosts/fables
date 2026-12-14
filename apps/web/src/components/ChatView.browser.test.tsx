@@ -835,6 +835,13 @@ it("a first New worktree send reaches launch while Git status is pending", async
   expect(launch.calls[0]?.workspaceStrategy).toEqual({ type: "worktree" });
   const projectCheck = page.getByText("Checking project and base branch", { exact: true }).first();
   await expect.element(projectCheck).toBeVisible();
+  const setup = page.getByRole("region", { name: "Worktree setup" });
+  await expect.element(setup).toBeVisible();
+  const projectRow = setup.element().querySelector('[data-worktree-setup-stage="check-project"]');
+  expect(projectRow).not.toBeNull();
+  expect(projectRow?.getAttribute("data-worktree-setup-status")).toBe("running");
+  expect(setup.element().querySelector('[data-worktree-setup-stage="checkout"]')).toBeNull();
+  expect(setup.element().querySelector('[data-worktree-setup-stage="agent"]')).toBeNull();
   launch.release();
   await expect.element(projectCheck).not.toBeInTheDocument();
   await expect.element(editor).toHaveTextContent("Start without waiting for status");
@@ -1930,6 +1937,22 @@ it.each([
     };
     const tap = async (button: ReturnType<typeof page.getByRole>) => {
       await expect.element(button).toBeVisible();
+      let previous: string | null = null;
+      await vi.waitFor(
+        () => {
+          const bounds = button.element().getBoundingClientRect();
+          const box = `${bounds.left}:${bounds.top}:${bounds.width}:${bounds.height}`;
+          // The phone composer expands into place; a touch must land on a settled target.
+          if (previous === null) {
+            previous = box;
+            throw new Error("sample the next frame");
+          }
+          const stable = box === previous;
+          previous = box;
+          expect(stable).toBe(true);
+        },
+        { timeout: 5_000, interval: 50 },
+      );
       const point = await vi.waitFor(() => {
         const element = button.element();
         const bounds = element.getBoundingClientRect();
@@ -1955,7 +1978,7 @@ it.each([
       createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
     );
     await router.load();
-    await using _app = await render(<AppRoot router={router} />, {
+    await using screen = await render(<AppRoot router={router} />, {
       // AppRoot brings its own router.
       container: appContainer(),
       router: false,
@@ -1967,9 +1990,13 @@ it.each([
       await expect.element(expandComposer).toHaveTextContent("Check the touch composer tests");
       await tap(expandComposer);
     }
-    await expect
-      .element(page.getByText("Check the touch composer tests", { exact: true }).first())
-      .toBeVisible();
+    await vi.waitFor(() => {
+      const composerBody = screen.container.querySelector<HTMLElement>(
+        '[data-chat-composer-body="true"]',
+      );
+      expect(composerBody?.textContent).toContain("Check the touch composer tests");
+      expect(composerBody?.getClientRects().length).toBeGreaterThan(0);
+    });
     await tap(page.getByRole("button", { name: "Use suggested prompt" }));
     await expect
       .element(page.getByTestId("composer-editor"))

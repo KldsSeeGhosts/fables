@@ -862,6 +862,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       rows: contentInsetEndAdjustment < insetShrink.inset ? rows : insetShrink.rows,
     });
   }
+  const insetShrank = contentInsetEndAdjustment < insetShrink.inset;
   const insetSettling = insetShrink.rows === rows;
 
   const revealFoldRows = (opening: boolean) =>
@@ -1707,6 +1708,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       : isWorking &&
           !syncing &&
           !prefersReducedMotion &&
+          !insetShrank &&
           settlingListIdentity === null &&
           !insetSettling
         ? TIMELINE_MAINTAIN_SCROLL_AT_END_SMOOTH
@@ -2029,6 +2031,18 @@ const ConversationTimeline = memo(function ConversationTimeline({
     if (!list?.getState().isWithinMaintainScrollAtEndThreshold) return;
     scrollNode.scrollTop = scrollNode.scrollHeight - scrollNode.clientHeight;
   });
+
+  // The browser clamps the old scroll position while the shrinking inset lays out; pin before
+  // that clamp's scroll event reaches the follow observer so the end never looks short.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the scroll node pinned to the end while a shrinking inset lays out
+  useLayoutEffect(() => {
+    if (!insetShrank || !maintainScrollAtEnd) return;
+    const list = listRef.current;
+    const scrollNode = list?.getScrollableNode();
+    if (!list || !scrollNode) return;
+    if (!list.getState().isWithinMaintainScrollAtEndThreshold) return;
+    scrollNode.scrollTop = scrollNode.scrollHeight - scrollNode.clientHeight;
+  }, [insetShrank, maintainScrollAtEnd, listRef]);
 
   const lastUserRowId = timelineEntries.findLast(
     (row) => row.kind === "message" && row.message.role === "user",
