@@ -24,6 +24,7 @@ import {
   isOrchestrationV2TurnItemVisible,
   withPreviousProviderTurnUsage,
 } from "@t3tools/shared/orchestrationV2Timeline";
+import { sameData } from "./sameData.ts";
 
 export type ApplyOrchestrationV2ProjectionEventOptions = {
   readonly partialTimeline?: boolean;
@@ -117,15 +118,19 @@ function shouldShowLocalTurnItem(
   });
 }
 
-function activeVisibleTurnItems(
-  projection: OrchestrationV2ThreadProjection,
-): OrchestrationV2ThreadProjection["visibleTurnItems"] {
-  const rows = projection.visibleTurnItems;
-  const isVisible = createOrchestrationV2TurnItemVisibility({
+function turnItemVisibility(projection: OrchestrationV2ThreadProjection) {
+  return createOrchestrationV2TurnItemVisibility({
     runs: projection.runs,
     attempts: projection.attempts,
     items: projection.turnItems,
   });
+}
+
+function activeVisibleTurnItems(
+  projection: OrchestrationV2ThreadProjection,
+  isVisible = turnItemVisibility(projection),
+): OrchestrationV2ThreadProjection["visibleTurnItems"] {
+  const rows = projection.visibleTurnItems;
   let next: Array<(typeof rows)[number]> | null = null;
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index]!;
@@ -276,16 +281,20 @@ function upsertVisibleTurnItem(
 }
 
 function visibleQueuedInputs(rows: OrchestrationV2ThreadProjection["visibleTurnItems"]) {
-  const inputs = new Set<OrchestrationV2TurnItem>();
+  const inputs = new Map<
+    OrchestrationV2TurnItem["id"],
+    OrchestrationV2ThreadProjection["visibleTurnItems"][number]
+  >();
   for (const row of rows) {
+    const sourceItemId = row.sourceItemId;
     if (
       row.visibility === "local" &&
       row.item.type === "user_message" &&
       row.item.inputIntent === "queued_turn" &&
       row.sourceThreadId === row.item.threadId &&
-      row.sourceItemId === row.item.id
+      sourceItemId === row.item.id
     ) {
-      inputs.add(row.item);
+      inputs.set(sourceItemId, row);
     }
   }
   return inputs;
@@ -298,9 +307,11 @@ function visibleQueuedInputs(rows: OrchestrationV2ThreadProjection["visibleTurnI
 function restoreQueuedUserItems(
   projection: OrchestrationV2ThreadProjection,
   runId?: OrchestrationV2Run["id"],
+  visible?: (item: OrchestrationV2TurnItem) => boolean,
 ): OrchestrationV2ThreadProjection["visibleTurnItems"] {
   let visibleTurnItems = projection.visibleTurnItems;
-  let visibleQueued: Set<OrchestrationV2TurnItem> | undefined;
+  let visibleQueued: ReturnType<typeof visibleQueuedInputs> | undefined;
+  let isVisible = visible;
   for (const item of projection.turnItems) {
     if (
       (runId !== undefined && item.runId !== runId) ||
@@ -309,12 +320,17 @@ function restoreQueuedUserItems(
     )
       continue;
     // A cache restore checks every run. Avoid searching all runs and rows again for each
-    // already-visible input. A different object with the same id still needs replacing.
+    // already-visible input. Decoded full caches and socket snapshots carry equal items as
+    // separate objects, so compare values; changed content with the same id still replaces.
     if (runId === undefined) {
       visibleQueued ??= visibleQueuedInputs(visibleTurnItems);
-      if (visibleQueued.has(item)) continue;
+      const existing = visibleQueued.get(item.id);
+      if (existing !== undefined && (existing.item === item || sameData(existing.item, item))) {
+        continue;
+      }
     }
-    if (!shouldShowLocalTurnItem(projection, item)) continue;
+    isVisible ??= turnItemVisibility(projection);
+    if (!isVisible(item)) continue;
     visibleTurnItems = upsertVisibleTurnItem(
       { ...projection, visibleTurnItems },
       item,
@@ -330,10 +346,15 @@ function restoreQueuedUserItems(
 export function restoreCachedProjectionVisibility(
   projection: OrchestrationV2ThreadProjection,
 ): OrchestrationV2ThreadProjection {
-  const visibleTurnItems = restoreQueuedUserItems({
-    ...projection,
-    visibleTurnItems: activeVisibleTurnItems(projection),
-  });
+  const isVisible = turnItemVisibility(projection);
+  const visibleTurnItems = restoreQueuedUserItems(
+    {
+      ...projection,
+      visibleTurnItems: activeVisibleTurnItems(projection, isVisible),
+    },
+    undefined,
+    isVisible,
+  );
   return visibleTurnItems === projection.visibleTurnItems
     ? projection
     : { ...projection, visibleTurnItems };

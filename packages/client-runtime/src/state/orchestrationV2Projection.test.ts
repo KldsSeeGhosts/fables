@@ -470,12 +470,21 @@ describe("applyOrchestrationV2ProjectionEvent", () => {
         },
       };
     });
-    const items = rows.map((row) => row.item);
-    items[0] = { ...items[0]!, text: "Edited" };
-    const restored = restoreCachedProjectionVisibility({
+    // Decoded full caches and socket snapshots carry equal items as separate objects.
+    const items = rows.map((row) => ({ ...row.item }));
+    const equalProjection = {
       ...v2Projection,
       turnItems: items,
       visibleTurnItems: rows,
+    };
+    expect(restoreCachedProjectionVisibility(equalProjection)).toBe(equalProjection);
+    expect(reads).toBeLessThanOrEqual(rows.length);
+
+    reads = 0;
+    items[0] = { ...items[0]!, text: "Edited" };
+    const restored = restoreCachedProjectionVisibility({
+      ...equalProjection,
+      turnItems: items,
     });
     expect(reads).toBeLessThanOrEqual(rows.length * 3);
     expect(restored.visibleTurnItems[0]?.item).toBe(items[0]);
