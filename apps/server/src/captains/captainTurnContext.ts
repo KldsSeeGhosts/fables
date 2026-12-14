@@ -523,7 +523,7 @@ const captainBriefingSections = (
     name: "reports",
     text: formatCaptainReports(reports, threadId),
     priority: 30,
-    omission: `Recent reports omitted. Task IDs: ${reports.map(({ id }) => id).join(", ")}. Use captain_assignment_list [thread ${threadId}].`,
+    omission: `Recent reports omitted. ${reports.map((report) => reportReference(report, threadId)).join(" ")}`,
   });
   const openLoops = boundedSection({
     name: "openLoops",
@@ -609,6 +609,9 @@ const captainBriefingSections = (
           return [
             requiredSection(section.name, duetEditingRule(input.inlineWorkspace), section.priority),
           ];
+        }
+        if (section.name === "reports" && reports.length > 0 && !turn.full) {
+          return [section];
         }
         if (section.name === "NOTES.md" && !turn.full && turn.previousNotes !== undefined) {
           const edit = notesEdit(turn.previousNotes, section.text);
@@ -718,29 +721,28 @@ const firstParagraph = (result: string) => {
   return prefix(paragraph.replace(/\s+/g, " ").trim(), 280);
 };
 
-// task_status only finds tasks of the calling conversation, so earlier ones point at their thread.
-const reportReference = (
-  report: {
-    readonly id: string;
-    readonly threadId?: string;
-    readonly childThreadId?: string | null;
-  },
-  currentThreadId: string | undefined,
-) =>
-  report.threadId === undefined || report.threadId === currentThreadId
-    ? `[full report: task_status(taskId: "${report.id}")]`
-    : report.childThreadId
-      ? `[${report.id}, earlier conversation: t3_thread_read(threadId: "${report.childThreadId}")]`
-      : `[${report.id}]`;
+interface CaptainReport {
+  readonly id: string;
+  readonly title: string | null;
+  readonly result: string;
+  readonly threadId?: string;
+  readonly childThreadId?: string | null;
+  readonly environmentId?: string | null;
+  readonly status?: string;
+}
+
+// task_status only finds tasks of the calling conversation.
+const reportReference = (report: CaptainReport, currentThreadId: string | undefined) => {
+  if (report.threadId === undefined || report.threadId === currentThreadId) {
+    return `[task_status(taskId: "${report.id}")]`;
+  }
+  if (!report.childThreadId) return `[${report.id}]`;
+  const environment = report.environmentId ? `, environmentId: "${report.environmentId}"` : "";
+  return `[${report.id}, earlier conversation: t3_thread_read(threadId: "${report.childThreadId}"${environment})]`;
+};
 
 export const formatCaptainReports = (
-  reports: ReadonlyArray<{
-    readonly id: string;
-    readonly title: string | null;
-    readonly result: string;
-    readonly threadId?: string;
-    readonly childThreadId?: string | null;
-  }>,
+  reports: ReadonlyArray<CaptainReport>,
   currentThreadId?: string,
 ) =>
   reports.length === 0
@@ -748,10 +750,10 @@ export const formatCaptainReports = (
     : `Recent delegated task reports:\n${reports
         .slice(0, 6)
         .map((report) => {
-          const summary = firstParagraph(report.result);
           const title = report.title ? prefix(report.title, 140) + " " : "";
-          const label = title + reportReference(report, currentThreadId);
-          return summary === "" ? `- ${label}` : `- ${label}: ${summary}`;
+          const status = report.status && report.status !== "completed" ? report.status + " " : "";
+          const summary = report.result.replace(/\s+/g, " ").trim();
+          return `- ${status}${title}${reportReference(report, currentThreadId)}: ${summary}`;
         })
         .join("\n")}`;
 
@@ -1216,16 +1218,15 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
     const onlySinceLastTurn = captain.reportPolicy === "react";
     const reports =
       reportThreadIds.length > 0 && Option.isSome(sql)
-        ? yield* sql.value<{
-            readonly id: string;
-            readonly title: string | null;
-            readonly result: string;
-            readonly threadId: string;
-            readonly childThreadId: string | null;
-          }>`
-          SELECT subagent_id AS id, json_extract(payload_json, '$.title') AS title,
-            substr(json_extract(payload_json, '$.result'), 1, 281) AS result,
-            thread_id AS threadId, child_thread_id AS childThreadId
+        ? yield* sql.value<CaptainReport>`
+          SELECT subagent_id AS id, json_extract(payload_json, '$.title') AS title, status,
+            CASE WHEN length(json_extract(payload_json, '$.result')) > 560
+              THEN substr(json_extract(payload_json, '$.result'), 1, 280) || ' […] ' ||
+                substr(json_extract(payload_json, '$.result'), -280)
+              ELSE json_extract(payload_json, '$.result') END AS result,
+            thread_id AS threadId,
+            coalesce(child_thread_id, json_extract(payload_json, '$.remoteChild.threadId')) AS childThreadId,
+            json_extract(payload_json, '$.remoteChild.environmentId') AS environmentId
           FROM orchestration_v2_projection_subagents
           WHERE ${sql.value.in("thread_id", reportThreadIds)}
             AND origin = 'app_owned'
@@ -1325,6 +1326,9 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
           };
     const trackReports =
       captain.reportPolicy === "context" && Boolean(deliveryWithCompaction?.nativeThreadId);
+    const reportHashes = trackReports
+      ? reports.map((report) => briefingHash(formatCaptainReports([report], threadId)))
+      : [];
     const canonical =
       deliveryWithCompaction !== undefined && captain.kind === "duet"
         ? captainBriefingSections(briefingInput, { reports: trackReports ? reports : [] }).filter(
@@ -1343,6 +1347,7 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
                   captain.coordinatorOnly ? captain.reportPolicy : "direct",
                 ),
             canonical?.find(({ name }) => name === "NOTES.md")?.text,
+            trackReports ? new Set(reportHashes) : undefined,
           );
     const unchanged = plan?.full === false && plan.changed.size === 0;
     const compactionOpenLoops =
@@ -1365,9 +1370,14 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
             },
             captain.kind,
           );
+    const previousReports = plan?.previousReports;
+    const newReports =
+      previousReports === undefined
+        ? reports
+        : reports.filter((_, index) => !previousReports.has(reportHashes[index]!));
     const turn = {
       openLoops: compactionOpenLoops,
-      reports: trackReports && plan?.full === false && !plan.changed.has("reports") ? [] : reports,
+      reports: newReports.length === 0 && plan?.changed.has("reports") ? reports : newReports,
       routedByChorus,
       chorusRouteUpdates: formatChorusRouteUpdates(chorusRouteUpdates, offeredAt),
       pressure,

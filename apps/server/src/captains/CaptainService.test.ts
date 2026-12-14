@@ -2180,12 +2180,17 @@ it.effect("surfaces reports from conversations before a reset on the current con
         ) VALUES (${next.primaryThreadId}, ${scratch}, 'Maria', 'codex', 'approval-required',
           'default', '2026-11-24T10:00:00.000Z', '2026-11-24T10:00:00.000Z', '{}')
       `;
-      const report = (id: string, threadId: ThreadId, completedAt: string) => sql`
+      const report = (
+        id: string,
+        threadId: ThreadId,
+        completedAt: string,
+        result = `${id} result`,
+      ) => sql`
         INSERT INTO orchestration_v2_projection_subagents (
           subagent_id, thread_id, parent_node_id, provider, origin, status,
           completed_at, updated_at, payload_json
         ) VALUES (${id}, ${threadId}, 'node', 'codex', 'app_owned', 'completed',
-          ${completedAt}, ${completedAt}, ${JSON.stringify({ title: id, result: `${id} result` })})
+          ${completedAt}, ${completedAt}, ${JSON.stringify({ title: id, result })})
       `;
       yield* report("before-reset", captain.primaryThreadId, "2026-11-24T09:00:00.000Z");
       yield* report("after-reset", captain.primaryThreadId, "2026-11-24T11:00:00.000Z");
@@ -2215,9 +2220,16 @@ it.effect("surfaces reports from conversations before a reset on the current con
       assert.include(initial.text, "current result");
       yield* initial.delivered;
       assert.equal((yield* readContext(primaryThread, native)).text, "");
-      yield* report("new", next.primaryThreadId, "2026-11-24T12:10:00.000Z");
+      yield* report(
+        "new",
+        next.primaryThreadId,
+        "2026-11-24T12:10:00.000Z",
+        "new result" + "x".repeat(4000) + "\n\nCannot ship. Revert 123abcd?",
+      );
       const updated = yield* readContext(primaryThread, native);
       assert.include(updated.text, "new result");
+      assert.include(updated.text, "Cannot ship. Revert 123abcd?");
+      assert.notInclude(updated.text, "x".repeat(560));
       assert.notInclude(updated.text, "current result");
       assert.notInclude(updated.text, "after-reset result");
       yield* updated.delivered;
