@@ -69,7 +69,7 @@ const duetEditingRule = (inline: DuetInlineState | undefined) => {
         inline?.state === "unavailable"
           ? inline.reason
           : "Inline edit verification is unavailable even in worktrees";
-      return `Read-only: ${reason}. Never write, even via shell or setters. Explain on edit requests. For any authorized edit, even trivial, immediately call delegate_task with isolation:"worktree". Leave all file inspection, edits and tests for that change to the Solo.`;
+      return `Read-only: ${reason}. Never write, even via shell or setters. This limits your checkout only. For any authorized edit, even trivial, immediately call delegate_task with isolation:"worktree". Have the Solo inspect, edit and test. Explain the restriction on edit requests.`;
     }
   }
 };
