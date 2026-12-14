@@ -58,7 +58,8 @@ const crewWaitRule: Record<Captain["reportPolicy"], string> = {
     "While Solos work, end your turn. You are not told when a Solo finishes; check a task with `task_status` only when the user asks about it. Do not poll.",
 };
 
-const delegateEdits = 'Delegate authorized edits via delegate_task with isolation:"worktree".';
+const delegateEdits =
+  'For authorized edits call delegate_task with isolation:"worktree" before any local commands. Only the Solo may edit.';
 
 const duetEditingRule = (inline: DuetInlineState | undefined) => {
   switch (inline?.state) {
@@ -67,7 +68,7 @@ const duetEditingRule = (inline: DuetInlineState | undefined) => {
     case "prepare":
       return "Read-only this turn, including shell and setters. For authorized small edits first call t3_worktree_handoff with new branch, continuationPrompt and runSetupScript: false. Wait for the next turn's verified workspace before editing. Explain failures.";
     case "unavailable":
-      return `Read-only: ${inline.reason}. Never write, even via shell or setters. ${delegateEdits} Explain on edit requests.`;
+      return `Read-only: ${inline.reason}. Never write, even via shell or setters. Explain on edit requests. ${delegateEdits}`;
     default:
       return `Inline edit verification is unavailable. No project writes this turn, even via shell, setters or worktrees. ${delegateEdits}`;
   }
