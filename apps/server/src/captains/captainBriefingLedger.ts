@@ -28,6 +28,7 @@ type SectionHashes = ReadonlyMap<string, string>;
 
 interface SentBriefing {
   readonly hashes: SectionHashes;
+  readonly notes: string | undefined;
   readonly incomplete: boolean;
   readonly turnsSince: number;
   readonly usedTokens: number | null;
@@ -53,7 +54,7 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
       sent.delete(key);
     },
     /** Strings are indivisible Chorus and crew briefings. Duet sends named sections. */
-    plan(delivery: CaptainBriefingDelivery, briefing: string | SectionHashes) {
+    plan(delivery: CaptainBriefingDelivery, briefing: string | SectionHashes, notes?: string) {
       const key = captainBriefingLedgerKey(delivery);
       const indivisible = typeof briefing === "string";
       const hashes = indivisible ? new Map([["briefing", briefing]]) : briefing;
@@ -93,6 +94,7 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
         sent.set(key, {
           // A partial prompt may contain either version. Retry even if the edit is reverted.
           hashes: complete ? hashes : new Map([...(previous?.hashes ?? []), ...hashes]),
+          notes: complete ? notes : undefined,
           incomplete: !complete,
           turnsSince: full ? 0 : previous!.turnsSince + 1,
           usedTokens: complete
@@ -105,7 +107,8 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
           sent.delete(sent.keys().next().value!);
         }
       };
-      return { key, full, changed, compacted, commit };
+      const previousNotes = full || !delivery.nativeThreadId ? undefined : previous.notes;
+      return { key, full, changed, compacted, commit, previousNotes };
     },
   };
 }

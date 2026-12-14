@@ -1461,6 +1461,80 @@ it.effect(
     }),
 );
 
+it.effect("reconstructs visible NOTES edits only against a delivered native briefing", () =>
+  Effect.gen(function* () {
+    const { layer } = fixture();
+    yield* Effect.gen(function* () {
+      const service = yield* CaptainService.CaptainService;
+      const captain = yield* service.create(input);
+      const thread = {
+        id: captain.primaryThreadId,
+        lineage: { parentThreadId: null, relationshipToParent: null },
+      };
+      const delivery = { providerThreadId: "provider", nativeThreadId: "native", usedTokens: 1000 };
+      const read = yield* makeReadCaptainTurnContext;
+      const lines = Array.from(
+        { length: 36 },
+        (_, index) =>
+          `- Task ${index}: verify migration on the staging database before release. See issue #${100 + index}.`,
+      );
+      let revision = 0;
+      const write = () =>
+        service.updateDocument({
+          captainId: captain.id,
+          name: "NOTES.md",
+          content: lines.join("\n"),
+          expectedRevision: revision++,
+        });
+      yield* write();
+      const first = yield* read(thread, delivery);
+      assert.include(first.text, lines.join("\n"));
+      yield* first.delivered;
+      const unchanged = yield* read(thread, delivery);
+      assert.equal(unchanged.text, "");
+      yield* unchanged.delivered;
+      const reconstructed = [...lines];
+      for (const change of [
+        () => lines.splice(15, 1, '- Task 15: approved "β" for staging.'),
+        () => lines.splice(2, 0, "", lines[1]!),
+        () => lines.splice(1, 2),
+        () => lines.push("- Ready to ship."),
+        () => lines.splice(7, 2, lines[8]!, lines[7]!),
+      ]) {
+        change();
+        yield* write();
+        const update = yield* read(thread, delivery);
+        const match = /previous visible body \((\d+) lines,.*insert there: (.*)/.exec(update.text);
+        assert.isNotNull(match);
+        assert.equal(Number(match![1]), reconstructed.length);
+        const edits: Array<{ line: number; remove: number; insert: string[] }> = JSON.parse(
+          match![2]!,
+        );
+        for (const { line, remove, insert } of edits)
+          reconstructed.splice(line - 1, remove, ...insert);
+        assert.deepStrictEqual(reconstructed, lines);
+        assert.isBelow(Buffer.byteLength(update.text), 500);
+        yield* update.delivered;
+      }
+      lines[5] = "- Revised after review";
+      yield* write();
+      const partial = yield* read(thread, { ...delivery, maxBytes: 160 });
+      assert.notInclude(partial.text, "NOTES.md edit");
+      assert.isFalse(partial.diagnostics?.complete);
+      yield* partial.delivered;
+      const retry = yield* read(thread, delivery);
+      assert.include(retry.text, lines.join("\n"));
+      yield* retry.delivered;
+      lines[5] = "- Reverted";
+      yield* write();
+      const dropped = yield* read(thread, delivery);
+      yield* dropped.delivered;
+      yield* dropped.revoke;
+      assert.include((yield* read(thread, delivery)).text, lines.join("\n"));
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
 it.effect(
   "refreshes briefing and open loops from persisted compaction even when usage regrows or is missing",
   () =>
