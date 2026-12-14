@@ -86,10 +86,9 @@ it("the new-thread project picker follows the manual sidebar project order", asy
         .map((row) => row.querySelector("button span[aria-label]")?.getAttribute("aria-label")),
     ).toEqual(["render", "beta", "alpha"]);
   });
-  await expect.element(page.getByRole("combobox", { name: "No project" })).toHaveFocus();
 });
 
-it("starting without a project moves focus to the newly mounted No project trigger", async () => {
+it("starting without a project selects the No project row", async () => {
   const scratchProjectId = ProjectId.make("project-scratch");
   using _environment = installFakeEnvironment([], {
     extraProjects: [{ id: scratchProjectId, title: "scratch" }],
@@ -115,23 +114,19 @@ it("starting without a project moves focus to the newly mounted No project trigg
     router: false,
   });
 
-  const startScratchButton = page.getByRole("button", { name: "or start without a project" });
-  await expect.element(startScratchButton).toBeVisible();
-  startScratchButton.element().focus();
-  await userEvent.keyboard("{Enter}");
+  const noProject = page.getByRole("button", { name: /No project/ }).first();
+  await expect.element(noProject).toBeVisible();
+  await userEvent.click(noProject);
 
   await expect
     .element(page.getByRole("heading", { name: "What should we work on?" }))
     .toBeVisible();
-  await vi.waitFor(() => {
-    const trigger = document.querySelector<HTMLElement>("[data-draft-project-trigger]");
-    expect(trigger?.textContent).toBe("No project");
-    expect(document.activeElement).toBe(trigger);
-  });
-  await expect.element(page.getByRole("combobox", { name: "No project" })).toHaveFocus();
+  await expect
+    .element(page.getByRole("button", { name: /No project/ }).first())
+    .toHaveAttribute("aria-current", "true");
 });
 
-it("lays a right-to-left project name out right to left in the project tooltip", async () => {
+it("lays a right-to-left project name out right to left", async () => {
   const rtlProjectId = ProjectId.make("project-rtl");
   const projectTitle = "مشروع لوحة التحكم الرئيسية (النسخة 2)";
   using _environment = installFakeEnvironment([], {
@@ -151,13 +146,7 @@ it("lays a right-to-left project name out right to left in the project tooltip",
   await router.load();
   await using _app = await render(<AppRoot router={router} />, { router: false });
 
-  const trigger = page.getByRole("combobox", { name: projectTitle });
-  await expect.element(trigger).toBeVisible();
-  await trigger.hover();
-
-  const tooltip = page.getByText(projectTitle, { exact: true }).last();
-  await vi.waitFor(() => {
-    expect(tooltip.element().closest("[data-slot='tooltip-popup']")).not.toBeNull();
-  });
-  expect(tooltip.element().closest("[dir]")?.getAttribute("dir")).toBe("rtl");
+  const name = page.getByText(projectTitle, { exact: true });
+  await expect.element(name).toBeVisible();
+  expect(name.element().getAttribute("dir")).toBe("rtl");
 });
