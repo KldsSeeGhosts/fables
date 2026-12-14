@@ -24,17 +24,11 @@ export const captainBriefingLedgerKey = (
   delivery: Pick<CaptainBriefingDelivery, "providerThreadId" | "nativeThreadId">,
 ) => `${delivery.providerThreadId}\0${delivery.nativeThreadId ?? ""}`;
 
-// FNV-1a; only compares one briefing with the last one sent, so collisions just skip one refresh.
-const fingerprint = (text: string) => {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < text.length; index += 1) {
-    hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);
-  }
-  return `${text.length}:${hash >>> 0}`;
-};
+type SectionHashes = ReadonlyMap<string, string>;
 
 interface SentBriefing {
-  readonly hash: string;
+  readonly hashes: SectionHashes;
+  readonly incomplete: boolean;
   readonly turnsSince: number;
   readonly usedTokens: number | null;
   readonly deliveredAt: string;
@@ -58,10 +52,11 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
     forget(key: string) {
       sent.delete(key);
     },
-    /** Whether this turn must carry the full briefing, and how to record that the turn took it. */
-    plan(delivery: CaptainBriefingDelivery, briefing: string) {
+    /** Strings are indivisible Chorus and crew briefings. Duet sends named sections. */
+    plan(delivery: CaptainBriefingDelivery, briefing: string | SectionHashes) {
       const key = captainBriefingLedgerKey(delivery);
-      const hash = fingerprint(briefing);
+      const indivisible = typeof briefing === "string";
+      const hashes = indivisible ? new Map([["briefing", briefing]]) : briefing;
       const previous = sent.get(key);
       const compactedByUsage =
         previous?.usedTokens != null &&
@@ -77,26 +72,40 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
         compactedAt !== undefined && (deliveredAt === undefined || compactedAt > deliveredAt);
       const compacted = compactedByUsage || compactedByTurnItem;
       const modelChanged = previous !== undefined && previous.model !== delivery.model;
+      const changed = new Set<string>();
+      for (const [name, hash] of hashes) {
+        if (previous?.hashes.get(name) !== hash) changed.add(name);
+      }
+      for (const name of previous?.hashes.keys() ?? []) {
+        if (!hashes.has(name)) changed.add(name);
+      }
+      // Without a native session we cannot look up persisted compactions.
+      const periodic = indivisible || delivery.nativeThreadId == null;
       const full =
         previous === undefined ||
-        previous.hash !== hash ||
+        previous.incomplete ||
         compacted ||
         modelChanged ||
-        previous.turnsSince + 1 >= refreshTurns;
-      const commit = (offeredAt: string, fullBriefingDelivered = true) => {
+        (indivisible && changed.size > 0) ||
+        (periodic && previous.turnsSince + 1 >= refreshTurns);
+      const commit = (offeredAt: string, complete = true) => {
         sent.delete(key);
         sent.set(key, {
-          hash: fullBriefingDelivered ? hash : "",
+          // A partial prompt may contain either version. Retry even if the edit is reverted.
+          hashes: complete ? hashes : new Map([...(previous?.hashes ?? []), ...hashes]),
+          incomplete: !complete,
           turnsSince: full ? 0 : previous!.turnsSince + 1,
-          usedTokens: delivery.usedTokens,
-          deliveredAt: full ? offeredAt : previous!.deliveredAt,
+          usedTokens: complete
+            ? (delivery.usedTokens ?? previous?.usedTokens ?? null)
+            : (previous?.usedTokens ?? null),
+          deliveredAt: full && complete ? offeredAt : (previous?.deliveredAt ?? offeredAt),
           ...(delivery.model === undefined ? {} : { model: delivery.model }),
         });
         if (sent.size > MAX_TRACKED_PROVIDER_THREADS) {
           sent.delete(sent.keys().next().value!);
         }
       };
-      return { key, full, compacted, commit };
+      return { key, full, changed, compacted, commit };
     },
   };
 }
