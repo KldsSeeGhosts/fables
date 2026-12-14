@@ -2123,6 +2123,30 @@ describe("CodexAdapterV2 compaction, hooks, audio, effort & thread resume", () =
       }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
+  it.effect("keeps inline context literal while rewriting only the user's skill mentions", () =>
+    Effect.gen(function* () {
+      const inline = "NOTES.md:\nKeep €review literal.\n\nUser message:\n";
+      const { thread, controller } = yield* openCodexHarness({
+        scenario: "codex-inline-context",
+      });
+      const { terminal } = yield* thread.turn(`${inline}€review and $other work`, {
+        inlineContextLength: inline.length,
+      });
+      assert.equal(terminal.status, "completed");
+      const turnStart = controller.requests().find((request) => request.method === "turn/start")
+        ?.params as {
+        readonly input?: ReadonlyArray<{ readonly type?: string; readonly text?: string }>;
+      };
+      const text = (turnStart.input ?? [])
+        .filter((item) => item.type === "text")
+        .map((item) => item.text ?? "")
+        .join("\n");
+      assert.include(text, "Keep €review literal.");
+      assert.include(text, "User message:\n$review and $other work");
+      assert.notInclude(text, "User message:\n€review and $other work");
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
   it.effect("compacts Codex with the native RPC and completes the compaction turn", () =>
     Effect.gen(function* () {
       const { harness, thread } = yield* openCodexHarness({
@@ -2551,6 +2575,71 @@ describe("CodexAdapterV2 compaction, hooks, audio, effort & thread resume", () =
         };
         assert.equal(compactingStart.config?.["features.async_compaction"], true);
         assert.equal(compactingStart.config?.["suppress_unstable_features_warning"], true);
+      }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
+  const localCpa = {
+    base_url: "http://127.0.0.1:8317/v1",
+    wire_api: "responses",
+    capabilities: null,
+  };
+  it.effect.each([
+    { scenario: "local", enabled: true, override: true, provider: localCpa },
+    { scenario: "off", enabled: false, override: false, provider: localCpa },
+    {
+      scenario: "explicit",
+      enabled: true,
+      override: false,
+      provider: { ...localCpa, capabilities: { remote_compaction: "unsupported" } },
+    },
+    {
+      scenario: "remote",
+      enabled: true,
+      override: false,
+      provider: { ...localCpa, base_url: "https://example.com/v1" },
+    },
+    { scenario: "other", enabled: true, override: false, provider: localCpa },
+  ])(
+    "scopes background compaction on start and resume: $scenario",
+    ({ scenario, enabled, override, provider }) =>
+      Effect.gen(function* () {
+        const config = {
+          model_provider: scenario === "other" ? "openai" : "cpa",
+          model_providers: { cpa: provider },
+        };
+        const { thread, controller } = yield* openCodexHarness({
+          scenario: `codex-compaction-${scenario}`,
+          backgroundCompaction: Effect.succeed(enabled),
+          client: {
+            onRequest: (method, _params, _ctrl, fallback) =>
+              method === "config/read" ? Effect.succeed({ config, origins: {} }) : fallback(),
+          },
+        });
+        const assertScoped = (params: unknown) => {
+          const requestConfig = (
+            params as { readonly config?: Record<string, unknown> } | undefined
+          )?.config;
+          assert.isDefined(requestConfig);
+          if (!enabled) {
+            assert.notProperty(requestConfig, "features.async_compaction");
+            assert.notProperty(requestConfig, "suppress_unstable_features_warning");
+            assert.notProperty(requestConfig, "model_providers.cpa.capabilities.remote_compaction");
+            return;
+          }
+          assert.equal(requestConfig?.["features.async_compaction"], true);
+          assert.equal(requestConfig?.["suppress_unstable_features_warning"], true);
+          if (override) {
+            assert.equal(
+              requestConfig?.["model_providers.cpa.capabilities.remote_compaction"],
+              "v2",
+            );
+          } else {
+            assert.notProperty(requestConfig, "model_providers.cpa.capabilities.remote_compaction");
+          }
+        };
+        assertScoped(controller.requests().find((r) => r.method === "thread/start")?.params);
+        yield* thread.resume();
+        assertScoped(controller.requests().find((r) => r.method === "thread/resume")?.params);
       }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 

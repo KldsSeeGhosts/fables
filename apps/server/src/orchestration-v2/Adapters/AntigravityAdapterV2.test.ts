@@ -2754,6 +2754,18 @@ describe("AntigravityAdapterV2 runtime restart", () => {
     return { agy, activations };
   });
 
+  it.effect("drops live context when the agent runtime exits", () =>
+    Effect.gen(function* () {
+      const agy = yield* openAgyHarness();
+      assert.equal((yield* agy.thread.turn("turn 1")).terminal.status, "completed");
+      const nativeId = agy.thread.currentProviderThread().nativeThreadRef?.nativeId ?? "";
+      assert.notEqual(nativeId, "");
+      assert.isTrue(agy.harness.session.hasLiveContext?.(nativeId));
+      yield* agy.controller().terminate(acpTransportError("agent exited"));
+      assert.isFalse(agy.harness.session.hasLiveContext?.(nativeId));
+    }).pipe(Effect.provide(layerSession)),
+  );
+
   it.effect("resumes the session when loading it would drop the model list", () =>
     Effect.gen(function* () {
       const { agy, activations } = yield* threadAfterExit("load");
