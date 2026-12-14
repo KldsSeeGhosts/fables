@@ -3091,12 +3091,12 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             });
             const mcpSession = yield* mcpSessions.read(turnInput.threadId);
             const known = yield* Ref.get(told);
-            // A conversation this process has not sent to was told on its first run.
+            // A resumed conversation may predate the current instructions or have lacked T3 tools.
             const delivered =
               known?.agent === agent.nativeThreadId
                 ? known
                 : {
-                    orchestration: turnInput.nativeThreadHasTurns ?? turnInput.runOrdinal > 1,
+                    orchestration: false,
                     device: false,
                     browser: false,
                     backgroundWait: false,

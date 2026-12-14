@@ -90,6 +90,7 @@ import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import {
   T3_CODE_BROWSER_TOOL_INSTRUCTIONS,
   T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
+  T3_CODE_VISUAL_INSTRUCTIONS,
 } from "@t3tools/provider-core/server/orchestrationInstructions";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import { PreviewControlsToolkit } from "../../mcp/toolkits/previewControls/tools.ts";
@@ -836,7 +837,10 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
       {
         hookSpecificOutput: {
           hookEventName: "SubagentStart",
-          additionalContext: T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
+          additionalContext: [
+            T3_CODE_VISUAL_INSTRUCTIONS,
+            T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
+          ].join("\n\n"),
         },
       },
     ]);
@@ -851,6 +855,7 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
           hookSpecificOutput: {
             hookEventName: "SubagentStart",
             additionalContext: [
+              T3_CODE_VISUAL_INSTRUCTIONS,
               `${T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()} ${NOT_INSTALLED_BROWSER_RULE}`,
               ...(deviceToolsAvailable ? [T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH] : []),
             ].join("\n\n"),
@@ -859,7 +864,14 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
       ]);
     }
     const visualOnly = await subagentContext({ mcp: true, deviceToolsAvailable: false });
-    assert.include(JSON.stringify(visualOnly), "html_render");
+    assert.deepEqual(visualOnly, [
+      {
+        hookSpecificOutput: {
+          hookEventName: "SubagentStart",
+          additionalContext: T3_CODE_VISUAL_INSTRUCTIONS,
+        },
+      },
+    ]);
     assert.deepEqual(
       await subagentContext({
         mcp: false,
