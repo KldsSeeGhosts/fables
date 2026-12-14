@@ -1235,10 +1235,10 @@ describe("sidebar thread menu", () => {
   });
 
   it.each([
-    { action: "settle", section: "active", label: "Settle thread" },
-    { action: "unsettle", section: "settled", label: "Un-settle thread" },
+    { action: "settle", section: "active", label: "Settle" },
+    { action: "unsettle", section: "settled", label: "Un-settle" },
     { action: "snooze", section: "active", label: "Snooze" },
-    { action: "unsnooze", section: "snoozed", label: "Wake thread" },
+    { action: "unsnooze", section: "snoozed", label: "Wake" },
   ] as const)(
     "runs $action from a single-thread menu while offline",
     async ({ action, section, label }) => {
@@ -1387,7 +1387,7 @@ async function usePhoneViewport() {
 }
 
 describe("sidebar thread menu on a phone", () => {
-  it("closes the sheet when New thread on branch starts the thread", async () => {
+  it("closes the sheet when New thread starts the thread", async () => {
     await using _viewport = await usePhoneViewport();
     const activeProject = project("active");
     const thread = makeThreadFixture({
@@ -1398,9 +1398,7 @@ describe("sidebar thread menu on a phone", () => {
       branch: "feature/login",
     });
     const threadRef = { environmentId: activeProject.environmentId, threadId: thread.id };
-    const show = vi.fn().mockResolvedValue("new-thread-on-branch");
     const startThread = vi.fn().mockResolvedValue(null);
-    vi.mocked(readLocalApi).mockReturnValue({ contextMenu: { show } } as unknown as LocalApi);
     vi.mocked(useProjects).mockReturnValue([activeProject]);
     vi.mocked(useQuietThreadShells).mockReturnValue([thread]);
     vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
@@ -1424,9 +1422,12 @@ describe("sidebar thread menu on a phone", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "Sheet closed" }));
     await expect.element(screen.getByRole("button", { name: "Sheet open" })).toBeInTheDocument();
-    await userEvent.click(screen.getByText("Branch thread").first(), { button: "right" });
+    await userEvent.click(screen.getByRole("button", { name: "New thread", exact: true }));
     await vi.waitFor(() => expect(startThread).toHaveBeenCalledTimes(1));
-    expect(startThread.mock.lastCall?.[1]).toMatchObject({ branch: "feature/login" });
+    expect(startThread).toHaveBeenCalledWith({
+      environmentId: activeProject.environmentId,
+      projectId: activeProject.id,
+    });
     await expect.element(screen.getByRole("button", { name: "Sheet closed" })).toBeInTheDocument();
   });
 
