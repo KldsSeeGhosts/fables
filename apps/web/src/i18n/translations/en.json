@@ -8119,6 +8119,29 @@
   "b655b62eded46c1a": "Could not load older threads. Retry",
   "b7eb00cc1d287ebd": "Add one to see its threads here.",
   "19df05d390e2c3ae": "Show all projects",
+  "57f6a7a84e965183": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " request"],
+        "other": [["count"], " requests"]
+      }
+    ],
+    " waiting longer than ",
+    ["thresholdSeconds"],
+    "s."
+  ],
+  "f9bc0acb1ca61d7a": "Hide requests",
+  "6e31427d97fded16": "Show requests",
+  "c53fad41bd81565b": "Some requests are slow",
+  "66a2c5194e53910c": [
+    "Started ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "5a1318ba39deca58": [
     {
       "i": 1,
