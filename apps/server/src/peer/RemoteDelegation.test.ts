@@ -150,6 +150,8 @@ interface BoxThread {
   readonly delegatedFrom: Ref.Ref<ThreadLaunch.ThreadLaunchInput["delegatedFrom"] | null>;
   /** The model and modes it was launched with. */
   readonly launchedWith: Ref.Ref<LaunchedWith | null>;
+  /** The workspace strategy it was launched with. */
+  readonly launchedStrategy: Ref.Ref<ThreadLaunch.ThreadLaunchInput["workspaceStrategy"] | null>;
   /** The first message the thread there was launched with. */
   readonly message: Ref.Ref<string | null>;
   readonly status: Ref.Ref<OrchestrationV2Run["status"]>;
@@ -215,6 +217,9 @@ const makeBoxThread = Effect.gen(function* () {
     ),
     delegatedFrom: yield* Ref.make<ThreadLaunch.ThreadLaunchInput["delegatedFrom"] | null>(null),
     launchedWith: yield* Ref.make<LaunchedWith | null>(null),
+    launchedStrategy: yield* Ref.make<ThreadLaunch.ThreadLaunchInput["workspaceStrategy"] | null>(
+      null,
+    ),
     message: yield* Ref.make<string | null>(null),
     status: yield* Ref.make<OrchestrationV2Run["status"]>("running"),
     reply: yield* Ref.make<string | null>("Working…"),
@@ -771,6 +776,7 @@ const boxToolkitLayer = (thread: BoxThread) => {
                 interactionMode: input.interactionMode,
               }),
             ),
+            Effect.andThen(Ref.set(thread.launchedStrategy, input.workspaceStrategy)),
             Effect.andThen(Effect.flatten(Ref.get(thread.afterLaunch))),
             Effect.as({
               threadId: input.threadId,
@@ -830,6 +836,8 @@ const boxToolkitLayer = (thread: BoxThread) => {
         layerNoTaskFolders,
         Layer.mock(GitVcsDriver.GitVcsDriver)({
           resolveCommit: () => Effect.succeed({ commitSha: "a".repeat(40) }),
+          resolvePrimaryRemoteName: () => Effect.succeed("origin"),
+          resolveDefaultBranchName: () => Effect.succeed("main"),
         }),
       ),
     ),
@@ -1378,6 +1386,12 @@ const serveSoloBoxOn = Effect.fnUntraced(function* (descriptor: ExecutionEnviron
     return cwd;
   });
   const workspace = yield* checkout("fables", "fables");
+  const bareRemote = path.join(root, "origin.git");
+  yield* git.execute({
+    operation: "linked-solo-test",
+    cwd: root,
+    args: ["init", "--bare", bareRemote],
+  });
   const otherFork = yield* checkout("same-title", "other-fork");
   const duplicate = yield* checkout("duplicate", "fables");
   const nested = path.join(workspace, "packages", "client");
@@ -1453,6 +1467,8 @@ const serveSoloBoxOn = Effect.fnUntraced(function* (descriptor: ExecutionEnviron
         ),
       renameBranch: git.renameBranch,
       listLocalBranchNames: git.listLocalBranchNames,
+      resolveWorktreeBaseRemote: git.resolveWorktreeBaseRemote,
+      fetchWorktreeBaseCommit: git.fetchWorktreeBaseCommit,
       createWorktree: (input, options) =>
         Ref.update(launchCount, (count) => count + 1).pipe(
           Effect.andThen(
@@ -1523,6 +1539,7 @@ const serveSoloBoxOn = Effect.fnUntraced(function* (descriptor: ExecutionEnviron
   return {
     peer,
     workspace,
+    bareRemote,
     match,
     unrelated,
     nestedMatch,
@@ -1540,6 +1557,8 @@ const serveSoloBoxOn = Effect.fnUntraced(function* (descriptor: ExecutionEnviron
       cwd: workspace,
       args: ["commit", "--allow-empty", "-m", "Different base"],
     }),
+    runGit: (args: ReadonlyArray<string>) =>
+      git.execute({ operation: "linked-solo-test", cwd: workspace, args }),
     head: (cwd: string) =>
       git
         .execute({ operation: "linked-solo-head", cwd, args: ["rev-parse", "HEAD"] })
@@ -3086,6 +3105,167 @@ const delegateToBox = (
         };
       }),
     );
+
+/** A laptop parent that delegates an ordinary worktree task to the real box. */
+const delegateWorktreeToBox = (
+  laptopEnv: Effect.Success<ReturnType<typeof makeLaptop>>,
+  input: { readonly baseRevision?: string; readonly clientRequestId: string },
+) =>
+  laptopEnv
+    .call("delegate_task", {
+      task: "Run the focused checks on the linked worktree.",
+      target: {
+        environmentId: box.environmentId,
+        projectId: boxProject,
+        providerInstanceId: boxClaude.instanceId,
+        model: "claude-sonnet-4-6",
+        ...(input.baseRevision === undefined
+          ? {}
+          : { requiredCapabilities: { baseRevision: input.baseRevision } }),
+      },
+      isolation: "worktree",
+      mode: "async",
+      clientRequestId: input.clientRequestId,
+    })
+    .pipe(
+      Effect.map((result) => {
+        expect(result.isError, JSON.stringify(result.content)).toBe(false);
+        return (
+          result.structuredContent as {
+            remoteChild: { environmentId: string; threadId: ThreadId };
+          }
+        ).remoteChild;
+      }),
+    );
+
+/** The laptop and its parent thread, linked to a real box with no Duet profile. */
+const ordinaryLaptop = (destination: Effect.Success<typeof serveSoloBox>) =>
+  Effect.gen(function* () {
+    const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
+    const offers = yield* SubscriptionRef.make<
+      ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+    >([]);
+    const laptopEnv = yield* makeLaptop(database, offers);
+    yield* linkTo(laptopEnv.links, destination.peer, "auto");
+    yield* seedParent(laptopEnv);
+    return laptopEnv;
+  });
+
+it.live("starts an ordinary linked worktree at its required base when the peer default moved", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const laptopEnv = yield* ordinaryLaptop(destination);
+      const base = soloSourceRevision;
+      yield* destination.advanceHead;
+      const peerDefault = yield* destination.head(destination.workspace);
+      expect(peerDefault).not.toBe(base);
+      yield* destination.runGit(["push", destination.bareRemote, `${peerDefault}:refs/heads/dev`]);
+      yield* destination.runGit(["remote", "set-url", "origin", destination.bareRemote]);
+      yield* destination.runGit(["reset", "--hard", base]);
+      yield* destination.runGit(["fetch", "origin", "dev"]);
+      yield* destination.runGit([
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/dev",
+      ]);
+      expect(yield* destination.head(destination.workspace)).toBe(base);
+
+      const child = yield* delegateWorktreeToBox(laptopEnv, {
+        baseRevision: base,
+        clientRequestId: "ordinary-pinned-base",
+      });
+      const remote = yield* awaitSoloWorktree(destination, child.threadId);
+      expect(remote.thread.worktreePath).not.toBeNull();
+      expect(yield* destination.head(remote.thread.worktreePath!)).toBe(base);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live("keeps an unpinned ordinary linked worktree on the peer default", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const laptopEnv = yield* ordinaryLaptop(destination);
+      yield* destination.advanceHead;
+      const peerDefault = yield* destination.head(destination.workspace);
+      yield* destination.runGit(["push", destination.bareRemote, `${peerDefault}:refs/heads/dev`]);
+      yield* destination.runGit(["remote", "set-url", "origin", destination.bareRemote]);
+      yield* destination.runGit(["reset", "--hard", soloSourceRevision]);
+      yield* destination.runGit(["fetch", "origin", "dev"]);
+      yield* destination.runGit([
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/dev",
+      ]);
+
+      const child = yield* delegateWorktreeToBox(laptopEnv, {
+        clientRequestId: "ordinary-unpinned-base",
+      });
+      const remote = yield* awaitSoloWorktree(destination, child.threadId);
+      expect(remote.thread.worktreePath).not.toBeNull();
+      expect(yield* destination.head(remote.thread.worktreePath!)).toBe(peerDefault);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+const ordinaryRepositoryCases: ReadonlyArray<{
+  readonly name: string;
+  readonly repositories: ReadonlyArray<string> | undefined;
+  readonly forwarded: ReadonlyArray<{ readonly path: string }> | undefined;
+}> = [
+  { name: "omitted", repositories: undefined, forwarded: undefined },
+  { name: "empty", repositories: [], forwarded: [] },
+  {
+    name: "subset",
+    repositories: ["/srv/app/packages/api", "/srv/app/packages/web"],
+    forwarded: [{ path: "/srv/app/packages/api" }, { path: "/srv/app/packages/web" }],
+  },
+];
+
+it.effect.each(ordinaryRepositoryCases)(
+  "forwards $name repositories to an ordinary linked worktree",
+  ({ name, repositories, forwarded }) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const thread = yield* makeBoxThread;
+        const b = yield* serveBox(thread);
+        const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
+        const offers = yield* SubscriptionRef.make<
+          ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        >([]);
+        const laptopEnv = yield* makeLaptop(database, offers);
+        yield* linkTo(laptopEnv.links, b, "auto");
+        yield* seedParent(laptopEnv);
+
+        const result = yield* laptopEnv.call("delegate_task", {
+          task: "Run the focused checks.",
+          target: {
+            environmentId: box.environmentId,
+            projectId: boxProject,
+            providerInstanceId: boxClaude.instanceId,
+            model: "claude-sonnet-4-6",
+          },
+          isolation: "worktree",
+          ...(repositories === undefined ? {} : { repositories }),
+          mode: "async",
+          clientRequestId: `ordinary-repositories-${name}`,
+        });
+        expect(result.isError, JSON.stringify(result.content)).toBe(false);
+        const launched = yield* Ref.get(thread.launchedStrategy);
+        expect(launched).toMatchObject({
+          type: "worktree",
+          baseRef: "origin/main",
+          startFromOrigin: true,
+        });
+        if (forwarded === undefined) {
+          expect(launched).not.toHaveProperty("repositories");
+        } else {
+          expect(launched).toMatchObject({ repositories: forwarded });
+        }
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
 
 it.effect(
   "only launches on verified platform and SDK targets and refuses an unknown fleet replica",

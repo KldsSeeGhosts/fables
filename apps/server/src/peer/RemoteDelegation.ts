@@ -1511,6 +1511,17 @@ const make = Effect.gen(function* () {
       }
       if (remoteProjectId === undefined) return yield* soloUnavailable;
       const projectId = remoteProjectId;
+      const pinnedBaseRevision = target.requiredCapabilities?.baseRevision;
+      // A pinned base starts the worktree at that commit. Without one it branches
+      // from the peer project's default branch, fetching only its configured remote.
+      const worktreeStrategy = (baseRef: string | undefined, startFromOrigin: boolean) => ({
+        type: "worktree" as const,
+        ...(baseRef === undefined ? {} : { baseRef }),
+        startFromOrigin,
+        ...(input.repositories === undefined
+          ? {}
+          : { repositories: input.repositories.map((path) => ({ path })) }),
+      });
       const launched = yield* forwarding
         .call(
           scope,
@@ -1521,23 +1532,18 @@ const make = Effect.gen(function* () {
           {
             ...launchArgs,
             projectId,
-            ...(target.requiredCapabilities?.baseRevision === undefined
+            ...(pinnedBaseRevision === undefined
               ? {}
-              : { verifiedBaseRevision: target.requiredCapabilities.baseRevision }),
-            // A remote worktree branches from the peer project's default branch, fetching only its configured remote.
+              : { verifiedBaseRevision: pinnedBaseRevision }),
             ...(chorusSolo
-              ? {
-                  workspaceStrategy: {
-                    type: "worktree" as const,
-                    baseRef: target.requiredCapabilities?.baseRevision ?? "HEAD",
-                    startFromOrigin: false,
-                    ...(input.repositories === undefined
-                      ? {}
-                      : { repositories: input.repositories.map((path) => ({ path })) }),
-                  },
-                }
+              ? { workspaceStrategy: worktreeStrategy(pinnedBaseRevision ?? "HEAD", false) }
               : input.isolation === "worktree"
-                ? { workspaceStrategy: { type: "worktree" as const, startFromOrigin: true } }
+                ? {
+                    workspaceStrategy:
+                      pinnedBaseRevision === undefined
+                        ? worktreeStrategy(undefined, true)
+                        : worktreeStrategy(pinnedBaseRevision, false),
+                  }
                 : {}),
             // The thread there shows it is this thread's subagent, with a way back.
             delegatedFrom: {
