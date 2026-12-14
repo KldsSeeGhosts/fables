@@ -61,6 +61,8 @@ describe("formatCaptainBriefing", () => {
     const update = formatCaptainBriefing(input, { changed, full: false });
     expect(update).toContain("checkout moved");
     expect(update).toContain("Read-only:");
+    expect(update).toContain("Never write, even via shell or setters");
+    expect(update).toContain('delegate_task with isolation:"worktree"');
     expect(update).not.toContain("Delegate other authorized edits");
     expect(update).not.toContain("Brief: goal");
     changed.add("coordination");
@@ -235,6 +237,8 @@ describe("formatCaptainBriefing", () => {
       inlineWorkspace: { state: "unavailable", reason: "the Git root changed" },
     });
     expect(unverified).toContain("Read-only: the Git root changed.");
+    expect(unverified).toContain("Never write, even via shell or setters");
+    expect(unverified).toContain('delegate_task with isolation:"worktree"');
     expect(unverified).toContain("Delegate other authorized edits");
     expect(unverified).toContain("Respect approvals, ownership, scope and Plan mode");
     expect(unverified).not.toContain("Do a small, clear edit yourself");
