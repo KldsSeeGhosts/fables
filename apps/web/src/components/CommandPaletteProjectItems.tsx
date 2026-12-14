@@ -15,6 +15,7 @@ import {
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { COMMAND_PALETTE_META_ICON_CLASS } from "./ThreadCommandSubtitle";
+import { textDirection } from "~/textDirection";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 
 export interface CommandPaletteProjectLocation {
@@ -79,7 +80,7 @@ export function buildProjectSearchItems(input: ProjectItemsInput, resolve: Messa
           </TooltipTrigger>
           <TooltipPopup>
             {metadata.environmentLabels.map((label) => (
-              <span className="block" key={label}>
+              <span className="block" dir={textDirection(label)} key={label}>
                 {label}
               </span>
             ))}
@@ -155,7 +156,9 @@ function ProjectLocationDescription(props: {
             className={COMMAND_PALETTE_META_ICON_CLASS}
           />
         ) : null}
-        <span className="truncate">{location.label}</span>
+        <span className="truncate" dir={textDirection(location.label)}>
+          {location.label}
+        </span>
       </span>
       <span className="min-w-0 truncate">{props.workspaceRoot}</span>
     </span>

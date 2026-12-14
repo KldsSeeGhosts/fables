@@ -5,7 +5,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
  */
 import type { EnvironmentId, PullRequestRef, PullRequestReviewVerdict } from "@t3tools/contracts";
 import { MessageSquareIcon } from "lucide-react";
-import { msg, useGT, select } from "gt-react";
+import { msg, useGT } from "gt-react";
 import { useEffect, type RefObject } from "react";
 import { plural, part } from "gt-react";
 import { XIcon } from "lucide-react";
@@ -31,15 +31,13 @@ import {
   type PullRequestCompletionScope,
 } from "./PullRequestMarkdownTextarea";
 
-import type { ChangeRequestTermKind } from "./changeRequestTerm";
+import { ApprovalNote } from "./pullRequestPresentation";
 
-const sent = (term: ChangeRequestTermKind): Record<PullRequestReviewVerdict, string> => ({
+const sent: Record<PullRequestReviewVerdict, string> = {
   comment: m(msg("Review submitted")),
-  approve: m(
-    msg`${select({ term }, { mr: "Merge request", cr: "Change request", other: "Pull request" })} approved`,
-  ),
+  approve: m(msg("Review submitted")),
   "request-changes": m(msg("Changes requested")),
-});
+};
 
 export function PullRequestReviewForm({
   environmentId,
@@ -49,7 +47,7 @@ export function PullRequestReviewForm({
   verdict,
   headSha,
   onRefused,
-  term,
+  approvalAdvisory,
   requestChangesSummaryRequired,
   textareaRef,
   pending,
@@ -64,7 +62,7 @@ export function PullRequestReviewForm({
   verdict: PullRequestReviewVerdict;
   headSha?: string | undefined;
   onRefused?: (() => void) | undefined;
-  term: ChangeRequestTermKind;
+  approvalAdvisory: boolean;
   requestChangesSummaryRequired: boolean;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   pending: boolean;
@@ -131,7 +129,7 @@ export function PullRequestReviewForm({
       submittedComments.map((comment) => comment.id),
     );
     clearSummary(reviewKey, submittedBody);
-    toastManager.add({ type: "success", title: sent(term)[verdict] });
+    toastManager.add({ type: "success", title: sent[verdict] });
     onSubmitted();
   };
 
@@ -172,6 +170,11 @@ export function PullRequestReviewForm({
           }
         }}
       />
+      {approvalAdvisory && verdict === "approve" ? (
+        <p className="mt-2 text-meta text-muted-foreground">
+          <ApprovalNote />
+        </p>
+      ) : null}
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           {comments.length > 0 ? (

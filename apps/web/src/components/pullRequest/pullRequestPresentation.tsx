@@ -23,7 +23,7 @@ import {
   UserRoundIcon,
   UserRoundXIcon,
 } from "lucide-react";
-import { msg, useGT, useMessages, plural, part, type Msg } from "gt-react";
+import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
 import { type CSSProperties, type ReactNode, useState } from "react";
 
 import { m, type MessageResolver } from "~/i18n/messages";
@@ -101,7 +101,13 @@ export function PullRequestLabelChip({
   return <RowTooltip render={badge} popup={<TooltipPopup>{label.description}</TooltipPopup>} />;
 }
 
-function reviewDecisionPresentation(decision: PullRequestReviewDecision) {
+export function ApprovalNote() {
+  return (
+    <T>Without write access, your approval is visible but doesn't count toward required reviews.</T>
+  );
+}
+
+export function reviewDecisionPresentation(decision: PullRequestReviewDecision) {
   switch (decision) {
     case "approved":
       return {
@@ -126,18 +132,20 @@ function reviewDecisionPresentation(decision: PullRequestReviewDecision) {
 
 export function PullRequestReviewDecisionGlyph({
   decision,
+  labeled = false,
 }: {
   decision: PullRequestReviewDecision;
+  labeled?: boolean;
 }) {
   const m = useMessages();
   const presentation = reviewDecisionPresentation(decision);
   return (
     <Tooltip>
-      <TooltipTrigger render={<span className="inline-flex shrink-0" />}>
+      <TooltipTrigger render={<span className="inline-flex shrink-0 items-center gap-1" />}>
         <presentation.Icon aria-hidden className={cn("size-3.5", presentation.toneClassName)} />
-        <span className="sr-only">{m(presentation.label)}</span>
+        <span className={labeled ? undefined : "sr-only"}>{m(presentation.label)}</span>
       </TooltipTrigger>
-      <TooltipPopup>{m(presentation.label)}</TooltipPopup>
+      {labeled ? null : <TooltipPopup>{m(presentation.label)}</TooltipPopup>}
     </Tooltip>
   );
 }
@@ -160,7 +168,7 @@ export interface PullRequestConflictPresentation {
   readonly Icon: PullRequestGlyphIcon;
 }
 
-function resolvePullRequestConflict(
+export function resolvePullRequestConflict(
   input: {
     readonly state: PullRequestState;
     readonly isDraft: boolean;
@@ -622,6 +630,52 @@ export function PullRequestDiffStat({
       </span>
     </span>
   );
+}
+
+/** The short label beside the checks icon; null when every check passed. */
+export function pullRequestChecksCountLabel(
+  checks: ReadonlyArray<PullRequestCheck>,
+  resolve: MessageResolver = m,
+): string | null {
+  const count = (statuses: ReadonlyArray<PullRequestCheckStatus>) =>
+    checks.filter((check) => statuses.includes(check.status)).length;
+  const failed = count(["failure", "cancelled"]);
+  if (failed > 0) {
+    return resolve(
+      msg`${plural(
+        { count: failed },
+        {
+          one: part`${{ count: failed }} failed`,
+          other: part`${{ count: failed }} failed`,
+        },
+      )}`,
+    );
+  }
+  const awaitingAction = count(["action-required"]);
+  if (awaitingAction > 0) {
+    return resolve(
+      msg`${plural(
+        { count: awaitingAction },
+        {
+          one: part`${{ count: awaitingAction }} awaiting action`,
+          other: part`${{ count: awaitingAction }} awaiting action`,
+        },
+      )}`,
+    );
+  }
+  const running = count(["pending"]);
+  if (running > 0) {
+    return resolve(
+      msg`${plural(
+        { count: running },
+        {
+          one: part`${{ count: running }} running`,
+          other: part`${{ count: running }} running`,
+        },
+      )}`,
+    );
+  }
+  return null;
 }
 
 export function summarizePullRequestChecks(

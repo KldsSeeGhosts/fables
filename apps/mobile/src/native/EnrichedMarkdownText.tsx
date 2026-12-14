@@ -354,8 +354,9 @@ export const MobileEnrichedMarkdownText = memo(function MobileEnrichedMarkdownTe
           : props.markdown,
         ENRICHED_INLINE_FILE_LINK_REGEX,
         fileEmbedLabel,
+        mathEnabled,
       ),
-    [props.markdown, fileEmbedLabel, props.hideIncompleteTrailingLocalImageEmbed],
+    [props.markdown, fileEmbedLabel, props.hideIncompleteTrailingLocalImageEmbed, mathEnabled],
   );
   const { markdown } = prepared;
   const fileHrefsKey = prepared.fileHrefs.size === 0 ? "" : [...prepared.fileHrefs].join("\0");
@@ -554,15 +555,33 @@ export const MobileEnrichedMarkdownText = memo(function MobileEnrichedMarkdownTe
     }),
     [mathEnabled, props.preserveSoftBreaks],
   );
-  const contextMenuItems = props.onCiteText
-    ? [
-        {
-          text: gt({ context: "verb, quote selected text" })`Cite`,
-          icon: "quote.bubble",
-          onPress: ({ text }: { text: string }) => props.onCiteText?.(text),
-        },
-      ]
-    : undefined;
+  const contextMenuItems =
+    props.onCopyThought || props.onCiteText || props.onReadFromSelection
+      ? [
+          ...(props.onCopyThought
+            ? [{ text: gt`Copy thought`, icon: "doc.on.doc", onPress: props.onCopyThought }]
+            : []),
+          ...(props.onCiteText
+            ? [
+                {
+                  text: gt({ context: "verb, quote selected text" })`Cite`,
+                  icon: "quote.bubble",
+                  onPress: ({ text }: { text: string }) => props.onCiteText?.(text),
+                },
+              ]
+            : []),
+          ...(props.onReadFromSelection
+            ? [
+                {
+                  text: gt`Read from here`,
+                  icon: "speaker.wave.2",
+                  onPress: ({ text, selection }: { text: string; selection: { start: number } }) =>
+                    props.onReadFromSelection?.({ text, start: selection.start }),
+                },
+              ]
+            : []),
+        ]
+      : undefined;
   const renderMarkdown = (openAndroidMenu?: () => void) => {
     const onLinkLongPress =
       Platform.OS === "android" && props.fileContextMenu

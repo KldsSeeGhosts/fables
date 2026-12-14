@@ -296,7 +296,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
   const runByteAction = useMediaByteAction(actionsSource);
 
   const exitEdit = () => {
-    // Commit saving: false before focusing so the draw button is enabled in the DOM.
+    // Commit the exit before focusing so the hidden header and its draw button show again.
     flushSync(() => {
       setEditing(false);
       setEditStatus({ dirty: false, saving: false });
@@ -330,7 +330,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
       event.stopPropagation();
       return;
     }
-    if (preview.images.length <= 1) return;
+    if (imageCount <= 1) return;
     if (event.key === "ArrowLeft") {
       event.preventDefault();
       event.stopPropagation();

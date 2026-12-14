@@ -17,7 +17,7 @@ import { SidebarChromeFooter } from "./SidebarChrome";
 it("keeps the Duet footer to one compact row of icon-only utilities", async () => {
   await using screen = await render(
     <SidebarProvider>
-      <SidebarChromeFooter />
+      <SidebarChromeFooter isElectron={false} />
     </SidebarProvider>,
     { router: "/" },
   );

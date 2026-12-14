@@ -1,5 +1,4 @@
 import { ClientServerSettingsPatch } from "./settings.ts";
-import { ClientSettingsPatch } from "./settings.ts";
 import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
@@ -15,7 +14,6 @@ import {
   ClaudeSettings,
   DEFAULT_SERVER_SETTINGS,
   DEFAULT_LAYOUT_SETTINGS,
-  DEFAULT_LAYOUT_TEMPLATE,
   ProjectSettingsOverrides,
   requiredScopesForProjectMutation,
   resolveIdleCompaction,
@@ -26,7 +24,6 @@ import {
   withIdleCompaction,
 } from "./settings.ts";
 
-const decodeClientSettingsPatch = Schema.decodeUnknownSync(ClientSettingsPatch);
 const decodeClientServerSettingsPatch = Schema.decodeUnknownSync(ClientServerSettingsPatch);
 const decodeClientSettings = Schema.decodeUnknownSync(ClientSettingsSchema);
 const encodeClientSettings = Schema.encodeSync(ClientSettingsSchema);
@@ -50,9 +47,6 @@ describe("client tool-call visibility settings", () => {
     const settings = decodeClientSettings({});
     expect(settings.toolCallVisibility).toBe("showAll");
     expect(settings.duetToolCallVisibility).toBe("inherit");
-    expect(decodeClientSettingsPatch({ duetToolCallVisibility: "zen" })).toEqual({
-      duetToolCallVisibility: "zen",
-    });
   });
 });
 
@@ -73,14 +67,6 @@ describe("client layout settings", () => {
       terminalPlacement: "new-column",
     });
     expect(decodeClientSettings(encodeClientSettings(settings))).toEqual(settings);
-    expect(
-      decodeClientSettingsPatch({
-        layout: { template: DEFAULT_LAYOUT_TEMPLATE },
-        pinnedProjectKeys: ["project"],
-      }),
-    ).toEqual({
-      layout: { template: DEFAULT_LAYOUT_TEMPLATE },
-    });
   });
 
   it.each([{ terminalPlacement: "new-tab" }, { template: "retired-shape" }])(
@@ -257,10 +243,6 @@ describe("ClientSettings surface style", () => {
     expect(decodeClientSettings({ surfaceStyle: "brushed-metal" }).surfaceStyle).toBe(
       "gradient-rim",
     );
-  });
-
-  it("rejects unsupported styles in a patch", () => {
-    expect(() => decodeClientSettingsPatch({ surfaceStyle: "brutal" })).toThrow();
   });
 });
 

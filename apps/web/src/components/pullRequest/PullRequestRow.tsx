@@ -1,8 +1,8 @@
-import { EyeIcon, SearchIcon, TriangleAlertIcon, UserRoundXIcon } from "lucide-react";
+import { EyeIcon, SearchIcon, type LucideIcon } from "lucide-react";
 import type { PullRequestAction } from "@t3tools/contracts";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { T, Var } from "gt-react";
+import { T, useMessages } from "gt-react";
 import { PullRequestChangeBreakdownStat } from "./PullRequestChangeBreakdownStat";
 import {
   PullRequestSpeedActions,
@@ -11,6 +11,7 @@ import {
 import { PullRequestStackPopover } from "./PullRequestStackPopover";
 import { memo, useState, type ReactNode, type RefCallback } from "react";
 
+import type { MessageResolver } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
 import { getSourceControlPresentationForKind } from "~/sourceControlPresentation";
 
@@ -29,9 +30,15 @@ import {
   PullRequestRowLines,
 } from "./PullRequestListRow";
 import { observeResize } from "~/lib/observeResize";
-import { PullRequestGlyph } from "./pullRequestIcons";
+import type { PullRequestGlyphIcon } from "./pullRequestIcons";
 import { PullRequestPrivateMark } from "./PullRequestDetailLayout";
-import { PullRequestLabelChip, PullRequestReviewDecisionGlyph } from "./pullRequestPresentation";
+import {
+  PullRequestLabelChip,
+  resolvePullRequestConflict,
+  resolvePullRequestState,
+  reviewDecisionPresentation,
+} from "./pullRequestPresentation";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 /** The most label chips a row lays out; the rest only ever count toward its "+N". */
 const MAX_ROW_LABELS = 3;
@@ -118,14 +125,41 @@ export function PullRequestRowLabels({
   );
 }
 
+function PullRequestRowStatusWord({
+  Icon,
+  toneClassName,
+  prefix = "",
+  children,
+}: {
+  Icon: LucideIcon | PullRequestGlyphIcon;
+  toneClassName?: string;
+  prefix?: string;
+  children: ReactNode;
+}) {
+  return (
+    <span className="flex min-w-0 items-center gap-1">
+      <Icon aria-hidden className={cn("size-3 shrink-0", toneClassName)} />
+      <span className="truncate">
+        {prefix}
+        {children}
+      </span>
+    </span>
+  );
+}
+
 /**
- * Failing/running checks open their details; otherwise show the review or draft state.
- * Closed/merged rows return null so the caller omits the separator.
+ * What an open pull request waits on, in words: failing checks first, then conflicts, requested
+ * changes, a draft, your review, running checks, a missing review, and last ready or passing.
+ * Null when there is nothing to say, so the row keeps its time-only layout.
  * `prefix` identifies a folded stack layer as `#n: `.
  */
-export function pullRequestRowStatus(entry: EnvironmentPullRequestEntry, prefix = "") {
+export function pullRequestRowStatus(
+  entry: EnvironmentPullRequestEntry,
+  resolve: MessageResolver,
+  prefix = "",
+) {
   if (entry.state !== "open") return null;
-  const checks = (label: ReactNode, toneClassName = "text-muted-foreground") =>
+  const checks = (label: ReactNode) =>
     entry.checksState === undefined ? null : (
       <PullRequestChecksPopover
         checksState={entry.checksState}
@@ -135,75 +169,84 @@ export function pullRequestRowStatus(entry: EnvironmentPullRequestEntry, prefix 
           allowStale: false,
         }}
         label={
-          <span className={cn("truncate", toneClassName)}>
+          <span className="truncate">
             {prefix}
             {label}
           </span>
         }
       />
     );
-  if (entry.checksState === "failing") {
-    return checks(<T>Checks failing</T>, "text-destructive-foreground");
-  }
-  if (entry.mergeability === "conflicting") {
+  if (entry.checksState === "failing") return checks(<T>Checks failing</T>);
+  // A draft's conflict outranks the draft here; the shared resolver hides it for other callers.
+  const conflict = resolvePullRequestConflict({ ...entry, isDraft: false }, resolve);
+  if (conflict) {
     return (
-      <span className="flex min-w-0 items-center gap-1.25 text-warning-foreground">
-        <TriangleAlertIcon aria-hidden className="size-3 shrink-0" />
+      <SharedTooltipTrigger
+        render={<span className="flex min-w-0 items-center gap-1" />}
+        label={`${prefix}${conflict.label}`}
+      >
+        <conflict.Icon aria-hidden className={cn("size-3 shrink-0", conflict.toneClassName)} />
         <span className="truncate">
           {prefix}
-          <T>
-            Conflicts with <Var>{entry.baseBranch}</Var>
-          </T>
+          {conflict.label}
         </span>
-      </span>
+      </SharedTooltipTrigger>
     );
   }
-  if (entry.reviewDecision === "changes-requested") {
+  const review =
+    entry.reviewDecision === undefined ? null : reviewDecisionPresentation(entry.reviewDecision);
+  if (review && entry.reviewDecision === "changes-requested") {
     return (
-      <span className="flex min-w-0 items-center gap-1.25 text-destructive-foreground">
-        <UserRoundXIcon aria-hidden className="size-3 shrink-0" />
-        <span className="truncate">
-          {prefix}
-          <T>Changes requested</T>
-        </span>
-      </span>
+      <PullRequestRowStatusWord
+        Icon={review.Icon}
+        toneClassName={review.toneClassName}
+        prefix={prefix}
+      >
+        {resolve(review.label)}
+      </PullRequestRowStatusWord>
     );
   }
   if (entry.isDraft) {
+    const draft = resolvePullRequestState(entry, resolve);
     return (
-      <span className="flex items-center gap-1.25">
-        <PullRequestGlyph.draft aria-hidden className="size-3 shrink-0" />
-        {prefix}
-        <T context="pull request state">Draft</T>
-      </span>
+      <PullRequestRowStatusWord
+        Icon={draft.Icon}
+        toneClassName={draft.toneClassName}
+        prefix={prefix}
+      >
+        {draft.label}
+      </PullRequestRowStatusWord>
     );
   }
   if (entry.viewerReviewRequested) {
     return (
-      <span className="flex min-w-0 items-center gap-1.25 text-warning-foreground">
-        <EyeIcon aria-hidden className="size-3 shrink-0" />
-        <span className="truncate">
-          {prefix}
-          <T>Your review</T>
-        </span>
-      </span>
+      <PullRequestRowStatusWord Icon={EyeIcon} prefix={prefix}>
+        <T>Your review</T>
+      </PullRequestRowStatusWord>
     );
   }
   if (entry.checksState === "pending") return checks(<T>Checks running</T>);
-  if (entry.reviewDecision === "review-required")
+  if (review && entry.reviewDecision === "review-required") {
     return (
-      <span>
-        {prefix}
+      <PullRequestRowStatusWord
+        Icon={review.Icon}
+        toneClassName={review.toneClassName}
+        prefix={prefix}
+      >
         <T>Review required</T>
-      </span>
+      </PullRequestRowStatusWord>
     );
-  if (entry.reviewDecision === "approved") {
+  }
+  if (review && entry.reviewDecision === "approved") {
     return (
-      checks(<T>Ready to merge</T>, "text-success-foreground") ?? (
-        <span className="text-success-foreground">
-          {prefix}
-          <T context="review state">Approved</T>
-        </span>
+      checks(<T>Ready to merge</T>) ?? (
+        <PullRequestRowStatusWord
+          Icon={review.Icon}
+          toneClassName={review.toneClassName}
+          prefix={prefix}
+        >
+          {resolve(review.label)}
+        </PullRequestRowStatusWord>
       )
     );
   }
@@ -279,6 +322,7 @@ function PullRequestRowImpl({
   onCloseSweepStart?: (entry: EnvironmentPullRequestEntry, event: PointerEvent) => void;
 }) {
   const { Icon, providerName, terminology } = getSourceControlPresentationForKind(entry.provider);
+  const resolve = useMessages();
   const [pointed, setPointed] = useState(false);
   return (
     <div
@@ -344,24 +388,9 @@ function PullRequestRowImpl({
             }
             title={entry.title}
             signals={
-              <>
-                {entry.visibility === "private" ? (
-                  <PullRequestPrivateMark className="size-3 text-muted-foreground" />
-                ) : null}
-                {entry.checksState === undefined ? null : (
-                  <PullRequestChecksPopover
-                    checksState={entry.checksState}
-                    environmentId={entry.environmentId}
-                    reference={{
-                      ...pullRequestPanelReference({ ...entry, host: entry.host.toLowerCase() }),
-                      allowStale: false,
-                    }}
-                  />
-                )}
-                {entry.reviewDecision === undefined ? null : (
-                  <PullRequestReviewDecisionGlyph decision={entry.reviewDecision} />
-                )}
-              </>
+              entry.visibility === "private" ? (
+                <PullRequestPrivateMark className="size-3 text-muted-foreground" />
+              ) : null
             }
             status={
               <>
@@ -456,7 +485,7 @@ function PullRequestRowImpl({
                 {entry.labels.length > 0 ? <PullRequestRowLabels labels={entry.labels} /> : null}
               </>
             }
-            metaStatus={pullRequestRowStatus(entry)}
+            metaStatus={pullRequestRowStatus(entry, resolve)}
             updatedAt={entry.updatedAt}
             layout="page"
           />

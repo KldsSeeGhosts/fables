@@ -11,17 +11,28 @@ import {
   THREAD_DETAILS_PANEL_ICON_ACTION_CLASS,
   THREAD_DETAILS_PANEL_META_ACTION_CLASS,
   THREAD_DETAILS_PANEL_CHEVRON_CLASS,
+  THREAD_DETAILS_PANEL_SELECT_ROW_CLASS,
+  THREAD_DETAILS_PANEL_SPLIT_PRIMARY_CLASS,
+  THREAD_DETAILS_PANEL_SPLIT_SECONDARY_CLASS,
 } from "./threadDetailsPanelStyles";
 import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
 
 const parts = {
   row: THREAD_DETAILS_PANEL_ROW_CLASS,
+  title: cn(
+    THREAD_DETAILS_PANEL_ROW_CLASS,
+    "h-auto min-h-8 items-start pt-1.5 pb-0 disabled:opacity-100 sm:h-auto [&>svg]:mt-px",
+  ),
   heading:
     // oxlint-disable-next-line t3code/no-untranslated-copy -- class names, not copy
     "flex min-w-0 flex-1 items-center gap-2 rounded-md text-left text-caption text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
   usage:
     "col-span-full col-start-1 row-start-1 grid min-w-0 grid-cols-subgrid items-center rounded-md text-left text-meta text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+  checks: cn(THREAD_DETAILS_PANEL_META_ACTION_CLASS, "ms-7 min-w-0 border-0 ps-2"),
   choice: THREAD_DETAILS_PANEL_CHOICE_ROW_CLASS,
+  select: THREAD_DETAILS_PANEL_SELECT_ROW_CLASS,
+  primary: THREAD_DETAILS_PANEL_SPLIT_PRIMARY_CLASS,
+  secondary: THREAD_DETAILS_PANEL_SPLIT_SECONDARY_CLASS,
   icon: THREAD_DETAILS_PANEL_ICON_ACTION_CLASS,
   meta: THREAD_DETAILS_PANEL_META_ACTION_CLASS,
 };
@@ -60,6 +71,14 @@ export function ThreadDetailsControl({
           tone === "primary" && "text-primary hover:text-primary",
           tone === "destructive" &&
             "text-destructive-foreground hover:text-destructive-foreground data-pressed:text-destructive-foreground",
+          // Keep the inset focus ring clear of the 20px PR labels.
+          (part === "heading" ||
+            part === "checks" ||
+            (part === "meta" && (tone === "primary" || tone === "destructive"))) &&
+            "h-5 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-offset-0 pointer-coarse:h-8",
+          part === "meta" &&
+            tone === "destructive" &&
+            "bg-destructive/10 hover:!bg-destructive/16 data-pressed:!bg-destructive/16 dark:hover:!bg-destructive/16 dark:data-pressed:!bg-destructive/16",
           className,
         ),
       },
