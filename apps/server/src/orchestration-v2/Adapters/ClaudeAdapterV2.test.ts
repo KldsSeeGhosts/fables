@@ -858,7 +858,8 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
         },
       ]);
     }
-    assert.deepEqual(await subagentContext({ mcp: true, deviceToolsAvailable: false }), []);
+    const visualOnly = await subagentContext({ mcp: true, deviceToolsAvailable: false });
+    assert.include(JSON.stringify(visualOnly), "html_render");
     assert.deepEqual(
       await subagentContext({
         mcp: false,

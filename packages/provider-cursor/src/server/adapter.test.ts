@@ -1101,7 +1101,8 @@ describe("CursorAdapterV2", () => {
       });
 
       yield* setDeviceAccess(true);
-      assert.deepEqual(yield* send(), told(false, true, true));
+      assert.deepEqual(yield* send(), told(true, true, true));
+      assert.include(sentMessages.at(-1)!, "html_render");
       assert.deepEqual(yield* send(), told(false, false, false));
       yield* send(true);
       assert.deepEqual(
