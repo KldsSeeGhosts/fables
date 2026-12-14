@@ -23,28 +23,69 @@ it("keeps distinct follow-ups, short results and missing task references once", 
   expect(text).toContain("task_status");
 });
 
-it("shares overflow between reports, keeping late evidence and short replies", () => {
-  const late = "Commit 1234567, checks failed. https://example.org/pull/42. Can we roll back?";
+it("packs whole reports shortest-first and points overflowing reports to task_status without duplicate excerpts", () => {
+  const middleApproval = "Approval needed: may I rotate the staging signing key?";
+  const lateBlocker =
+    "Commit 1234567, checks failed. https://example.org/pull/42. Can we roll back?";
+  const fitting =
+    "First finding\n" + "a".repeat(4_500) + `\n${middleApproval}\n` + "b".repeat(4_500);
+  const overflowing =
+    "Second finding\n" +
+    "語".repeat(3_500) +
+    `\n${middleApproval}\n` +
+    "🗂".repeat(3_500) +
+    lateBlocker;
   const text = delegatedCompletionWakeDetail(
     ["one", "two", "three"],
     [
-      task("one", "First finding" + "語".repeat(4900) + late),
-      task("two", "Second finding" + "🗂".repeat(6000) + "Blocked on signing."),
+      task("one", fitting),
+      { ...task("two", overflowing), childThreadId: null },
       task("three", "Short answer."),
     ],
   );
   expect(Buffer.byteLength(text)).toBeLessThanOrEqual(16_000);
-  for (const part of [
-    "First finding",
-    "Second finding",
-    late,
-    "Blocked on signing.",
-    "Short answer.",
-    "task_status",
-  ]) {
-    expect(text).toContain(part);
+  expect(text).toContain("Short answer.");
+  expect(text).toContain(fitting);
+  expect(text).not.toContain("Second finding");
+  expect(text).toContain(`Result omitted (${Buffer.byteLength(overflowing)} bytes).`);
+  expect(text).toContain('task_status(taskId: "two")');
+  expect(text).not.toContain("\uFFFD");
+
+  // Amending the queued batch after acknowledging "one" lets another fitting sibling inline whole.
+  const secondFitting = "x".repeat(9_000) + `\n${lateBlocker}`;
+  const batched = delegatedCompletionWakeDetail(
+    ["one", "two"],
+    [task("one", fitting), task("two", secondFitting)],
+  );
+  expect(batched).toContain(fitting);
+  expect(batched).toContain('task_status(taskId: "two")');
+  const amended = delegatedCompletionWakeDetail(["two"], [task("two", secondFitting)]);
+  expect(amended).toContain(secondFitting);
+  expect(amended).not.toContain("Result omitted");
+});
+
+it("keeps single overflowing local and linked wakes to a compact pointer so retrieval never duplicates excerpts", () => {
+  const id = "node:delegated-task:command%3Amcp%3Aoverflow";
+  const childThreadId = ThreadId.make("thread:delegated-task:command%3Amcp%3Aoverflow");
+  const report =
+    "Summary header.\n" +
+    "evidence ".repeat(1_200) +
+    "\nApproval needed before running migration?\n" +
+    "evidence ".repeat(1_200) +
+    "\nRelease blocked on signing.";
+  const localWake = delegatedCompletionWakeDetail([id], [{ ...task(id, report), childThreadId }]);
+  const linkedWake = delegatedCompletionWakeDetail(
+    ["node:delegated-task:remote-1"],
+    [{ ...task("node:delegated-task:remote-1", report), childThreadId: null }],
+  );
+  for (const wake of [localWake, linkedWake]) {
+    expect(Buffer.byteLength(wake)).toBeLessThan(260);
+    expect(wake).toContain("Result omitted");
+    expect(wake).toContain("task_status(taskId:");
+    expect(wake).not.toContain("Summary header.");
+    expect(wake).not.toContain("Release blocked on signing.");
   }
-  expect(text).not.toContain("�");
+  expect(localWake).not.toContain(childThreadId);
 });
 
 it("omits only redundant initial child IDs and preserves unstructured evidence in full", () => {
