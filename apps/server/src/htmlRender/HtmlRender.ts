@@ -13,6 +13,7 @@ import {
   HTML_RENDER_MEASURE_WIDTHS,
   htmlRenderTheme,
   htmlRenderThemeFragment,
+  inlineHtmlRenderTheme,
   injectHtmlRenderBootstrap,
   type HtmlRenderReference,
 } from "@t3tools/shared/htmlRender";
@@ -632,9 +633,15 @@ const MAX_PREVIEW_WIDTH = 1_600;
 const MAX_CONCURRENT_BROWSERS = 2;
 const MEASURE_TIMEOUT = "6 seconds";
 
-const MEASURE_FRAGMENT = htmlRenderThemeFragment(
-  htmlRenderTheme(T3_CODE_DARK_THEME_COLORS, "dark", HTML_RENDER_MEASURE_FONTS),
-);
+function defaultTheme(appearance: ThemeAppearance) {
+  return htmlRenderTheme(
+    appearance === "light" ? T3_CODE_LIGHT_THEME_COLORS : T3_CODE_DARK_THEME_COLORS,
+    appearance,
+    HTML_RENDER_MEASURE_FONTS,
+  );
+}
+
+const MEASURE_FRAGMENT = htmlRenderThemeFragment(inlineHtmlRenderTheme(defaultTheme("dark")));
 
 const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -874,11 +881,7 @@ const make = Effect.gen(function* () {
     const source = yield* readSource(input);
     const inlined = yield* inline(source.html, input.localImages, source.imageDirectory);
     const executable = yield* previewBrowser.executable;
-    const baseTheme = htmlRenderTheme(
-      appearance === "light" ? T3_CODE_LIGHT_THEME_COLORS : T3_CODE_DARK_THEME_COLORS,
-      appearance,
-      HTML_RENDER_MEASURE_FONTS,
-    );
+    const baseTheme = defaultTheme(appearance);
     const theme =
       viewerTheme?.appearance === appearance
         ? {
@@ -899,8 +902,11 @@ const make = Effect.gen(function* () {
         noSandbox,
         html: inlined.html,
         width,
-        urlFragment: htmlRenderThemeFragment(theme),
+        urlFragment: htmlRenderThemeFragment(inlineHtmlRenderTheme(theme)),
         appearance,
+        alternateTheme: inlineHtmlRenderTheme(
+          defaultTheme(appearance === "dark" ? "light" : "dark"),
+        ),
       }).pipe(Effect.provideContext(services)),
     );
     return {

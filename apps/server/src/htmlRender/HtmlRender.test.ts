@@ -836,10 +836,21 @@ fs.createReadStream(null, { fd: 3 }).on("end", quit).on("data", (chunk) => {
             html: [
               "<style>h1{color:#18181b}@media(prefers-color-scheme:dark){h1{color:#fafafa}}</style>",
               "<h1>The moon garden opens at dusk</h1>",
+              '<article style="background:var(--card);color:var(--card-foreground);padding:12px;border:1px solid var(--border);border-radius:var(--radius)">Evening reservations</article>',
+              '<svg role="img" width="220" height="40"><rect width="130" height="24" y="8" fill="var(--chart-1)"/><text x="140" y="24" fill="currentColor">65%</text></svg>',
+              '<div class="mockup" style="background:white;color:black;width:130px;padding:8px;text-align:center">Ticket mockup</div>',
+              "<script>console.log(getComputedStyle(document.documentElement).backgroundColor)</script>",
               '<script>console.log(matchMedia("(prefers-color-scheme:dark)").matches,',
               'getComputedStyle(document.querySelector("h1")).color);</script>',
             ].join(""),
           });
+          expect(preview.consoleMessages).toContainEqual({
+            level: "log",
+            text: "rgba(0, 0, 0, 0)",
+          });
+          expect(preview.consoleMessages.some(({ text }) => text.startsWith("Inline theme:"))).toBe(
+            false,
+          );
           expect(preview.consoleMessages).toContainEqual({
             level: "log",
             text: appearance === "light" ? "false rgb(24, 24, 27)" : "true rgb(250, 250, 250)",
@@ -847,6 +858,36 @@ fs.createReadStream(null, { fd: 3 }).on("end", quit).on("data", (chunk) => {
         }
       }).pipe(Effect.provide(layerHtmlRender(executable)));
     }),
+  );
+
+  it.live(
+    "warns about fixed inline colors after resolving CSS variables in either appearance",
+    (ctx) =>
+      Effect.gen(function* () {
+        const executable = (yield* HostProcess.Environment)[TEST_BROWSER_ENV];
+        if (!executable) return ctx.skip(`Set ${TEST_BROWSER_ENV} to run this test.`);
+        yield* Effect.gen(function* () {
+          const renderer = yield* HtmlRender.HtmlRender;
+          for (const appearance of ["light", "dark"] as const) {
+            const preview = yield* renderer.preview({
+              localImages: false,
+              appearance,
+              html: `<!doctype html><style>
+              :root { --paper: #fff; --ink: #222; --panel: var(--paper) }
+              body { background: #fafafa }
+              main { background: var(--panel) }
+              article { background: white; color: var(--ink) }
+            </style><main><article>Fixed report</article></main>`,
+            });
+            const messages = preview.consoleMessages.map(({ text }) => text).join(" ");
+            expect(messages).toContain("<body> has an opaque background");
+            expect(messages).toContain("<main> has an opaque background");
+            expect(messages).toContain("<article> has an opaque background");
+            expect(messages).toContain("var(--card)");
+            expect(messages).toContain("var(--foreground)");
+          }
+        }).pipe(Effect.provide(layerHtmlRender(executable)));
+      }),
   );
 
   it.live("decodes a relative image and reports a missing one in a file-backed preview", (ctx) =>

@@ -23,10 +23,10 @@ const HtmlPath = Schema.String.annotate({
 });
 
 const PAGE_RULES =
-  "Inline CSS and JS. Embeds images from absolute paths or paths relative to the HTML file. Remote URLs load as-is.";
+  "Inline CSS and JS. Images use absolute or HTML-relative paths. Remote URLs load as-is.";
 
 export const HtmlPreviewTool = Tool.make("html_preview", {
-  description: `Check HTML before html_render. ${HTML_RENDER_INLINE_GUIDE} See html_render for layout and theme tokens. ${PAGE_RULES} Returns PNG, contentHeight, and console output.`,
+  description: `Preview before html_render. ${HTML_RENDER_INLINE_GUIDE} Layout & tokens in html_render. ${PAGE_RULES} Returns PNG, contentHeight and console. Fix inline theme warnings and preview again. Preserve intentional mockups.`,
   parameters: Schema.Struct({
     path: Schema.optional(HtmlPath),
     html: Schema.optional(Html),
@@ -75,7 +75,7 @@ export const HtmlPreviewTool = Tool.make("html_preview", {
 
 // This affects only the caller's thread, not its workspace, so read-only sandboxes and plan mode may use it.
 const HtmlRenderTool = Tool.make(HTML_RENDER_TOOL_NAME, {
-  description: `Show a finished HTML page (chart, diagram, mockup) inline in this thread, above your final reply. Do not announce or restate the page. Frame fits height to ${HTML_RENDER_MAX_FIT_HEIGHT}px. ${HTML_RENDER_LAYOUT_GUIDE} ${HTML_RENDER_THEME_GUIDE}`,
+  description: `Show charts, diagrams or mockups above your reply. Use the same HTML as html_preview. Do not announce or restate it. Auto-fits to ${HTML_RENDER_MAX_FIT_HEIGHT}px. ${HTML_RENDER_LAYOUT_GUIDE} ${HTML_RENDER_THEME_GUIDE}`,
   parameters: Schema.Struct({
     path: Schema.optional(HtmlPath),
     html: Schema.optional(Html),
@@ -85,7 +85,7 @@ const HtmlRenderTool = Tool.make(HTML_RENDER_TOOL_NAME, {
     ),
     height: Schema.optional(
       Schema.Int.annotate({
-        description: `Omit for automatic sizing. Fallback only if measurement fails, clamped to ${HTML_RENDER_MIN_HEIGHT} to ${HTML_RENDER_MAX_FIT_HEIGHT} CSS pixels.`,
+        description: `Omit for auto-fit. Fallback if measurement fails, ${HTML_RENDER_MIN_HEIGHT} to ${HTML_RENDER_MAX_FIT_HEIGHT} CSS pixels.`,
       }),
     ),
   }),

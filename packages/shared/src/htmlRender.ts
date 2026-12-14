@@ -13,7 +13,6 @@ export const HTML_RENDER_MIN_HEIGHT = 80;
 // A client fits the frame to the live page up to this height. It only stops a
 // page that grows with its frame, since vh units are rejected at publish.
 export const HTML_RENDER_MAX_FIT_HEIGHT = 20_000;
-export const HTML_RENDER_MAX_HEIGHT = HTML_RENDER_MAX_FIT_HEIGHT;
 export const HTML_RENDER_MAX_TITLE_LENGTH = 200;
 
 export interface HtmlRenderReference {
@@ -128,7 +127,7 @@ export function htmlRenderFileName(title: string) {
 }
 
 export function clampHtmlRenderHeight(height: number): number {
-  return Math.min(HTML_RENDER_MAX_HEIGHT, Math.max(HTML_RENDER_MIN_HEIGHT, Math.round(height)));
+  return Math.min(HTML_RENDER_MAX_FIT_HEIGHT, Math.max(HTML_RENDER_MIN_HEIGHT, Math.round(height)));
 }
 
 export interface HtmlRenderFonts {
@@ -262,7 +261,7 @@ export const HTML_RENDER_THEME_GUIDE = [
   "--background, --foreground, --muted, --card, --popover, --secondary, --border, --ring, --primary, --accent, --destructive, --warning, --success, --info, --code-background",
   "(most have a matching -foreground; accent, destructive, and warning also have -surface),",
   "--chart-1 to --chart-6, --radius, --font-sans, --font-mono.",
-  "The base sheet sets background, text, and font.",
+  "The inline base sheet sets a transparent canvas, text, and font.",
 ].join(" ");
 
 export const HTML_RENDER_INLINE_GUIDE = [

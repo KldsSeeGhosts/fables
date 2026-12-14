@@ -1,3 +1,4 @@
+import type { HtmlRenderTheme } from "@t3tools/shared/htmlRender";
 import type { ThemeAppearance } from "@t3tools/shared/themePalettes";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -70,7 +71,7 @@ const CdpMessage = Schema.fromJsonString(
   }),
 );
 const decodeCdpMessage = Schema.decodeUnknownOption(CdpMessage);
-const encodeCdpCommand = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const RemoteObject = Schema.Struct({
   type: Schema.String,
   value: Schema.optional(Schema.Unknown),
@@ -159,6 +160,80 @@ const SETTLE_EXPRESSION =
 // scrollHeight is at least viewport height; use the root box for shorter pages.
 const MEASURE_EXPRESSION =
   "(() => { const root = document.documentElement; return root.scrollHeight > root.clientHeight ? root.scrollHeight : root.getBoundingClientRect().height; })()";
+
+// Chrome paints its own dark canvas over CDP's default background override.
+// Supply the thread backdrop only for capture, after measuring the transparent page.
+const BACKDROP_EXPRESSION = `(() => {
+  const root = document.documentElement;
+  if (getComputedStyle(root).backgroundColor !== "rgba(0, 0, 0, 0)") return;
+  const sheet = document.getElementById("t3-theme").sheet;
+  sheet.insertRule("html { background-color: var(--t3-canvas) !important }", sheet.cssRules.length);
+})()`;
+
+// Sample visible prose and its containers. Compare resolved colors, since even a
+// custom property named --card can be a page-local constant.
+const SAMPLE_COLORS = `(() => {
+  const samples = [];
+  const nodes = document.getElementsByTagName("*");
+  for (let i = 0; i < Math.min(nodes.length, 1500) && samples.length < 160; i++) {
+    const node = nodes[i];
+    if (!(node instanceof HTMLElement) || node.closest(
+      'head,script,style,svg,canvas,button,input,select,textarea,[role="img"],[aria-hidden="true"]'
+    )) continue;
+    if (node.closest('[class*="mockup" i],[class*="artwork" i],[class*="logo" i],[class*="export" i]')) continue;
+    const style = getComputedStyle(node);
+    if (!node.offsetWidth || !node.offsetHeight || style.visibility !== "visible" || style.opacity === "0") continue;
+    const text = Array.prototype.some.call(node.childNodes, child => child.nodeType === 3 && child.data.trim());
+    const page = node === document.documentElement || node === document.body;
+    const background = style.backgroundColor;
+    const opaque = !background.startsWith("rgba(") && !background.includes(" / ") &&
+      (page || (node.offsetWidth >= 80 && node.offsetHeight >= 16 && node.innerText.trim()));
+    if (!text && !opaque) continue;
+    samples.push({
+      index: i, tag: node.localName, page,
+      background: opaque ? background : "",
+      color: text ? style.color : ""
+    });
+  }
+  return samples;
+})()`;
+const ColorSamples = Schema.Array(
+  Schema.Struct({
+    index: Schema.Int,
+    tag: Schema.String,
+    page: Schema.Boolean,
+    background: Schema.String,
+    color: Schema.String,
+  }),
+);
+
+const isColorSamples = Schema.is(ColorSamples);
+
+function themeWarnings(first: typeof ColorSamples.Type, second: typeof ColorSamples.Type) {
+  const other = new Map(second.map((sample) => [sample.index, sample]));
+  const warnings = new Map<string, string>();
+  for (const sample of first) {
+    const match = other.get(sample.index);
+    if (match?.tag !== sample.tag) continue;
+    const tag = sample.tag.slice(0, 40);
+    if (sample.background && (sample.page || sample.background === match.background)) {
+      warnings.set(
+        sample.page ? "page" : tag === "main" ? "wrapper" : "box",
+        `<${tag}> has an opaque background (${sample.background}). Leave the page and wrappers transparent. Use var(--card) for cards.`,
+      );
+    }
+    if (sample.color && sample.color === match.color) {
+      warnings.set(
+        "text",
+        `<${tag}> keeps ${sample.color} text in both themes. Inherit color or use var(--foreground).`,
+      );
+    }
+  }
+  return [...warnings.values()].map((text) => ({
+    level: "warning" as const,
+    text: clipConsoleText(`Inline theme: ${text}`),
+  }));
+}
 
 const Ignored = Schema.Unknown;
 const Navigation = Schema.Struct({ errorText: Schema.optional(Schema.String) });
@@ -259,9 +334,7 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
   const post = (method: string, params: Record<string, unknown>, sessionId?: string) =>
     Queue.offer(
       outgoing,
-      new TextEncoder().encode(
-        `${encodeCdpCommand({ id: ++nextId, method, params, sessionId })}\0`,
-      ),
+      new TextEncoder().encode(`${encodeJson({ id: ++nextId, method, params, sessionId })}\0`),
     ).pipe(Effect.asVoid);
 
   // Queue shared body bytes between JSON halves to avoid copies across capture widths.
@@ -403,7 +476,7 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
     const id = ++nextId;
     const reply = yield* Deferred.make<unknown, BrowserFailure>();
     pending.set(id, { method, reply });
-    const message = encodeCdpCommand({ id, method, params, ...(sessionId ? { sessionId } : {}) });
+    const message = encodeJson({ id, method, params, ...(sessionId ? { sessionId } : {}) });
     yield* Queue.offer(outgoing, new TextEncoder().encode(`${message}\0`));
     return yield* Deferred.await(reply).pipe(
       Effect.flatMap(Schema.decodeUnknownEffect(result)),
@@ -448,12 +521,14 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
     yield* send("Page.enable", {}, Ignored, sessionId);
     yield* send("Runtime.enable", {}, Ignored, sessionId);
     yield* send("Log.enable", {}, Ignored, sessionId);
-    yield* send(
-      "Emulation.setEmulatedMedia",
-      { features: [{ name: "prefers-color-scheme", value: appearance }] },
-      Ignored,
-      sessionId,
-    );
+    const setAppearance = (value: ThemeAppearance) =>
+      send(
+        "Emulation.setEmulatedMedia",
+        { features: [{ name: "prefers-color-scheme", value }] },
+        Ignored,
+        sessionId,
+      );
+    yield* setAppearance(appearance);
     // Previews have no use for WebRTC, whose ICE servers can make the browser
     // resolve names outside the proxy. Runs before page scripts in every frame.
     yield* send(
@@ -513,6 +588,34 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
       return Math.max(0, Math.ceil(measured.result.value));
     });
 
+    const evaluate = (expression: string) =>
+      send(
+        "Runtime.evaluate",
+        { expression, returnByValue: true },
+        Schema.Struct({ result: Schema.Struct({ value: Schema.optional(Schema.Unknown) }) }),
+        sessionId,
+      ).pipe(Effect.map(({ result }) => result.value));
+
+    const setBackdrop = evaluate(BACKDROP_EXPRESSION);
+
+    // Only probe after capture, in the disposable preview tab. No second load
+    // or extra work on the nine publish measurements.
+    const checkTheme = Effect.fnUntraced(function* (first: unknown, alternate: HtmlRenderTheme) {
+      if (!isColorSamples(first)) return [];
+      yield* setAppearance(alternate.appearance);
+      const second = yield* evaluate(`(() => {
+        const style = document.getElementById("t3-theme").sheet.cssRules[0].style;
+        style.colorScheme = "${alternate.appearance}";
+        for (const [key, value] of Object.entries(${encodeJson(alternate.variables)})) {
+          // Some tokens have the same value in both palettes.
+          const unchanged = style.getPropertyValue(key).trim() === value && CSS.supports("color", value);
+          style.setProperty(key, unchanged ? "color-mix(in srgb, " + value + ", #456789 10%)" : value);
+        }
+        return ${SAMPLE_COLORS};
+      })()`);
+      return isColorSamples(second) ? themeWarnings(first, second) : [];
+    });
+
     const screenshot = (height: number) =>
       send(
         "Page.captureScreenshot",
@@ -541,7 +644,15 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
       Effect.ignore,
     );
 
-    return { load, screenshot, consoleMessages, close };
+    return {
+      load,
+      screenshot,
+      sample: evaluate(SAMPLE_COLORS),
+      setBackdrop,
+      checkTheme,
+      consoleMessages,
+      close,
+    };
   });
 
   // Each capture opens one page per browser, so this note belongs to that page alone.
@@ -577,6 +688,7 @@ export const captureHtmlScreenshot = Effect.fn("headlessChrome.captureHtmlScreen
     readonly width: number;
     readonly urlFragment: string;
     readonly appearance: ThemeAppearance;
+    readonly alternateTheme: HtmlRenderTheme;
   }) {
     const path = yield* Path.Path;
     const directory = yield* scratchDirectory;
@@ -588,12 +700,18 @@ export const captureHtmlScreenshot = Effect.fn("headlessChrome.captureHtmlScreen
     const page = yield* browser.openPage(input.width, input.appearance);
     const contentHeight = yield* page.load(pageBody(input.html), input.urlFragment);
     const capturedHeight = Math.max(1, Math.min(contentHeight, MAX_CAPTURE_HEIGHT));
+    const first = yield* page.sample;
+    yield* page.setBackdrop;
     const png = yield* page.screenshot(capturedHeight);
+    const messages = page.consoleMessages();
+    const warnings = yield* page
+      .checkTheme(first, input.alternateTheme)
+      .pipe(Effect.orElseSucceed(() => []));
     return {
       png,
       contentHeight,
       capturedHeight,
-      consoleMessages: [...page.consoleMessages(), ...browser.fakeIpNote()],
+      consoleMessages: [...messages, ...warnings, ...browser.fakeIpNote()],
     };
   },
   Effect.scoped,
