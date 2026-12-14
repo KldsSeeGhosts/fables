@@ -8,9 +8,12 @@ import {
   createProjectFaviconUrlAtomFamily,
   EMPTY_ASSET_URL_ATOM,
   makeRevisionedAssetUrlFamily,
+  retainShownAssetUrl,
+  type ShownAssetUrl,
 } from "@t3tools/client-runtime/state/assets";
 import { executeAtomQuery, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { msg, useMessages } from "gt-react-native";
+import { useState } from "react";
 import { m } from "../i18n/messages";
 import type { AssetImageSize, AssetResource, EnvironmentId } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
@@ -52,6 +55,39 @@ export function useAssetUrlState(
   revision?: string | null,
   imageSize?: AssetImageSize,
 ): AssetUrlState {
+  return useDerivedAssetUrlState(environmentId, resource, revision, true, imageSize);
+}
+
+/**
+ * {@link useAssetUrlState} for an image shown in place: once resolved, the URL stays through a
+ * dropped connection, so the loaded image stays on screen until the host refuses it.
+ */
+export function useImageAssetUrlState(
+  environmentId: EnvironmentId | null,
+  resource: AssetResource | null,
+  revision?: string | null,
+  imageSize?: AssetImageSize,
+): AssetUrlState {
+  const state = useDerivedAssetUrlState(environmentId, resource, revision, false, imageSize);
+  const key = JSON.stringify([environmentId, resource, imageSize ?? null]);
+  const [shown, setShown] = useState<ShownAssetUrl | null>(null);
+  const next = retainShownAssetUrl(
+    shown,
+    key,
+    state,
+    state._tag === "Failure" && state.reason !== "disconnected",
+  );
+  if (next !== shown) setShown(next);
+  return state._tag === "Success" ? state : (next?.state ?? state);
+}
+
+function useDerivedAssetUrlState(
+  environmentId: EnvironmentId | null,
+  resource: AssetResource | null,
+  revision: string | null | undefined,
+  requiresConnection: boolean,
+  imageSize?: AssetImageSize,
+): AssetUrlState {
   const fileAccessSession = useEnvironmentQuery(
     environmentId === null ? null : environmentSession.sessionStateAtom(environmentId),
   );
@@ -91,6 +127,7 @@ export function useAssetUrlState(
     );
   return deriveAssetUrlState({
     connectionPhase,
+    requiresConnection,
     shared: shared._tag === "Failure" && result.waiting ? { _tag: "Loading" } : shared,
   });
 }

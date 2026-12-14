@@ -185,7 +185,7 @@ export function PullRequestComposer({
             verdict={mode}
             headSha={shownHeadSha ?? detail.headSha}
             onRefused={onReviewSubmitted}
-            term={term}
+            approvalAdvisory={detail.viewerPermissions.approvalAdvisory === true}
             requestChangesSummaryRequired={sourceControlClients
               .get(detail.provider)
               .reviewSummaryRequired("request-changes")}

@@ -18,6 +18,7 @@ import {
   type OrchestrationV2PendingBackgroundTask,
   type OrchestrationV2PlanArtifact,
   type OrchestrationV2PlanStep,
+  type OrchestrationV2RunStatus,
   type OrchestrationV2ProviderGoal,
   type OrchestrationV2ProviderSession,
   type ProviderOptionDescriptor,
@@ -892,7 +893,18 @@ export function deriveDuetPendingBackgroundTasks(
 
 export type TaskListPlan = Extract<OrchestrationV2PlanArtifact, { readonly kind: "todo_list" }>;
 
+const TASK_LIST_LIVE_RUN_STATUSES = new Set<OrchestrationV2RunStatus>([
+  "preparing",
+  "queued",
+  "starting",
+  "running",
+  "waiting",
+]);
+
 // Snapshots do not load plans in run order, so the run ordinal decides which list is newest.
+// The server never closes a todo list when its run ends, so a step of an ended run that was
+// still running is shown as not started. A later turn can update a list an earlier run wrote;
+// lists from older servers do not name that run, so they count as live while any run is.
 export function findLatestTaskList(
   projection: Pick<ThreadStructure, "plans" | "runs"> | null,
 ): TaskListPlan | null {
@@ -910,7 +922,19 @@ export function findLatestTaskList(
       latest = plan;
     }
   }
-  return latest === null || latest.steps.length === 0 ? null : latest;
+  if (latest === null || latest.steps.length === 0) return null;
+  const isLive = (run: { readonly status: OrchestrationV2RunStatus }) =>
+    TASK_LIST_LIVE_RUN_STATUSES.has(run.status);
+  const reporterId = latest.reportedByRunId ?? latest.runId;
+  const reporter = projection.runs.find((run) => run.id === reporterId);
+  if (reporter === undefined || isLive(reporter)) return latest;
+  if (latest.reportedByRunId === undefined && projection.runs.some(isLive)) return latest;
+  return {
+    ...latest,
+    steps: latest.steps.map((step) =>
+      step.status === "running" ? { ...step, status: "pending" } : step,
+    ),
+  };
 }
 
 export function currentTaskListStep(steps: TaskListPlan["steps"]) {

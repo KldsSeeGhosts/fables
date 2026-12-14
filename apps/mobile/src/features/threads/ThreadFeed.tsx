@@ -257,7 +257,8 @@ import {
   notifyClipboardWriteStart,
   subscribeClipboardWriteStart,
 } from "../../lib/clipboardWriteObserver";
-import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
+import { useDeadlinePassed } from "../../lib/clock";
+import { copyTextWithHaptic, tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { downloadAndShareAttachment } from "../../lib/attachmentDownload";
 import type { AttachPreviewFile } from "../../lib/mediaActionsSource";
 import { splitMarkdownDetails } from "../../lib/markdownDetails";
@@ -346,6 +347,7 @@ import {
   ThreadWorkGroupToggle,
   ThreadLiveActivityRow,
   ThreadWorkLog,
+  type RenderReasoning,
   WORK_GROUP_TOGGLE_HEIGHT,
 } from "./thread-work-log";
 import { ThreadSubagentGroup } from "./thread-subagent-group";
@@ -1511,8 +1513,8 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   readonly markdown: string;
   readonly streaming?: boolean;
   readonly environmentId: EnvironmentId;
-  readonly citationThreadId?: AssistantCitation["threadId"];
-  readonly citationMessageId?: AssistantCitation["messageId"];
+  readonly citationSource?: Pick<AssistantCitation, "threadId" | "messageId">;
+  readonly onCopyThought?: () => void;
   readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
   readonly markdownStyles: MarkdownStyleSet;
   readonly linkHandlers: MarkdownLinkHandlers;
@@ -1526,7 +1528,6 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   readonly readAloudReadable?: boolean;
 }) {
   const gt = useGT();
-  const { citationThreadId, citationMessageId } = props;
   const liveMarkdown = useLiveThreadLinkLabels(
     props.markdown,
     props.environmentId,
@@ -1542,18 +1543,12 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   if (quoteSelection !== null && quoteSelection.markdown !== liveMarkdown) setQuoteSelection(null);
   const quoteChoices = quoteSelection?.selectors ?? [];
   const cite = ({ selector }: (typeof quoteChoices)[number]) => {
-    if (
-      citationThreadId === undefined ||
-      citationMessageId === undefined ||
-      !props.onCiteAssistantText
-    )
-      return;
+    if (!props.citationSource || !props.onCiteAssistantText) return;
     setQuoteSelection(null);
     props.onCiteAssistantText({
       version: 1,
       environmentId: props.environmentId,
-      threadId: citationThreadId,
-      messageId: citationMessageId,
+      ...props.citationSource,
       ...selector,
     });
   };
@@ -1583,10 +1578,9 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
       <AssistantMarkdownBlocks
         markdown={liveMarkdown}
         streaming={props.streaming}
+        onCopyThought={props.onCopyThought}
         onCiteText={
-          props.onCiteAssistantText &&
-          citationThreadId !== undefined &&
-          citationMessageId !== undefined
+          props.onCiteAssistantText && props.citationSource !== undefined
             ? (text, path) => {
                 if (!text.trim()) return;
                 if (text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH) {
@@ -1656,6 +1650,7 @@ function AssistantMarkdownBlocks(props: {
   readonly streaming?: boolean;
   readonly citationPath?: string;
   readonly onCiteText?: (text: string, path: string) => void;
+  readonly onCopyThought?: () => void;
   /** The reply's reference definitions, passed down by the enclosing fold. */
   readonly definitions?: ReadonlyArray<string> | undefined;
   readonly markdownStyles: MarkdownStyleSet;
@@ -1724,6 +1719,7 @@ function AssistantMarkdownBlocks(props: {
         skills: props.skills,
         models: props.models,
         textStyle: props.markdownStyles.nativeTextStyle,
+        onCopyThought: props.onCopyThought,
         onCiteText: props.onCiteText
           ? (text: string) =>
               props.onCiteText?.(text, `${props.citationPath ?? ""}${blockIndex}:${segmentIndex}`)
@@ -2205,7 +2201,7 @@ function renderFeedEntry(
     readonly renderMarkdownImage: MarkdownImageRenderer;
     readonly renderUserMarkdownImage: MarkdownImageRenderer;
     readonly renderViewedImage: MarkdownImageRenderer;
-    readonly renderReasoning: (text: string, sourceId?: MessageId) => ReactNode;
+    readonly renderReasoning: RenderReasoning;
     readonly iconSubtleColor: string | import("react-native").ColorValue;
     readonly replyActionSize: { readonly button: number; readonly icon: number };
     readonly screenColor: string;
@@ -3060,8 +3056,7 @@ function renderFeedEntry(
               markdown={prose}
               streaming={message.streaming}
               environmentId={props.environmentId}
-              citationThreadId={props.threadId}
-              citationMessageId={message.id}
+              citationSource={{ threadId: props.threadId, messageId: message.id }}
               onCiteAssistantText={props.onCiteAssistantText}
               markdownStyles={styles}
               linkHandlers={props.markdownLinkHandlers}
@@ -3679,29 +3674,19 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     setPreview((current) => (current === null ? null : { ...current, file: null }));
   const closeVideoPreview = () =>
     setPreview((current) => (current === null ? null : { ...current, video: null }));
-  const [savedToPhotos, setSavedToPhotos] = useState(false);
-  const savedToPhotosTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the temporary save toast timer on unmount
-  useEffect(
-    () => () => {
-      if (savedToPhotosTimerRef.current !== null) clearTimeout(savedToPhotosTimerRef.current);
-    },
-    [],
-  );
-  const showSavedToPhotos = () => {
-    if (savedToPhotosTimerRef.current !== null) clearTimeout(savedToPhotosTimerRef.current);
-    setSavedToPhotos(true);
-    savedToPhotosTimerRef.current = setTimeout(() => {
-      savedToPhotosTimerRef.current = null;
-      setSavedToPhotos(false);
-    }, 2_000);
+  const [toast, setToast] = useState<{ message: string; until: number } | null>(null);
+  const toastExpired = useDeadlinePassed(toast?.until ?? null);
+  const showToast = (message: string) => setToast({ message, until: Date.now() + 2_000 });
+  const copyThought = async (text: string) => {
+    if (await tryCopyTextWithHaptic(text)) showToast(gt`Copied`);
+    else Dialog.alert(gt`Could not copy`, gt`Try again.`);
   };
   const fileShareSourceIdentifier = useId();
   const shareFileChip = useFileChipShare(
     props.environmentId,
     props.threadId,
     fileShareSourceIdentifier,
-    showSavedToPhotos,
+    () => showToast(gt`Saved to Photos`),
   );
   const horizontalPadding = splitLayout ? 20 : 16;
   const contentLeftInset = props.contentSideInsets?.left ?? 0;
@@ -4263,13 +4248,14 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       />
     ) : null;
   };
-  const renderReasoning = (text: string, sourceId?: MessageId) => (
+  const renderReasoning: RenderReasoning = (text, options) => (
     <AssistantMarkdownContent
       markdown={text}
       environmentId={props.environmentId}
-      {...(sourceId
+      onCopyThought={options?.copyThought ? () => void copyThought(text) : undefined}
+      {...(options?.sourceId
         ? {
-            citationSource: { threadId: props.threadId, messageId: sourceId },
+            citationSource: { threadId: props.threadId, messageId: options.sourceId },
             onCiteAssistantText: props.onCiteAssistantText,
           }
         : {})}
@@ -5468,7 +5454,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           onRequestClose={closeFilePreview}
           onAttachFile={props.onAttachPreviewFile}
         />
-        {Platform.OS === "ios" && savedToPhotos ? (
+        {toast && !toastExpired ? (
           <View
             pointerEvents="none"
             className="absolute z-[100]"
@@ -5478,7 +5464,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
               right: contentRightInset + 12,
             }}
           >
-            <Toast message={gt`Saved to Photos`} singleLine />
+            <Toast message={toast.message} singleLine />
           </View>
         ) : null}
       </View>

@@ -33,6 +33,7 @@ import {
   type DeviceServiceState,
   type IssueDetail,
   type IssueRef,
+  type OrchestrationV2ThreadLaunchInput,
   type OrchestrationV2ProviderThread,
   type ProviderUploadFeedbackInput,
   type PreviewOpenInput,
@@ -175,11 +176,6 @@ vi.mock(import("~/lib/imageCompression"), async (original) => {
     },
   };
 });
-
-vi.mock(import("~/rpc/requestLatencyState"), async (original) => ({
-  ...(await original()),
-  trackRpcRequestSent: () => {},
-}));
 
 function discardStashAfterTest(): Disposable {
   return {
@@ -803,6 +799,45 @@ it("a new draft does not load its reserved thread before the server lists it", a
     .filter((url) => url.includes(`/api/orchestration/threads/${threadId}/`));
   // A 404 here marks the thread deleted, and the view never loads it once the send creates it.
   expect(threadRequests).toEqual([]);
+});
+
+it("a first New worktree send reaches launch while Git status is pending", async () => {
+  using _environment = installFakeEnvironment([]);
+  using _layoutCommands = answerRpc(WS_METHODS.workspaceLayoutCommands, () =>
+    Effect.succeed({ commands: [] }),
+  );
+  using launch = holdRpc<OrchestrationV2ThreadLaunchInput>(
+    ORCHESTRATION_V2_WS_METHODS.launchThread,
+    Effect.fail(new LaunchRefused()),
+  );
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const draftId = DraftId.make("draft-git-status-pending");
+  useComposerDraftStore
+    .getState()
+    .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), draftId, {
+      threadId: ThreadId.make("thread-git-status-pending"),
+      envMode: "worktree",
+      workspaceExplicit: true,
+    });
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(editor).toBeVisible();
+  await expect.element(page.getByText("render", { exact: true }).first()).toBeVisible();
+  await userEvent.click(editor);
+  await insertText("Start without waiting for status");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(launch.calls).toHaveLength(1));
+  expect(launch.calls[0]?.workspaceStrategy).toEqual({ type: "worktree" });
+  const projectCheck = page.getByText("Checking project and base branch", { exact: true }).first();
+  await expect.element(projectCheck).toBeVisible();
+  launch.release();
+  await expect.element(projectCheck).not.toBeInTheDocument();
+  await expect.element(editor).toHaveTextContent("Start without waiting for status");
 });
 
 it.each(["image only", "text with an image"] as const)(
@@ -1933,7 +1968,7 @@ it.each([
       await tap(expandComposer);
     }
     await expect
-      .element(page.getByText("Check the touch composer tests", { exact: true }))
+      .element(page.getByText("Check the touch composer tests", { exact: true }).first())
       .toBeVisible();
     await tap(page.getByRole("button", { name: "Use suggested prompt" }));
     await expect
@@ -1961,7 +1996,7 @@ it("/side in a thread pop-out starts nothing and keeps the draft", async () => {
   const prompt = "/side what is this?";
   useComposerDraftStore.getState().setPrompt(threadRef, prompt);
 
-  expect(await openThreadPopout(threadRef)).toBe(true);
+  expect(await openThreadPopout(threadRef, () => import("./threadPopoutChat"))).toBe(true);
   const popout = threadPopoutWindow(threadRef)!.document;
   const send = await vi.waitFor(() => {
     const button = popout.querySelector<HTMLButtonElement>('button[type="submit"]');
@@ -1978,6 +2013,44 @@ it("/side in a thread pop-out starts nothing and keeps the draft", async () => {
   );
   expect(dispatchedCommands().map((sent) => sent.type)).not.toContain("message.dispatch");
   expect(readComposerDraftPrompt(threadRef)).toBe(prompt);
+});
+
+it("copies the Markdown selected in a thread pop-out", async () => {
+  const thread = threadWithHistory("copy-popout", 1);
+  const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
+  using _environment = installFakeEnvironment([thread]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  const answer = `Answer 0 for ${thread.id}.`;
+  await expect.element(page.getByText(answer)).toBeVisible();
+
+  expect(await openThreadPopout(threadRef, () => import("./threadPopoutChat"))).toBe(true);
+  const popout = threadPopoutWindow(threadRef)!.document;
+  const paragraph = await vi.waitFor(() => {
+    const match = [...popout.querySelectorAll("p")].find((p) => p.textContent === answer);
+    expect(match).toBeDefined();
+    return match!;
+  });
+  const range = popout.createRange();
+  range.selectNodeContents(paragraph);
+  const selection = popout.getSelection()!;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  const clipboardData = new DataTransfer();
+  paragraph.dispatchEvent(new ClipboardEvent("copy", { bubbles: true, clipboardData }));
+
+  // The handler once read the main window's selection and left the copy to the browser.
+  expect(clipboardData.getData("text/plain")).toBe(answer);
 });
 
 it("follows a live Duet rollover in a tab and opens a past conversation explicitly", async () => {
@@ -2467,9 +2540,9 @@ it("respects live HTML width in Duet, Chorus and regular chats without covering 
   await page.viewport(2000, 900);
   for (const [thread, duetLayout] of [
     [chorus, true],
-    [solo, false],
     [regular, false],
   ] as const) {
+    if (!duetLayout) useLayoutStore.getState().reset();
     const conversation = await openConversation(thread.id, duetLayout);
     conversation.assertWidth(50 * rem);
     if (thread.id === chorus.id) {

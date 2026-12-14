@@ -1,6 +1,7 @@
 import {
   CommandId,
   type EnvironmentId,
+  GitRefName,
   linkOriginIsFenced,
   MessageId,
   type ModelSelection,
@@ -532,15 +533,59 @@ const prepareLaunch = Effect.fn("ProjectMcp.prepareLaunch")(function* (
       }
     }
   }
-  let resolvedWorkspaceStrategy = input.workspaceStrategy;
+  let launchWorkspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined;
+  if (input.workspaceStrategy?.type !== "worktree") {
+    launchWorkspaceStrategy = input.workspaceStrategy;
+  } else if (input.workspaceStrategy.baseRef !== undefined) {
+    launchWorkspaceStrategy = {
+      ...input.workspaceStrategy,
+      baseRef: input.workspaceStrategy.baseRef,
+    };
+  } else if (replaying) {
+    launchWorkspaceStrategy = {
+      ...input.workspaceStrategy,
+      baseRef: GitRefName.make("HEAD"),
+    };
+  } else if (project !== undefined) {
+    const git = yield* GitVcsDriver.GitVcsDriver;
+    const remoteDefault = yield* git.resolvePrimaryRemoteName(project.workspaceRoot).pipe(
+      Effect.flatMap((remoteName) =>
+        git
+          .resolveDefaultBranchName(project.workspaceRoot, remoteName)
+          .pipe(
+            Effect.map((branch) =>
+              branch === null ? null : GitRefName.make(`${remoteName}/${branch}`),
+            ),
+          ),
+      ),
+      Effect.orElseSucceed(() => null),
+    );
+    let baseRef: typeof GitRefName.Type;
+    if (remoteDefault !== null) {
+      baseRef = remoteDefault;
+    } else {
+      const fallback = yield* defaultWorktreeStrategy(project.workspaceRoot);
+      baseRef = fallback?.type === "worktree" ? fallback.baseRef : GitRefName.make("HEAD");
+    }
+    launchWorkspaceStrategy = {
+      ...input.workspaceStrategy,
+      baseRef,
+    };
+  } else {
+    return yield* new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message: "The worktree base could not be resolved. No thread was created.",
+    });
+  }
+  let resolvedWorkspaceStrategy = launchWorkspaceStrategy;
   if (
     solo !== undefined &&
     !replaying &&
     project !== undefined &&
-    input.workspaceStrategy?.type === "worktree" &&
+    launchWorkspaceStrategy?.type === "worktree" &&
     input.verifiedBaseRevision === undefined
   ) {
-    const requestedBase = input.workspaceStrategy.baseRef;
+    const requestedBase = launchWorkspaceStrategy.baseRef;
     const git = yield* GitVcsDriver.GitVcsDriver;
     const base = yield* git
       .resolveCommit({ cwd: project.workspaceRoot, revision: requestedBase })
@@ -557,9 +602,9 @@ const prepareLaunch = Effect.fn("ProjectMcp.prepareLaunch")(function* (
         ),
       );
     resolvedWorkspaceStrategy = {
-      ...input.workspaceStrategy,
+      ...launchWorkspaceStrategy,
       baseRef: base.commitSha,
-      ...(input.workspaceStrategy.baseBranch !== undefined ||
+      ...(launchWorkspaceStrategy.baseBranch !== undefined ||
       EXACT_COMMIT_SHA.test(requestedBase) ||
       requestedBase === "HEAD"
         ? {}

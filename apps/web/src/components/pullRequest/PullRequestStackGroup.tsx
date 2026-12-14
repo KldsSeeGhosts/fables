@@ -1,5 +1,5 @@
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { useGT, plural, select, part } from "gt-react";
+import { useGT, useMessages, plural, select, part } from "gt-react";
 import { ArrowRightIcon, ChevronDownIcon } from "lucide-react";
 import { Fragment, useState, type ComponentProps } from "react";
 
@@ -143,6 +143,7 @@ export function PullRequestStackGroup({
   rowProps: (entry: EnvironmentPullRequestEntry) => RowProps;
 }) {
   const gt = useGT();
+  const resolve = useMessages();
   const holdsSelection = entries.some(isSelected);
   const [open, setOpen] = useState(holdsSelection);
   const [wasSelected, setWasSelected] = useState(holdsSelection);
@@ -283,7 +284,7 @@ export function PullRequestStackGroup({
                 : gt`${plural({ count: entries.length }, { other: part`All ${{ count: entries.length }} drafts` })}`}
             </span>
           ) : (
-            pullRequestRowStatus(worst, sameRank ? "" : `#${worst.number}: `)
+            pullRequestRowStatus(worst, resolve, sameRank ? "" : `#${worst.number}: `)
           )
         }
         updatedAt={updatedAt}

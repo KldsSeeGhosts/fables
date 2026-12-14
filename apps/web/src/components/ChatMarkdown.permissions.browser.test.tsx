@@ -34,18 +34,17 @@ vi.mock(import("../state/use-atom-query-runner"), async (original) => ({
   ...(await original()),
   useAtomQueryRunner: (() => state.search) as never,
 }));
-vi.mock(import("../state/use-atom-command"), async (original) => {
-  const { threadEnvironment } = await import("../state/threads");
-  return {
-    ...(await original()),
-    useAtomCommand: ((command: unknown) =>
-      command === threadEnvironment.linkPullRequest
-        ? state.link
-        : command === threadEnvironment.unlinkPullRequest
-          ? state.unlink
-          : state.openEditor) as never,
-  };
-});
+vi.mock(import("../state/use-atom-command"), async (original) => ({
+  ...(await original()),
+  // Importing state/threads here deadlocks: it reaches this mocked hook through the
+  // connection runtime. The command labels are the stable contract instead.
+  useAtomCommand: ((command: { readonly label?: string }) =>
+    command.label === "environment-data:commands:thread:link-pull-request"
+      ? state.link
+      : command.label === "environment-data:commands:thread:unlink-pull-request"
+        ? state.unlink
+        : state.openEditor) as never,
+}));
 vi.mock(import("../state/session"), async (original) => {
   const { useSyncExternalStore } = await import("react");
   const readEnvironmentScope = (id: EnvironmentId | null, scope: AuthEnvironmentScope) =>

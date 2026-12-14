@@ -13,6 +13,7 @@ import {
   parseMarkdownFileLink,
 } from "@t3tools/shared/markdownLinks";
 import { isWindowsAbsolutePath } from "@t3tools/shared/path";
+import { mathKind, mayContainMath, parseMarkdownWithMath } from "@t3tools/shared/markdownMath";
 import { hasRightToLeftLetter, textDirection } from "@t3tools/shared/textDirection";
 
 const parser = unified().use(remarkParse).use(remarkGfm).use(remarkKeepWindowsProsePaths);
@@ -719,11 +720,17 @@ export function markdownWithFileEmbeds(
 
 const DIRECTION_MARK = { ltr: "‎", rtl: "‏" } as const;
 
-function proseText(node: MarkdownNode): string {
+// Like web, an inline formula only counts when the prose around it gives no direction.
+function proseText(node: MarkdownNode, skipMath: boolean): string {
   if (node.type === "text") return node.value;
   if (node.type === "inlineCode" || node.type === "code") return " ";
+  if (node.type === "math") return ` ${node.value} `;
+  if (node.type === "inlineMath") {
+    const inline = mathKind(String(node.data?.hProperties?.className)) === "inline";
+    return skipMath && inline ? " " : node.value;
+  }
   if (!("children" in node)) return "";
-  const text = node.children.map(proseText).join("");
+  const text = node.children.map((child) => proseText(child, skipMath)).join("");
   return node.type === "paragraph" || node.type === "heading" || node.type === "tableCell"
     ? ` ${text} `
     : text;
@@ -755,7 +762,7 @@ function firstLeafOffset(node: MarkdownNode): number | undefined {
  * `rehypeTextDirection`, each top-level block follows the majority of its words, and a
  * paragraph whose first letter disagrees gets a direction mark that the renderer reads first.
  */
-export function markdownWithTextDirection(markdown: string): string {
+export function markdownWithTextDirection(markdown: string, math = false): string {
   // The parser decodes numeric character references, which can spell right-to-left letters.
   if (
     !hasRightToLeftLetter(markdown) &&
@@ -764,9 +771,11 @@ export function markdownWithTextDirection(markdown: string): string {
     return markdown;
   }
   const edits: MarkdownEdit[] = [];
-  for (const block of parse(markdown).children) {
+  const root = math && mayContainMath(markdown) ? parseMarkdownWithMath(markdown) : parse(markdown);
+  for (const block of root.children) {
     if (block.type === "code" || block.type === "html") continue;
-    const direction = textDirection(proseText(block));
+    const direction =
+      textDirection(proseText(block, true)) ?? textDirection(proseText(block, false));
     if (!direction) continue;
     const mark = (node: MarkdownNode) => {
       if (node.type === "paragraph" || node.type === "heading" || node.type === "tableCell") {
@@ -1293,12 +1302,13 @@ function prepareNativeMarkdownUncached(
   markdown: string,
   fileLink: RegExp,
   fileEmbedLabel?: (href: string, standalone: boolean) => string | null,
+  math = false,
 ): CachedPreparedEntry {
   const parsed = markdownForNativeParsing(markdown);
   if (!fileEmbedLabel || !parsed.includes("![")) {
     const transformed = transformNativeMarkdown(parsed, fileLink, true);
     if (!fileEmbedLabel || !transformed.includes("![")) {
-      const output = markdownWithTextDirection(transformed);
+      const output = markdownWithTextDirection(transformed, math);
       return {
         markdown: output,
         fileHrefs: EMPTY_FILE_HREFS,
@@ -1309,7 +1319,7 @@ function prepareNativeMarkdownUncached(
   }
   const content = markdownWithInlineFileLinks(parsed, fileLink);
   const files = markdownWithFileEmbeds(content, fileEmbedLabel);
-  const output = markdownWithTextDirection(markdownWithTableBreaks(files.markdown));
+  const output = markdownWithTextDirection(markdownWithTableBreaks(files.markdown), math);
   return {
     markdown: output,
     fileHrefs: files.fileHrefs,
@@ -1356,9 +1366,10 @@ function prepareStreamingPrefix(
   prefix: string,
   fileLink: RegExp,
   fileLinkKey: string,
-  fileEmbedLabel?: (href: string, standalone: boolean) => string | null,
+  fileEmbedLabel: ((href: string, standalone: boolean) => string | null) | undefined,
+  math: boolean,
 ): CachedPreparedEntry {
-  const cacheKey = `${fileLinkKey}\0${prefix}`;
+  const cacheKey = `${fileLinkKey}\0${math ? "math" : "plain"}\0${prefix}`;
   const cached = getCachedEntry(streamingPrefixCache, cacheKey, fileEmbedLabel);
   if (cached) return cached;
 
@@ -1371,10 +1382,11 @@ function prepareStreamingPrefix(
             fileLink,
             fileLinkKey,
             fileEmbedLabel,
+            math,
           ),
-          prepareNativeMarkdownUncached(prefix.slice(nestedSplit), fileLink, fileEmbedLabel),
+          prepareNativeMarkdownUncached(prefix.slice(nestedSplit), fileLink, fileEmbedLabel, math),
         )
-      : prepareNativeMarkdownUncached(prefix, fileLink, fileEmbedLabel);
+      : prepareNativeMarkdownUncached(prefix, fileLink, fileEmbedLabel, math);
 
   touchCache(streamingPrefixCache, cacheKey, computed, STREAMING_PREFIX_CACHE_LIMIT);
   return computed;
@@ -1388,8 +1400,9 @@ export function prepareNativeMarkdown(
   markdown: string,
   fileLink: RegExp,
   fileEmbedLabel?: (href: string, standalone: boolean) => string | null,
+  math = false,
 ): NativeMarkdownPrepared {
-  const fileLinkKey = `${fileLink.source}\0${fileLink.flags}`;
+  const fileLinkKey = `${fileLink.source}\0${fileLink.flags}\0${math ? "math" : "plain"}`;
   // Large streamed replies already reuse completed blocks. Don't retain a full copy for each tick.
   const exactKey =
     markdown.length <= EXACT_DOCUMENT_MAX_CHARS ? `${fileLinkKey}\0${markdown}` : null;
@@ -1406,10 +1419,11 @@ export function prepareNativeMarkdown(
             fileLink,
             fileLinkKey,
             fileEmbedLabel,
+            math,
           ),
-          prepareNativeMarkdownUncached(markdown.slice(splitIndex), fileLink, fileEmbedLabel),
+          prepareNativeMarkdownUncached(markdown.slice(splitIndex), fileLink, fileEmbedLabel, math),
         )
-      : prepareNativeMarkdownUncached(markdown, fileLink, fileEmbedLabel);
+      : prepareNativeMarkdownUncached(markdown, fileLink, fileEmbedLabel, math);
 
   if (exactKey !== null) {
     touchCache(exactDocumentCache, exactKey, prepared, EXACT_DOCUMENT_CACHE_LIMIT);

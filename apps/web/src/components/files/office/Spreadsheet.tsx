@@ -4,6 +4,7 @@ import { observeResize } from "~/lib/observeResize";
 import { msg, useGT, plural, part } from "gt-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { m } from "~/i18n/messages";
+import { textDirection } from "~/textDirection";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import {
   cellAtPoint,
@@ -235,6 +236,7 @@ export default function Spreadsheet(props: {
             onClick={() => show(tab.index)}
             variant={tab.index === opened.layout.info.activeSheet ? "secondary" : "ghost-muted"}
             size="xs"
+            dir={textDirection(tab.name)}
             className="shrink-0"
           >
             {tab.name}
