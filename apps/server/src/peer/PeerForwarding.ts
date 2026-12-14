@@ -17,6 +17,7 @@ import {
   OrchestratorMcpThreadWaitResult,
   type PeerLinkError,
   RuntimeMode,
+  ThreadId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
@@ -195,15 +196,33 @@ const make = Effect.gen(function* () {
       const durableSolo = toolName === durableDuetSoloTool || toolName === restartDuetSoloTool;
       const duetSolo =
         durableSolo || toolName === legacyDuetSoloTool || toolName === duetSoloPreflightTool;
-      const limits = duetSolo
-        ? {
-            ...callerLimits,
-            runtimeMode: McpInvocationContext.runtimeModeWithinCeiling(
-              callerLimits.runtimeMode,
-              scope.runtimeModeCeiling,
-            ),
-          }
-        : callerLimits;
+      const encoded = (yield* Schema.encodeUnknownEffect(parameters as Schema.Encoder<unknown>)(
+        params,
+      ).pipe(Effect.mapError(unavailable))) as Record<string, unknown>;
+      const { environmentId: _target, ...args } = encoded;
+      const duetMessage =
+        toolName === "t3_thread_send" &&
+        typeof args.threadId === "string" &&
+        isCaptainThreadId(ThreadId.make(args.threadId));
+      if (
+        duetMessage &&
+        (scope.thread?.subagent || caller?.lineage.relationshipToParent === "subagent")
+      ) {
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message: "A Solo cannot send to another Duet.",
+        });
+      }
+      const limits =
+        duetSolo || duetMessage
+          ? {
+              ...callerLimits,
+              runtimeMode: McpInvocationContext.runtimeModeWithinCeiling(
+                callerLimits.runtimeMode,
+                scope.runtimeModeCeiling,
+              ),
+            }
+          : callerLimits;
       const captainThread =
         scope.thread !== undefined &&
         scope.thread.subagent !== true &&
@@ -212,7 +231,7 @@ const make = Effect.gen(function* () {
           ? caller.id
           : undefined;
       const captain =
-        (chorus || duetSolo || toolName === "t3_thread_launch") &&
+        (chorus || duetSolo || duetMessage || toolName === "t3_thread_launch") &&
         captainThread !== undefined &&
         Option.isSome(captains)
           ? yield* captains.value
@@ -247,10 +266,6 @@ const make = Effect.gen(function* () {
         }
         yield* assertFleetSoloOwner(captains.value, scope.environmentId, projectId, captain);
       }
-      const encoded = (yield* Schema.encodeUnknownEffect(parameters as Schema.Encoder<unknown>)(
-        params,
-      ).pipe(Effect.mapError(unavailable))) as Record<string, unknown>;
-      const { environmentId: _target, ...args } = encoded;
       // Only the authenticated Chorus route carries the initiating turn's preferences.
       if (
         chorus &&
@@ -304,12 +319,17 @@ const make = Effect.gen(function* () {
               threadId: caller.id,
               title: caller.title,
             };
+      const sendingDuet =
+        duetMessage &&
+        captain?.kind === "duet" &&
+        captain.archivedAt === null &&
+        captain.primaryThreadId === captainThread;
       return {
         kind: "ordinary" as const,
         arguments: args,
         limits,
         ...(sender === undefined ? {} : { sender }),
-        ...(duetSolo
+        ...(duetSolo || sendingDuet
           ? { senderCaptainKind: "duet" as const }
           : chorus
             ? { senderCaptainKind: "chorus" as const }

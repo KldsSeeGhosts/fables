@@ -156,6 +156,7 @@ import {
   type McpInvocationScope,
   type McpThreadInvocationScope,
   requireThreadScope,
+  runtimeModeWithinCeiling,
   threadLinkFor,
 } from "./McpInvocationContext.ts";
 import { assertSameLink } from "./linkOrigin.ts";
@@ -4767,15 +4768,36 @@ const make = Effect.gen(function* () {
     }),
     sendToThread: Effect.fn("OrchestratorMcpService.sendToThread")(function* (scope, input) {
       const { parent, limits, target } = yield* loadScopedThread(scope, input.threadId, ["runs"]);
-      yield* assertDuetThreadWriteAllowed({
+      const delivery = yield* assertDuetThreadWriteAllowed({
         scope,
         caller: parent?.thread,
         target: target.thread,
-        wake: true,
+        wake: "message",
       });
       yield* assertLiveCallerForOtherThread(scope, parent, target);
-      yield* assertTargetWithinLimits(limits, target.thread, scope.client);
+      const sendLimits =
+        delivery === "queue"
+          ? {
+              ...limits,
+              runtimeMode: runtimeModeWithinCeiling(limits.runtimeMode, scope.runtimeModeCeiling),
+            }
+          : limits;
+      yield* assertTargetWithinLimits(sendLimits, target.thread, scope.client);
       yield* assertSendableThread(target.thread, parent?.thread.id);
+      if (delivery === "queue") {
+        if (
+          input.mode === "restart" ||
+          input.mode === "steer" ||
+          input.freshContext ||
+          input.outputSchema !== undefined
+        ) {
+          return yield* failure(
+            "capability_denied",
+            "Send a plain message to another Duet with mode 'queue'.",
+          );
+        }
+        return yield* sendToThreadCore(scope, { ...input, mode: "queue" }, parent, target);
+      }
       return yield* sendToThreadCore(scope, input, parent, target);
     }),
     sendToDuet: Effect.fn("OrchestratorMcpService.sendToDuet")(function* (scope, input) {

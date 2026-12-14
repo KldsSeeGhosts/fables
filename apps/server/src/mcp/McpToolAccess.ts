@@ -235,7 +235,7 @@ export const writesThreads = <P, A, E, R>(
   threads: (params: P) => ReadonlyArray<ThreadId | undefined>,
   handle: (params: P) => Effect.Effect<A, E, R>,
   options?: {
-    readonly wake?: boolean;
+    readonly wake?: boolean | "message";
     readonly checkCaller?: (
       scope: McpInvocationContext.McpInvocationScope,
       params: P,

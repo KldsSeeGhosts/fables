@@ -494,6 +494,7 @@ const makeLaptop = Effect.gen(function* () {
     thread: {
       threadId: ThreadId.make(caller),
       providerSessionId: `provider-session:${caller}`,
+      subagent: caller === "thread:laptop-solo",
       providerInstanceId: ProviderInstanceId.make("codex"),
     },
     client: undefined,
@@ -1047,29 +1048,41 @@ it.effect(
         const target = { environmentId: box.environmentId, threadId };
         const args = { ...target, mode: "queue", message: "Please follow up." };
         const root = "b441373b-b4d7-4173-bd63-690587e127bd";
-        for (const caller of [root, duetThread]) {
+        for (const caller of [duetThread, root]) {
           const sent = yield* a.call(caller, "t3_thread_send", args);
           expect(failureOf(sent), caller).toBeUndefined();
           expect(sent.structuredContent).toMatchObject({
             threadId,
-            delivery: caller === root ? "started" : "queued",
+            delivery: caller === duetThread ? "started" : "queued",
           });
           expect(failureOf(yield* a.call(caller, "t3_thread_interrupt", target))).toMatchObject({
             code: "capability_denied",
           });
         }
-        const retry = { ...args, clientRequestId: "retry" };
+        const retry = { ...args, mode: "auto", clientRequestId: "retry" };
         for (let attempt = 0; attempt < 2; attempt++) {
-          expect((yield* a.call(root, "t3_thread_send", retry)).structuredContent).toMatchObject({
+          expect(
+            (yield* a.call(duetThread, "t3_thread_send", retry)).structuredContent,
+          ).toMatchObject({
             delivery: "queued",
           });
         }
-        for (const caller of [chorusThread, "thread:laptop-plan"]) {
-          expect((yield* a.call(caller, "t3_thread_send", args)).isError).toBe(true);
+        for (const caller of [
+          chorusThread,
+          "thread:laptop-solo",
+          "thread:delegated-task:legacy",
+          "captain:duet:1",
+        ]) {
+          expect(failureOf(yield* a.call(caller, "t3_thread_send", args))).toMatchObject({
+            code: "capability_denied",
+          });
         }
+        expect(
+          failureOf(yield* a.call("thread:laptop-plan", "t3_thread_send", args)),
+        ).toMatchObject({ code: "interaction_mode_escalation_denied" });
         const projection = yield* b.orchestrator.getThreadProjection(threadId);
         expect(projection.messages.map((message) => message.linkedSender)).toEqual(
-          [root, duetThread, root].map((caller) => ({
+          [duetThread, root, duetThread].map((caller) => ({
             environmentId: laptop.environmentId,
             threadId: caller,
             title: caller,

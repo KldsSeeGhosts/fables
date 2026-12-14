@@ -628,7 +628,7 @@ it.effect("direct Duet messages preserve thread ownership and Chorus isolation",
   const shell = (id: ThreadId) => {
     const own = McpToolAccessTestkit.liveThreadShell(
       id,
-      id === recipient ? { activeRunId: null } : {},
+      id === recipient && sends.length === 0 ? { activeRunId: null } : {},
     );
     const parent = id === duetSolo ? duet : id === chorusSolo ? chorus : null;
     return parent === null
@@ -683,10 +683,11 @@ it.effect("direct Duet messages preserve thread ownership and Chorus isolation",
       getThreadShell: (id) => Effect.succeed(shell(id)),
       sendToThread: (input) =>
         Effect.sync(() => {
+          const busy = shell(input.threadId).activeRunId !== null;
           sends.push(input);
           return {
-            run: { id: RunId.make("received"), status: "running" },
-            delivery: "started",
+            run: { id: RunId.make("received"), status: busy ? "queued" : "running" },
+            delivery: busy ? "queued" : "started",
           } as never;
         }),
       getThreadRecords: (id) =>
@@ -743,7 +744,8 @@ it.effect("direct Duet messages preserve thread ownership and Chorus isolation",
     const from = (threadId: ThreadId) => ({
       ...scope,
       thread: { ...scope.thread!, threadId },
-      ...(threadId === chorus ? { captain: true, chorus: true } : {}),
+      captain: threadId === chorus || threadId === duet,
+      chorus: threadId === chorus,
     });
     const oauth = clientScope("full-access");
     const forwarded = { ...oauth, client: { ...oauth.client!, linked: true } };
@@ -792,20 +794,37 @@ it.effect("direct Duet messages preserve thread ownership and Chorus isolation",
       });
       yield* deny(caller, "run_scheduled_task_now", { taskId: scheduleId });
     }
-    const request = { threadId: recipient, message: "Please follow up.", clientRequestId: "retry" };
-    for (const mode of ["restart", "steer"]) {
-      yield* deny(from(duet), "t3_thread_send", { ...request, mode });
+    const request = { threadId: recipient, message: "Please follow up." };
+    for (const options of [
+      { mode: "restart" },
+      { mode: "steer" },
+      { freshContext: true },
+      { outputSchema: { type: "object" } },
+    ]) {
+      yield* deny(from(duet), "t3_thread_send", { ...request, ...options });
     }
+    expect(
+      declaredFailure(
+        yield* call({ ...from(duet), runtimeModeCeiling: "auto" }, "t3_thread_send", request),
+      ),
+    ).toMatchObject({ code: "runtime_mode_escalation_denied" });
     yield* deny(from(duetSolo), "t3_thread_send", request);
     yield* deny(forwarded, "t3_thread_send", request);
     yield* deny(from(duet), "t3_thread_interrupt", { threadId: recipient });
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const sent = yield* call(from(duet), "t3_thread_send", request);
+    yield* deny(from(duet), "t3_thread_organize", { threadId: recipient, action: "archive" });
+    for (const delivery of ["started", "queued"]) {
+      const sent = yield* call(from(duet), "t3_thread_send", {
+        ...request,
+        clientRequestId: delivery,
+      });
       expect(declaredFailure(sent)).toBeUndefined();
-      expect(sent.structuredContent).toMatchObject({ delivery: "started" });
+      expect(sent.structuredContent).toMatchObject({ delivery });
+      expect(sends.at(-1)).toMatchObject({
+        senderThreadId: duet,
+        threadId: recipient,
+        mode: "queue",
+      });
     }
-    expect(sends[0]).toMatchObject({ senderThreadId: duet, threadId: recipient, mode: "queue" });
-    expect(sends[1]?.commandId).toBe(sends[0]?.commandId);
     yield* deny(from(duetSolo), "schedule_task", {
       scheduledTaskId: scheduleId,
       prompt: "Different work",

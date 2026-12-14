@@ -355,7 +355,7 @@ export const assertDuetThreadWriteAllowed = Effect.fn("mcp.assertDuetThreadWrite
     readonly scope: McpInvocationContext.McpInvocationScope;
     readonly caller: CaptainThreadShape | undefined;
     readonly target: CaptainThreadShape;
-    readonly wake?: boolean;
+    readonly wake?: boolean | "message";
   }) {
     const targetKey = captainConversationKey(input.target);
     if (targetKey === undefined) return;
@@ -392,6 +392,35 @@ export const assertDuetThreadWriteAllowed = Effect.fn("mcp.assertDuetThreadWrite
       );
     }
     if (callerKey !== undefined || input.scope.client?.linked === true) {
+      if (
+        input.wake === "message" &&
+        targetCaptain?.kind === "duet" &&
+        targetCaptain.archivedAt === null &&
+        targetCaptain.primaryThreadId === input.target.id
+      ) {
+        const client = input.scope.client;
+        const sender = client?.senderThread;
+        if (
+          client?.linked === true &&
+          client.access === "full-access" &&
+          sender !== undefined &&
+          sender.environmentId === client.peerEnvironmentId &&
+          // Older peers forward delegated threads without checking their lineage.
+          !sender.threadId.startsWith(delegatedTaskPrefix) &&
+          (!isCaptainThreadId(sender.threadId) || client.senderCaptainKind === "duet")
+        ) {
+          return "queue" as const;
+        }
+        if (
+          callerCaptain?.kind === "duet" &&
+          callerCaptain.archivedAt === null &&
+          callerCaptain.primaryThreadId === input.caller?.id &&
+          input.scope.thread?.threadId === callerCaptain.primaryThreadId &&
+          input.scope.thread.subagent !== true
+        ) {
+          return "queue" as const;
+        }
+      }
       return yield* duetWriteDenied(
         "A Duet, its Solo, or a linked agent cannot use generic tools to change another Duet's thread.",
       );
