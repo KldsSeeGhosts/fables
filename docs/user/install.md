@@ -66,17 +66,14 @@ KSG releases provide AppImage and `.deb` downloads for x86_64. Check your
 architecture with `uname -m`, then choose a file ending in `x86_64.AppImage`
 or `amd64.deb`.
 
-To launch an AppImage, open a terminal in its download folder. Replace
-`T3-Code.AppImage` below with the exact filename you downloaded:
-
-```bash
-chmod +x ./T3-Code.AppImage
-./T3-Code.AppImage
-```
-
-The `.deb` updates itself like the other desktop builds. It asks for your
-password to install each update. If your desktop has no password prompt, the
-update fails. Download the new `.deb` and install it the same way.
+- **Ubuntu and Debian**: Install the `.deb` package. Fables asks for your
+  password when it installs an update. If your desktop has no password prompt,
+  the update fails; download the new `.deb` and install it the same way.
+- **Linux AppImage**: Make the file executable and run it directly
+  (`chmod +x ./KSG-Code-*.AppImage && ./KSG-Code-*.AppImage`). Extracted
+  copies cannot update themselves. If you already extracted the app, point
+  your shortcut to the original AppImage. On Ubuntu or Debian, you can also
+  install the `.deb` and use its launcher.
 
 Package manager distributions of upstream T3 Code do not install Fables.
 

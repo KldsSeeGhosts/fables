@@ -64,6 +64,7 @@ function Elapsed({
 }
 
 const STAGE_ICONS = {
+  "check-project": FolderGit2Icon,
   fetch: GitBranchIcon,
   checkout: GitBranchIcon,
   submodules: PackageIcon,
@@ -94,6 +95,10 @@ function stageLabel(
   const branch = snapshot.branch;
   const script = snapshot.setupScript?.name;
   switch (stage.id) {
+    case "check-project":
+      return resolve(
+        msg`${select({ tense }, { running: "Checking project and base branch", failed: "Couldn't check project and base branch", stopped: "Stopped checking project and base branch", other: "Checked project and base branch" })}`,
+      );
     case "fetch":
       return baseRef
         ? resolve(

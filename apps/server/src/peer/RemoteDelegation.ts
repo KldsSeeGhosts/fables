@@ -1234,13 +1234,6 @@ const make = Effect.gen(function* () {
               : 'A linked Chorus Solo requires isolation "worktree" and target.projectId.',
         });
       }
-      if (!chorusSolo && duetProjectId === undefined && isolation === "worktree") {
-        return yield* new OrchestratorMcpFailure({
-          code: "invalid_request",
-          message:
-            'A task in a linked environment runs in that project\'s checkout; isolation "worktree" is not supported there. Omit isolation, or use t3_thread_launch with environmentId and a worktree workspaceStrategy.',
-        });
-      }
       const key = input.clientRequestId ?? (yield* random.uuidV4());
       const commandId = CommandId.make(
         duetProjectId === undefined
@@ -1518,37 +1511,56 @@ const make = Effect.gen(function* () {
       }
       if (remoteProjectId === undefined) return yield* soloUnavailable;
       const projectId = remoteProjectId;
-      const launched = yield* forwarding.call(
-        scope,
-        chorusSolo
-          ? ProjectToolkit.tools.chorus_solo_launch
-          : ProjectToolkit.tools.t3_thread_launch,
-        target.environmentId,
-        {
-          ...launchArgs,
-          projectId,
-          ...(target.requiredCapabilities?.baseRevision === undefined
-            ? {}
-            : { verifiedBaseRevision: target.requiredCapabilities.baseRevision }),
-          ...(chorusSolo
-            ? {
-                workspaceStrategy: {
-                  type: "worktree" as const,
-                  baseRef: target.requiredCapabilities?.baseRevision ?? "HEAD",
-                  startFromOrigin: false,
-                  ...(input.repositories === undefined
-                    ? {}
-                    : { repositories: input.repositories.map((path) => ({ path })) }),
-                },
-              }
-            : {}),
-          delegatedFrom: {
-            environmentId: hereId,
-            threadId: parent.thread.id,
-            title: parent.thread.title,
+      const launched = yield* forwarding
+        .call(
+          scope,
+          chorusSolo
+            ? ProjectToolkit.tools.chorus_solo_launch
+            : ProjectToolkit.tools.t3_thread_launch,
+          target.environmentId,
+          {
+            ...launchArgs,
+            projectId,
+            ...(target.requiredCapabilities?.baseRevision === undefined
+              ? {}
+              : { verifiedBaseRevision: target.requiredCapabilities.baseRevision }),
+            // A remote worktree branches from the peer project's default branch, fetching only its configured remote.
+            ...(chorusSolo
+              ? {
+                  workspaceStrategy: {
+                    type: "worktree" as const,
+                    baseRef: target.requiredCapabilities?.baseRevision ?? "HEAD",
+                    startFromOrigin: false,
+                    ...(input.repositories === undefined
+                      ? {}
+                      : { repositories: input.repositories.map((path) => ({ path })) }),
+                  },
+                }
+              : input.isolation === "worktree"
+                ? { workspaceStrategy: { type: "worktree" as const, startFromOrigin: true } }
+                : {}),
+            // The thread there shows it is this thread's subagent, with a way back.
+            delegatedFrom: {
+              environmentId: hereId,
+              threadId: parent.thread.id,
+              title: parent.thread.title,
+            },
           },
-        },
-      );
+        )
+        .pipe(
+          Effect.catchIf(
+            (error) =>
+              input.isolation === "worktree" &&
+              error.code === "invalid_request" &&
+              error.message.includes("baseRef"),
+            () =>
+              new OrchestratorMcpFailure({
+                code: "invalid_request",
+                message:
+                  'This linked environment does not yet support isolation "worktree" on delegate_task. Update the peer, omit isolation, or use t3_thread_launch with environmentId and an explicit workspaceStrategy.baseRef.',
+              }),
+          ),
+        );
       const link = yield* links.get(target.environmentId).pipe(
         Effect.map(Option.getOrUndefined),
         Effect.orElseSucceed(() => undefined),

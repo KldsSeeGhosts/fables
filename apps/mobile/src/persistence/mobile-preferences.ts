@@ -1,3 +1,4 @@
+import { ThreadSwipePreferences } from "@t3tools/client-runtime/state/thread-list";
 import { ReadAloudSettings } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -44,6 +45,7 @@ const PREFERENCES_FALLBACK_KEY = "t3code.preferences.fallback";
 const encodeJson = Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
 
 export { PullRequestListControls, PullRequestSavedView };
+const isThreadSwipePreferences = Schema.is(ThreadSwipePreferences);
 const isPullRequestSavedView = Schema.is(PullRequestSavedView);
 
 export const IssueSavedView = Schema.Struct({
@@ -187,12 +189,15 @@ export interface Preferences {
   readonly projectGroupingMode?: SidebarProjectGroupingMode;
   readonly toolCallVisibility?: ToolCallVisibility;
   readonly duetToolCallVisibility?: DuetToolCallVisibility;
+  readonly threadSwipes?: ThreadSwipePreferences;
   /** Thread list card layout, stored like the web client's `sidebarRowLayout`. */
   readonly threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
   readonly workingShelfEnabled?: boolean;
   /** Unset means on: the Duet shell leads Home with Chorus and a short Duet roster. */
   readonly duetNavigationEnabled?: boolean;
   readonly boringSidebarEnabled?: boolean;
+  /** Set once the Labs page's unstable-features warning is accepted. */
+  readonly labsWarningAccepted?: boolean;
   /** The kind of question the Workflows tab's Needs you list was last narrowed to. */
   readonly workflowQuestionKind?: string;
   readonly useLastProjectForNewThreads?: boolean;
@@ -305,10 +310,12 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     projectGroupingMode?: SidebarProjectGroupingMode;
     toolCallVisibility?: ToolCallVisibility;
     duetToolCallVisibility?: DuetToolCallVisibility;
+    threadSwipes?: ThreadSwipePreferences;
     threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
     workingShelfEnabled?: boolean;
     duetNavigationEnabled?: boolean;
     boringSidebarEnabled?: boolean;
+    labsWarningAccepted?: boolean;
     workflowQuestionKind?: string;
     useLastProjectForNewThreads?: boolean;
     lastThreadProject?: typeof ThreadProject.Type;
@@ -499,6 +506,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (isDuetToolCallVisibility(parsed.duetToolCallVisibility)) {
     preferences.duetToolCallVisibility = parsed.duetToolCallVisibility;
   }
+  if (isThreadSwipePreferences(parsed.threadSwipes)) {
+    preferences.threadSwipes = parsed.threadSwipes;
+  }
   if (typeof parsed.threadRowLayout === "object" && parsed.threadRowLayout !== null) {
     preferences.threadRowLayout = Object.fromEntries(
       Object.entries(parsed.threadRowLayout).flatMap(([line, ids]) =>
@@ -511,6 +521,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (typeof parsed.duetNavigationEnabled === "boolean") {
     preferences.duetNavigationEnabled = parsed.duetNavigationEnabled;
+  }
+  if (typeof parsed.labsWarningAccepted === "boolean") {
+    preferences.labsWarningAccepted = parsed.labsWarningAccepted;
   }
   if (typeof parsed.workflowQuestionKind === "string") {
     preferences.workflowQuestionKind = parsed.workflowQuestionKind;

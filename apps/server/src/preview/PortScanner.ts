@@ -30,6 +30,7 @@ import * as ProcessLauncher from "../process/ProcessLauncher.ts";
 import * as WindowsProcessEnvironment from "../process/windowsProcessEnvironment.ts";
 import * as WindowsTcpListeners from "../process/windowsTcpListeners.ts";
 import * as ProcessRunner from "../processRunner.ts";
+import { withoutParentSpan } from "../serverActivation.ts";
 
 export class PortDiscovery extends Context.Service<
   PortDiscovery,
@@ -614,7 +615,6 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
     terminalProcesses: new Map(),
     retainCount: 0,
   });
-  const retained = yield* Latch.make();
   const webProbeCacheRef = yield* Ref.make<ReadonlyMap<string, WebProbeCacheEntry>>(new Map());
   const scanSemaphore = yield* Semaphore.make(1);
   const lsofMissingRef = yield* Ref.make(false);
@@ -1221,17 +1221,16 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
     ),
   );
 
+  const retained = yield* Latch.make();
   const pollIfRetained = Effect.suspend(() => (retained.isOpen() ? pollTick() : Effect.void));
-  const pollInForeground = backgroundPolicy.shouldRunOpportunisticWork.pipe(
-    Effect.flatMap((foreground) => (foreground ? pollIfRetained : Effect.void)),
-  );
-  // A timeout already in flight may finish after release. Only an open latch rearms it.
-  yield* retained.await.pipe(
-    Effect.andThen(Effect.sleep(POLL_INTERVAL)),
-    Effect.andThen(Effect.suspend(() => (retained.isOpen() ? pollInForeground : Effect.void))),
-    Effect.forever,
-    Effect.forkScoped,
-  );
+  const scheduledPoll = Effect.gen(function* () {
+    yield* retained.await;
+    yield* Effect.sleep(POLL_INTERVAL);
+    // The last release can happen during the delay or the policy read. Let in-flight scans finish.
+    if (!retained.isOpen() || !(yield* backgroundPolicy.shouldRunOpportunisticWork)) return;
+    yield* pollIfRetained;
+  });
+  yield* Effect.forkScoped(scheduledPoll.pipe(Effect.forever, withoutParentSpan));
 
   const acquireRetention = Effect.fn("PortDiscovery.retain")(function* () {
     const wasIdle = yield* Ref.modify(stateRef, (state) => {
@@ -1245,7 +1244,7 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
 
   const releaseRetention = Effect.gen(function* () {
     const idle = yield* Ref.modify(stateRef, (state) => {
-      const retainCount = state.retainCount - 1;
+      const retainCount = Math.max(0, state.retainCount - 1);
       if (retainCount === 0) retained.closeUnsafe();
       return [retainCount === 0, { ...state, retainCount }];
     });

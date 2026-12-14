@@ -36,6 +36,7 @@ import {
   selectEnvironmentAxis,
   selectProjectAxis,
 } from "./settingsScopeAxis";
+import { textDirection } from "~/textDirection";
 
 export function ProjectsSettings() {
   const { search: value, scope, selectScope } = useSettingsScope();
@@ -222,7 +223,7 @@ function ImportProjectsSection() {
     <SettingsSection title={title} hideTitle>
       <SettingsRow
         title={title}
-        description={environment.label}
+        description={<span dir={textDirection(environment.label)}>{environment.label}</span>}
         control={
           <Button
             size="sm"

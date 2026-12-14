@@ -63,6 +63,7 @@ const spawnHook = vi.hoisted(() => ({
 }));
 
 const failRm = vi.hoisted(() => ({ path: undefined as string | undefined }));
+const failRename = vi.hoisted(() => ({ path: undefined as string | undefined }));
 const interruptAfterRm = vi.hoisted(() => ({ path: undefined as string | undefined }));
 const failAccess = vi.hoisted(() => ({ run: undefined as ((path: string) => void) | undefined }));
 const failDirectorySync = vi.hoisted(() => ({ path: undefined as string | undefined }));
@@ -84,6 +85,10 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     await actual.rm(path, options);
     if (path === interruptAfterRm.path) throw new Error("launcher interrupted");
   };
+  const rename: typeof actual.rename = async (oldPath, newPath) => {
+    if (oldPath === failRename.path) throw Object.assign(new Error("EACCES"), { code: "EACCES" });
+    await actual.rename(oldPath, newPath);
+  };
   const access: typeof actual.access = async (path, mode) => {
     failAccess.run?.(String(path));
     await actual.access(path, mode);
@@ -97,7 +102,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     }
     return handle;
   };
-  return { ...actual, access, open, rm };
+  return { ...actual, access, open, rm, rename };
 });
 
 vi.mock("node:child_process", async (importOriginal) => {
@@ -1023,18 +1028,20 @@ process.exit(0);
   );
 
   it.effect(
-    "keeps a pending update while owned and rolls a failed resumed trial back to the other owner's writes",
+    "keeps a pending update while owned and preserves the owner's writes after interrupted backup cleanup",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-reclaim-update-" });
         const statePath = path.join(root, "runtime", "service-state.json");
+        const backupDir = path.join(root, "runtime", "db-backup", "update-1");
         const ownerPath = path.join(root, "userdata", "server-owner.sqlite");
         const databasePath = path.join(root, "userdata", "state.sqlite");
         const startsPath = path.join(root, "starts.log");
         yield* fs.makeDirectory(path.dirname(ownerPath), { recursive: true });
         yield* fs.writeFileString(databasePath, "before update");
+        yield* fs.writeFileString(`${databasePath}-wal`, "old WAL");
         for (const version of ["1.0.0", "1.1.0"]) {
           yield* writeFakeRuntime(
             fs,
@@ -1069,6 +1076,12 @@ process.exit(0);
             },
           }),
         );
+        // A crashed earlier cycle left this backup behind before another owner took the home.
+        // The launcher checks ownership before backing up, so only a leftover like this can
+        // reach the retire-while-owned path.
+        yield* fs.makeDirectory(backupDir, { recursive: true });
+        yield* fs.writeFileString(path.join(backupDir, "database"), "before update");
+        yield* fs.writeFileString(path.join(backupDir, "database-wal"), "old WAL");
         using otherOwner = new NodeSqlite.DatabaseSync(ownerPath);
         otherOwner.exec("BEGIN EXCLUSIVE;");
         const refused = Promise.withResolvers<void>();
@@ -1098,25 +1111,43 @@ process.exit(0);
           { stateDirOwnerPollMs: 10 },
         );
         const spawnCount = spawnedChildren.length;
+        // Interrupt recursive cleanup after it has removed only the main database.
+        const rm = NodeFSP.rm;
+        using cleanup = vi.spyOn(NodeFSP, "rm").mockImplementation(async (target, options) => {
+          if (options?.recursive && typeof target === "string" && target.startsWith(backupDir)) {
+            const main = path.join(target, "database");
+            if (NodeFS.existsSync(main)) {
+              await rm(main);
+              throw new Error("Interrupted backup cleanup");
+            }
+          }
+          return rm(target, options);
+        });
         const running = launcher.run();
         yield* Effect.promise(() => refused.promise);
+        cleanup.mockRestore();
         const idle = yield* Effect.promise(() => readServiceState(statePath));
-        assert.strictEqual(idle.activeVersion, "1.0.0");
-        assert.strictEqual(idle.update?.status, "pending");
+        const backupPublished = yield* fs.exists(backupDir);
+        const stagedWal = yield* fs.exists(path.join(`${backupDir}.staging`, "database-wal"));
         assert.equal(spawnedChildren.length, spawnCount);
-        assert.isFalse(yield* fs.exists(path.join(root, "runtime", "db-backup", "update-1")));
 
         yield* fs.writeFileString(databasePath, "written by the other owner");
+        yield* fs.remove(`${databasePath}-wal`);
         otherOwner.close();
         yield* Effect.promise(() => active.promise);
         yield* Effect.promise(() => launcher.stop("SIGTERM"));
         yield* Effect.promise(() => running);
 
         const state = yield* Effect.promise(() => readServiceState(statePath));
+        assert.isFalse(backupPublished);
+        assert.isTrue(stagedWal);
+        assert.strictEqual(idle.activeVersion, "1.0.0");
+        assert.strictEqual(idle.update?.status, "pending");
         assert.strictEqual(state.activeVersion, "1.0.0");
         assert.strictEqual(state.update?.status, "rolled-back");
         assert.strictEqual(yield* fs.readFileString(startsPath), "1.1.0\n1.0.0\n");
         assert.strictEqual(yield* fs.readFileString(databasePath), "written by the other owner");
+        assert.isFalse(yield* fs.exists(`${databasePath}-wal`));
       }),
   );
 
@@ -1140,7 +1171,7 @@ let answered = false;
 process.on("message", (message) => {
   if (message.type !== "committed" || answered) return;
   answered = true;
-  process.send({ type: "confirms", backupPresent: existsSync(${JSON.stringify(backupPath)}) });
+  process.send({ type: "confirms", backupPresent: existsSync(${JSON.stringify(backupPath)}) || existsSync(${JSON.stringify(`${backupPath}.staging`)}) });
 });
 setTimeout(() => {
   if (!answered) process.send({ type: "confirms", backupPresent: null });
@@ -1176,11 +1207,15 @@ setInterval(() => {}, 1_000);
       const confirmed = Promise.withResolvers<boolean | null>();
       yield* Effect.acquireRelease(
         Effect.sync(() => {
-          slowRm.path = backupPath;
           slowRm.started = () => discardStarted.resolve();
           slowRm.wait = releaseDiscard.promise;
           spawnHook.current = (child) =>
             child.on("message", (message) => {
+              // The discard unpublishes the backup into .staging before removing it. Backup
+              // creation clears that same staging path before the trial, so the slow drop can
+              // only start once the trial is prepared.
+              const type = (message as { type?: unknown }).type;
+              if (type === "prepared") slowRm.path = `${backupPath}.staging`;
               const confirms = message as { type?: unknown; backupPresent?: boolean | null };
               if (confirms.type === "confirms") confirmed.resolve(confirms.backupPresent ?? null);
             });
@@ -1220,6 +1255,7 @@ setInterval(() => {}, 1_000);
       const statePath = path.join(root, "runtime", "service-state.json");
       const ownerPath = path.join(root, "userdata", "server-owner.sqlite");
       const databasePath = path.join(root, "userdata", "state.sqlite");
+      const backupDir = path.join(root, "runtime", "db-backup", "update-1");
       yield* fs.makeDirectory(path.dirname(ownerPath), { recursive: true });
       yield* fs.writeFileString(databasePath, "before update");
       yield* writeFakeRuntime(
@@ -1228,6 +1264,7 @@ setInterval(() => {}, 1_000);
         path.join(root, "runtime", "versions", "1.1.0"),
         `process.exit(${SERVER_EXIT_CODE_STATE_DIR_OWNED});\n`,
       );
+
       yield* Effect.promise(() =>
         writeServiceState(statePath, {
           protocol: SERVICE_LAUNCHER_PROTOCOL,
@@ -1254,11 +1291,11 @@ setInterval(() => {}, 1_000);
       );
       yield* Effect.acquireRelease(
         Effect.sync(() => {
-          failRm.path = path.join(root, "runtime", "db-backup", "update-1");
+          failRename.path = backupDir;
         }),
         () =>
           Effect.sync(() => {
-            failRm.path = undefined;
+            failRename.path = undefined;
           }),
       );
       const launcher = new Launcher(root, yield* Effect.promise(() => readServiceState(statePath)));

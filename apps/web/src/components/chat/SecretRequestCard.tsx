@@ -5,6 +5,7 @@ import {
   secretRequestDisplay,
   secretRequestFailureMessage,
   secretRequestInputs,
+  secretRequestPrivacyLabel,
   secretRequestPrivacyNote,
   secretRequestReasonParts,
   secretRequestReference,
@@ -47,6 +48,7 @@ import { cn } from "../../lib/utils";
 import { Button, InlineButton } from "../ui/button";
 import { SecretSourceSelect } from "../settings/SecretSourceInput";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
+import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Kbd } from "../ui/kbd";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -138,7 +140,6 @@ function PendingSecretRequestForm(props: {
   readonly item: SecretRequestItem;
 }) {
   const { item } = props;
-  const gt = useGT();
   const messages = useMessages();
   const formId = useId();
   const errorId = useId();
@@ -223,9 +224,10 @@ function PendingSecretRequestForm(props: {
     />
   );
   const reason = secretRequestReasonParts(item);
+  const privacyNote = secretRequestPrivacyNote(item, messages);
   const prefix = !multiple && source === null && VARIABLE_NAME.test(item.label) ? item.label : null;
   const onCardClick = (event: MouseEvent<HTMLFormElement>) => {
-    if (!(event.target instanceof Element)) return;
+    if (!(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
     if (event.target.closest("input, button, a, [data-slot='tooltip-trigger']")) return;
     if (window.getSelection()?.isCollapsed === false) return;
     const empty = inputs.findIndex((input) => !secretRequestValue(values, input.key).trim());
@@ -251,36 +253,45 @@ function PendingSecretRequestForm(props: {
       <div className="flex min-h-9 min-w-0 items-center gap-2 px-2.5 pb-1">
         <KeyRoundIcon aria-hidden className="size-4 shrink-0 text-warning-foreground" />
         {multiple ? (
-          <p className="min-w-0 flex-1 text-label wrap-anywhere text-foreground">{item.label}</p>
+          <p className="min-w-0 flex-1 truncate text-label text-foreground">{item.label}</p>
         ) : (
           <label
             htmlFor={inputId(0)}
-            className="min-w-0 flex-1 text-label wrap-anywhere text-foreground"
+            className="min-w-0 flex-1 truncate text-label text-foreground"
           >
             {item.label}
           </label>
         )}
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <span
-                tabIndex={0}
-                aria-describedby={privacyId}
-                className="ms-auto flex shrink-0 items-center gap-1 py-0.5 whitespace-nowrap text-meta text-muted-foreground"
-              />
-            }
+        <span id={privacyId} className="sr-only">
+          {privacyNote}
+        </span>
+        <Popover>
+          <PopoverTrigger
+            type="button"
+            openOnHover
+            aria-describedby={privacyId}
+            className="-mx-1 ms-auto max-w-3/5"
           >
-            <ShieldCheckIcon className="size-3 shrink-0" aria-hidden />
-            <span className="@max-[30rem]/secret-card:sr-only">
-              {item.delivery === "file" ? gt`Private file, 24 hours` : gt`Hidden from agent`}
+            <span className="flex min-h-6 cursor-pointer items-center gap-1 px-1 text-meta text-muted-foreground hover:text-foreground">
+              <ShieldCheckIcon className="size-3 shrink-0" aria-hidden />
+              <span className="truncate @max-[30rem]/secret-card:sr-only">
+                {secretRequestPrivacyLabel(item, messages)}
+              </span>
             </span>
-          </TooltipTrigger>
-          <TooltipPopup>{secretRequestPrivacyNote(item, messages)}</TooltipPopup>
-        </Tooltip>
+          </PopoverTrigger>
+          <PopoverPopup
+            aria-label={item.label}
+            side="top"
+            align="end"
+            width="sm"
+            padding="compact"
+            touchBackdrop
+          >
+            <p className="text-label wrap-anywhere">{item.label}</p>
+            <p className="text-meta text-muted-foreground">{privacyNote}</p>
+          </PopoverPopup>
+        </Popover>
       </div>
-      <span id={privacyId} className="sr-only">
-        {secretRequestPrivacyNote(item, messages)}
-      </span>
       {/* Flat paints wells and secondary buttons with the composer fill, so this box takes the tray fill. */}
       <div className="flex min-w-0 flex-col gap-2.5 rounded-lg surface-composer px-2.5 pt-2 pb-2.5 in-data-[surface-style=flat]:[--composer-fill:var(--tray-fill)]">
         {reason.before !== "" || reason.link !== null ? (
