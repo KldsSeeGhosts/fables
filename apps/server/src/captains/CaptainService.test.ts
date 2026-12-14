@@ -1494,6 +1494,17 @@ it.effect("reconstructs visible NOTES edits only against a delivered native brie
       assert.equal(unchanged.text, "");
       yield* unchanged.delivered;
       const reconstructed = [...lines];
+      const applyEdit = (text: string) => {
+        const match = /previous visible body \((\d+) lines,.*insert there: (.*)/.exec(text);
+        assert.isNotNull(match);
+        assert.equal(Number(match![1]), reconstructed.length);
+        const edits: Array<{ line: number; remove: number; insert: string[] }> = JSON.parse(
+          match![2]!,
+        );
+        for (const { line, remove, insert } of edits) {
+          reconstructed.splice(line - 1, remove, ...insert);
+        }
+      };
       for (const change of [
         () => lines.splice(15, 1, '- Task 15: approved "β" for staging.'),
         () => lines.splice(2, 0, "", lines[1]!),
@@ -1504,14 +1515,7 @@ it.effect("reconstructs visible NOTES edits only against a delivered native brie
         change();
         yield* write();
         const update = yield* read(thread, delivery);
-        const match = /previous visible body \((\d+) lines,.*insert there: (.*)/.exec(update.text);
-        assert.isNotNull(match);
-        assert.equal(Number(match![1]), reconstructed.length);
-        const edits: Array<{ line: number; remove: number; insert: string[] }> = JSON.parse(
-          match![2]!,
-        );
-        for (const { line, remove, insert } of edits)
-          reconstructed.splice(line - 1, remove, ...insert);
+        applyEdit(update.text);
         assert.deepStrictEqual(reconstructed, lines);
         assert.isBelow(Buffer.byteLength(update.text), 500);
         yield* update.delivered;
@@ -1530,6 +1534,30 @@ it.effect("reconstructs visible NOTES edits only against a delivered native brie
       const dropped = yield* read(thread, delivery);
       yield* dropped.delivered;
       yield* dropped.revoke;
+      const refreshed = yield* read(thread, delivery);
+      assert.include(refreshed.text, lines.join("\n"));
+      yield* refreshed.delivered;
+
+      reconstructed.splice(0, reconstructed.length, ...lines);
+      lines.push("hidden".repeat(300));
+      yield* write();
+      const bounded = yield* read(thread, delivery);
+      applyEdit(bounded.text);
+      assert.notInclude(bounded.text, "hidden");
+      assert.include(reconstructed.at(-1)!, "NOTES.md details omitted");
+      yield* bounded.delivered;
+      lines.push("Also hidden");
+      yield* write();
+      assert.equal((yield* read(thread, delivery)).text, "");
+      lines.splice(-2, 1, "- Now visible");
+      yield* write();
+      const revealed = yield* read(thread, delivery);
+      applyEdit(revealed.text);
+      assert.deepStrictEqual(reconstructed, lines);
+      yield* revealed.delivered;
+      const pressure = yield* read(thread, { ...delivery, maxTokens: 1200, maxBytes: 30 });
+      assert.isFalse(pressure.diagnostics?.complete);
+      yield* pressure.delivered;
       assert.include((yield* read(thread, delivery)).text, lines.join("\n"));
     }).pipe(Effect.provide(layer));
   }),

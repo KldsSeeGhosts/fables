@@ -1329,7 +1329,7 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
       !candidate.complete && plan?.previousNotes !== undefined && plan.changed.has("NOTES.md")
         ? formatCaptainBriefingDetailed(briefingInput, turn)
         : candidate;
-    const complete = unchanged || formatted.complete;
+    const complete = formatted.complete || (unchanged && captain.kind !== "duet");
     const deliveredRouteUpdates = formatted.sections.some(
       ({ name, omissionReason }) => name === "chorusRouteUpdates" && omissionReason === undefined,
     );
