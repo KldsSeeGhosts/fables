@@ -2190,6 +2190,18 @@ it.effect("surfaces reports from conversations before a reset on the current con
       assert.include(included, "after-reset result");
       assert.include(included, "current result");
 
+      const native = { providerThreadId: "provider", nativeThreadId: "native", usedTokens: 1000 };
+      const initial = yield* readContext(primaryThread, native);
+      assert.include(initial.text, "current result");
+      yield* initial.delivered;
+      assert.equal((yield* readContext(primaryThread, native)).text, "");
+      yield* report("new", next.primaryThreadId, "2026-11-24T12:10:00.000Z");
+      const updated = yield* readContext(primaryThread, native);
+      assert.include(updated.text, "new result");
+      yield* updated.delivered;
+      yield* updated.revoke;
+      assert.include((yield* readContext(primaryThread, native)).text, "new result");
+
       yield* service.update({
         captainId: captain.id,
         coordinatorOnly: true,
@@ -2220,6 +2232,21 @@ it.effect("surfaces reports from conversations before a reset on the current con
       assert.include(nextTurn.text, "Read release checks.");
       assert.include(nextTurn.text, "Recent reports omitted.");
       assert.isAtMost(Buffer.byteLength(nextTurn.text), DUET_CONTEXT_MAX_BYTES);
+
+      const capped = { ...delivery, nativeThreadId: "continuous" };
+      const first = yield* readContext(primaryThread, capped);
+      assert.include(first.text, "Recent reports omitted.");
+      yield* first.delivered;
+      const retry = yield* readContext(primaryThread, capped);
+      assert.notInclude(retry.text, "Duet profile:");
+      assert.include(retry.text, "Current release status.");
+      assert.include(retry.text, "new result");
+      assert.include(retry.text, "Context check:");
+      yield* retry.delivered;
+      const settled = yield* readContext(primaryThread, capped);
+      assert.include(settled.text, "Context check:");
+      assert.notInclude(settled.text, "new result");
+      assert.notInclude(settled.text, "Current release status.");
     }).pipe(Effect.provide(layer));
   }),
 );
