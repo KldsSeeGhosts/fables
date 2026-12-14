@@ -117,6 +117,23 @@ describe("makeCaptainBriefingLedger", () => {
     expect(ledger.plan({ ...delivery, model: "gpt-5-mini" }, "profile").full).toBe(true);
   });
 
+  it("keeps a native Duet session warm and retries partial updates even after a revert", () => {
+    const ledger = makeCaptainBriefingLedger(2);
+    const delivery = { ...turn("a", 100), nativeThreadId: "session" };
+    const original = new Map([["core", "one"]]);
+    const updated = new Map([...original, ["notes", "two"]]);
+    ledger.plan(delivery, original).commit(deliveredAt);
+    ledger.plan({ ...delivery, usedTokens: null }, original).commit(deliveredAt);
+    const delta = ledger.plan(delivery, updated);
+    expect(delta.full).toBe(false);
+    expect([...delta.changed]).toEqual(["notes"]);
+    expect(ledger.plan({ ...delivery, usedTokens: 50 }, updated).compacted).toBe(true);
+    delta.commit(deliveredAt, false);
+    const retry = ledger.plan(delivery, original);
+    expect(retry.full).toBe(true);
+    expect([...retry.changed]).toEqual(["notes"]);
+  });
+
   it("refreshes the full briefing every few turns", () => {
     const ledger = makeCaptainBriefingLedger(3);
     const plans = Array.from({ length: 6 }, (_, index) => {
