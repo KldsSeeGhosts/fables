@@ -494,6 +494,54 @@ describe("formatCaptainReports", () => {
     expect(formatted).not.toContain('task_status(taskId: "task-0")');
   });
 
+  it("surfaces middle-only approval requests and late blockers while staying bounded and preserving retrieval refs", () => {
+    const middleApproval = "Approval needed: may I rotate the production signing key?";
+    const lateBlocker = "Cannot ship. Revert 123abcd?";
+    const localResult =
+      "Started audit.\n" +
+      "x".repeat(900) +
+      `\n${middleApproval}\n` +
+      "y".repeat(900) +
+      `\n${lateBlocker}`;
+    const linkedResult =
+      "Box checks started.\n" +
+      "🗂".repeat(450) +
+      `\n${middleApproval}\n` +
+      "🗂".repeat(450) +
+      "\nRoutine cleanup done.";
+    const formatted = formatCaptainReports(
+      [
+        {
+          id: "task-local",
+          title: "Local audit",
+          result: localResult,
+          threadId: "captain:maria:1",
+        },
+        {
+          id: "task-linked",
+          title: "Linked audit",
+          result: linkedResult,
+          threadId: "captain:maria:0",
+          childThreadId: "thread:box-9",
+          environmentId: "box",
+        },
+        { id: "task-empty", title: "Silent", result: "   ", threadId: "captain:maria:1" },
+      ],
+      "captain:maria:1",
+    );
+
+    expect(formatted).toContain(middleApproval);
+    expect(formatted).toContain(lateBlocker);
+    expect(formatted).toContain('[task_status(taskId: "task-local")]');
+    expect(formatted).toContain(
+      '[task-linked, earlier conversation: t3_thread_read(threadId: "thread:box-9", environmentId: "box")]',
+    );
+    expect(formatted).toContain('- Silent [task_status(taskId: "task-empty")]');
+    expect(formatted).not.toContain('- Silent [task_status(taskId: "task-empty")]:');
+    expect(formatted).not.toContain("x".repeat(400));
+    expect(formatted).not.toContain("\uFFFD");
+  });
+
   it("keeps at most six reports", () => {
     const formatted = formatCaptainReports(
       Array.from({ length: 7 }, (_, index) => ({

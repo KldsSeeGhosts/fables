@@ -741,6 +741,49 @@ const reportReference = (report: CaptainReport, currentThreadId: string | undefi
   return `[${report.id}, earlier conversation: t3_thread_read(threadId: "${report.childThreadId}"${environment})]`;
 };
 
+const CAPTAIN_REPORT_MAX_CHARS = 560;
+const CAPTAIN_REPORT_MIDDLE_SIGNAL =
+  /\b(?:approv\w*|block(?:ed|er|ing)?|confirm\w*|permission|decision)\b|\?/i;
+
+const trimSurrogatePrefix = (text: string, length: number) => {
+  if (text.length <= length) return text;
+  const last = text.charCodeAt(length - 1);
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? length - 1 : length);
+};
+
+const trimSurrogateSuffix = (text: string, length: number) => {
+  if (text.length <= length) return text;
+  const start = text.length - length;
+  const first = text.charCodeAt(start);
+  return text.slice(first >= 0xdc00 && first <= 0xdfff ? start + 1 : start);
+};
+
+const middleReportSignal = (middle: string, limit: number): string | undefined => {
+  const match = CAPTAIN_REPORT_MIDDLE_SIGNAL.exec(middle);
+  if (match === null) return undefined;
+  const rawStart = Math.max(0, match.index - Math.floor(limit / 3));
+  const start =
+    rawStart > 0 && middle.charCodeAt(rawStart) >= 0xdc00 && middle.charCodeAt(rawStart) <= 0xdfff
+      ? rawStart + 1
+      : rawStart;
+  return trimSurrogatePrefix(middle.slice(start), limit).trim();
+};
+
+const formatCaptainReportSummary = (result: string) => {
+  const normalized = result.replace(/\s+/g, " ").trim();
+  if (normalized.length <= CAPTAIN_REPORT_MAX_CHARS) return normalized;
+  const omitted = normalized.slice(280, -280);
+  const signal = middleReportSignal(omitted, 120);
+  if (signal !== undefined && signal !== "") {
+    const head = trimSurrogatePrefix(normalized, 210).trimEnd();
+    const tail = trimSurrogateSuffix(normalized, 210).trimStart();
+    return `${head} […] ${signal} […] ${tail}`;
+  }
+  const head = trimSurrogatePrefix(normalized, 275).trimEnd();
+  const tail = trimSurrogateSuffix(normalized, 275).trimStart();
+  return `${head} […] ${tail}`;
+};
+
 export const formatCaptainReports = (
   reports: ReadonlyArray<CaptainReport>,
   currentThreadId?: string,
@@ -752,8 +795,11 @@ export const formatCaptainReports = (
         .map((report) => {
           const title = report.title ? prefix(report.title, 140) + " " : "";
           const status = report.status && report.status !== "completed" ? report.status + " " : "";
-          const summary = report.result.replace(/\s+/g, " ").trim();
-          return `- ${status}${title}${reportReference(report, currentThreadId)}: ${summary}`;
+          const summary = formatCaptainReportSummary(report.result);
+          const reference = reportReference(report, currentThreadId);
+          return summary === ""
+            ? `- ${status}${title}${reference}`
+            : `- ${status}${title}${reference}: ${summary}`;
         })
         .join("\n")}`;
 
@@ -1220,10 +1266,7 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
       reportThreadIds.length > 0 && Option.isSome(sql)
         ? yield* sql.value<CaptainReport>`
           SELECT subagent_id AS id, json_extract(payload_json, '$.title') AS title, status,
-            CASE WHEN length(json_extract(payload_json, '$.result')) > 560
-              THEN substr(json_extract(payload_json, '$.result'), 1, 280) || ' […] ' ||
-                substr(json_extract(payload_json, '$.result'), -280)
-              ELSE json_extract(payload_json, '$.result') END AS result,
+            json_extract(payload_json, '$.result') AS result,
             thread_id AS threadId,
             coalesce(child_thread_id, json_extract(payload_json, '$.remoteChild.threadId')) AS childThreadId,
             json_extract(payload_json, '$.remoteChild.environmentId') AS environmentId
@@ -1349,7 +1392,20 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
             canonical?.find(({ name }) => name === "NOTES.md")?.text,
             trackReports ? new Set(reportHashes) : undefined,
           );
-    const unchanged = plan?.full === false && plan.changed.size === 0;
+    const previousReports = plan?.previousReports;
+    const newReports =
+      previousReports === undefined
+        ? reports
+        : reports.filter((_, index) => !previousReports.has(reportHashes[index]!));
+    const skipUnchangedReports =
+      previousReports !== undefined && reports.length > 0 && newReports.length === 0;
+    const effectiveChanged =
+      plan === undefined
+        ? undefined
+        : skipUnchangedReports && plan.changed.has("reports")
+          ? new Set([...plan.changed].filter((name) => name !== "reports"))
+          : plan.changed;
+    const unchanged = plan?.full === false && effectiveChanged?.size === 0;
     const compactionOpenLoops =
       plan?.includeOpenLoops === true && Option.isSome(sql)
         ? formatCaptainCompactionOpenLoops(
@@ -1370,20 +1426,17 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
             },
             captain.kind,
           );
-    const previousReports = plan?.previousReports;
-    const newReports =
-      previousReports === undefined
-        ? reports
-        : reports.filter((_, index) => !previousReports.has(reportHashes[index]!));
     const turn = {
       openLoops: compactionOpenLoops,
-      reports: newReports.length === 0 && plan?.changed.has("reports") ? reports : newReports,
+      reports: skipUnchangedReports ? [] : newReports,
       routedByChorus,
       chorusRouteUpdates: formatChorusRouteUpdates(chorusRouteUpdates, offeredAt),
       pressure,
       unchanged,
       omitUnchangedNotice: Boolean(delivery?.nativeThreadId),
-      ...(plan === undefined ? {} : { changed: plan.changed, full: plan.full }),
+      ...(plan === undefined || effectiveChanged === undefined
+        ? {}
+        : { changed: effectiveChanged, full: plan.full }),
       maxBytes,
     };
     const candidate = formatCaptainBriefingDetailed(briefingInput, {

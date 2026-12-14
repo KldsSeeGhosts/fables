@@ -2233,7 +2233,28 @@ it.effect("surfaces reports from conversations before a reset on the current con
       assert.notInclude(updated.text, "current result");
       assert.notInclude(updated.text, "after-reset result");
       yield* updated.delivered;
-      yield* updated.revoke;
+      // Removing a previously delivered report must not re-send already-delivered siblings.
+      yield* sql`
+        DELETE FROM orchestration_v2_projection_subagents WHERE subagent_id = 'new'
+      `;
+      assert.equal((yield* readContext(primaryThread, native)).text, "");
+      // Re-inserting an amended report delivers only that amended report, keeping middle approvals visible.
+      yield* report(
+        "new",
+        next.primaryThreadId,
+        "2026-11-24T12:10:00.000Z",
+        "new result " +
+          "x".repeat(1500) +
+          " Approval needed: drop staging index? " +
+          "y".repeat(1500) +
+          " Cannot ship. Revert 123abcd?",
+      );
+      const amended = yield* readContext(primaryThread, native);
+      assert.include(amended.text, "Approval needed: drop staging index?");
+      assert.include(amended.text, "Cannot ship. Revert 123abcd?");
+      assert.notInclude(amended.text, "current result");
+      yield* amended.delivered;
+      yield* amended.revoke;
       assert.include((yield* readContext(primaryThread, native)).text, "new result");
 
       yield* service.update({
