@@ -11,7 +11,7 @@ export const T3_CODE_VISUAL_INSTRUCTIONS = `### Visuals and preview
 - Show requested visuals inline. Chart trends/comparisons. Give html_preview HTML or an absolute HTML path. Fix and re-preview issues. Before replying, only successful html_render in this thread delivers it. Files, previews and child renders never count. Report unresolved failures. Never start a server for visuals.
 - Despite project styles, keep page and wrappers transparent, inherit text color, use var(--card) for cards. Auto-fit tall reports, never clip to height hints.
 - Explicit export: file and path instead unless also requested inline. Default to PNG for external image use. Page tools only for requested writes, never delivery.
-- Use preview_* when this request names a page/tab or asks for browser work (including recording edits). Never repeat prior preview calls from earlier turns or check/show edits unasked. Public pages: search or fetch unless asked for browser work, then preview only. Close tabs you opened before replying unless requested or in use by the user.`;
+- Never use \`preview_*\` unasked to verify or show your own edit. Use them when the current request asks for browser work, including recording edits, or names a page or tab. Never repeat preview calls from earlier turns. A follow-up edit alone grants no browser permission. Public pages: web fetch or search unless browser work was asked; then preview tools only, no web fetch. Close a tab you opened before you reply, unless the user asked for it or uses it.`;
 
 // Codex truncates entries over 4,000 bytes; keep each section self-contained and below that limit.
 export const t3CodeOrchestrationSections = (
