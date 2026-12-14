@@ -1866,7 +1866,7 @@ it.live("refuses a competing Duet on either side of a matched replica", () =>
 );
 
 it.live.each([
-  { label: "off", weights: null, cpu: 0.99, linked: false, probes: 0 },
+  { label: "implicit defaults", weights: null, cpu: 0.99, linked: true, probes: 1 },
   { label: "normal", weights: {}, cpu: 0.99, linked: true, probes: 1 },
   {
     label: "manual peer",
