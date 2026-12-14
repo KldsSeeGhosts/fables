@@ -1669,6 +1669,12 @@ it.effect(
           maxTokens: 64_000,
         });
         assert.include(retried.text, "Compaction open loop");
+        assert.include(retried.text, "Always mention this");
+        assert.include(retried.text, "n".repeat(3_400));
+        assert.notInclude(retried.text, "Duet profile:");
+        yield* retried.delivered;
+        const settled = yield* readContext(thread, { ...delivery, usedTokens: 3_000 });
+        assert.equal(settled.text, "");
 
         const readAfterRestart = yield* makeReadCaptainTurnContext;
         const restarted = yield* readAfterRestart(thread, {

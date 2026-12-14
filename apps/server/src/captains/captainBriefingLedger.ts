@@ -33,6 +33,8 @@ interface SentBriefing {
   readonly hashes: SectionHashes;
   readonly notes: string | undefined;
   readonly incomplete: boolean;
+  readonly retrySections: readonly string[];
+  readonly retryOpenLoops: boolean;
   readonly turnsSince: number;
   readonly usedTokens: number | null;
   readonly deliveredAt: string;
@@ -76,7 +78,7 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
         compactedAt !== undefined && (deliveredAt === undefined || compactedAt > deliveredAt);
       const compacted = compactedByUsage || compactedByTurnItem;
       const modelChanged = previous !== undefined && previous.model !== delivery.model;
-      const changed = new Set<string>();
+      const changed = new Set(previous?.retrySections);
       for (const [name, hash] of hashes) {
         if (previous?.hashes.get(name) !== hash) changed.add(name);
       }
@@ -94,19 +96,27 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
         modelChanged ||
         (indivisible && changed.size > 0) ||
         (periodic && previous.turnsSince + 1 >= refreshTurns);
-      const commit = (offeredAt: string, complete = true) => {
+      const includeOpenLoops = compacted || previous?.retryOpenLoops === true;
+      const commit = (
+        offeredAt: string,
+        complete = true,
+        retrySections: readonly string[] = [],
+      ) => {
+        const reusable = complete || retrySections.length > 0;
         sent.delete(key);
         sent.set(key, {
           // A partial prompt may contain either version. Retry even if the edit is reverted.
-          hashes: complete ? hashes : new Map([...(previous?.hashes ?? []), ...hashes]),
+          hashes: reusable ? hashes : new Map([...(previous?.hashes ?? []), ...hashes]),
           runId: delivery.continuity?.runId,
-          notes: complete ? notes : undefined,
-          incomplete: !complete,
+          notes: reusable && !retrySections.includes("NOTES.md") ? notes : undefined,
+          incomplete: !reusable,
+          retrySections,
+          retryOpenLoops: includeOpenLoops && !complete,
           turnsSince: full ? 0 : previous!.turnsSince + 1,
-          usedTokens: complete
+          usedTokens: reusable
             ? (delivery.usedTokens ?? previous?.usedTokens ?? null)
             : (previous?.usedTokens ?? null),
-          deliveredAt: full && complete ? offeredAt : (previous?.deliveredAt ?? offeredAt),
+          deliveredAt: full && reusable ? offeredAt : (previous?.deliveredAt ?? offeredAt),
           ...(delivery.model === undefined ? {} : { model: delivery.model }),
         });
         if (sent.size > MAX_TRACKED_PROVIDER_THREADS) {
@@ -114,7 +124,7 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
         }
       };
       const previousNotes = full || !delivery.nativeThreadId ? undefined : previous.notes;
-      return { key, full, changed, compacted, commit, previousNotes };
+      return { key, full, changed, compacted, includeOpenLoops, commit, previousNotes };
     },
   };
 }

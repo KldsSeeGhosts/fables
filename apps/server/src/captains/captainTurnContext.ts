@@ -1274,9 +1274,13 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
             ...delivery,
             ...(latestCompletedCompactionAt === undefined ? {} : { latestCompletedCompactionAt }),
           };
+    const trackReports =
+      captain.reportPolicy === "context" && Boolean(deliveryWithCompaction?.nativeThreadId);
     const canonical =
       deliveryWithCompaction !== undefined && captain.kind === "duet"
-        ? captainBriefingSections(briefingInput).filter(({ text }) => text !== "")
+        ? captainBriefingSections(briefingInput, { reports: trackReports ? reports : [] }).filter(
+            ({ text }) => text !== "",
+          )
         : undefined;
     const plan =
       deliveryWithCompaction === undefined
@@ -1290,7 +1294,7 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
           );
     const unchanged = plan?.full === false && plan.changed.size === 0;
     const compactionOpenLoops =
-      plan?.compacted === true && Option.isSome(sql)
+      plan?.includeOpenLoops === true && Option.isSome(sql)
         ? formatCaptainCompactionOpenLoops(
             yield* readOpenLoops({ captain, threadId }).pipe(
               Effect.provideService(SqlClient.SqlClient, sql.value),
@@ -1311,7 +1315,7 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
           );
     const turn = {
       openLoops: compactionOpenLoops,
-      reports,
+      reports: trackReports && plan?.full === false && !plan.changed.has("reports") ? [] : reports,
       routedByChorus,
       chorusRouteUpdates: formatChorusRouteUpdates(chorusRouteUpdates, offeredAt),
       pressure,
@@ -1330,6 +1334,18 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
         ? formatCaptainBriefingDetailed(briefingInput, turn)
         : candidate;
     const complete = formatted.complete || (unchanged && captain.kind !== "duet");
+    // A continuous session can finish a capped snapshot on the next turn. Never credit
+    // a partial rule, removal, live notice or edit header as a usable baseline.
+    const omitted = formatted.sections
+      .filter(({ omissionReason }) => omissionReason !== undefined)
+      .map(({ name }) => name);
+    const retrySections =
+      delivery?.nativeThreadId &&
+      omitted.every((name) =>
+        canonical?.some((section) => section.name === name && !section.required),
+      )
+        ? omitted
+        : [];
     const deliveredRouteUpdates = formatted.sections.some(
       ({ name, omissionReason }) => name === "chorusRouteUpdates" && omissionReason === undefined,
     );
@@ -1351,7 +1367,9 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
           : Effect.gen(function* () {
               if (revoked) return;
               if (complete || captain.kind === "duet") {
-                yield* Effect.sync(() => plan.commit(DateTime.formatIso(offeredAt), complete));
+                yield* Effect.sync(() =>
+                  plan.commit(DateTime.formatIso(offeredAt), complete, retrySections),
+                );
               }
               if (deliveredRouteUpdates) {
                 // A crash before acknowledgement can replay an accepted routed result.
