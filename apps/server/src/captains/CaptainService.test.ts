@@ -2253,6 +2253,14 @@ it.effect("surfaces reports from conversations before a reset on the current con
       assert.include(settled.text, "Context check:");
       assert.notInclude(settled.text, "new result");
       assert.notInclude(settled.text, "Current release status.");
+      yield* settled.delivered;
+      yield* service.update({ captainId: captain.id, reportPolicy: "ignore" });
+      const removed = yield* readContext(primaryThread, capped);
+      assert.include(removed.text, "reports removed");
+      assert.include(removed.text, "You are not told when a Solo finishes");
+      assert.include(removed.text, "Never edit the main checkout");
+      yield* removed.delivered;
+      assert.notInclude((yield* readContext(primaryThread, capped)).text, "reports removed");
     }).pipe(Effect.provide(layer));
   }),
 );
