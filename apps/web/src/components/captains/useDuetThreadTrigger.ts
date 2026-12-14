@@ -19,6 +19,7 @@ export function useDuetThreadTrigger(
   panelRef: ScopedThreadRef,
   threadId: ThreadId | null,
   linked?: ReturnType<typeof useLinkedThreadOpener>,
+  onOpened?: () => void,
 ) {
   const navigate = useNavigate();
   const trigger = useSideThreadTrigger();
@@ -32,6 +33,7 @@ export function useDuetThreadTrigger(
 
   return trigger(
     (intent) => {
+      onOpened?.();
       const target = resolveSideThreadOpenTarget({
         preference: getClientSettings().sideThreadOpenTarget,
         intent,

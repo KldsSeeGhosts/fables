@@ -2002,22 +2002,18 @@ export function ThreadRelationshipsPanel(props: {
   );
 }
 
-export function ThreadDetailsDuetSolos(props: {
+export function useDetailsSoloRows(props: {
   environmentId: EnvironmentId;
   threadId: ThreadId;
-  captain: Captain;
+  captain?: Captain;
   unavailable: boolean;
-  onOpenHistory: () => void;
+  onOpened?: () => void;
 }) {
-  const gt = useGT();
   const lineage = useThreadLineage({
     environmentId: props.environmentId,
     threadId: props.threadId,
-    profileCaptain: props.captain,
+    ...(props.captain ? { profileCaptain: props.captain } : {}),
   });
-  const { solos } = lineage;
-  const rows = solos?.visible ?? [];
-  const workingSolos = solos?.working ?? 0;
   const solosStop = useSubagentStop(props.environmentId, true);
   const renderSolo = (row: CaptainTaskRow) => {
     const { key, target, thread, subagent, title, status } = row;
@@ -2077,9 +2073,24 @@ export function ThreadDetailsDuetSolos(props: {
               }
         }
         unavailable={props.unavailable}
+        onOpened={props.onOpened}
       />
     );
   };
+  return { solos: lineage.solos, renderSolo };
+}
+
+export function ThreadDetailsDuetSolos(props: {
+  environmentId: EnvironmentId;
+  threadId: ThreadId;
+  captain: Captain;
+  unavailable: boolean;
+  onOpenHistory: () => void;
+}) {
+  const gt = useGT();
+  const { solos, renderSolo } = useDetailsSoloRows(props);
+  const rows = solos?.visible ?? [];
+  const workingSolos = solos?.working ?? 0;
   return (
     <ThreadDetailsSection
       title={gt`Solos`}
@@ -2143,7 +2154,9 @@ export function DuetDetailsSolo({
   minuteMs,
   stop,
   unavailable,
+  onOpened,
 }: {
+  onOpened?: (() => void) | undefined;
   panelRef: ScopedThreadRef;
   target: Pick<ScopedThreadRef, "environmentId" | "threadId"> | null;
   title: string;
@@ -2178,6 +2191,7 @@ export function DuetDetailsSolo({
     panelRef,
     remote === null ? (target?.threadId ?? null) : null,
     remote === null ? undefined : linked,
+    onOpened,
   );
   const label = status === "unknown" ? gt`Loading Solo` : soloStatusLabel(status, m);
   // Hover or keyboard focus swaps the status for the stop square.
@@ -2226,6 +2240,11 @@ export function DuetDetailsSolo({
             swap && "group-hover/solo:pe-9 group-has-focus-visible/solo:pe-9",
           )}
         >
+          {onOpened && !disabled ? (
+            <span className="shrink-0 text-primary">
+              <T>Open Solo</T>
+            </span>
+          ) : null}
           <SoloMetaParts model={model} effort={effort} speed={null} showEffortIcon />
           {status !== "unknown" && tokens !== null ? (
             <span

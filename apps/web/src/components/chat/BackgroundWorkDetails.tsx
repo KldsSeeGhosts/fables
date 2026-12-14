@@ -1,4 +1,5 @@
 import {
+  isCaptainThreadId,
   type EnvironmentId,
   type OrchestrationV2PendingBackgroundTask,
   type OrchestrationV2RemoteTaskChild,
@@ -8,10 +9,11 @@ import {
 } from "@t3tools/contracts";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { CaptainTaskRow } from "@t3tools/client-runtime/state/captain-tasks";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { T, useGT } from "gt-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { CommandOutputView } from "@t3tools/client-runtime/state/command-output";
 
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
@@ -28,6 +30,7 @@ import {
   DialogTrigger,
 } from "../ui/dialog";
 import { CommandOutputPanel, useCommandOutputStreaming } from "./CommandOutputPanel";
+import { useDetailsSoloRows } from "./ThreadRelationshipsControl";
 import { ShellCommandBlock } from "./ShellCommandBlock";
 
 function RemoteSubagentOpenButton(props: {
@@ -111,7 +114,11 @@ export function BackgroundWorkDetails(props: {
       (describedApart && description !== props.lineLabel) ||
       (!!command && command.trim() !== props.lineLabel) ||
       !!childThreadId ||
-      !!remoteChild;
+      !!remoteChild ||
+      (task.kind === "subagent" &&
+        isCaptainThreadId(props.threadId) &&
+        item?.type === "subagent" &&
+        item.origin === "app_owned");
     return {
       task,
       item,
@@ -145,6 +152,10 @@ export function BackgroundWorkDetails(props: {
   }
   const repeatsLine =
     !!only && !only.addsToLine && (!only.outputItemId || only.outputItemId !== outputSeenFor);
+  const Sections =
+    isCaptainThreadId(props.threadId) && sections.some(({ task }) => task.kind === "subagent")
+      ? DuetBackgroundSections
+      : WorkPanel;
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
@@ -158,15 +169,16 @@ export function BackgroundWorkDetails(props: {
         <T>Details</T>
       </DialogTrigger>
       <DialogPopup>
-        <DialogHeader>
-          <DialogTitle>
-            <T>Background work</T>
-          </DialogTitle>
-        </DialogHeader>
-        <DialogPanel>
-          <div className="space-y-5">
-            {sections.map(
-              ({ task, item, command, title, outputItemId, childThreadId, remoteChild }) => (
+        <Sections
+          parentRef={parentRef}
+          onOpened={() => setOpen(false)}
+          sections={sections.map(
+            ({ task, item, command, title, outputItemId, childThreadId, remoteChild }) => ({
+              task,
+              childThreadId,
+              remoteChild,
+              subagentId: item?.type === "subagent" ? item.subagentId : undefined,
+              content: (
                 <section key={task.taskId} className="space-y-2 text-body">
                   <div className="flex items-baseline justify-between gap-3">
                     <h3 className="text-label">{title}</h3>
@@ -211,10 +223,80 @@ export function BackgroundWorkDetails(props: {
                   ) : null}
                 </section>
               ),
-            )}
-          </div>
-        </DialogPanel>
+            }),
+          )}
+        />
       </DialogPopup>
     </Dialog>
+  );
+}
+
+type BackgroundSection = {
+  task: OrchestrationV2PendingBackgroundTask;
+  childThreadId: ThreadId | undefined;
+  remoteChild: OrchestrationV2RemoteTaskChild | undefined;
+  subagentId: string | null | undefined;
+  content: ReactNode;
+};
+
+function DuetBackgroundSections({
+  parentRef,
+  sections,
+  onOpened,
+}: {
+  parentRef: ScopedThreadRef;
+  sections: BackgroundSection[];
+  onOpened: () => void;
+}) {
+  const { solos, renderSolo } = useDetailsSoloRows({ ...parentRef, unavailable: false, onOpened });
+  const rows = new Set<CaptainTaskRow>();
+  const remaining: BackgroundSection[] = [];
+  for (const section of sections) {
+    const { task, childThreadId, remoteChild, subagentId } = section;
+    if (task.kind !== "subagent") {
+      remaining.push(section);
+      continue;
+    }
+    const row = solos?.rows.find(
+      ({ subagent, target }) =>
+        subagent?.id === (subagentId ?? task.taskId) ||
+        (target !== null &&
+          target.environmentId === (remoteChild?.environmentId ?? parentRef.environmentId) &&
+          target.threadId === (remoteChild?.threadId ?? childThreadId)),
+    );
+    if (row) rows.add(row);
+    else remaining.push(section);
+  }
+  return (
+    <WorkPanel sections={remaining}>
+      {rows.size > 0 ? (
+        <div className="flex flex-col gap-1 rounded-2xl bg-(--duet-card) p-1">
+          {Array.from(rows, renderSolo)}
+        </div>
+      ) : null}
+    </WorkPanel>
+  );
+}
+
+function WorkPanel({
+  sections,
+  children,
+}: {
+  sections: BackgroundSection[];
+  children?: ReactNode;
+}) {
+  const gt = useGT();
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{sections.length ? <T>Background work</T> : gt`Solos`}</DialogTitle>
+      </DialogHeader>
+      <DialogPanel>
+        <div className="space-y-5">
+          {children}
+          {sections.map(({ content }) => content)}
+        </div>
+      </DialogPanel>
+    </>
   );
 }

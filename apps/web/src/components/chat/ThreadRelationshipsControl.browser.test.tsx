@@ -162,6 +162,7 @@ import { makeThreadFixture, makeThreadProjectionFixture } from "../../test-fixtu
 import { ScrollArea } from "../ui/scroll-area";
 import { ToastProvider } from "../ui/toast";
 import { DuetSoloHistory } from "../captains/DuetSoloHistory";
+import { BackgroundWorkDetails } from "./BackgroundWorkDetails";
 import { ThreadDetailsDuetSolos, ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 
 const environmentId = EnvironmentId.make("environment");
@@ -1854,4 +1855,57 @@ it("updates the lineage row icon, badge, and hover card when a delegated child s
     expect(popup?.textContent).not.toContain("Claude");
     expect(popup?.querySelector('svg[viewBox="0 0 128 128"] image')).not.toBeNull();
   });
+});
+
+it("opens waiting Solos in one Duet split and keeps other background work accessible", async () => {
+  using _clock = fakeTimers();
+  const { captainProjection, remoteTask, captainThreadId } = setupDuetSolos();
+  const linked = remoteTask("linked", "Build release", "running", "2026-11-24T11:59:00.000Z", null);
+  const local = ThreadId.make("local-child");
+  state.projection = {
+    ...captainProjection,
+    subagents: [
+      linked,
+      {
+        ...linked,
+        id: NodeId.make("local"),
+        title: "Run tests",
+        remoteChild: undefined,
+        childThreadId: local,
+      },
+    ],
+  };
+  const parent = scopeThreadRef(environmentId, captainThreadId);
+  const panel = () =>
+    selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, parent);
+  const details = (mixed: boolean) => (
+    <BackgroundWorkDetails
+      {...parent}
+      tasks={[
+        { taskId: "linked", kind: "subagent" },
+        { taskId: "local", kind: "subagent", childThreadId: local },
+        ...(mixed ? [{ taskId: "cmd", kind: "command" as const, command: "pnpm test" }] : []),
+      ]}
+      turnItems={[]}
+      lineLabel={undefined}
+      onOpenThread={vi.fn()}
+    />
+  );
+  const { innerWidth, innerHeight } = window;
+  await using _viewport = { [Symbol.asyncDispose]: () => page.viewport(innerWidth, innerHeight) };
+  await page.viewport(1440, 900);
+  await using screen = await render(details(false), { router: "/environment/captain:duet:0" });
+  await screen.getByRole("button", { name: "Details" }).click();
+  await expect.element(page.getByRole("dialog", { name: "Solos" })).toBeVisible();
+  const row = page.getByRole("button", { name: /Build release, Working. Open Solo.*Remote VM/ });
+  await act(() => (row.element() as HTMLElement).focus());
+  await userEvent.keyboard("{Enter}");
+  expect(panel().surfaces).toMatchObject([
+    { kind: "linked-thread", viaEnvironmentId: environmentId, ...linked.remoteChild },
+  ]);
+  await screen.rerender(details(true));
+  await screen.getByRole("button", { name: "Details" }).click();
+  await expect.element(page.getByText("pnpm test")).toBeVisible();
+  await page.getByRole("button", { name: /Run tests, Working. Open Solo/ }).click();
+  expect(panel().surfaces).toMatchObject([{ kind: "thread", threadId: local }]);
 });
