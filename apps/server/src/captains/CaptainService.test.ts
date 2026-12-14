@@ -1353,12 +1353,32 @@ it.effect(
           content: "Notes changed.",
           expectedRevision: 1,
         });
-        assert.include((yield* readContext(primaryThread, delivery)).text, "Notes changed.");
+        const changed = yield* readContext(primaryThread, delivery);
+        assert.include(changed.text, "Notes changed.");
+        assert.notInclude(changed.text, "Always mention this");
+        assert.notInclude(changed.text, "Duet profile:");
+        assert.notInclude(changed.text, "Instructions:");
+        assert.notInclude(changed.text, "Workspace [project]");
+        assert.notInclude(changed.text, "Do your project work directly");
+        const retry = yield* readContext(primaryThread, delivery);
+        assert.equal(retry.text, changed.text);
+        yield* retry.delivered;
+        assert.equal((yield* readContext(primaryThread, delivery)).text, second.text);
+        yield* service.updateDocument({
+          captainId: captain.id,
+          name: "NOTES.md",
+          content: "",
+          expectedRevision: 2,
+        });
+        const removed = yield* readContext(primaryThread, delivery);
+        assert.include(removed.text, "NOTES.md removed");
+        yield* removed.delivered;
+        assert.equal((yield* readContext(primaryThread, delivery)).text, second.text);
         yield* service.updateDocument({
           captainId: captain.id,
           name: "NOTES.md",
           content: "Notes are included",
-          expectedRevision: 2,
+          expectedRevision: 3,
         });
 
         assert.notInclude(yield* read(captain.primaryThreadId), "Context check");
