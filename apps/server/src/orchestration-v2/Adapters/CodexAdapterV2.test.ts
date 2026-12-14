@@ -671,7 +671,7 @@ function makeCodexReplayTurn(input: {
 }
 
 function codexReplayPreamble(input: {
-  readonly backgroundCompaction?: boolean;
+  readonly threadConfig?: Readonly<Record<string, Schema.Json>>;
   readonly nativeThreadId: string;
   readonly nativeTurnId: string;
   readonly prompt: string;
@@ -724,13 +724,7 @@ function codexReplayPreamble(input: {
         id: 2,
         method: "thread/start",
         params: {
-          config: input.backgroundCompaction
-            ? {
-                ...CodexAdapterV2.CODEX_THREAD_CONFIG,
-                "features.async_compaction": true,
-                suppress_unstable_features_warning: true,
-              }
-            : CodexAdapterV2.CODEX_THREAD_CONFIG,
+          config: input.threadConfig ?? CodexAdapterV2.CODEX_THREAD_CONFIG,
         },
       },
     },
@@ -4775,36 +4769,98 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         };
         assert.equal(turnStart.effort, "medium");
         assert.equal(turnStart.collaborationMode?.settings?.reasoning_effort, "medium");
-
-        const compactingScenario = `${scenario}-background-compaction`;
-        const compactingRequests = new Map<string, unknown>();
-        yield* makeCodexReplayHarness(
-          makeCodexReplayTranscript({
-            scenario: compactingScenario,
-            entries: codexReplayPreamble({
-              nativeThreadId: `native-${compactingScenario}`,
-              nativeTurnId: `turn-${compactingScenario}`,
-              prompt: "work",
-              backgroundCompaction: true,
-            }),
-          }),
-          undefined,
-          (method, params) => Effect.sync(() => compactingRequests.set(method, params)),
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          Effect.succeed(true),
-        );
-        const compactingThreadStart = compactingRequests.get("thread/start") as {
-          readonly config?: Record<string, unknown>;
-        };
-        assert.equal(compactingThreadStart.config?.["features.async_compaction"], true);
-        assert.equal(compactingThreadStart.config?.["suppress_unstable_features_warning"], true);
       }).pipe(Effect.provide(layerAdapterTest)),
     ),
+  );
+
+  const localCpa = {
+    base_url: "http://127.0.0.1:8317/v1",
+    wire_api: "responses",
+    capabilities: null,
+  };
+  it.effect.each([
+    { scenario: "local", enabled: true, override: true, provider: localCpa },
+    { scenario: "off", enabled: false, override: false, provider: localCpa },
+    {
+      scenario: "explicit",
+      enabled: true,
+      override: false,
+      provider: { ...localCpa, capabilities: { remote_compaction: "unsupported" } },
+    },
+    {
+      scenario: "remote",
+      enabled: true,
+      override: false,
+      provider: { ...localCpa, base_url: "https://example.com/v1" },
+    },
+    { scenario: "other", enabled: true, override: false, provider: localCpa },
+  ])(
+    "scopes background compaction on start and resume: $scenario",
+    ({ scenario, enabled, override, provider }) =>
+      Effect.gen(function* () {
+        const nativeThreadId = `native-compaction-${scenario}`;
+        const config = {
+          model_provider: scenario === "other" ? "openai" : "cpa",
+          model_providers: { cpa: provider },
+        };
+        const threadConfig = {
+          ...CodexAdapterV2.CODEX_THREAD_CONFIG,
+          ...(enabled
+            ? { "features.async_compaction": true, suppress_unstable_features_warning: true }
+            : {}),
+          ...(override ? { "model_providers.cpa.capabilities.remote_compaction": "v2" } : {}),
+        };
+        const preamble = codexReplayPreamble({
+          nativeThreadId,
+          nativeTurnId: "unused",
+          prompt: "unused",
+          threadConfig,
+        });
+        const read = (id: number): Array<CodexReplay.CodexAppServerReplayEntry> => [
+          {
+            type: "expect_outbound",
+            frame: { id, method: "config/read", params: { includeLayers: false } },
+          },
+          { type: "emit_inbound", frame: { id, result: { config, origins: {} } } },
+        ];
+        const harness = yield* makeCodexReplayHarness(
+          makeCodexReplayTranscript({
+            scenario: `codex-compaction-${scenario}`,
+            entries: [
+              ...preamble.slice(0, 3),
+              ...read(2),
+              ...preamble.slice(3, 5).map((entry) => withReplayRequestId(entry, 3)),
+              ...read(4),
+              {
+                type: "expect_outbound",
+                frame: {
+                  id: 5,
+                  method: "thread/resume",
+                  params: { threadId: nativeThreadId, excludeTurns: true, config: threadConfig },
+                },
+              },
+              {
+                type: "emit_inbound",
+                frame: { id: 5, result: { thread: { id: nativeThreadId, updatedAt: 1782622450 } } },
+              },
+            ],
+          }),
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          Effect.succeed(enabled),
+        );
+        yield* harness.runtime.resumeThread({
+          providerThread: harness.providerThread,
+          modelSelection: CODEX_TEST_MODEL_SELECTION,
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+        });
+      }).pipe(Effect.provide(layerAdapterTest)),
   );
 
   it.effect("resumes a provider thread without requesting or decoding its history", () =>
