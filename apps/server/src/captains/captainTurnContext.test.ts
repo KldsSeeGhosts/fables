@@ -48,6 +48,52 @@ const briefing = (coordinatorOnly: boolean) =>
   });
 
 describe("formatCaptainBriefing", () => {
+  it("replaces only the editing rule when coordinator policy is already present", () => {
+    const input = {
+      captain: { ...captain, coordinatorOnly: true },
+      projects: [],
+      memories: [],
+      agents: "",
+      notes: "",
+      inlineWorkspace: { state: "unavailable" as const, reason: "checkout moved" },
+    };
+    const changed = new Set(["duetWorkRules"]);
+    const update = formatCaptainBriefing(input, { changed, full: false });
+    expect(update).toContain("checkout moved");
+    expect(update).toContain("Keep this workspace read-only");
+    expect(update).toContain("Never use delegation to bypass approvals");
+    expect(update).not.toContain("Every brief states");
+    changed.add("coordination");
+    expect(formatCaptainBriefing(input, { changed, full: false })).toContain("Every brief states");
+    expect(formatCaptainBriefing(input, { changed, full: true })).toContain("Every brief states");
+  });
+
+  it("reuses only unambiguous unchanged thread links in delivered NOTES edits", () => {
+    const url = "t3-thread://local/" + "a".repeat(180);
+    const previous = "Plan\n" + "x".repeat(500) + "\n";
+    const render = (links: string) =>
+      formatCaptainBriefing(
+        {
+          captain,
+          projects: [],
+          memories: [],
+          agents: "",
+          notes: previous + `Done [task](${url})`,
+        },
+        {
+          changed: new Set(["NOTES.md"]),
+          full: false,
+          previousNotes: "NOTES.md:\n" + previous + links,
+        },
+      );
+    const update = render(`Pending [task](${url})`);
+    expect(update).toContain("Done [task](unchanged)");
+    expect(update).not.toContain(url);
+    expect(render(`[task](${url}) [task](other)`)).toContain(url);
+    expect(render(`[task](${url}b)`)).toContain(url);
+    expect(render(`[task](${url}) [other](unchanged)`)).toContain(url);
+  });
+
   it("allows direct editing for noncoordinators and preserves coordinator rules", () => {
     expect(briefing(false)).toContain("Do your project work directly");
     expect(briefing(false)).not.toContain("Never edit the main checkout");
