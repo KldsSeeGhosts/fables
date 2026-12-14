@@ -68,6 +68,20 @@ describe("formatCaptainBriefing", () => {
     expect(formatCaptainBriefing(input, { changed, full: true })).toContain("Every brief states");
   });
 
+  it("expands repeated thread prefixes exactly and leaves literal markers alone", () => {
+    const prefix = "t3-thread://v2/environment/" + "remote%3A".repeat(12);
+    const links = ["a", "b"].map((id) => `[task](${prefix}${id.repeat(36)})`).join("\n");
+    const render = (notes: string) =>
+      formatCaptainBriefing({ captain, projects: [], memories: [], agents: "", notes });
+    const text = render(links);
+    const definition = `NOTES.md:\nLink prefix ~T/ = ${prefix}\n`;
+    expect(text).toContain(definition);
+    const body = text.split(definition)[1]!.split("\n\n")[0]!;
+    expect(body.replaceAll("~T/", prefix)).toBe(links);
+    expect(render("~T/\n" + links)).toContain(links);
+    expect(render(links.replace("[task](", "[task](other"))).not.toContain(definition);
+  });
+
   it("reuses only unambiguous unchanged thread links in delivered NOTES edits", () => {
     const url = "t3-thread://local/" + "a".repeat(180);
     const previous = "Plan\n" + "x".repeat(500) + "\n";
