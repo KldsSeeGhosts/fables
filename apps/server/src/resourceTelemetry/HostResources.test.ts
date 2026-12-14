@@ -25,7 +25,6 @@ const host = vi.hoisted(() => ({
   reads: 0,
   load: 0,
   disk: { bavail: 512 * 1024 * 1024, blocks: 1024 * 1024 * 1024, bsize: 512 },
-  worktreesDisk: null as { bavail: number; blocks: number; bsize: number } | null,
   disksByPath: {} as Record<string, { bavail: number; blocks: number; bsize: number }>,
   hungStatfsPaths: new Set<string>(),
   deferredStatfs: new Map<string, () => void>(),
@@ -53,10 +52,7 @@ vi.mock("node:fs/promises", async (importOriginal) => ({
     host.statfsCalls++;
     host.onStatfsStart?.(path);
     if (host.hangStatfs || host.hungStatfsPaths.has(path)) return new Promise(() => {});
-    const exact = host.disksByPath[path];
-    const resolved = exact
-      ? { ...exact }
-      : { ...(path.endsWith("/worktrees") && host.worktreesDisk ? host.worktreesDisk : host.disk) };
+    const resolved = { ...(host.disksByPath[path] ?? host.disk) };
     if (host.deferredStatfs.has(path)) {
       return new Promise<typeof resolved>((resolve) => {
         host.deferredStatfs.set(path, () => resolve(resolved));
@@ -90,7 +86,6 @@ const setup = (busy = 0) => {
   host.reads = 0;
   host.load = 0;
   host.disk = { bavail: 512 * 1024 * 1024, blocks: 1024 * 1024 * 1024, bsize: 512 };
-  host.worktreesDisk = null;
   host.disksByPath = {};
   host.hungStatfsPaths = new Set();
   host.deferredStatfs = new Map();
@@ -312,7 +307,16 @@ describe("HostResources.layer", () => {
   it.effect("keeps T3 pressure readable while discovery mounts are pending or stalled", () =>
     Effect.gen(function* () {
       setup();
-      host.worktreesDisk = { bavail: 4 * 1024 * 1024, blocks: 2048 * 1024 * 1024, bsize: 512 };
+      const config = yield* Config.ServerConfig;
+      host.disksByPath[config.worktreesDir] = {
+        bavail: 4 * 1024 * 1024,
+        blocks: 2048 * 1024 * 1024,
+        bsize: 512,
+      };
+      host.realPaths = {
+        [config.baseDir]: "/home/test/.t3",
+        [config.worktreesDir]: "/home/test/.t3/worktrees",
+      };
       host.deferredStatfs.set("/", () => {});
       host.hungStatfsPaths = new Set(["/mnt/stalled-1", "/mnt/stalled-2"]);
       const rootStarted = yield* Deferred.make<void>();
@@ -340,16 +344,19 @@ describe("HostResources.layer", () => {
       expect(pressure).toMatchObject({ disk: "severe", diskFreeBytes: 2 * GiB });
     }).pipe(
       Effect.provide(
-        linuxHost({
-          ...unlimitedCgroup,
-          "/proc/self/mountinfo": [
-            [
-              "48 1 252:0 / / rw,relatime - ext4 /dev/mapper/vg-root rw",
-              "50 48 259:1 / /mnt/stalled-1 rw,relatime - ext4 /dev/nvme1n1p1 rw",
-              "51 48 259:2 / /mnt/stalled-2 rw,relatime - ext4 /dev/nvme2n1p1 rw",
-            ].join("\n"),
-          ],
-        }),
+        Layer.merge(
+          layerConfig,
+          linuxHost({
+            ...unlimitedCgroup,
+            "/proc/self/mountinfo": [
+              [
+                "48 1 252:0 / / rw,relatime - ext4 /dev/mapper/vg-root rw",
+                "50 48 259:1 / /mnt/stalled-1 rw,relatime - ext4 /dev/nvme1n1p1 rw",
+                "51 48 259:2 / /mnt/stalled-2 rw,relatime - ext4 /dev/nvme2n1p1 rw",
+              ].join("\n"),
+            ],
+          }),
+        ),
       ),
     ),
   );
