@@ -1791,6 +1791,7 @@ export const layer: Layer.Layer<
       });
       let effectiveHandoffs = handoffs;
       let resumeFellBack = false;
+      let alreadyLoaded = false;
       const messageText = withMessageSenderNote(
         providerMessage,
         projectComposerContextForProvider({
@@ -2595,6 +2596,9 @@ export const layer: Layer.Layer<
                 }),
               )
             : session.resumeThread({
+                onAlreadyLoaded: () => {
+                  alreadyLoaded = true;
+                },
                 providerThread,
                 threadId: projection.thread.id,
                 modelSelection: run.modelSelection,
@@ -3160,13 +3164,35 @@ export const layer: Layer.Layer<
             ),
             ...(sideChatContext === "" || sideChatHandoff === undefined ? [] : [sideChatHandoff]),
           ];
+          const missedAttachments =
+            compact || slashCommand
+              ? []
+              : retryHandoff.attachments.filter(
+                  (missed) =>
+                    !turnInput.message.attachments.some((current) => current.id === missed.id),
+                );
+          const pendingPrompt = Boolean(
+            delivery.context || sideChatContext || restartNote || missedAttachments.length,
+          );
+          const previous = projection.runs.findLast((source) => source.ordinal < run.ordinal);
+          const continuous =
+            alreadyLoaded &&
+            !resumeFellBack &&
+            !manualResume &&
+            run.restartContinuationOfRunId === undefined &&
+            run.freshContext !== true &&
+            attempt.attemptOrdinal === 1 &&
+            previous?.status === "completed" &&
+            // A native restart can continue without submitting the assembled prompt.
+            previous.restartContinuationOfRunId === undefined &&
+            targetThread.nativeThreadRef !== null;
           const captain =
-            compact || slashCommand || turnInput.resume
+            compact || slashCommand || (turnInput.resume && !pendingPrompt)
               ? undefined
               : yield* readCaptainContext(
                   projection.thread,
                   {
-                    // A new native session under the same provider thread starts without the briefing.
+                    continuity: { runId: run.id, previousRunId: continuous ? previous.id : null },
                     providerThreadId: targetThread.id,
                     nativeThreadId: targetThread.nativeThreadRef?.nativeId ?? null,
                     model: run.modelSelection.model ?? null,
@@ -3242,15 +3268,8 @@ export const layer: Layer.Layer<
           const startInput = noteContinuation ? promptedInput : turnInput;
           const { resume: _resume, ...contextInput } = startInput;
           const { message: resumeMessage, resume: _resumeIntent, ...resumeInput } = startInput;
-          const missedAttachments =
-            compact || slashCommand
-              ? []
-              : retryHandoff.attachments.filter(
-                  (missed) =>
-                    !turnInput.message.attachments.some((current) => current.id === missed.id),
-                );
           // Like pending history, pending images need a prompt; native resume carries none.
-          const prompted = context !== "" || missedAttachments.length > 0;
+          const prompted = pendingPrompt || Boolean(captain?.text);
           // A resume that must be prompted still needs a request, or the agent has nothing to do.
           const requestText =
             turnInput.resume && prompted && userText === "" ? RESUME_PROMPT : userText;
@@ -3278,6 +3297,7 @@ export const layer: Layer.Layer<
                     : { inlineContextLength: text.length - userText.length }),
                 });
           yield* operation.pipe(
+            Effect.onError(() => captain?.revoke ?? Effect.void),
             // Clear pending handoff markers for refused prompts so the next turn retains the native session.
             Effect.tapError((error) =>
               refusedBeforePrompt(error) || nativeSessionLoadFailed(error)
@@ -3295,7 +3315,7 @@ export const layer: Layer.Layer<
           yield* inlineDeliveryLock.withPermits(1)(
             Effect.gen(function* () {
               if (promptDroppedOnTerminal) return;
-              if (captain !== undefined && prompted) yield* captain.delivered;
+              if (captain !== undefined) yield* captain.delivered;
               // After provider acceptance, failed delivery bookkeeping must not stop live ingestion.
               const nativeThreadId = targetThread.nativeThreadRef?.nativeId;
               yield* Effect.forEach(

@@ -3,6 +3,8 @@ const CAPTAIN_BRIEFING_REFRESH_TURNS = 8;
 const MAX_TRACKED_PROVIDER_THREADS = 512;
 
 export interface CaptainBriefingDelivery {
+  /** Only a completed predecessor on a still-loaded session can carry a relative update. */
+  readonly continuity?: { readonly runId: string; readonly previousRunId: string | null };
   /** The durable provider thread row; combined with the native session below for the ledger key. */
   readonly providerThreadId: string;
   /** The native conversation receiving this turn. A replacement session must not reuse the old briefing. */
@@ -27,6 +29,7 @@ export const captainBriefingLedgerKey = (
 type SectionHashes = ReadonlyMap<string, string>;
 
 interface SentBriefing {
+  readonly runId: string | undefined;
   readonly hashes: SectionHashes;
   readonly notes: string | undefined;
   readonly incomplete: boolean;
@@ -85,6 +88,8 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
       const full =
         previous === undefined ||
         previous.incomplete ||
+        (delivery.continuity !== undefined &&
+          delivery.continuity.previousRunId !== previous.runId) ||
         compacted ||
         modelChanged ||
         (indivisible && changed.size > 0) ||
@@ -94,6 +99,7 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
         sent.set(key, {
           // A partial prompt may contain either version. Retry even if the edit is reverted.
           hashes: complete ? hashes : new Map([...(previous?.hashes ?? []), ...hashes]),
+          runId: delivery.continuity?.runId,
           notes: complete ? notes : undefined,
           incomplete: !complete,
           turnsSince: full ? 0 : previous!.turnsSince + 1,

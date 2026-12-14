@@ -134,6 +134,24 @@ describe("makeCaptainBriefingLedger", () => {
     expect([...retry.changed]).toEqual(["notes"]);
   });
 
+  it("requires the immediately preceding completed run even when returning to a known session", () => {
+    const ledger = makeCaptainBriefingLedger();
+    const hashes = new Map([["NOTES.md", "hash"]]);
+    const next = (runId: string, previousRunId: string | null) =>
+      ledger.plan(
+        { ...turn("a"), nativeThreadId: "native", continuity: { runId, previousRunId } },
+        hashes,
+        "notes",
+      );
+    next("first", null).commit(deliveredAt);
+    const second = next("second", "first");
+    expect(second.previousNotes).toBe("notes");
+    second.commit(deliveredAt);
+    expect(next("reload", null)).toMatchObject({ full: true, previousNotes: undefined });
+    expect(next("return", "another-session").full).toBe(true);
+    expect(next("rewound", "first").full).toBe(true);
+  });
+
   it("refreshes the full briefing every few turns", () => {
     const ledger = makeCaptainBriefingLedger(3);
     const plans = Array.from({ length: 6 }, (_, index) => {

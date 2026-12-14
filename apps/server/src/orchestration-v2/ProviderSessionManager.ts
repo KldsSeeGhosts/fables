@@ -2909,9 +2909,11 @@ export const layerWithOptions = (
               Effect.andThen(
                 isProviderThreadLoaded({ providerSessionId, threadId, providerThreadKey }),
               ),
-              Effect.flatMap((loaded) =>
-                loaded ? Effect.succeed(input.providerThread) : runtime.resumeThread(input),
-              ),
+              Effect.flatMap((loaded) => {
+                if (!loaded) return runtime.resumeThread(input);
+                input.onAlreadyLoaded?.();
+                return Effect.succeed(input.providerThread);
+              }),
               Effect.tap((providerThread) =>
                 markProviderThreadLoaded({
                   providerSessionId,

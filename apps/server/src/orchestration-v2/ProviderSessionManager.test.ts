@@ -1891,7 +1891,11 @@ it.effect.each([
 
         assert.strictEqual(firstRuntime, secondRuntime);
         assert.equal((yield* Ref.get(state)).openCount, 1);
+        let reused = 0;
         const resumeSecondThread = secondRuntime.resumeThread({
+          onAlreadyLoaded: () => {
+            reused++;
+          },
           providerThread: secondProviderThread,
           threadId: secondThreadId,
           modelSelection: {
@@ -1901,7 +1905,9 @@ it.effect.each([
           runtimePolicy,
         });
         yield* resumeSecondThread;
+        assert.equal(reused, 0);
         yield* resumeSecondThread;
+        assert.equal(reused, 1);
         assert.equal((yield* Ref.get(state)).resumeCount, 1);
         let resumeCount = 1;
         const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
