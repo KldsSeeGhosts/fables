@@ -106,31 +106,37 @@ export function t3AcpPromptWithInstructions(input: {
 }): string {
   // Native slash commands must remain at the start of the prompt.
   if (input.prompt.trimStart().startsWith("/")) return input.prompt;
-  if (
-    input.previousState?.interactionMode === input.state.interactionMode &&
-    input.previousState.hasT3Mcp === input.state.hasT3Mcp &&
-    input.previousState.hasDeviceTools === input.state.hasDeviceTools &&
-    input.previousState.hasBrowserTools === input.state.hasBrowserTools &&
-    input.previousState.toolExposure === input.state.toolExposure
-  ) {
-    return input.prompt;
-  }
+  const previous = input.previousState;
+  const includeMode =
+    previous === undefined || previous.interactionMode !== input.state.interactionMode;
+  const includeOrchestration = input.state.hasT3Mcp && previous?.hasT3Mcp !== true;
+  const includeBrowser =
+    input.state.hasT3Mcp &&
+    input.state.hasBrowserTools &&
+    !(previous?.hasT3Mcp === true && previous.hasBrowserTools);
+  const includeDevice =
+    input.state.hasT3Mcp &&
+    input.state.hasDeviceTools &&
+    !(previous?.hasT3Mcp === true && previous.hasDeviceTools);
+  const includeDeferredProxy =
+    input.state.hasT3Mcp &&
+    input.state.toolExposure === "deferred-proxy" &&
+    !(previous?.hasT3Mcp === true && previous.toolExposure === "deferred-proxy");
   const instructions = [
-    input.state.interactionMode === "plan"
-      ? T3_CODE_ACP_PLAN_MODE_INSTRUCTIONS
-      : T3_CODE_ACP_DEFAULT_MODE_INSTRUCTIONS,
-    ...(input.state.hasT3Mcp
+    ...(includeMode
       ? [
-          ...(input.state.hasBrowserTools ? [T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()] : []),
-          ...(input.state.hasDeviceTools ? [T3_CODE_DEVICE_TOOL_INSTRUCTIONS] : []),
-          T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim(),
-          ...(input.state.toolExposure === "deferred-proxy"
-            ? [T3_CODE_ACP_DEFERRED_PROXY_INSTRUCTIONS]
-            : []),
-          T3_CODE_ACP_MCP_FALLBACK_INSTRUCTIONS,
+          input.state.interactionMode === "plan"
+            ? T3_CODE_ACP_PLAN_MODE_INSTRUCTIONS
+            : T3_CODE_ACP_DEFAULT_MODE_INSTRUCTIONS,
         ]
       : []),
+    ...(includeBrowser ? [T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()] : []),
+    ...(includeDevice ? [T3_CODE_DEVICE_TOOL_INSTRUCTIONS] : []),
+    ...(includeOrchestration ? [T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim()] : []),
+    ...(includeDeferredProxy ? [T3_CODE_ACP_DEFERRED_PROXY_INSTRUCTIONS] : []),
+    ...(includeOrchestration ? [T3_CODE_ACP_MCP_FALLBACK_INSTRUCTIONS] : []),
   ];
+  if (instructions.length === 0) return input.prompt;
   return `<t3_code_instructions>\n${instructions.join("\n\n")}\n</t3_code_instructions>\n\n<user_request>\n${input.prompt}\n</user_request>`;
 }
 

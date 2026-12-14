@@ -154,7 +154,10 @@ import {
   t3AcpPromptWithInstructions,
   type T3AcpInstructionState,
 } from "@t3tools/provider-core/server/orchestrationInstructions";
-import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
+import {
+  buildRuntimeInstructions,
+  buildWorkspaceInstructions,
+} from "@t3tools/provider-core/server/runtimeInstructions";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import {
@@ -3177,7 +3180,16 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           ProviderAdapter.ProviderAdapterV2RuntimePolicy["runtimeMode"] | null
         >(null);
         const promptInstructionStates = yield* Ref.make(new Map<string, T3AcpInstructionState>());
-        const promptRuntimeInstructions = yield* Ref.make(new Map<string, string>());
+        const promptRuntimeInstructions = yield* Ref.make(
+          new Map<
+            string,
+            {
+              readonly full: string;
+              readonly pullRequestLinking: boolean;
+              readonly workspace: string;
+            }
+          >(),
+        );
         const deliveredAppContext = yield* Ref.make(new Map<string, ReadonlyMap<string, string>>());
         // Unique markers keep delayed prompt completions from clearing later compactions.
         const compactionMarkers = yield* Ref.make(new Map<string, symbol>());
@@ -11839,31 +11851,92 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             deliveredContext,
             isNativeSlashCommand,
           );
+          const effectivePreviousInstructionState =
+            compactionMarker !== undefined ? undefined : previousInstructionState;
           const text = includeInstructions
             ? t3AcpPromptWithInstructions({
                 prompt: messageText,
                 state: instructionState,
-                ...(previousInstructionState === undefined || compactionMarker !== undefined
+                ...(effectivePreviousInstructionState === undefined
                   ? {}
-                  : { previousState: previousInstructionState }),
+                  : { previousState: effectivePreviousInstructionState }),
               })
             : messageText;
+          const nextDeliveredInstructionState: T3AcpInstructionState | undefined =
+            text === messageText
+              ? undefined
+              : effectivePreviousInstructionState === undefined
+                ? instructionState
+                : {
+                    interactionMode: instructionState.interactionMode,
+                    hasT3Mcp:
+                      effectivePreviousInstructionState.hasT3Mcp || instructionState.hasT3Mcp,
+                    hasDeviceTools:
+                      (effectivePreviousInstructionState.hasT3Mcp &&
+                        effectivePreviousInstructionState.hasDeviceTools) ||
+                      (instructionState.hasT3Mcp && instructionState.hasDeviceTools),
+                    hasBrowserTools:
+                      (effectivePreviousInstructionState.hasT3Mcp &&
+                        effectivePreviousInstructionState.hasBrowserTools) ||
+                      (instructionState.hasT3Mcp && instructionState.hasBrowserTools),
+                    toolExposure:
+                      (effectivePreviousInstructionState.hasT3Mcp &&
+                        effectivePreviousInstructionState.toolExposure === "deferred-proxy") ||
+                      (instructionState.hasT3Mcp &&
+                        instructionState.toolExposure === "deferred-proxy")
+                        ? "deferred-proxy"
+                        : instructionState.toolExposure,
+                  };
           const sessionSetup = yield* Ref.get(activeSessionSetup);
-          const runtimeInstructions = buildRuntimeInstructions({
-            agentFeedback: instructionState.hasT3Mcp ? (turnInput.agentFeedback ?? "off") : "off",
+          const needsPullRequestLinking =
+            sessionSetup === null ||
+            flavor.sessionCarriesPullRequestLinking?.(sessionSetup.initializeResult) !== true;
+          const runtimeAgentFeedback = instructionState.hasT3Mcp
+            ? (turnInput.agentFeedback ?? "off")
+            : "off";
+          const workspaceInstructions = buildWorkspaceInstructions(turnInput.runtimePolicy);
+          const fullRuntimeInstructions = buildRuntimeInstructions({
+            agentFeedback: runtimeAgentFeedback,
             harness: flavor.runtimeHarness ?? driver,
             model: turnInput.modelSelection.model,
             runtimePolicy: turnInput.runtimePolicy,
-            pullRequestLinking:
-              sessionSetup === null ||
-              flavor.sessionCarriesPullRequestLinking?.(sessionSetup.initializeResult) !== true,
+            pullRequestLinking: needsPullRequestLinking,
           });
-          // The agent keeps its own history, so resend only after compaction or when the text changes.
+          const previousRuntimeInstructions =
+            compactionMarker === undefined
+              ? (yield* Ref.get(promptRuntimeInstructions)).get(sessionId)
+              : undefined;
+          // The agent keeps its own history, so resend only after compaction or when the text changes,
+          // omitting already-delivered PR-linking and unchanged workspace blocks on mid-thread updates.
           const sendRuntimeInstructions =
             includeInstructions &&
             !isNativeSlashCommand &&
-            (compactionMarker !== undefined ||
-              (yield* Ref.get(promptRuntimeInstructions)).get(sessionId) !== runtimeInstructions);
+            (previousRuntimeInstructions === undefined ||
+              previousRuntimeInstructions.full !== fullRuntimeInstructions);
+          const runtimeInstructions = !sendRuntimeInstructions
+            ? fullRuntimeInstructions
+            : previousRuntimeInstructions === undefined
+              ? fullRuntimeInstructions
+              : buildRuntimeInstructions({
+                  agentFeedback: runtimeAgentFeedback,
+                  harness: flavor.runtimeHarness ?? driver,
+                  model: turnInput.modelSelection.model,
+                  runtimePolicy:
+                    previousRuntimeInstructions.workspace === workspaceInstructions
+                      ? undefined
+                      : turnInput.runtimePolicy,
+                  pullRequestLinking:
+                    needsPullRequestLinking && !previousRuntimeInstructions.pullRequestLinking,
+                });
+          const nextDeliveredRuntimeInstructions = sendRuntimeInstructions
+            ? {
+                full: fullRuntimeInstructions,
+                pullRequestLinking:
+                  (previousRuntimeInstructions?.pullRequestLinking ?? false) ||
+                  needsPullRequestLinking,
+                workspace: workspaceInstructions,
+              }
+            : undefined;
           const promptText = flavor.buildAttachmentPrompt ? trimMessageText(text) : text;
           const prompt: Array<EffectAcpSchema.ContentBlock> =
             promptText.length > 0 ? [{ type: "text", text: promptText }] : [];
@@ -11887,8 +11960,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           }
           return {
             prompt,
-            instructionState: text === messageText ? undefined : instructionState,
-            runtimeInstructions: sendRuntimeInstructions ? runtimeInstructions : undefined,
+            instructionState: nextDeliveredInstructionState,
+            runtimeInstructions: nextDeliveredRuntimeInstructions,
             appContextEntries,
             compactionMarker,
           };

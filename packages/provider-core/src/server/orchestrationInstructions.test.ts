@@ -112,6 +112,8 @@ describe("T3 device instructions", () => {
       );
     }
     assert.include(withDevices, T3_CODE_DEVICE_TOOL_INSTRUCTIONS);
+    assert.notInclude(withDevices, T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim());
+    assert.notInclude(withDevices, "## T3 Code interaction mode:");
     assert.equal(
       t3AcpPromptWithInstructions({ prompt: "Again.", state, previousState: state }),
       "Again.",
@@ -124,5 +126,34 @@ describe("T3 device instructions", () => {
     assert.include(withProxy, "including `delegate_task`");
     assert.include(withProxy, "tool_call({ name, arguments })");
     assert.notInclude(t3AcpPromptWithInstructions({ prompt: "Hi.", state }), "tool_call(");
+
+    // Mid-thread mode switches send only the new mode block, not previously delivered MCP rules.
+    const fullState = {
+      interactionMode: "default" as const,
+      hasT3Mcp: true,
+      hasDeviceTools: true,
+      hasBrowserTools: true,
+      toolExposure: "deferred-proxy" as const,
+    };
+    const switchedToPlan = t3AcpPromptWithInstructions({
+      prompt: "Draft a plan.",
+      state: { ...fullState, interactionMode: "plan" },
+      previousState: fullState,
+    });
+    assert.include(switchedToPlan, "## T3 Code interaction mode: Plan");
+    assert.notInclude(switchedToPlan, "## T3 Code orchestration");
+    assert.notInclude(switchedToPlan, "## T3 Code browser");
+    assert.notInclude(switchedToPlan, "## T3 Code devices");
+    assert.notInclude(switchedToPlan, "tool_call({ name, arguments })");
+    // Without previousState (first turn or post-compaction), all active sections are sent.
+    const postCompaction = t3AcpPromptWithInstructions({
+      prompt: "Continue after compaction.",
+      state: { ...fullState, interactionMode: "plan" },
+    });
+    assert.include(postCompaction, "## T3 Code interaction mode: Plan");
+    assert.include(postCompaction, "## T3 Code orchestration");
+    assert.include(postCompaction, "## T3 Code browser");
+    assert.include(postCompaction, "## T3 Code devices");
+    assert.include(postCompaction, "tool_call({ name, arguments })");
   });
 });

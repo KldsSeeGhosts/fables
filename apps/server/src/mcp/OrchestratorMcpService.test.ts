@@ -105,6 +105,7 @@ describe("OrchestratorMcpService", () => {
       const childThreadId = ThreadId.make("thread:mcp-ack-child");
       const childRunId = RunId.make("run:mcp-ack-child");
       const taskId = NodeId.make("node:mcp-ack-task");
+      const report = "evidence ".repeat(3000) + "Release blocked on signing.";
       const resultTransferId = ContextTransferId.make("transfer:mcp-ack-result");
       const acknowledgementCommandIds = yield* Ref.make<ReadonlyArray<string>>([]);
       const acknowledgementAttempts = yield* Ref.make(0);
@@ -120,7 +121,7 @@ describe("OrchestratorMcpService", () => {
             title: "Merge",
             driver: "codex",
             model: "gpt-5.6-terra",
-            result: "terminal result",
+            result: report,
             completionDelivery: { state: "pending" },
           },
         ],
@@ -157,7 +158,7 @@ describe("OrchestratorMcpService", () => {
             id: MessageId.make("message:mcp-ack-result"),
             runId: childRunId,
             role: "assistant",
-            text: "terminal result",
+            text: report,
             createdAt: DateTime.makeUnsafe("2026-10-03T10:10:00Z"),
             updatedAt: DateTime.makeUnsafe("2026-10-03T10:10:00Z"),
           },
@@ -258,7 +259,7 @@ describe("OrchestratorMcpService", () => {
         settleAfterTaskRead = true;
         const result = yield* service.taskStatus(scope, taskId);
         assert.equal(result.status, "completed");
-        assert.equal(result.summary, "terminal result");
+        assert.equal(result.summary, report);
         assert.equal(result.latestTerminalRunId, childRunId);
         assert.equal(result.latestTerminalStatus, "completed");
         assert.equal(result.resultContextTransferId, resultTransferId);
