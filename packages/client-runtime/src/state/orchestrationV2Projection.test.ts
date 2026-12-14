@@ -26,7 +26,9 @@ import {
   applyOrchestrationV2ProjectionEvent,
   applyOrchestrationV2ThreadTextDelta,
   getProjectionArrayReplacementIndex,
+  restoreCachedProjectionVisibility,
 } from "./orchestrationV2Projection.ts";
+import { v2MessageRow, v2Projection } from "./orchestrationV2TestFixtures.ts";
 
 const now = DateTime.makeUnsafe("2026-06-20T00:00:00.000Z");
 const threadId = ThreadId.make("thread-reducer");
@@ -451,6 +453,33 @@ describe("applyOrchestrationV2ProjectionEvent", () => {
         expect(next).toBe(projection);
       }
     });
+  });
+
+  it("restores queued inputs without rescanning the timeline for each visible message", () => {
+    let reads = 0;
+    const rows = Array.from({ length: 64 }, (_, position) => {
+      const row = v2MessageRow(String(position), position);
+      if (row.item.type !== "user_message") throw new Error("Expected a user message");
+      return {
+        ...row,
+        position,
+        item: { ...row.item, inputIntent: "queued_turn" as const },
+        get sourceItemId() {
+          reads++;
+          return row.sourceItemId;
+        },
+      };
+    });
+    const items = rows.map((row) => row.item);
+    items[0] = { ...items[0]!, text: "Edited" };
+    const restored = restoreCachedProjectionVisibility({
+      ...v2Projection,
+      turnItems: items,
+      visibleTurnItems: rows,
+    });
+    expect(reads).toBeLessThanOrEqual(rows.length * 3);
+    expect(restored.visibleTurnItems[0]?.item).toBe(items[0]);
+    expect(restored.visibleTurnItems[1]).toBe(rows[1]);
   });
 
   it("hides a steer that fell back to the queue until its run starts", () => {

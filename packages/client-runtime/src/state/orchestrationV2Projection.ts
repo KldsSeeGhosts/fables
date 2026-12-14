@@ -275,6 +275,22 @@ function upsertVisibleTurnItem(
   return updated;
 }
 
+function visibleQueuedInputs(rows: OrchestrationV2ThreadProjection["visibleTurnItems"]) {
+  const inputs = new Set<OrchestrationV2TurnItem>();
+  for (const row of rows) {
+    if (
+      row.visibility === "local" &&
+      row.item.type === "user_message" &&
+      row.item.inputIntent === "queued_turn" &&
+      row.sourceThreadId === row.item.threadId &&
+      row.sourceItemId === row.item.id
+    ) {
+      inputs.add(row.item);
+    }
+  }
+  return inputs;
+}
+
 // A user item retained for a queued run stays hidden until the run leaves the
 // queue, and its update can arrive before or after that run update. Items in
 // `turnItems` were loaded or streamed, so they skip the partial-window check;
@@ -284,6 +300,7 @@ function restoreQueuedUserItems(
   runId?: OrchestrationV2Run["id"],
 ): OrchestrationV2ThreadProjection["visibleTurnItems"] {
   let visibleTurnItems = projection.visibleTurnItems;
+  let visibleQueued: Set<OrchestrationV2TurnItem> | undefined;
   for (const item of projection.turnItems) {
     if (
       (runId !== undefined && item.runId !== runId) ||
@@ -291,6 +308,12 @@ function restoreQueuedUserItems(
       item.inputIntent !== "queued_turn"
     )
       continue;
+    // A cache restore checks every run. Avoid searching all runs and rows again for each
+    // already-visible input. A different object with the same id still needs replacing.
+    if (runId === undefined) {
+      visibleQueued ??= visibleQueuedInputs(visibleTurnItems);
+      if (visibleQueued.has(item)) continue;
+    }
     if (!shouldShowLocalTurnItem(projection, item)) continue;
     visibleTurnItems = upsertVisibleTurnItem(
       { ...projection, visibleTurnItems },
