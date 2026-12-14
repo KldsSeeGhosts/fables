@@ -178,8 +178,15 @@ const make = Effect.gen(function* () {
       );
 
     const projection = yield* loadThread(scope);
-    if (projection.thread.worktreePath !== null) {
-      return yield* alreadyInWorktree(projection.thread.worktreePath);
+    const previousPath = projection.thread.worktreePath;
+    const captain =
+      captains !== undefined && isCaptainThreadId(scope.thread.threadId)
+        ? yield* captains
+            .findPrimary(scope.thread.threadId)
+            .pipe(asOperationFailed("Unable to read the Duet profile"))
+        : undefined;
+    if (previousPath !== null && !(captain?.kind === "duet" && captain.coordinatorOnly)) {
+      return yield* alreadyInWorktree(previousPath);
     }
     if (projection.thread.archivedAt !== null) {
       return yield* failure(
@@ -190,12 +197,6 @@ const make = Effect.gen(function* () {
 
     const project = yield* loadProject(scope, projection.thread.projectId);
     const projectCwd = project.workspaceRoot;
-    const captain =
-      captains !== undefined && isCaptainThreadId(scope.thread.threadId)
-        ? yield* captains
-            .findPrimary(scope.thread.threadId)
-            .pipe(asOperationFailed("Unable to read the Duet profile"))
-        : undefined;
     const inline =
       captains !== undefined && captain?.kind === "duet" && captain.coordinatorOnly
         ? yield* Effect.gen(function* () {
@@ -203,8 +204,7 @@ const make = Effect.gen(function* () {
             if (
               inlineWorkspace === undefined ||
               thread.interactionMode === "plan" ||
-              scope.thread.subagent === true ||
-              !(yield* inlineWorkspace.mayPrepare(captain, thread, project))
+              scope.thread.subagent === true
             ) {
               return yield* failure(
                 "invalid_request",
@@ -217,7 +217,11 @@ const make = Effect.gen(function* () {
               })
               .pipe(asOperationFailed("Unable to read the active Duet turn"));
             const run = ThreadManagementService.latestActiveRun(runs);
-            if (run === undefined || run.providerInstanceId !== scope.thread.providerInstanceId) {
+            if (
+              runs.runs.length !== 1 ||
+              run === undefined ||
+              run.providerInstanceId !== scope.thread.providerInstanceId
+            ) {
               return yield* failure(
                 "invalid_request",
                 "A Duet checkout can only be created from the active user turn.",
@@ -236,7 +240,16 @@ const make = Effect.gen(function* () {
                 "A Duet checkout can only be created from a direct user request.",
               );
             }
-            return { captain, workspace: inlineWorkspace, message, store: captains };
+            const ready = yield* inlineWorkspace.prepare(captain, thread, project);
+            if (ready.state !== "prepare") return yield* failure("invalid_request", ready.reason);
+            return {
+              captain,
+              workspace: inlineWorkspace,
+              message,
+              store: captains,
+              run,
+              legacyIdentity: ready.legacyIdentity,
+            };
           }).pipe(asOperationFailed("Unable to prepare the dedicated Duet checkout"))
         : undefined;
     // The agent asks, so its thread's modes decide what of the project's own code runs for it:
@@ -305,7 +318,9 @@ const make = Effect.gen(function* () {
       );
     }
 
-    let baseRef = input.baseRef;
+    // A legacy conversation can still name its obsolete branch or an older remote base.
+    const recovering = inline?.legacyIdentity !== undefined;
+    let baseRef = recovering ? undefined : input.baseRef;
     if (baseRef === undefined && !projectIsRepository) {
       // Each repository starts from its own default branch.
       baseRef = "HEAD";
@@ -320,7 +335,7 @@ const make = Effect.gen(function* () {
     }
 
     const startFromOrigin =
-      input.startFromOrigin ?? (yield* readDefaultStartFromOrigin(project.id));
+      !recovering && (input.startFromOrigin ?? (yield* readDefaultStartFromOrigin(project.id)));
 
     let worktreeBaseRef = baseRef;
     let baseRefName = baseRef;
@@ -442,8 +457,13 @@ const make = Effect.gen(function* () {
         const recheckAndBind = Effect.gen(function* () {
           // A concurrent UI binding may have landed during git work; do not orphan a second worktree.
           const recheck = yield* loadThread(scope);
-          if (recheck.thread.worktreePath !== null) {
-            return yield* alreadyInWorktree(recheck.thread.worktreePath);
+          if (recheck.thread.worktreePath !== previousPath) {
+            if (recheck.thread.worktreePath !== null)
+              return yield* alreadyInWorktree(recheck.thread.worktreePath);
+            return yield* failure(
+              "invalid_request",
+              "The thread's worktree changed during handoff. Retry from the current workspace.",
+            );
           }
           if (recheck.thread.archivedAt !== null) {
             return yield* failure(
@@ -455,7 +475,17 @@ const make = Effect.gen(function* () {
             const current = yield* inline.store
               .findPrimary(scope.thread.threadId)
               .pipe(asOperationFailed("Unable to recheck the Duet profile"));
+            const currentProject = yield* loadProject(scope, recheck.thread.projectId);
+            const active = yield* threadManagement
+              .getThreadRecords(recheck.thread.id, ["runs"], {
+                runStatuses: ThreadManagementService.ACTIVE_RUN_STATUSES,
+              })
+              .pipe(asOperationFailed("Unable to recheck the active Duet turn"));
             registeredInline =
+              active.runs.length === 1 &&
+              active.runs[0]?.id === inline.run.id &&
+              recheck.thread.branch === projection.thread.branch &&
+              currentProject.workspaceRoot === projectCwd &&
               current !== undefined &&
               current.coordinatorOnly &&
               current.id === inline.captain.id &&
@@ -464,7 +494,8 @@ const make = Effect.gen(function* () {
                 .register({
                   captain: current,
                   thread: recheck.thread,
-                  project,
+                  project: currentProject,
+                  legacyIdentity: inline.legacyIdentity,
                   worktreePath,
                   branch: worktree.refName,
                   baseCommit: inlineBase,
@@ -486,7 +517,8 @@ const make = Effect.gen(function* () {
               threadId: scope.thread.threadId,
               branch: worktree.refName,
               worktreePath,
-              expectedWorktreePath: null,
+              expectedWorktreePath: previousPath,
+              ...(recovering ? { expectedBranch: projection.thread.branch } : {}),
               // Binding detaches the session and ends the caller; a later send could lose the race.
               ...(input.continuationPrompt === undefined
                 ? {}
@@ -518,10 +550,11 @@ const make = Effect.gen(function* () {
               : Effect.gen(function* () {
                   if (registeredInline && inline !== undefined && inlineBase !== undefined) {
                     yield* inline.workspace
-                      .release(scope.thread.threadId, inlineBase)
+                      .release(scope.thread.threadId, worktreePath)
                       .pipe(Effect.ignore);
                   }
-                  yield* removeCreatedWorktree;
+                  // A failed recovery may have found a shared or dirty checkout. Never force-remove it.
+                  if (!recovering) yield* removeCreatedWorktree;
                 }),
           ),
         );

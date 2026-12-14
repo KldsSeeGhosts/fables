@@ -169,7 +169,9 @@ it.live("verifies only the dedicated checkout and baseline of the active Duet th
     const legacy = { ...thread, worktreePath: legacyPath, branch: "legacy" };
     yield* setBinding(legacyPath);
     const prepare = () => workspace.verify(captain, legacy, project, message);
-    const replacement = { ...receipt, thread: legacy };
+    const ready = yield* workspace.prepare(captain, legacy, project);
+    if (ready.state !== "prepare") return yield* Effect.die(ready.reason);
+    const replacement = { ...receipt, thread: legacy, legacyIdentity: ready.legacyIdentity };
     expect(yield* prepare()).toEqual({ state: "prepare" });
     expect(yield* isReserved(legacyPath)).toBe(false);
     expect(

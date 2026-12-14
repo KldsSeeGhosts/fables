@@ -84,8 +84,8 @@ export const makeDuetInlineWorkspace = Effect.gen(function* () {
   const environment = Option.getOrUndefined(yield* Effect.serviceOption(ServerEnvironment));
   if (!sql || !git || !fs || !path) return undefined;
 
-  const unavailable = (reason: string): DuetInlineState => ({
-    state: "unavailable",
+  const unavailable = (reason: string) => ({
+    state: "unavailable" as const,
     reason,
   });
   const runGit = (cwd: string, args: ReadonlyArray<string>) =>
@@ -215,14 +215,70 @@ export const makeDuetInlineWorkspace = Effect.gen(function* () {
       AND json_extract(t.payload_json, '$.worktreePath') IS ${thread.worktreePath}
   `;
 
-  const mayPrepare = Effect.fn("DuetInlineWorkspace.mayPrepare")(function* (
+  const occupiedByOther = Effect.fn("DuetInlineWorkspace.occupiedByOther")(function* (
+    thread: DuetInlineThread,
+    checkout: string,
+  ) {
+    const others = yield* sql<{ readonly path: string }>`
+      SELECT json_extract(payload_json, '$.worktreePath') AS path
+      FROM orchestration_v2_projection_threads
+      WHERE deleted_at IS NULL AND archived_at IS NULL AND thread_id <> ${thread.id}
+        AND json_extract(payload_json, '$.worktreePath') IS NOT NULL
+    `;
+    const occupied = yield* Effect.findFirst(others, ({ path: other }) =>
+      fs.realPath(other).pipe(
+        Effect.map((candidate) => isWithinRoot(path, candidate, checkout)),
+        Effect.orElseSucceed(() => false),
+      ),
+    );
+    return Option.isSome(occupied);
+  });
+
+  const isClean = (cwd: string) =>
+    runGit(cwd, [
+      "--no-optional-locks",
+      "-c",
+      "core.fsmonitor=false",
+      "status",
+      "--porcelain",
+      "--untracked-files=normal",
+      "--ignore-submodules=none",
+    ]).pipe(Effect.map(({ stdout, stdoutTruncated }) => !stdoutTruncated && stdout === ""));
+
+  const prepare = Effect.fn("DuetInlineWorkspace.prepare")(function* (
     captain: Captain,
     thread: DuetInlineThread,
     project: Project,
   ) {
-    if (!(yield* projectAllowsInline(captain, thread, project))) return false;
-    const root = yield* fs.realPath(project.workspaceRoot);
-    return (yield* gitPath(root, "--show-toplevel")) === root;
+    if (
+      thread.interactionMode === "plan" ||
+      !(yield* projectAllowsInline(captain, thread, project)) ||
+      (yield* liveBinding(captain, thread, project)).length === 0 ||
+      (yield* readReceipt(thread.id)) !== undefined
+    )
+      return unavailable(
+        "the Duet binding or workspace record changed. Retry from a direct working turn",
+      );
+    if (thread.worktreePath === null) {
+      const root = yield* fs.realPath(project.workspaceRoot);
+      return (yield* gitPath(root, "--show-toplevel")) === root
+        ? { state: "prepare" as const, legacyIdentity: undefined }
+        : unavailable("the project folder is not the Git root");
+    }
+    const old = yield* inspect(project.workspaceRoot, thread.worktreePath);
+    if (!old || old.branch !== thread.branch)
+      return unavailable(
+        "the old checkout does not match the project and branch. Check the thread's worktree binding before retrying",
+      );
+    if (yield* occupiedByOther(thread, old.worktree))
+      return unavailable(
+        "another active thread uses the old checkout. Move it to its own workspace before retrying",
+      );
+    if (!(yield* isClean(old.worktree)))
+      return unavailable(
+        "the old checkout has pending changes. Save them in Git there and retry the direct request",
+      );
+    return { state: "prepare" as const, legacyIdentity: old.identity };
   });
 
   const register = Effect.fn("DuetInlineWorkspace.register")(function* (input: {
@@ -233,13 +289,19 @@ export const makeDuetInlineWorkspace = Effect.gen(function* () {
     readonly branch: string;
     readonly baseCommit: string;
     readonly continuationId: MessageId | null;
+    readonly legacyIdentity?: string | undefined;
   }) {
     const { captain, thread, project } = input;
+    const ready = yield* prepare(captain, thread, project);
+    if (ready.state !== "prepare" || ready.legacyIdentity !== input.legacyIdentity) return false;
     const workspace = yield* inspect(project.workspaceRoot, input.worktreePath);
     if (
       workspace?.branch !== input.branch ||
-      thread.worktreePath !== null ||
-      !(yield* projectAllowsInline(captain, thread, project))
+      workspace.identity === input.legacyIdentity ||
+      (yield* occupiedByOther(thread, workspace.worktree)) ||
+      !(yield* isClean(workspace.worktree)) ||
+      (thread.worktreePath !== null &&
+        input.baseCommit !== (yield* resolveBase(workspace.root, "HEAD")))
     )
       return false;
     const { commitSha } = yield* git.resolveCommit({ cwd: workspace.worktree, revision: "HEAD" });
@@ -252,12 +314,7 @@ export const makeDuetInlineWorkspace = Effect.gen(function* () {
       SELECT ${thread.id}, ${captain.id}, ${project.id}, ${workspace.root}, ${workspace.worktree},
         ${input.worktreePath}, ${workspace.identity}, ${input.baseCommit}, ${input.continuationId}, 1
       WHERE EXISTS (${liveBinding(captain, thread, project)})
-      ON CONFLICT(thread_id) DO UPDATE SET
-        captain_id = excluded.captain_id, project_id = excluded.project_id,
-        repository_root = excluded.repository_root,
-        worktree_path = excluded.worktree_path, git_dir_identity = excluded.git_dir_identity,
-        bound_worktree_path = excluded.bound_worktree_path, base_commit = excluded.base_commit,
-        continuation_message_id = excluded.continuation_message_id, reserved = 1
+      ON CONFLICT DO NOTHING
       RETURNING thread_id
     `;
     return rows.length > 0;
@@ -293,12 +350,12 @@ export const makeDuetInlineWorkspace = Effect.gen(function* () {
       ) {
         return unavailable("this is not a direct user turn or its verified workspace continuation");
       }
-      if (thread.worktreePath === null) {
-        return (yield* mayPrepare(captain, thread, project))
-          ? { state: "prepare" }
-          : unavailable("the project folder is not the Git root");
+      if (receipt === undefined && direct) {
+        const ready = yield* prepare(captain, thread, project);
+        return ready.state === "prepare" ? { state: "prepare" } : ready;
       }
       if (
+        thread.worktreePath === null ||
         receipt === undefined ||
         receipt.captainId !== captain.id ||
         receipt.projectId !== project.id
@@ -323,19 +380,7 @@ export const makeDuetInlineWorkspace = Effect.gen(function* () {
       });
       if (ancestor.exitCode !== 0)
         return unavailable("the checkout no longer contains its recorded baseline");
-      const others = yield* sql<{ readonly path: string }>`
-      SELECT json_extract(payload_json, '$.worktreePath') AS path
-      FROM orchestration_v2_projection_threads
-      WHERE deleted_at IS NULL AND archived_at IS NULL AND thread_id <> ${thread.id}
-        AND json_extract(payload_json, '$.worktreePath') IS NOT NULL
-    `;
-      const occupied = yield* Effect.findFirst(others, ({ path: other }) =>
-        fs.realPath(other).pipe(
-          Effect.map((candidate) => isWithinRoot(path, candidate, workspace.worktree)),
-          Effect.orElseSucceed(() => false),
-        ),
-      );
-      if (Option.isSome(occupied))
+      if (yield* occupiedByOther(thread, workspace.worktree))
         return unavailable("another active thread is attached to the Duet checkout");
       const reservation = yield* sql`
         UPDATE duet_inline_workspaces SET reserved = 1
@@ -363,8 +408,8 @@ export const makeDuetInlineWorkspace = Effect.gen(function* () {
     ),
   );
 
-  const release = (threadId: DuetInlineThread["id"], baseCommit: string) =>
-    sql`DELETE FROM duet_inline_workspaces WHERE thread_id = ${threadId} AND base_commit = ${baseCommit}`;
+  const release = (threadId: DuetInlineThread["id"], worktreePath: string) =>
+    sql`DELETE FROM duet_inline_workspaces WHERE thread_id = ${threadId} AND bound_worktree_path = ${worktreePath}`;
 
-  return { register, verify, mayPrepare, resolveBase, release };
+  return { register, verify, prepare, resolveBase, release };
 });
