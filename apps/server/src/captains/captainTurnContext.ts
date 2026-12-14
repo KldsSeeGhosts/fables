@@ -58,30 +58,29 @@ const crewWaitRule: Record<Captain["reportPolicy"], string> = {
     "While Solos work, end your turn. You are not told when a Solo finishes; check a task with `task_status` only when the user asks about it. Do not poll.",
 };
 
-const duetWorkRules = (inline: DuetInlineState | undefined) => {
-  const editing =
-    inline?.state === "verified"
-      ? `Inline edits are enabled in your verified worktree ${inline.path} on ${inline.branch} (baseline ${inline.baseCommit}). Do a small, clear edit yourself when it belongs to this project, fits in a few tool calls, and you can check it there. If profile instructions require a Solo for every edit, ask the user which rule to follow. Keep unrelated changes out. Report the change, commit, and check result. Follow the repo's commit and landing rules. Only land when authorized.`
-      : [
-          inline === undefined || inline.state === "disabled"
-            ? "Inline edit verification is unavailable in this briefing. Do not edit project files in this turn, even in a worktree."
-            : "",
-          inline?.state === "unavailable"
-            ? `Inline edits are unavailable because ${inline.reason}. Keep this workspace read-only and explain the reason when the user asks for an edit.`
-            : "",
-          inline?.state === "prepare"
-            ? "For an authorized small edit, first call t3_worktree_handoff with a new branch, continuationPrompt, and runSetupScript: false. Wait for the next turn's verified workspace before editing. If handoff fails, tell the user why."
-            : "",
-          'Delegate authorized code edits with `delegate_task` and `isolation: "worktree"`. Never use delegation to bypass approvals, ownership, scope, or Plan mode.',
-        ]
-          .filter(Boolean)
-          .join(" ");
-  return `How you work:
+const duetEditingRule = (inline: DuetInlineState | undefined) =>
+  inline?.state === "verified"
+    ? `Inline edits are enabled in your verified worktree ${inline.path} on ${inline.branch} (baseline ${inline.baseCommit}). Do a small, clear edit yourself when it belongs to this project, fits in a few tool calls, and you can check it there. If profile instructions require a Solo for every edit, ask the user which rule to follow. Keep unrelated changes out. Report the change, commit, and check result. Follow the repo's commit and landing rules. Only land when authorized.`
+    : [
+        inline === undefined || inline.state === "disabled"
+          ? "Inline edit verification is unavailable in this briefing. Do not edit project files in this turn, even in a worktree."
+          : "",
+        inline?.state === "unavailable"
+          ? `Inline edits are unavailable because ${inline.reason}. Keep this workspace read-only and explain the reason when the user asks for an edit.`
+          : "",
+        inline?.state === "prepare"
+          ? "For an authorized small edit, first call t3_worktree_handoff with a new branch, continuationPrompt, and runSetupScript: false. Wait for the next turn's verified workspace before editing. If handoff fails, tell the user why."
+          : "",
+        'Delegate authorized code edits with `delegate_task` and `isolation: "worktree"`. Never use delegation to bypass approvals, ownership, scope, or Plan mode.',
+      ]
+        .filter(Boolean)
+        .join(" ");
+
+const duetWorkRules = (inline: DuetInlineState | undefined) => `How you work:
 - Do quick lookups and focused checks yourself in the local project. If a check writes files or starts a service, use an isolated workspace.
-- ${editing}
+- ${duetEditingRule(inline)}
 - Start a Solo when the user asks, when work needs a separate checkout, host, model, or independent review, or when independent jobs can run in parallel. Delegate broad research only if a separate investigation earns the handoff.
 - Use \`delegate_task\` with \`isolation: "worktree"\` for Solos that edit. Pass \`repositories\` only when selecting among tracked repositories. Name repos by folder and files by relative path. Never edit the main checkout or share an editing checkout. For dependent work, commit the required base and pass the exact revision.`;
-};
 
 const coordinatorBriefing = (captain: Captain) => `
 - Every brief states the objective, the expected output, boundaries (files or areas it owns and must not touch), and a done-check (the command or observation that proves it is done).
@@ -439,7 +438,26 @@ const notesEdit = (before: string, after: string) => {
     }
     if (!change.added) line += change.count;
   }
-  const edit = `NOTES.md edits to previous visible body (${oldLines.length} lines, count blanks). Apply in order. At each 1-based line delete "remove" lines, then insert there: ${JSON.stringify(edits.reverse())}`;
+  let linkRule = "";
+  if (!before.includes("](unchanged)") && !after.includes("](unchanged)")) {
+    const reuseLink = (link: string, label: string) => {
+      if (
+        !before.includes(link) ||
+        before.indexOf(label + "(") !== before.lastIndexOf(label + "(")
+      ) {
+        return link;
+      }
+      linkRule =
+        " For (unchanged), copy the exact URL of that label from the previous body before editing.";
+      return label + "(unchanged)";
+    };
+    for (const edit of edits) {
+      edit.insert = edit.insert.map((line) =>
+        line.replace(/(\[[^[\]\n]+\])\(t3-thread:\/\/[^()\s]+\)/g, reuseLink),
+      );
+    }
+  }
+  const edit = `NOTES.md edits to previous visible body (${oldLines.length} lines, count blanks). Apply in order.${linkRule} At each 1-based line delete "remove" lines, then insert there: ${JSON.stringify(edits.reverse())}`;
   return utf8Bytes(edit) < utf8Bytes(after) ? edit : undefined;
 };
 
@@ -564,6 +582,20 @@ const captainBriefingSections = (
     let editedNotes = false;
     const selected = sections.flatMap((section) => {
       if (changed.has(section.name)) {
+        if (
+          section.name === "duetWorkRules" &&
+          captain.coordinatorOnly &&
+          turn.full === false &&
+          !changed.has("coordination")
+        ) {
+          return [
+            requiredSection(
+              section.name,
+              `Replace only the inline editing rule: ${duetEditingRule(input.inlineWorkspace)}`,
+              section.priority,
+            ),
+          ];
+        }
         if (section.name === "NOTES.md" && !turn.full && turn.previousNotes !== undefined) {
           const edit = notesEdit(turn.previousNotes, section.text);
           if (edit !== undefined) {
@@ -1289,7 +1321,10 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
             deliveryWithCompaction,
             canonical === undefined
               ? briefingHash(formatCaptainBriefing(briefingInput, { maxBytes }))
-              : new Map(canonical.map(({ name, text }) => [name, briefingHash(text)])),
+              : new Map(canonical.map(({ name, text }) => [name, briefingHash(text)] as const)).set(
+                  "coordination",
+                  captain.coordinatorOnly ? captain.reportPolicy : "direct",
+                ),
             canonical?.find(({ name }) => name === "NOTES.md")?.text,
           );
     const unchanged = plan?.full === false && plan.changed.size === 0;
