@@ -58,19 +58,19 @@ const crewWaitRule: Record<Captain["reportPolicy"], string> = {
     "While Solos work, end your turn. You are not told when a Solo finishes; check a task with `task_status` only when the user asks about it. Do not poll.",
 };
 
-const delegateEdits =
-  'For authorized edits call delegate_task with isolation:"worktree" before any local commands. Only the Solo may edit.';
-
 const duetEditingRule = (inline: DuetInlineState | undefined) => {
   switch (inline?.state) {
     case "verified":
       return `Verified worktree ${inline.path} on ${inline.branch}, baseline ${inline.baseCommit}. Do a small, clear edit yourself for this project if a few calls suffice to edit and check there. Ask user which rule wins if profile mandates Solos. Exclude unrelated changes. Follow repo commit/landing rules. Land only if authorized. Report change, commit and checks.`;
     case "prepare":
-      return "Read-only this turn, including shell and setters. For authorized small edits first call t3_worktree_handoff with new branch, continuationPrompt and runSetupScript: false. Wait for the next turn's verified workspace before editing. Explain failures.";
-    case "unavailable":
-      return `Read-only: ${inline.reason}. Never write, even via shell or setters. Explain on edit requests. ${delegateEdits}`;
-    default:
-      return `Inline edit verification is unavailable. No project writes this turn, even via shell, setters or worktrees. ${delegateEdits}`;
+      return "Read-only this turn. Never write, even via shell or setters. For authorized small edits first call t3_worktree_handoff with new branch, continuationPrompt and runSetupScript: false. Wait for the next turn's verified workspace before editing. Explain failures.";
+    default: {
+      const reason =
+        inline?.state === "unavailable"
+          ? inline.reason
+          : "Inline edit verification is unavailable even in worktrees";
+      return `Read-only: ${reason}. Never write, even via shell or setters. Explain on edit requests. For authorized edits call delegate_task with isolation:"worktree" before any local commands. Only the Solo may edit.`;
+    }
   }
 };
 

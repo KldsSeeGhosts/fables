@@ -120,7 +120,10 @@ describe("formatCaptainBriefing", () => {
     const coordinated = briefing(true);
     expect(coordinated).not.toContain("Inline edits are off");
     expect(coordinated).toContain("Inline edit verification is unavailable");
-    expect(coordinated).toContain('delegate_task with isolation:"worktree"');
+    expect(coordinated).toContain("Never write, even via shell or setters");
+    expect(coordinated).toContain(
+      'delegate_task with isolation:"worktree" before any local commands',
+    );
     expect(coordinated).toContain("Never edit the main checkout");
     expect(coordinated).toContain("Check locally.");
     expect(coordinated).toContain('isolation:"worktree"');
@@ -258,7 +261,7 @@ describe("formatCaptainBriefing", () => {
       ...input,
       inlineWorkspace: { state: "prepare" },
     });
-    expect(prepare).toContain("Read-only this turn, including shell and setters");
+    expect(prepare).toContain("Read-only this turn. Never write, even via shell or setters");
     expect(prepare).toContain("first call t3_worktree_handoff");
     expect(prepare).toContain("runSetupScript: false");
     expect(prepare).toContain("Wait for the next turn's verified workspace before editing");
