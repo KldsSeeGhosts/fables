@@ -48,22 +48,86 @@ const briefing = (coordinatorOnly: boolean) =>
   });
 
 describe("formatCaptainBriefing", () => {
+  it("replaces only the editing rule when coordinator policy is already present", () => {
+    const input = {
+      captain: { ...captain, coordinatorOnly: true },
+      projects: [],
+      memories: [],
+      agents: "",
+      notes: "",
+      inlineWorkspace: { state: "unavailable" as const, reason: "checkout moved" },
+    };
+    const changed = new Set(["duetWorkRules"]);
+    const update = formatCaptainBriefing(input, { changed, full: false });
+    expect(update).toContain("checkout moved");
+    expect(update).toContain("Read-only:");
+    expect(update).toContain("Never write, even via shell or setters");
+    expect(update).toContain('delegate_task with isolation:"worktree"');
+    expect(update).not.toContain("Delegate other authorized edits");
+    expect(update).not.toContain("Brief: goal");
+    changed.add("coordination");
+    expect(formatCaptainBriefing(input, { changed, full: false })).toContain("Brief: goal");
+    expect(formatCaptainBriefing(input, { changed, full: true })).toContain("Brief: goal");
+  });
+
+  it("expands repeated thread prefixes exactly and leaves literal markers alone", () => {
+    const prefix = "t3-thread://v2/environment/" + "remote%3A".repeat(12);
+    const links = ["a", "b"].map((id) => `[task](${prefix}${id.repeat(36)})`).join("\n");
+    const render = (notes: string) =>
+      formatCaptainBriefing({ captain, projects: [], memories: [], agents: "", notes });
+    const text = render(links);
+    const definition = `NOTES.md (~T/ = ${prefix}):\n`;
+    expect(text).toContain(definition);
+    const body = text.split(definition)[1]!.split("\n\n")[0]!;
+    expect(body.replaceAll("~T/", prefix)).toBe(links);
+    expect(render("~T/\n" + links)).toContain(links);
+    expect(render(links.replace("[task](", "[task](other"))).not.toContain(definition);
+  });
+
+  it("reuses only unambiguous unchanged thread links in delivered NOTES edits", () => {
+    const url = "t3-thread://local/" + "a".repeat(180);
+    const previous = "Plan\n" + "x".repeat(500) + "\n";
+    const render = (links: string) =>
+      formatCaptainBriefing(
+        {
+          captain,
+          projects: [],
+          memories: [],
+          agents: "",
+          notes: previous + `Done [task](${url})`,
+        },
+        {
+          changed: new Set(["NOTES.md"]),
+          full: false,
+          previousNotes: "NOTES.md:\n" + previous + links,
+        },
+      );
+    const update = render(`Pending [task](${url})`);
+    expect(update).toContain('"Done "');
+    expect(update).not.toContain(url);
+    expect(render(`[task](${url}) [task](other)`)).toContain(url);
+    const changed = render(`[task](${url}b)`);
+    expect(changed).toContain("a".repeat(180) + ")");
+    expect(changed).not.toContain("a".repeat(180) + "b");
+    expect(render(`[task](${url}) [other](unchanged)`)).toContain(url);
+  });
+
   it("allows direct editing for noncoordinators and preserves coordinator rules", () => {
     expect(briefing(false)).toContain("Do your project work directly");
     expect(briefing(false)).not.toContain("Never edit the main checkout");
     expect(briefing(false)).not.toContain("Inline edits are off");
-    expect(briefing(false)).not.toContain("Every brief states the objective");
+    expect(briefing(false)).not.toContain("Brief: goal");
     const coordinated = briefing(true);
     expect(coordinated).not.toContain("Inline edits are off");
     expect(coordinated).toContain("Inline edit verification is unavailable");
+    expect(coordinated).toContain("Never write, even via shell or setters");
+    expect(coordinated).toContain('immediately call delegate_task with isolation:"worktree"');
     expect(coordinated).toContain("Never edit the main checkout");
-    expect(coordinated).toContain("How you work:");
-    expect(coordinated).toContain('`delegate_task` and `isolation: "worktree"`');
+    expect(coordinated).toContain("Check locally.");
+    expect(coordinated).toContain('isolation:"worktree"');
     expect(coordinated).toContain("captain_document_write");
-    expect(coordinated).toContain(
-      "Pass `repositories` only when selecting among tracked repositories",
-    );
-    expect(coordinated).toContain("Name repos by folder and files by relative path");
+    expect(coordinated).toContain("Specify repositories only to select tracked folders");
+    expect(coordinated).toContain("Use relative paths");
   });
 
   it("keeps UTF-8 prefixes of oversized one-line instructions and notes", () => {
@@ -174,8 +238,11 @@ describe("formatCaptainBriefing", () => {
       ...input,
       inlineWorkspace: { state: "unavailable", reason: "the Git root changed" },
     });
-    expect(unverified).toContain("Inline edits are unavailable because the Git root changed.");
-    expect(unverified).toContain("Delegate authorized code edits");
+    expect(unverified).toContain("Read-only: the Git root changed.");
+    expect(unverified).toContain("Never write, even via shell or setters");
+    expect(unverified).toContain('delegate_task with isolation:"worktree"');
+    expect(unverified).toContain("Delegate other authorized edits");
+    expect(unverified).toContain("Respect approvals, ownership, scope and Plan mode");
     expect(unverified).not.toContain("Do a small, clear edit yourself");
     const verified = formatCaptainBriefing({
       ...input,
@@ -192,6 +259,7 @@ describe("formatCaptainBriefing", () => {
       ...input,
       inlineWorkspace: { state: "prepare" },
     });
+    expect(prepare).toContain("Read-only this turn. Never write, even via shell or setters");
     expect(prepare).toContain("first call t3_worktree_handoff");
     expect(prepare).toContain("runSetupScript: false");
     expect(prepare).toContain("Wait for the next turn's verified workspace before editing");
@@ -248,7 +316,7 @@ describe("formatCaptainBriefing", () => {
 
   it("evicts essential memories before reports and marks the byte-capped briefing incomplete", () => {
     const input = {
-      captain: { ...captain, coordinatorOnly: true, instructions: "x".repeat(725) },
+      captain: { ...captain, coordinatorOnly: true, instructions: "x".repeat(1_250) },
       projects: [],
       memories: Array.from({ length: 8 }, (_, index) =>
         memory(`memory-${index}-` + "m".repeat(480)),
@@ -385,7 +453,7 @@ describe("formatCaptainReports", () => {
     ]);
 
     expect(formatted).toContain(
-      '- Fix the flaky test [task-1]: Fixed the flaky test. It now waits for the close event. Read the full report with task_status(taskId: "task-1").',
+      '- Fix the flaky test [full report: task_status(taskId: "task-1")]: Fixed the flaky test. It now waits for the close event.',
     );
     expect(formatted).not.toContain("Details that stay in the child.");
   });
@@ -405,8 +473,10 @@ describe("formatCaptainReports", () => {
       "captain:maria:1",
     );
 
-    expect(formatted).toContain('Read the full report with task_status(taskId: "task-1").');
-    expect(formatted).toContain('t3_thread_read(threadId: "thread:child-0")');
+    expect(formatted).toContain('[full report: task_status(taskId: "task-1")]');
+    expect(formatted).toContain(
+      '[task-0, earlier conversation: t3_thread_read(threadId: "thread:child-0")]',
+    );
     expect(formatted).not.toContain('task_status(taskId: "task-0")');
   });
 

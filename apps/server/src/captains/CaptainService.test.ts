@@ -1293,14 +1293,14 @@ it.effect(
         assert.include(context, "Notes are included");
         assert.notInclude(context, "Keep this optional");
         assert.notInclude(context, "Run the tests before reporting.");
-        assert.notInclude(context, "Every brief states the objective");
+        assert.notInclude(context, "Brief: goal");
         assert.include(context, "Do your project work directly");
         assert.notInclude(context, "Never edit the main checkout");
         assert.isAtMost(Buffer.byteLength(context), DUET_CONTEXT_MAX_BYTES);
         yield* service.update({ captainId: captain.id, coordinatorOnly: true });
         const coordinated = yield* read(captain.primaryThreadId);
-        assert.include(coordinated, "How you work:");
-        assert.include(coordinated, '`delegate_task` and `isolation: "worktree"`');
+        assert.include(coordinated, "Check locally.");
+        assert.include(coordinated, 'isolation:"worktree"');
         yield* service.update({ captainId: captain.id, coordinatorOnly: false });
 
         // A provider thread that took the briefing gets a pointer until something in it changes.
@@ -1495,21 +1495,35 @@ it.effect("reconstructs visible NOTES edits only against a delivered native brie
       yield* unchanged.delivered;
       const reconstructed = [...lines];
       const applyEdit = (text: string) => {
-        const match = /previous visible body \((\d+) lines,.*insert there: (.*)/.exec(text);
-        assert.isNotNull(match);
-        assert.equal(Number(match![1]), reconstructed.length);
-        const edits: Array<{ line: number; remove: number; insert: string[] }> = JSON.parse(
-          match![2]!,
-        );
-        for (const { line, remove, insert } of edits) {
-          reconstructed.splice(line - 1, remove, ...insert);
+        const original = reconstructed.join("\n");
+        const edits: Array<[string, string, string]> = JSON.parse(text.split("empty = edge: ")[1]!);
+        let cursor = 0;
+        let result = "";
+        for (const [left, right, replacement] of edits) {
+          for (const anchor of [left, right].filter(Boolean)) {
+            assert.isAtLeast(original.indexOf(anchor), 0);
+            assert.equal(original.indexOf(anchor), original.lastIndexOf(anchor));
+          }
+          const start = original.indexOf(left) + left.length;
+          const end = right === "" ? original.length : original.indexOf(right);
+          assert.isAtLeast(start, cursor);
+          assert.isAtLeast(end, start);
+          result += original.slice(cursor, start) + replacement;
+          cursor = end;
         }
+        reconstructed.splice(
+          0,
+          reconstructed.length,
+          ...(result + original.slice(cursor)).split("\n"),
+        );
       };
       for (const change of [
         () => lines.splice(15, 1, '- Task 15: approved "β" for staging.'),
         () => lines.splice(2, 0, "", lines[1]!),
         () => lines.splice(1, 2),
         () => lines.push("- Ready to ship."),
+        () => lines.unshift("🧑‍💻 Review edits"),
+        () => lines.splice(4, 1, "重复 🔗", "重复 🔗"),
         () => lines.splice(7, 2, lines[8]!, lines[7]!),
       ]) {
         change();
@@ -1522,8 +1536,8 @@ it.effect("reconstructs visible NOTES edits only against a delivered native brie
       }
       lines[5] = "- Revised after review";
       yield* write();
-      const partial = yield* read(thread, { ...delivery, maxBytes: 160 });
-      assert.notInclude(partial.text, "NOTES.md edit");
+      const partial = yield* read(thread, { ...delivery, maxBytes: 72 });
+      assert.notInclude(partial.text, "NOTES.md replace");
       assert.isFalse(partial.diagnostics?.complete);
       yield* partial.delivered;
       const retry = yield* read(thread, delivery);
@@ -1669,6 +1683,12 @@ it.effect(
           maxTokens: 64_000,
         });
         assert.include(retried.text, "Compaction open loop");
+        assert.include(retried.text, "Always mention this");
+        assert.include(retried.text, "n".repeat(3_400));
+        assert.notInclude(retried.text, "Duet profile:");
+        yield* retried.delivered;
+        const settled = yield* readContext(thread, { ...delivery, usedTokens: 3_000 });
+        assert.equal(settled.text, "");
 
         const readAfterRestart = yield* makeReadCaptainTurnContext;
         const restarted = yield* readAfterRestart(thread, {
@@ -2190,6 +2210,18 @@ it.effect("surfaces reports from conversations before a reset on the current con
       assert.include(included, "after-reset result");
       assert.include(included, "current result");
 
+      const native = { providerThreadId: "provider", nativeThreadId: "native", usedTokens: 1000 };
+      const initial = yield* readContext(primaryThread, native);
+      assert.include(initial.text, "current result");
+      yield* initial.delivered;
+      assert.equal((yield* readContext(primaryThread, native)).text, "");
+      yield* report("new", next.primaryThreadId, "2026-11-24T12:10:00.000Z");
+      const updated = yield* readContext(primaryThread, native);
+      assert.include(updated.text, "new result");
+      yield* updated.delivered;
+      yield* updated.revoke;
+      assert.include((yield* readContext(primaryThread, native)).text, "new result");
+
       yield* service.update({
         captainId: captain.id,
         coordinatorOnly: true,
@@ -2220,6 +2252,29 @@ it.effect("surfaces reports from conversations before a reset on the current con
       assert.include(nextTurn.text, "Read release checks.");
       assert.include(nextTurn.text, "Recent reports omitted.");
       assert.isAtMost(Buffer.byteLength(nextTurn.text), DUET_CONTEXT_MAX_BYTES);
+
+      const capped = { ...delivery, nativeThreadId: "continuous" };
+      const first = yield* readContext(primaryThread, capped);
+      assert.include(first.text, "Recent reports omitted.");
+      yield* first.delivered;
+      const retry = yield* readContext(primaryThread, capped);
+      assert.notInclude(retry.text, "Duet profile:");
+      assert.include(retry.text, "Current release status.");
+      assert.include(retry.text, "new result");
+      assert.include(retry.text, "Context check:");
+      yield* retry.delivered;
+      const settled = yield* readContext(primaryThread, capped);
+      assert.include(settled.text, "Context check:");
+      assert.notInclude(settled.text, "new result");
+      assert.notInclude(settled.text, "Current release status.");
+      yield* settled.delivered;
+      yield* service.update({ captainId: captain.id, reportPolicy: "ignore" });
+      const removed = yield* readContext(primaryThread, capped);
+      assert.include(removed.text, "reports removed");
+      assert.include(removed.text, "You are not told when a Solo finishes");
+      assert.include(removed.text, "Never edit the main checkout");
+      yield* removed.delivered;
+      assert.notInclude((yield* readContext(primaryThread, capped)).text, "reports removed");
     }).pipe(Effect.provide(layer));
   }),
 );
