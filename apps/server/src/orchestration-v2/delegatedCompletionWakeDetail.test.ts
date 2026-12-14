@@ -46,3 +46,13 @@ it("shares overflow between reports, keeping late evidence and short replies", (
   }
   expect(text).not.toContain("�");
 });
+
+it("omits only redundant initial child IDs and preserves unstructured evidence in full", () => {
+  const id = "node:delegated-task:command%3Amcp%3A123";
+  const childThreadId = ThreadId.make("thread:delegated-task:command%3Amcp%3A123");
+  const report = "a".repeat(3000) + "Do we need approval?" + "b".repeat(3000);
+  const text = delegatedCompletionWakeDetail([id], [{ ...task(id, report), childThreadId }]);
+  expect(text).toContain(id);
+  expect(text).not.toContain(childThreadId);
+  expect(text).toContain(report);
+});
