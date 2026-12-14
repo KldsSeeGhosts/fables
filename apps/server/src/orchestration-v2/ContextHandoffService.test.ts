@@ -133,6 +133,8 @@ it.layer(layerTest)("ContextHandoffService token cap", (it) => {
   it.effect("retains a long reply within the configured token cap", () =>
     Effect.gen(function* () {
       const service = yield* ContextHandoffService.ContextHandoffServiceV2;
+      const request =
+        "Duet update. Apply edits once.\n\nNOTES.md:\nQuoted example\n\nUser message:\nWrite a plan";
       const replyText = "Detailed plan.\n".repeat(1_400);
       const handoff = yield* service.prepareProviderHandoff({
         threadId: ThreadId.make("thread:legacy-context"),
@@ -146,13 +148,13 @@ it.layer(layerTest)("ContextHandoffService token cap", (it) => {
         createdAt: DateTime.makeUnsafe("2026-01-02T00:00:00.000Z"),
         strategy: "full_thread_summary",
         items: [
-          importedItem({ role: "user", id: "request", text: "Write a plan", ordinal: 1 }),
+          importedItem({ role: "user", id: "request", text: request, ordinal: 1 }),
           importedItem({ role: "assistant", id: "long-reply", text: replyText, ordinal: 2 }),
         ],
       });
       assert.deepEqual(
         handoff.history?.messages.map((message) => message.text),
-        ["Write a plan", replyText],
+        [request, replyText],
       );
       assert.equal(handoff.history?.omittedItems, 0);
     }),

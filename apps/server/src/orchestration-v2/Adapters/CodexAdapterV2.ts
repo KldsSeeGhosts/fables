@@ -590,8 +590,11 @@ function codexItemStatus(status: "inProgress" | "completed" | "failed" | "declin
  * The composers let a skill be typed with any currency sigil (`€review`), but
  * Codex only parses `$name` as a skill mention.
  */
-function codexSkillMentionText(text: string): string {
-  return text.replace(SKILL_MENTION_PATTERN, "$1$$$2");
+function codexSkillMentionText(text: string, inlineContextLength = 0): string {
+  return (
+    text.slice(0, inlineContextLength) +
+    text.slice(inlineContextLength).replace(SKILL_MENTION_PATTERN, "$1$$$2")
+  );
 }
 
 const BACKGROUND_COMMAND_TERMINAL_RECHECK = "30 seconds";
@@ -4813,10 +4816,11 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         const toCodexInput = Effect.fn("CodexAdapterV2.toCodexInput")(function* (
           message: ProviderAdapter.ProviderAdapterV2TurnMessage,
           model: string,
+          inlineContextLength?: number,
         ) {
           const inputItems: Array<CodexSchema.V2TurnStartParams__UserInput> = [];
           const text = yield* providerMessageTextWithAttachmentPaths({
-            text: codexSkillMentionText(message.text),
+            text: codexSkillMentionText(message.text, inlineContextLength),
             attachments: message.attachments,
             resolveExtractedTextPath: (path) =>
               DocumentText.resolveExtractedTextPath(path).pipe(
@@ -9246,6 +9250,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   : yield* toCodexInput(
                       withRestartGoalContext(turnInput.message, activeGoal),
                       turnInput.modelSelection.model,
+                      turnInput.inlineContextLength,
                     );
             }
             pendingTurn.hasPrompt = input.length > 0;
@@ -10043,7 +10048,11 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 return yield* activateGoal(
                   turnInput,
                   nativeThreadId,
-                  toCodexInput(turnInput.message, turnInput.modelSelection.model),
+                  toCodexInput(
+                    turnInput.message,
+                    turnInput.modelSelection.model,
+                    turnInput.inlineContextLength,
+                  ),
                 );
               }
               // Not in startNativeTurn: a retry would replay its captured, possibly stale title.
@@ -10053,7 +10062,11 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               yield* startNativeTurn(
                 turnInput,
                 !continuation
-                  ? yield* toCodexInput(turnInput.message, turnInput.modelSelection.model)
+                  ? yield* toCodexInput(
+                      turnInput.message,
+                      turnInput.modelSelection.model,
+                      turnInput.inlineContextLength,
+                    )
                   : [],
                 continuesRestartGoal,
               );

@@ -3900,6 +3900,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
 
   it.effect("preserves T3 context on the wire and restores it after compaction", () =>
     Effect.gen(function* () {
+      const inline = "NOTES.md:\nKeep €review literal.\n\nUser message:\n";
       const nativeThreadId = "context-thread";
       const nativeTurnId = "context-turn";
       // An explicit Standard must reach Codex, or Codex falls back to Daybreak.
@@ -3909,7 +3910,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       };
       const params = yield* CodexAdapterV2.buildCodexTurnStartParams({
         nativeThreadId,
-        codexInput: [{ type: "text", text: "work" }],
+        codexInput: [{ type: "text", text: inline + "$review work" }],
         runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
         modelSelection,
         hasT3Mcp: true,
@@ -3919,7 +3920,11 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         params.additionalContext?.t3_code_orchestration_01?.value ?? "",
         "delegate_task",
       );
-      const entries = codexReplayPreamble({ nativeThreadId, nativeTurnId, prompt: "work" });
+      const entries = codexReplayPreamble({
+        nativeThreadId,
+        nativeTurnId,
+        prompt: inline + "$review work",
+      });
       const transcript = makeCodexReplayTranscript({
         scenario: "restore-context",
         entries: [
@@ -4029,8 +4034,9 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           providerThread: harness.providerThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("context-attempt"),
-          text: "work",
+          text: inline + "€review work",
         }),
+        inlineContextLength: inline.length,
         modelSelection,
       });
       yield* harness.firstTerminal;
