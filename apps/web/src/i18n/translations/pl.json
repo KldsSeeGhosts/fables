@@ -27159,5 +27159,12 @@
   "8a7fde7c3ead39fc": "Przewodnik przeglądu gotowy",
   "6d7f7e9d1c304fbf": "Przewodnik przeglądu nie powiódł się",
   "3c0251c48f1b09b1": "Otwórz przewodnik",
-  "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu"
+  "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu",
+  "739ddc8af3f10901": "Gotowe do sprawdzenia",
+  "88cc1e5fac774d6d": "Brak dostępnych zmian",
+  "43c1de0750832200": ["Odpowiedź: ", ["answer"]],
+  "2da5e6358c8ce374": "Żądanie zmieniło się. Sprawdź je przed ponownym wysłaniem.",
+  "950e5d05544470e3": "Żądanie niedostępne. Zapisano wersję roboczą.",
+  "ad803ebd9ea19a41": "Opcjonalna notatka",
+  "14b65b222493ea40": "Sprawdź zmianę"
 }

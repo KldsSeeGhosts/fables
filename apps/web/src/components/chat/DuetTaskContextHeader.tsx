@@ -14,6 +14,7 @@ import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import type { DuetStreamKind } from "./duetStream.logic";
 
 export interface DuetStreamContextValue {
+  readonly groupedSolos?: ReadonlySet<string>;
   readonly enabled: boolean;
   readonly desktopConversation: boolean;
   readonly kind: DuetStreamKind;

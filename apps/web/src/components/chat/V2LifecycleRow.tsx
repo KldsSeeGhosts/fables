@@ -653,6 +653,14 @@ function SubagentTimelineLink(props: {
           ? scopedThreadKey(scopeThreadRef(props.parentRef.environmentId, threadId))
           : null;
   const detailVisible = detail !== null && detail !== props.title && detail !== statusLabel;
+  if (
+    childThreadKey &&
+    stream.groupedSolos?.has(childThreadKey) &&
+    !attention &&
+    (status === "running" || status === "pending" || status === "idle") &&
+    !result
+  )
+    return null;
   const rowContent = {
     "data-v2-item-type": "subagent",
     "aria-description": statusLabel,

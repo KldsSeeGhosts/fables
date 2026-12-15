@@ -267,6 +267,9 @@ const isMessageQuestionAnswer = Schema.is(
   Schema.Union([TrimmedNonEmptyString, Schema.NonEmptyArray(TrimmedNonEmptyString)]),
 );
 
+export const SOURCE_CONTROL_APPROVAL_DENIED =
+  "Approving this request requires source-control:write.";
+
 export const CanApproveSourceControl = Context.Reference<boolean>(
   "t3/orchestration-v2/CanApproveSourceControl",
   { defaultValue: () => false },
@@ -12984,8 +12987,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ? runtimeRequest.kind !== "user_input" ||
               command.decision !== undefined ||
               !command.answers ||
-              item.questions.some((q) => !Object.hasOwn(command.answers!, q.id)) ||
-              Object.keys(command.answers).length !== item.questions.length
+              item.questions.some(
+                (q) => q.required !== false && !Object.hasOwn(command.answers!, q.id),
+              ) ||
+              Object.keys(command.answers).some((key) => !item.questions.some((q) => q.id === key))
             : item.type !== "approval_request" ||
               item.requestKind !== runtimeRequest.kind ||
               command.answers !== undefined ||
@@ -13089,7 +13094,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
-          cause: "Approving this request requires source-control:write.",
+          cause: SOURCE_CONTROL_APPROVAL_DENIED,
         });
       }
       // Adapters forward answer keys verbatim, so a key that names no question is lost silently.

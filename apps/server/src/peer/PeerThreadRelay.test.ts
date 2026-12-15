@@ -35,10 +35,16 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { TestClock } from "effect/testing";
 
 import * as ServerHttp from "../http.ts";
+import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 
 import { idleThreadProjection, liveThreadShell } from "../mcp/McpToolAccess.testkit.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import {
+  CanApproveSourceControl,
+  OrchestratorDispatchError,
+  SOURCE_CONTROL_APPROVAL_DENIED,
+} from "../orchestration-v2/Orchestrator.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as LinkThreadHttp from "./linkThreadHttp.ts";
 import * as PeerLinks from "./PeerLinks.ts";
@@ -162,13 +168,46 @@ it.effect(
               decisions: pending.filter((row) => row.threadId === id),
             })),
           dispatch: (command) =>
-            Effect.sync(() => {
+            Effect.gen(function* () {
+              if (
+                command.type === "runtime-request.respond" &&
+                command.decision === "accept" &&
+                !(yield* CanApproveSourceControl)
+              ) {
+                return yield* new OrchestratorDispatchError({
+                  commandId: command.commandId,
+                  commandType: command.type,
+                  cause: SOURCE_CONTROL_APPROVAL_DENIED,
+                });
+              }
               sent.push(command);
               pending = pending.filter((row) => row !== selected);
               return { sequence: 1, storedEvents: [] };
             }),
         });
-        const b = yield* servePeer(box, Layer.empty, LinkThreadHttp.layer).pipe(
+        let workerWrite = false;
+        const workerGrant = HttpRouter.middleware(
+          (handle) =>
+            handle.pipe(
+              Effect.updateService(EnvironmentAuth.EnvironmentAuth, (auth) => ({
+                ...auth,
+                authenticateMcpClient: (request) =>
+                  auth
+                    .authenticateMcpClient(request)
+                    .pipe(
+                      Effect.map((client) =>
+                        workerWrite ? client : { ...client, canApproveSourceControl: false },
+                      ),
+                    ),
+              })),
+            ),
+          { global: true },
+        );
+        const b = yield* servePeer(
+          box,
+          Layer.empty,
+          LinkThreadHttp.layer.pipe(Layer.provide(workerGrant)),
+        ).pipe(
           Effect.provide(
             Layer.merge(threads, Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({})),
           ),
@@ -186,7 +225,20 @@ it.effect(
           current: selected,
         });
         expect(sent).toHaveLength(0);
-        expect(yield* a.relay.answerSolo(answer, false)).toMatchObject({ status: "accepted" });
+        expect(yield* a.relay.answerSolo({ ...answer, runId: null }, true)).toEqual({
+          status: "changed",
+          current: selected,
+        });
+        expect(yield* a.relay.answerSolo(answer, true).pipe(Effect.flip)).toMatchObject({
+          reason: "rejected",
+          message: expect.stringContaining("source-control:write"),
+        });
+        workerWrite = true;
+        expect(yield* a.relay.answerSolo(answer, false).pipe(Effect.flip)).toMatchObject({
+          reason: "rejected",
+          message: expect.stringContaining("source-control:write"),
+        });
+        expect(yield* a.relay.answerSolo(answer, true)).toMatchObject({ status: "accepted" });
         expect(yield* a.relay.answerSolo(answer, false)).toMatchObject({ status: "unavailable" });
         expect(sent).toEqual([
           expect.objectContaining({
@@ -204,10 +256,25 @@ it.effect(
           reason: "incompatible",
         });
         yield* Ref.set(b.descriptor, box);
-        sessionId = "revoked";
-        expect(yield* a.relay.answerSolo(answer, false).pipe(Effect.flip)).toMatchObject({
+        const restricted = yield* makeLaptop;
+        yield* linkTo(restricted.links, b, "read-only");
+        sessionId = (yield* b.linkedSessions).find((row) => row.sessionId !== sessionId)!.sessionId;
+        expect(yield* restricted.relay.pendingRequests(input).pipe(Stream.runHead)).toMatchObject({
+          value: { decisions: [] },
+        });
+        expect(
+          yield* restricted.relay
+            .answerSolo({ ...pending[0]!, decision: "accept" }, true)
+            .pipe(Effect.flip),
+        ).toMatchObject({
           reason: "rejected",
         });
+        sessionId = "revoked";
+        expect(yield* a.relay.answerSolo(answer, true).pipe(Effect.flip)).toMatchObject({
+          reason: "rejected",
+          message: expect.stringContaining("original full-access link"),
+        });
+        expect(sent).toHaveLength(1);
       }),
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

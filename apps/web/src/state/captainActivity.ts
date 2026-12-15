@@ -374,6 +374,8 @@ const requestShellsAtom = Atom.map(environmentThreadShells.threadShellsAtom, (sh
   ),
 );
 
+import { useSoloInbox } from "./soloInbox";
+
 const emptyRequestShellsAtom = Atom.make<ReadonlyArray<EnvironmentThreadShell>>([]);
 
 /** Requests waiting on the user across the given Captains, newest first. */
@@ -385,5 +387,5 @@ export function useCaptainShelfRequestItems(
   const items = captainInboxItems(environments, shells).filter(
     ({ kind }) => kind !== "subagent-request",
   );
-  return withCaptainAssignmentInboxItems(items, assignments);
+  return useSoloInbox(assignments, withCaptainAssignmentInboxItems(items, assignments));
 }

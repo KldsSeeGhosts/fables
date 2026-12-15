@@ -25,7 +25,11 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
-import { CanApproveSourceControl } from "../orchestration-v2/Orchestrator.ts";
+import {
+  CanApproveSourceControl,
+  SOURCE_CONTROL_APPROVAL_DENIED,
+} from "../orchestration-v2/Orchestrator.ts";
+import * as Result from "effect/Result";
 import { eventStreamResponse } from "../eventStreamResponse.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
@@ -79,6 +83,7 @@ const admitLink = Effect.gen(function* () {
   }
   return {
     threadId: shell.value.id,
+    canApproveSourceControl: client.value.canApproveSourceControl === true,
     mayAnswer:
       client.value.access === "full-access" &&
       client.value.peerEnvironmentId !== undefined &&
@@ -197,7 +202,7 @@ const answerRoute = HttpRouter.add(
         if (!current)
           return {
             status: snapshot.value.recentAnswers?.some(
-              ({ request }) => request.id === input.requestId,
+              ({ request, runId }) => request.id === input.requestId && runId === input.runId,
             )
               ? "resolved"
               : "unavailable",
@@ -224,9 +229,23 @@ const answerRoute = HttpRouter.add(
         answers: input.answers,
         feedback: input.feedback,
       })
-      .pipe(Effect.provideService(CanApproveSourceControl, sourceControlWrite), Effect.option);
-    if (sent._tag === "None")
-      return decisionResponse((yield* inspect) ?? { status: "unavailable", current: null });
+      .pipe(
+        Effect.provideService(
+          CanApproveSourceControl,
+          admitted.canApproveSourceControl && sourceControlWrite,
+        ),
+        Effect.result,
+      );
+    if (Result.isFailure(sent)) {
+      const latest = yield* inspect;
+      if (latest) return decisionResponse(latest);
+      if (
+        sent.failure._tag === "OrchestratorDispatchError" &&
+        sent.failure.cause === SOURCE_CONTROL_APPROVAL_DENIED
+      )
+        return refusal(403, "source_control_write_required");
+      return refusal(422, "answer_refused");
+    }
     return withLinkExpiry(
       decisionResponse({ status: "accepted", current: null }),
       admitted.linkExpiresAt,

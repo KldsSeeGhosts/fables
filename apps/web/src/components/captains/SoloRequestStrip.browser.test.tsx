@@ -5,6 +5,7 @@ import {
   EnvironmentId,
   NodeId,
   ProviderSessionId,
+  RunId,
   RuntimeRequestId,
   ThreadId,
   TurnItemId,
@@ -17,10 +18,43 @@ import { expect, it, vi } from "vite-plus/test";
 
 import { act, render } from "../../../test/render";
 
-const { approve, answer, openLinked } = vi.hoisted(() => ({
+const { approve, answer, openLinked, relay } = vi.hoisted(() => ({
+  relay: vi.fn(),
   approve: vi.fn(),
   answer: vi.fn(),
   openLinked: vi.fn(),
+}));
+vi.mock("../../state/peerLinks", () => ({
+  peerLinkEnvironment: { answerSolo: Object.assign(relay, { permissionAtom: () => permission }) },
+}));
+vi.mock("../../state/environments", () => ({
+  useEnvironment: () => ({
+    connection: { phase: "connected" },
+    serverConfig: { environment: { capabilities: { linkSoloDecisions: true } } },
+  }),
+}));
+vi.mock("../../state/entities", () => ({
+  useQuietThreadProjection: () => ({
+    environmentId: worker.environmentId,
+    projection: {
+      thread: {
+        id: worker.threadId,
+        projectId: "release",
+        worktreePath: "/release/nightly",
+        pullRequests: [],
+      },
+      checkpoints: [
+        {
+          id: "checkpoint",
+          threadId: worker.threadId,
+          runId: "nightly",
+          status: "ready",
+          appRunOrdinal: 2,
+          files: ["manifest"],
+        },
+      ],
+    },
+  }),
 }));
 
 vi.mock("../../state/linkedThreadView", () => ({
@@ -35,7 +69,9 @@ vi.mock("../../state/orchestration", () => ({
   },
 }));
 vi.mock("../../state/presentation", () => ({
-  environmentPresentations: { connectionPhaseAtom: () => phase },
+  environmentPresentations: {
+    connectionPhaseAtom: (id: string) => (id === "duet-host" ? hostPhase : phase),
+  },
 }));
 vi.mock("../../state/threads", () => ({
   environmentThreadShells: {
@@ -52,6 +88,7 @@ vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: (command: unkno
 vi.mock("./captainsDirectory", () => ({ useCaptainAssignmentsAtom: () => assignmentsAtom }));
 
 import { SoloRequestStrip } from "./SoloRequestStrip";
+import { SoloJobs } from "./SoloJobs";
 
 const parent = {
   environmentId: EnvironmentId.make("duet-host"),
@@ -127,6 +164,7 @@ const snapshot: Snapshot = {
 };
 const permission = Atom.make(true);
 const phase = Atom.make<"connected" | undefined>("connected");
+const hostPhase = Atom.make("connected");
 const children = Atom.make([]);
 const childShell = Atom.make(null);
 const requests = Atom.make<AsyncResult.AsyncResult<Snapshot>>(AsyncResult.initial());
@@ -166,6 +204,54 @@ const assignments: CaptainAssignmentIndex = {
   partial: new Map(),
 };
 const assignmentsAtom = Atom.make(assignments);
+
+it("groups two Solos, retains the parent scroll and draft, and only offers the matching worktree", async () => {
+  const registry = AtomRegistry.make();
+  const source = assignments.byEnvironment.get(parent.environmentId)!.get(captainId)![0]!;
+  const first = {
+    ...source,
+    sourceRunId: RunId.make("job"),
+    runId: RunId.make("nightly"),
+    execution: "completed" as const,
+    settlement: "result_produced" as const,
+    pendingRequest: null,
+  };
+  const second = {
+    ...first,
+    cardKey: "docs",
+    threadId: ThreadId.make("docs"),
+    title: "Release notes",
+    runId: RunId.make("docs-run"),
+  };
+  const timeline = { parent, captainId, focus: null, agents: undefined, rows: [first, second] };
+  openLinked.mockReset();
+  await using screen = await render(
+    <RegistryContext.Provider value={registry}>
+      <div data-testid="timeline" style={{ height: 350, overflow: "auto" }}>
+        <div style={{ height: 400 }} />
+        <SoloJobs timeline={timeline} anchors={new Map([["job", "message"]])} anchor="message" />
+        <div style={{ height: 400 }} />
+      </div>
+      <input aria-label="Composer" />
+    </RegistryContext.Provider>,
+  );
+  const composer = screen.getByRole("textbox", { name: "Composer" });
+  await composer.fill("Review these together");
+  const lane = screen.getByTestId("timeline").element();
+  lane.scrollTop = 380;
+  for (const name of [/Release checks/, /Release notes/]) {
+    await screen.getByRole("button", { name }).click();
+    expect(lane.scrollTop).toBe(380);
+    await expect.element(composer).toHaveValue("Review these together");
+  }
+  expect(openLinked).toHaveBeenCalledTimes(2);
+  await expect.element(screen.getByRole("heading", { name: "Ready to review" })).toBeVisible();
+  const review = screen.getByRole("button", { name: "Review changes" });
+  await review.nth(1).click();
+  await expect.element(screen.getByText("No changes available")).toBeVisible();
+  await review.first().click();
+  await expect.element(screen.getByText("/release/nightly")).toBeVisible();
+});
 
 it("answers the Solo's approval and question from the parent and follows server resolution", async () => {
   approve.mockReset();
@@ -246,4 +332,51 @@ it("shows linked-only requests with Open Solo as their response path", async () 
   await expect.element(question.getByRole("button", { name: "Nightly" })).not.toBeInTheDocument();
   await question.getByRole("button", { name: "Open Solo" }).click();
   expect(openLinked).toHaveBeenCalledWith("main");
+});
+
+it("keeps both drafts when a host-only Solo changes its question and rejects a stale reply", async () => {
+  const registry = AtomRegistry.make();
+  registry.set(phase, undefined);
+  const target = { ...worker, runId: null, requestId: questionId, revision: "a".repeat(64) };
+  const revised = { ...target, revision: "b".repeat(64) };
+  const live = {
+    ...snapshot,
+    runtimeRequests: snapshot.runtimeRequests.filter((r) => r.id === questionId),
+  };
+  registry.set(requests, AsyncResult.success({ ...live, decisions: [target] }));
+  relay
+    .mockReset()
+    .mockResolvedValueOnce(AsyncResult.success({ status: "changed", current: revised }))
+    .mockResolvedValueOnce(AsyncResult.success({ status: "accepted", current: null }));
+  await using screen = await render(
+    <RegistryContext.Provider value={registry}>
+      <SoloRequestStrip parent={parent} captainId={captainId} inline duet />
+      <SoloRequestStrip parent={parent} captainId={captainId} dock />
+      <input aria-label="Composer" />
+    </RegistryContext.Provider>,
+  );
+  const composer = screen.getByRole("textbox", { name: "Composer" });
+  await composer.fill("Keep drafting");
+  await screen.getByRole("button", { name: /Release checks.*Which release/ }).click();
+  await expect.element(screen.getByRole("article")).toHaveFocus();
+  await screen.getByRole("button", { name: "Nightly" }).click();
+  const note = screen.getByRole("textbox", { name: "Optional note" });
+  await note.fill("Use staging");
+  const submit = screen.getByRole("button", { name: "Send answer" });
+  await submit.click();
+  await expect.element(submit).toBeDisabled();
+  await act(() => registry.set(requests, AsyncResult.success({ ...live, decisions: [revised] })));
+  await expect.element(submit).toBeDisabled();
+  await expect.element(note).toHaveValue("Use staging");
+  await expect.element(composer).toHaveValue("Keep drafting");
+  await screen.getByRole("button", { name: "Review update" }).click();
+  await submit.click();
+  expect(relay).toHaveBeenLastCalledWith({
+    environmentId: parent.environmentId,
+    input: { ...revised, answers: { target: "Nightly\n\nUse staging" } },
+  });
+  await act(() =>
+    registry.set(requests, AsyncResult.success({ ...live, runtimeRequests: [], decisions: [] })),
+  );
+  await expect.element(screen.getByText("Answered: Nightly")).toBeVisible();
 });
