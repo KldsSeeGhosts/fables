@@ -51,6 +51,8 @@ export function surfaceTabTitle(
         ownerThreadId && isCaptainThreadId(ownerThreadId) ? msg("Solos") : msg("Subagents"),
       );
     case "diff":
+      if ("checkpoint" in surface)
+        return `${surface.checkpoint.worktreePath} #${surface.checkpoint.toTurnCount}`;
       return resolve(msg("Diff"));
     case "files":
       return resolve(msg("Files"));

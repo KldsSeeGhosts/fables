@@ -134,6 +134,7 @@ export function SoloRequestStrip({
   duet = false,
   dock = false,
   inline = false,
+  focusReady = true,
   belongs,
 }: {
   readonly parent: ScopedThreadRef;
@@ -141,6 +142,7 @@ export function SoloRequestStrip({
   readonly duet?: boolean;
   readonly dock?: boolean;
   readonly inline?: boolean;
+  readonly focusReady?: boolean;
   readonly belongs?: (thread: ScopedThreadRef) => boolean;
 }) {
   const gt = useGT();
@@ -287,7 +289,7 @@ export function SoloRequestStrip({
             target={card.decisionTarget}
             cards={cardsAtom}
             saved={saved[key]}
-            focus={focus}
+            focus={focusReady ? focus : null}
             save={(entry) => setSaved((current) => ({ ...current, [key]: entry }))}
           />
         ) : (

@@ -2328,6 +2328,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       row.threadId === soloTimeline.focus?.target.threadId,
   )?.sourceRunId;
   const focusRow = focusedRun ? soloAnchors.get(focusedRun) : undefined;
+  const soloFocusReady = findListReady && !restoringThreadPosition;
   const revealSolo = useStableCallback(() => {
     navigateTimeline();
     const index = rows.findIndex((row) => row.id === focusRow);
@@ -2336,8 +2337,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mount the requested row in LegendList before the card takes DOM focus
   useLayoutEffect(() => {
-    if (soloTimeline?.focus && focusRow) revealSolo();
-  }, [soloTimeline?.focus, focusRow, revealSolo]);
+    if (soloFocusReady && soloTimeline?.focus && focusRow) revealSolo();
+  }, [soloFocusReady, soloTimeline?.focus, focusRow, revealSolo]);
   const renderItem = ({ item, index }: { item: MessagesTimelineRow; index: number }) => (
     <TimelineRowCtx value={sharedState}>
       {gapControls(item.id)}
@@ -2369,7 +2370,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
               />
             </AudioPreviewUnmountContext>
             {soloTimeline && anchoredRows.has(item.id) && (
-              <SoloJobs timeline={soloTimeline} anchors={soloAnchors} anchor={item.id} />
+              <SoloJobs
+                timeline={soloTimeline}
+                anchors={soloAnchors}
+                anchor={item.id}
+                focusReady={soloFocusReady}
+              />
             )}
           </div>
         </div>
@@ -2417,7 +2423,14 @@ const ConversationTimeline = memo(function ConversationTimeline({
       status={footerStatus}
     >
       {gapControls(null)}
-      {soloTimeline && <SoloJobs timeline={soloTimeline} anchors={soloAnchors} anchor={null} />}
+      {soloTimeline && (
+        <SoloJobs
+          timeline={soloTimeline}
+          anchors={soloAnchors}
+          anchor={null}
+          focusReady={soloFocusReady}
+        />
+      )}
       {footer}
       {unmatchedPendingApprovals.length > 0 || unmatchedChildApprovals.length > 0 ? (
         <TimelineRowCtx value={sharedState}>

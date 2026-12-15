@@ -221,6 +221,48 @@ const assignments: CaptainAssignmentIndex = {
 };
 const assignmentsAtom = Atom.make(assignments);
 
+it("keeps the draft across link loss and stops retrying a resolved request", async () => {
+  const registry = AtomRegistry.make();
+  const target = { ...worker, runId: null, requestId: questionId, revision: "d".repeat(64) };
+  registry.set(phase, undefined);
+  registry.set(
+    requests,
+    AsyncResult.success({
+      ...snapshot,
+      runtimeRequests: [snapshot.runtimeRequests[0]!],
+      decisions: [target],
+    }),
+  );
+  relay
+    .mockReset()
+    .mockResolvedValueOnce(AsyncResult.success({ status: "unavailable", current: null }))
+    .mockResolvedValueOnce(AsyncResult.success({ status: "resolved", current: null }));
+  await using screen = await render(
+    <RegistryContext.Provider value={registry}>
+      <SoloRequestStrip parent={parent} captainId={captainId} inline />
+    </RegistryContext.Provider>,
+  );
+  const note = screen.getByRole("textbox", { name: "Optional note" });
+  const send = screen.getByRole("button", { name: "Send answer" });
+  await screen.getByRole("button", { name: "Nightly" }).click();
+  await note.fill("Use staging");
+  const article = screen.getByRole("article").element();
+  await act(() => registry.set(hostPhase, "disconnected"));
+  await expect.element(send).toBeDisabled();
+  expect(screen.getByRole("article").element()).toBe(article);
+  await act(() => registry.set(hostPhase, "connected"));
+  await expect.element(note).toHaveValue("Use staging");
+  await send.click();
+  expect(relay).toHaveBeenCalledTimes(1);
+  expect(article.textContent).toContain("Request unavailable");
+  await screen.getByRole("button", { name: "Try again" }).click();
+  await expect.element(note).toHaveValue("Use staging");
+  await send.click();
+  await expect.element(screen.getByText("Request resolved")).toBeVisible();
+  await expect.element(send).not.toBeInTheDocument();
+  expect(relay).toHaveBeenCalledTimes(2);
+});
+
 it("groups two Solos, retains the parent scroll and draft, and only offers the matching worktree", async () => {
   const registry = AtomRegistry.make();
   const source = assignments.byEnvironment.get(parent.environmentId)!.get(captainId)![0]!;

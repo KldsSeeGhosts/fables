@@ -45,10 +45,12 @@ export function SoloJobs({
   timeline,
   anchors,
   anchor,
+  focusReady = true,
 }: {
   timeline: NonNullable<ReturnType<typeof useSoloTimeline>>;
   anchors: ReadonlyMap<string, string>;
   anchor: string | null;
+  focusReady?: boolean;
 }) {
   const { parent, captainId, rows: all } = timeline;
   const anchorOf = (row: CaptainAssignmentCard) =>
@@ -64,7 +66,14 @@ export function SoloJobs({
   return (
     <>
       <JobCards groups={groups} parent={parent} agents={timeline.agents} />
-      <SoloRequestStrip inline duet parent={parent} captainId={captainId} belongs={belongs} />
+      <SoloRequestStrip
+        inline
+        duet
+        parent={parent}
+        captainId={captainId}
+        belongs={belongs}
+        focusReady={focusReady}
+      />
     </>
   );
 }
