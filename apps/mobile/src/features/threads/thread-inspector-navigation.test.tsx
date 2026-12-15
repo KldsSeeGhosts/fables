@@ -2,7 +2,7 @@ import * as NodeModule from "node:module";
 import * as React from "react";
 import { act, useLayoutEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { EnvironmentId, ThreadId, RuntimeRequestId, RunId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, RuntimeRequestId, RunId, CaptainId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 
 const sheet = vi.hoisted(() => ({
@@ -48,7 +48,11 @@ vi.mock("@react-navigation/native", async () => {
 });
 
 import { WorkspaceInspectorSheet } from "../layout/workspace-inspector-sheet";
-import { useOpenThreadInspector, useReturnToThread } from "./thread-inspector-navigation";
+import {
+  useOpenThreadInspector,
+  useReturnToThread,
+  useOpenSoloReview,
+} from "./thread-inspector-navigation";
 import { useOpenLinkedThread, useOpenLinkedThreadRead } from "./useOpenLinkedThread";
 
 const requireNavigation = NodeModule.createRequire(
@@ -96,16 +100,19 @@ function setup(fromAgents: boolean, fullscreen = false, inspectorSupported = tru
       StackActions.push("ThreadAgents", fullscreen ? { ...source, threadId: "child" } : source),
     );
   let openInspector: ReturnType<typeof useOpenThreadInspector>;
+  let review: ReturnType<typeof useOpenSoloReview>;
   let openLinkedThread: ReturnType<typeof useOpenLinkedThread>;
   let openLinkedThreadRead: ReturnType<typeof useOpenLinkedThreadRead>;
   let returnToThread: ReturnType<typeof useReturnToThread>;
   function Probe() {
     const open = useOpenThreadInspector();
+    const openReview = useOpenSoloReview();
     const openLinked = useOpenLinkedThread();
     const openLinkedRead = useOpenLinkedThreadRead();
     const returnTo = useReturnToThread();
     useLayoutEffect(() => {
       openInspector = open;
+      review = openReview;
       openLinkedThread = openLinked;
       openLinkedThreadRead = openLinkedRead;
       returnToThread = returnTo;
@@ -117,6 +124,9 @@ function setup(fromAgents: boolean, fullscreen = false, inspectorSupported = tru
   return {
     source,
     parentKey,
+    review(...args: Parameters<typeof review>) {
+      act(() => review(...args));
+    },
     dispatch,
     get state() {
       return state;
@@ -142,6 +152,41 @@ function setup(fromAgents: boolean, fullscreen = false, inspectorSupported = tru
     },
   };
 }
+
+it.each([true, false])(
+  "keeps the Duet route and exact Solo review with inspector support %s",
+  (supported) => {
+    using screen = setup(false, false, supported);
+    const thread = {
+      environmentId: EnvironmentId.make("linux"),
+      threadId: ThreadId.make("worker"),
+    };
+    const parent = {
+      environmentId: EnvironmentId.make(screen.source.environmentId),
+      threadId: ThreadId.make(screen.source.threadId),
+    };
+    const solo = {
+      ownerEnvironmentId: parent.environmentId,
+      captainId: CaptainId.make("mado"),
+      runId: RunId.make("exact"),
+      cardKey: "task:linux",
+    };
+    screen.review(parent, thread, solo);
+    if (supported) {
+      expect(screen.state.routes.at(-1)?.params).toMatchObject({ inspector: { ...thread, solo } });
+    } else {
+      expect(screen.state.routes.at(-1)).toMatchObject({
+        name: "ThreadReview",
+        params: { ...thread, solo },
+      });
+      screen.dispatch(StackActions.pop());
+    }
+    expect(screen.state.routes.at(-1)).toMatchObject({
+      key: screen.parentKey,
+      params: { ...parent, prompt: "retained prompt" },
+    });
+  },
+);
 
 it("opens a subagent from the Agents sheet without replacing the parent thread", () => {
   using screen = setup(true);

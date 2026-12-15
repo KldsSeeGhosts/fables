@@ -292,6 +292,18 @@ export function LinkedThreadView(props: {
           locale,
         });
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const requestAnchor =
+    target.requestId &&
+    feed.find(
+      (entry) =>
+        entry.type === "activity-group" &&
+        entry.activities.some(
+          ({ projectedItem: { item } }) =>
+            (item.type === "approval_request" || item.type === "user_input_request") &&
+            item.requestId === target.requestId,
+        ),
+    );
+  const focusedRequest = useRef<string | null>(null);
   // Follows new items only while the reader is already at the end.
   const atEnd = useRef(true);
   const showHistoryError =
@@ -582,10 +594,36 @@ export function LinkedThreadView(props: {
                   <T>Nothing in this thread yet.</T>
                 </Text>
               ) : null}
-              {feed.map((entry) => (
-                <LinkedThreadEntry key={entry.id} entry={entry} target={target} />
-              ))}
-              {target.requestId ? <LinkedSoloDecision target={target} /> : null}
+              {feed.map((entry) =>
+                entry === requestAnchor ? (
+                  <View
+                    key={entry.id}
+                    className="gap-2"
+                    onLayout={({ nativeEvent }) => {
+                      if (
+                        !target.requestId ||
+                        focusedRequest.current === target.requestId ||
+                        isDraggingRef.current
+                      )
+                        return;
+                      focusedRequest.current = target.requestId;
+                      atEnd.current = false;
+                      scroll.current?.scrollTo({
+                        y: nativeEvent.layout.y - contentInsetsRef.current.top,
+                        animated: false,
+                      });
+                    }}
+                  >
+                    <LinkedThreadEntry entry={entry} target={target} />
+                    <LinkedSoloDecision key={target.requestId} target={target} />
+                  </View>
+                ) : (
+                  <LinkedThreadEntry key={entry.id} entry={entry} target={target} />
+                ),
+              )}
+              {target.requestId && !requestAnchor ? (
+                <LinkedSoloDecision key={target.requestId} target={target} />
+              ) : null}
               {failure === null ? null : <FailureCard failure={failure} stale onRetry={retry} />}
             </>
           )}

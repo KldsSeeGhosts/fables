@@ -6,6 +6,17 @@ import { resolveMobileSideThreadPresentation } from "@t3tools/client-runtime/sid
 import { useWorkspacePaneState } from "../layout/AdaptiveWorkspaceLayout";
 import type { LinkedDecision } from "./linkedThreadRoute";
 import type { SoloReview } from "../review/useReviewSections";
+import type { ScopedThreadRef } from "@t3tools/contracts";
+
+export function useOpenSoloReview() {
+  const navigation = useNavigation();
+  const inspect = useOpenThreadInspector();
+  return (parent: ScopedThreadRef, thread: ScopedThreadRef, solo: SoloReview) => {
+    if (!inspect(parent, { type: "thread", ...thread, solo })) {
+      navigation.dispatch(StackActions.push("ThreadReview", { ...thread, solo }));
+    }
+  };
+}
 
 export type ThreadInspectorMode = "route" | "git" | "files" | "agents" | "preview";
 

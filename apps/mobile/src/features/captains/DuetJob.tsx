@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { StackActions, useNavigation } from "@react-navigation/native";
 import {
   captainAssignmentState,
   captainAssignmentStateLabel,
@@ -24,7 +23,7 @@ import { useEnvironmentPresentation } from "../../state/presentation";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useNavigateToPullRequest } from "../../native/useOpenPullRequest";
 import { useOpenDuetSolo } from "../threads/useOpenDuetSolo";
-import { useOpenThreadInspector } from "../threads/thread-inspector-navigation";
+import { useOpenSoloReview } from "../threads/thread-inspector-navigation";
 import { useAssignmentThreadTargets } from "./useAssignmentThreadTargets";
 import { useCaptainAssignments } from "./useCaptainsDirectory";
 import { SoloRequest, useDuetRequests, soloAnswersAtom } from "./SoloRequestStrip";
@@ -61,9 +60,8 @@ export function DuetJob({
 function SoloRow({ row, parent }: { row: CaptainAssignmentCard; parent: ScopedThreadRef }) {
   const gt = useGT();
   const m = useMessages();
-  const navigation = useNavigation();
   const open = useOpenDuetSolo();
-  const inspect = useOpenThreadInspector();
+  const openReview = useOpenSoloReview();
   const openPR = useNavigateToPullRequest();
   const { environmentId, threadId, captainId, runId } = row;
   const thread = threadId ? { environmentId, threadId } : null;
@@ -95,9 +93,7 @@ function SoloRow({ row, parent }: { row: CaptainAssignmentCard; parent: ScopedTh
       cardKey: row.cardKey,
       runId,
     };
-    if (!inspect(parent, { type: "thread", ...thread, solo })) {
-      navigation.dispatch(StackActions.push("ThreadReview", { ...thread, solo }));
-    }
+    openReview(parent, thread, solo);
   };
   return (
     <View className="gap-1">

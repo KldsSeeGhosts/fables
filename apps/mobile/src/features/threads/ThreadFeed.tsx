@@ -4798,15 +4798,18 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     historyLoading,
   ]);
   const failedRunIds = failedFeedRunIds(props.feed, props.latestRun);
-  const terminalAssistantMessageIds = useMemo(() => {
+  const { terminalAssistantMessageIds, jobAnchors } = useMemo(() => {
+    const jobAnchors = new Map<RunId, string>();
     const terminalIdsByTurn = new Map<RunId, string>();
     for (const entry of props.feed) {
-      if (entry.type === "message" && entry.message.role === "assistant" && entry.message.runId) {
-        terminalIdsByTurn.set(entry.message.runId, entry.message.id);
-      }
+      if (entry.type !== "message" || !entry.message.runId) continue;
+      const { runId, role, id } = entry.message;
+      if (role === "assistant") terminalIdsByTurn.set(runId, id);
+      if (duetLayout && (role === "assistant" || (role === "user" && !jobAnchors.has(runId))))
+        jobAnchors.set(runId, id);
     }
-    return new Set(terminalIdsByTurn.values());
-  }, [props.feed]);
+    return { terminalAssistantMessageIds: new Set(terminalIdsByTurn.values()), jobAnchors };
+  }, [props.feed, duetLayout]);
   // An interrupted run unfolds; a run that is no longer latest folds back.
   const [previousLatestRun, setPreviousLatestRun] = useState(props.latestRun);
   if (previousLatestRun !== props.latestRun) {
@@ -5204,7 +5207,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           {props.duet &&
           info.item.type === "message" &&
           info.item.message.runId &&
-          terminalAssistantMessageIds.has(info.item.message.id) ? (
+          jobAnchors.get(info.item.message.runId) === info.item.message.id ? (
             <DuetJob
               parent={scopeThreadRef(props.environmentId, props.threadId)}
               captainId={props.duet.id}
