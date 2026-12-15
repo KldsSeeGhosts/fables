@@ -1691,6 +1691,10 @@ it.effect(
         assert.include(regrown.text, "Compaction open loop");
         yield* regrown.delivered;
 
+        const delayedUsage = yield* readContext(thread, delivery);
+        assert.equal(delayedUsage.text, "");
+        yield* delayedUsage.delivered;
+
         const freshCompactionAt = "2026-11-24T12:00:03.000Z";
         yield* TestClock.setTime(Date.parse(freshCompactionAt));
         yield* compaction("compaction-2", freshCompactionAt, "turn-compaction");
@@ -1738,6 +1742,19 @@ it.effect(
         });
         assert.include(restarted.text, "Always mention this");
         assert.include(restarted.text, "This conversation was just compacted: open loops");
+        yield* settled.delivered;
+        const dropped = yield* readContext(thread, { ...delivery, maxTokens: 64_000 });
+        assert.include(dropped.text, "Duet profile:");
+        yield* dropped.delivered;
+        yield* TestClock.adjust("1 second");
+        yield* compaction("late", "2026-11-24T12:00:05.000Z", "turn-compaction");
+        const delayedItem = yield* readContext(thread, { ...delivery, maxTokens: 64_000 });
+        assert.equal(delayedItem.text, "");
+        yield* delayedItem.delivered;
+        yield* TestClock.adjust("1 second");
+        yield* compaction("next", "2026-11-24T12:00:06.000Z", "turn-compaction");
+        const next = yield* readContext(thread, { ...delivery, maxTokens: 64_000 });
+        assert.include(next.text, "Duet profile:");
       }).pipe(Effect.provide(layer));
     }),
 );
