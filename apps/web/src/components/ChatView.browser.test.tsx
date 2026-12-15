@@ -2298,6 +2298,87 @@ it("keeps the Duet composer footer in bounds and usable at narrow widths", async
   await vi.waitFor(() => assertComposerFooterBounds(composer));
 });
 
+it("ends a long Duet conversation a small gap above the docked composer", async () => {
+  await using _viewport = await appViewport(1333, 759);
+  useLayoutStore.getState().reset();
+  using _layout = { [Symbol.dispose]: () => useLayoutStore.getState().reset() };
+  const thread = threadWithHistory("captain:end-gap:0", 12);
+  const captain = {
+    id: CaptainId.make("end-gap"),
+    primaryThreadId: thread.id,
+    earlierThreadIds: [],
+    name: "Ye",
+    role: "Coordinator",
+    instructions: "",
+    avatar: { preset: "compass", color: "violet" },
+    scopedProjectIds: [],
+    reportPolicy: "context",
+    coordinatorOnly: false,
+    kind: "duet",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    archivedAt: null,
+  } satisfies Captain;
+  using _environment = installFakeEnvironment([thread], { supportsCaptains: true });
+  using _captains = answerRpc(WS_METHODS.captainsSubscribe, () =>
+    Stream.concat(
+      Stream.succeed({ captains: [captain], documents: [], memories: [] }),
+      Stream.never,
+    ),
+  );
+  appAtomRegistry.reset();
+  using _registry = { [Symbol.dispose]: () => appAtomRegistry.reset() };
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  setDuetShellForTest(true);
+  setTheme("ksg-salon");
+  onTestFinished(() => {
+    setTheme("system");
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using screen = await render(<AppRoot router={router} />, {
+    container: appContainer(),
+    router: false,
+  });
+  await expect.element(screen.getByTestId("composer-editor")).toBeVisible();
+  const lastAnswer = screen.getByText("Answer 11 for captain:end-gap:0.");
+  await expect.element(lastAnswer).toBeVisible();
+  const overlay = document.querySelector<HTMLElement>("[data-chat-composer-overlay]")!;
+  expect(overlay.dataset.chatComposerLayout).toBe("docked");
+  const scroller = lastAnswer.element().closest<HTMLElement>(".messages-timeline-scroll")!;
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const assertEndGap = () => {
+    expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeLessThan(1);
+    const rowsBottom = Math.max(
+      ...[...scroller.querySelectorAll<HTMLElement>("[data-timeline-row-id]")].map(
+        (row) => row.getBoundingClientRect().bottom,
+      ),
+    );
+    const overlayRect = overlay.getBoundingClientRect();
+    const fadeTop = overlayRect.bottom - parseFloat(getComputedStyle(overlay, "::before").height);
+    const gap = overlayRect.top - rowsBottom;
+    // The newest row clears the canvas fade and the composer, with the normal 1rem end spacing.
+    expect(rowsBottom).toBeLessThanOrEqual(fadeTop + 0.5);
+    expect(gap).toBeLessThanOrEqual(1.5 * rem);
+  };
+
+  scroller.scrollTop = scroller.scrollHeight;
+  await vi.waitFor(() => assertEndGap());
+
+  // A banner over the composer, like "Waiting on 4 Solos", grows the measured overlay.
+  const host = overlay.querySelector<HTMLElement>("[data-chat-composer-request-host]")!;
+  const banner = document.createElement("div");
+  banner.style.height = "44px";
+  host.append(banner);
+  onTestFinished(() => banner.remove());
+  await vi.waitFor(() => assertEndGap());
+});
+
 it("respects live HTML width in Duet, Chorus and regular chats without covering page controls", async () => {
   await using _viewport = await appViewport(2000, 900);
   useLayoutStore.getState().reset();
@@ -2498,7 +2579,7 @@ it("respects live HTML width in Duet, Chorus and regular chats without covering 
     const fadeHeight = parseFloat(getComputedStyle(overlay, "::before").height);
     const fadeTop = overlay.getBoundingClientRect().bottom - fadeHeight;
     expect(parseFloat(getComputedStyle(scroller).scrollPaddingBottom)).toBeGreaterThanOrEqual(
-      fadeHeight,
+      overlay.getBoundingClientRect().height,
     );
     expect(duetLayout.frame.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(fadeTop);
     expect(duetLayout.answer.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(fadeTop);
