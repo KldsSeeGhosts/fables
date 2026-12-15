@@ -580,4 +580,26 @@ it("focuses one source row from inbox and dock, locks a direct answer and restor
   );
   await expect.element(screen.getByText("Answered: Nightly")).toBeVisible();
   await expect.element(screen.getByText("Which release should I prepare?")).toBeVisible();
+  await act(() =>
+    reload.set(
+      requests,
+      AsyncResult.success({
+        ...resolved,
+        turnItems: [],
+        recentAnswers: resolved.recentAnswers!.map((entry) => ({
+          ...entry,
+          request: { ...entry.request, answers: { target: "nightly" } },
+          questions: [
+            {
+              id: "target",
+              question: "Original release?",
+              options: [{ value: "nightly", label: "Original nightly" }],
+            },
+          ],
+        })),
+      }),
+    ),
+  );
+  await expect.element(screen.getByText("Answered: Original nightly")).toBeVisible();
+  await expect.element(screen.getByText("Original release?")).toBeVisible();
 });

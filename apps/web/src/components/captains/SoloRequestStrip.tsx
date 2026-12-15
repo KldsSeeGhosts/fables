@@ -3,7 +3,7 @@ import {
   CommandId,
   type CaptainId,
   type OrchestrationV2RuntimeRequest,
-  type OrchestrationV2UserInputQuestion,
+  type OrchestrationV2RpcSchemas,
   type ScopedThreadRef,
   type SoloDecisionInput,
   type SoloDecisionTarget,
@@ -73,9 +73,13 @@ type SavedDecision = {
   status?: "resolved" | "unavailable" | "denied" | "failed" | "sending";
 };
 
+type SoloReceipt = NonNullable<
+  typeof OrchestrationV2RpcSchemas.subscribePendingRequests.output.Type.recentAnswers
+>[number];
+
 function answerText(
   answers: NonNullable<OrchestrationV2RuntimeRequest["answers"]>,
-  questions: readonly OrchestrationV2UserInputQuestion[] = [],
+  questions: SoloReceipt["questions"] = [],
 ) {
   return Object.entries(answers)
     .flatMap(([id, raw]) => {
@@ -97,22 +101,29 @@ function Receipt({
   title,
   request,
   questions,
+  prompt,
+  decisionLabel,
 }: {
   title: string;
   request: OrchestrationV2RuntimeRequest;
-  questions: readonly OrchestrationV2UserInputQuestion[] | undefined;
+  questions: SoloReceipt["questions"];
+  prompt: SoloReceipt["prompt"];
+  decisionLabel: SoloReceipt["decisionLabel"];
 }) {
   const gt = useGT();
   const resolve = useMessages();
   const option = DEFAULT_APPROVAL_OPTIONS.find((o) => o.decision === request.decision);
-  const answer = option
-    ? resolve(option.label)
-    : request.decision === "acceptAlways"
-      ? gt`Always allow`
-      : answerText(request.answers ?? {}, questions);
+  const answer =
+    decisionLabel ??
+    (option
+      ? resolve(option.label)
+      : request.decision === "acceptAlways"
+        ? gt`Always allow`
+        : answerText(request.answers ?? {}, questions));
   return (
     <article aria-label={title} className={DUET_REQUEST_CLASS}>
       <p>{title}</p>
+      {prompt && <p>{prompt}</p>}
       {questions?.map((q) => (
         <p key={q.id}>{q.question}</p>
       ))}
@@ -201,12 +212,35 @@ export function SoloRequestStrip({
               )
             : null;
         if (snapshot?._tag !== "Success") continue;
-        for (const { request, itemId, runId } of snapshot.value.recentAnswers ?? []) {
-          if (request.status !== "resolved" || (row.runId && row.runId !== runId)) continue;
+        for (const {
+          request,
+          itemId,
+          runId,
+          questions: original,
+          prompt,
+          decisionLabel,
+        } of snapshot.value.recentAnswers ?? []) {
+          if (
+            request.status !== "resolved" ||
+            (runId !== null
+              ? row.runId !== runId
+              : sources?.some(
+                  (other) =>
+                    other.cardKey !== row.cardKey &&
+                    other.environmentId === environmentId &&
+                    other.threadId === threadId,
+                ))
+          )
+            continue;
           const key = JSON.stringify([environmentId, threadId, request.id]);
           const previous = saved[key]?.card;
           let item = snapshot.value.turnItems.find((entry) => entry.id === itemId);
-          if (!item && request.kind === "user_input" && previous?.state !== "question") {
+          if (
+            !original &&
+            !item &&
+            request.kind === "user_input" &&
+            previous?.state !== "question"
+          ) {
             const input = { threadId, itemId, revision: "live" };
             const detail = direct
               ? get(orchestrationEnvironment.turnItem({ environmentId, input }))
@@ -231,7 +265,14 @@ export function SoloRequestStrip({
                 : undefined;
           result.set(
             key,
-            <Receipt key={key} title={title} request={request} questions={questions} />,
+            <Receipt
+              key={key}
+              title={title}
+              request={request}
+              prompt={prompt}
+              decisionLabel={decisionLabel}
+              questions={original ?? questions}
+            />,
           );
         }
       }
