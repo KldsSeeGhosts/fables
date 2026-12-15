@@ -78,6 +78,11 @@ export function selectSoloRequestTargets(input: {
   const { parent, captainId, children, assignments } = input;
   const targets = new Map<string, SoloRequestTarget>();
   for (const child of children) {
+    if (
+      child.environmentId !== parent.environmentId ||
+      child.lineage.parentThreadId !== parent.threadId
+    )
+      continue;
     const request = child.source.pendingRuntimeRequest;
     // Side chats stay included: in a Duet this strip replaces the child approvals strip.
     if (request == null || request.userOnly === true || !isAnswerableKind(request.kind)) continue;
@@ -99,7 +104,8 @@ export function selectSoloRequestTargets(input: {
     []) {
     const { pendingRequest: request, threadId } = assignment;
     if (
-      assignment.sourceThreadId === null ||
+      assignment.sourceThreadId == null ||
+      (parent.threadId !== undefined && assignment.sourceThreadId !== parent.threadId) ||
       assignment.environmentId === parent.environmentId ||
       threadId === null ||
       assignment.delivery !== "destination_accepted" ||

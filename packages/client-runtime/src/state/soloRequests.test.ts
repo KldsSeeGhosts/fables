@@ -154,6 +154,26 @@ it("shares exact host-only inbox decisions and opens only the named Solo's check
   expect(soloReviewTargets({ ...rows[0]!, runId: RunId.make("later") }, detail).diffs).toEqual([]);
 });
 
+it("scopes linked requests to their source conversation except in the global inbox", () => {
+  const other = ThreadId.make("previous-solo");
+  const rows = [
+    assignment,
+    { ...assignment, id: "previous", threadId: other, sourceThreadId: ThreadId.make("previous") },
+    { ...assignment, id: "orphan", threadId: ThreadId.make("orphan"), sourceThreadId: null },
+  ];
+  const assignments = indexCaptainAssignments([
+    { environmentId, connected: true, page: { assignments: rows, nextCursor: null } },
+  ]);
+  expect(
+    selectInboxSoloTargets(assignments, environmentId)
+      .map((t) => t.thread.threadId)
+      .sort(),
+  ).toEqual([other, worker.threadId]);
+  expect(
+    selectSoloRequestTargets({ parent, captainId, children: [], assignments }).map((t) => t.thread),
+  ).toEqual([worker]);
+});
+
 it("keeps a side chat's request, which the Duet no longer shows anywhere else", () => {
   const requestId = RuntimeRequestId.make("side-chat-approval");
   const sideChat = presentThreadShell(environmentId, {
