@@ -30,6 +30,7 @@ import {
 } from "./cloud/bootService.ts";
 import { ServiceLauncherHostProcess } from "./cloud/serviceLauncherClient.ts";
 import * as ServerConfig from "./config.ts";
+import * as NoCopyOnWrite from "./noCopyOnWrite.ts";
 import * as SqlitePersistence from "./persistence/Sqlite.ts";
 import * as ProcessRunner from "./processRunner.ts";
 import * as ServerOwnership from "./serverOwnership.ts";
@@ -3849,6 +3850,11 @@ process.send({ type: "request-update", targetVersion: "1.1.0", dbPath: paths.dat
           return;
         }
 
+        // A WAL with a different No_COW flag requires a second probe even on a non-btrfs host.
+        using flags = vi
+          .spyOn(NoCopyOnWrite, "isNoCopyOnWrite")
+          .mockImplementation(async (file) => file === `${targetPath}-wal`);
+        using probes = vi.spyOn(NoCopyOnWrite, "setNoCopyOnWrite").mockResolvedValue(undefined);
         const binDir = path.join(root, "bin");
         const cpLogPath = path.join(root, "cp-sources.log");
         yield* fs.makeDirectory(binDir);
@@ -3866,11 +3872,17 @@ process.send({ type: "request-update", targetVersion: "1.1.0", dbPath: paths.dat
           databaseBackupBlocker(root, databasePath, { readFreeBytes }),
         );
         assert.isUndefined(blocker);
-        const canonicalDatabasePath = yield* fs.realPath(databasePath);
-        assert.deepEqual((yield* fs.readFileString(cpLogPath)).trim().split("\n"), [
-          canonicalDatabasePath,
-          `${canonicalDatabasePath}-wal`,
+        assert.deepEqual(flags.mock.calls, [[databasePath], [targetPath], [`${targetPath}-wal`]]);
+        const sources = (yield* fs.readFileString(cpLogPath)).trim().split("\n");
+        assert.deepEqual(probes.mock.calls, [
+          [sources[0], false],
+          [sources[1], true],
         ]);
+        assert.equal(sources.length, 2);
+        for (const source of sources) {
+          assert.equal(path.dirname(source), path.dirname(targetPath));
+          assert.match(path.basename(source), /^\.clone-probe-/);
+        }
       }),
   );
 
