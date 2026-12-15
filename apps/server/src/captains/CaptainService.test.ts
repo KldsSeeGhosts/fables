@@ -2587,3 +2587,149 @@ it.effect("pages delegated tasks only across the Duet's own conversations", () =
     }).pipe(Effect.provide(layer));
   }),
 );
+
+it.effect(
+  "delivers Captain briefings and Solo crew rules via replaceable developer context without user-text accumulation across compactions and restarts",
+  () =>
+    Effect.gen(function* () {
+      const { layer } = fixture();
+      yield* Effect.gen(function* () {
+        const service = yield* CaptainService.CaptainService;
+        const store = yield* CaptainStore.CaptainStore;
+        const sql = yield* SqlClient.SqlClient;
+        const captain = yield* service.create({
+          ...input,
+          instructions: "Respect workspace permissions and never push unasked.",
+        });
+        const { revision: notesRev } = yield* store.document(captain, "NOTES.md");
+        yield* service.updateDocument({
+          captainId: captain.id,
+          name: "NOTES.md",
+          content: "- Decision: keep Cedar.\n- Blocker: waiting on PR #42 review.",
+          expectedRevision: notesRev,
+        });
+        const { revision: crewRev } = yield* store.document(captain, "CREW.md");
+        yield* service.updateDocument({
+          captainId: captain.id,
+          name: "CREW.md",
+          content: "Run focused tests before reporting.",
+          expectedRevision: crewRev,
+        });
+        const thread = {
+          id: captain.primaryThreadId,
+          lineage: { parentThreadId: null, relationshipToParent: null },
+        };
+        const delivery = {
+          providerThreadId: "provider-replaceable",
+          nativeThreadId: "native-replaceable",
+          usedTokens: 120_000,
+          maxTokens: 150_000,
+          autoCompactThreshold: 150_000,
+          replaceableDeveloperContextMaxEntryBytes: 4_000,
+        };
+        const readContext = yield* makeReadCaptainTurnContext;
+
+        yield* TestClock.setTime(Date.parse("2026-11-24T12:00:00.000Z"));
+        const turn1 = yield* readContext(thread, delivery);
+        assert.strictEqual(turn1.text, "");
+        assert.isDefined(turn1.developerContext);
+        const turn1Profile = turn1.developerContext!.find(
+          (entry) => entry.key === "t3_code_captain_01",
+        );
+        const turn1State = turn1.developerContext!.find(
+          (entry) => entry.key === "t3_code_captain_state",
+        );
+        assert.include(turn1Profile?.text ?? "", "Respect workspace permissions");
+        assert.include(turn1State?.text ?? "", "Decision: keep Cedar.");
+        assert.include(turn1State?.text ?? "", "Context check:");
+        yield* turn1.delivered;
+
+        // Simulate a completed compaction plus an active delegated task.
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_run_attempts (
+            attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, provider,
+            provider_thread_id, provider_turn_id, status, payload_json
+          ) VALUES ('attempt-r1', ${thread.id}, 'run-r1', 1, 'node-r1', 'codex',
+            ${delivery.providerThreadId}, 'turn-r1', 'completed',
+            ${JSON.stringify({ nativeThreadId: delivery.nativeThreadId })})
+        `;
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_provider_turns (
+            provider_turn_id, thread_id, provider_thread_id, node_id, run_attempt_id, ordinal,
+            status, payload_json
+          ) VALUES ('turn-r1', ${thread.id}, ${delivery.providerThreadId}, 'node-r1',
+            'attempt-r1', 1, 'completed', '{}')
+        `;
+        const compactedAt = "2026-11-24T12:00:02.000Z";
+        yield* TestClock.setTime(Date.parse(compactedAt));
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_turn_items (
+            turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+            parent_item_id, ordinal, type, status, updated_at, payload_json
+          ) VALUES ('compact-r1', ${thread.id}, 'run-r1', 'node-r1',
+            ${delivery.providerThreadId}, 'turn-r1', NULL, 1, 'compaction', 'completed', ${compactedAt},
+            ${JSON.stringify({ type: "compaction", completedAt: compactedAt })})
+        `;
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_subagents (
+            subagent_id, thread_id, parent_node_id, provider, origin, status,
+            child_thread_id, started_at, updated_at, payload_json
+          ) VALUES ('task-open-1', ${thread.id}, 'node-r1', 'codex', 'app_owned', 'running',
+            'thread-child-1', ${compactedAt}, ${compactedAt}, ${JSON.stringify({ title: "Verify checkout fix" })})
+        `;
+
+        // First resumed turn after compaction: still 0 user-text bytes, gets open loops, clears pressure.
+        yield* TestClock.adjust("1 second");
+        const postCompact1 = yield* readContext(thread, { ...delivery, usedTokens: 25_000 });
+        assert.strictEqual(postCompact1.text, "");
+        const postCompact1State = postCompact1.developerContext!.find(
+          (entry) => entry.key === "t3_code_captain_state",
+        );
+        assert.include(
+          postCompact1State?.text ?? "",
+          "This conversation was just compacted: open loops",
+        );
+        assert.include(postCompact1State?.text ?? "", "Verify checkout fix");
+        assert.notInclude(postCompact1State?.text ?? "", "Context check:");
+        yield* postCompact1.delivered;
+
+        // Next turn clears open loops cleanly while keeping stable profile byte-identical.
+        const postCompact2 = yield* readContext(thread, { ...delivery, usedTokens: 28_000 });
+        assert.strictEqual(postCompact2.text, "");
+        assert.strictEqual(
+          postCompact2.developerContext!.find((entry) => entry.key === "t3_code_captain_01")?.text,
+          turn1Profile?.text,
+        );
+        const postCompact2State = postCompact2.developerContext!.find(
+          (entry) => entry.key === "t3_code_captain_state",
+        );
+        assert.notInclude(postCompact2State?.text ?? "", "open loops");
+        assert.include(postCompact2State?.text ?? "", "Decision: keep Cedar.");
+        yield* postCompact2.delivered;
+
+        // Server restart (fresh reader instance): still 0 bytes in user text.
+        const readAfterRestart = yield* makeReadCaptainTurnContext;
+        const restarted = yield* readAfterRestart(thread, { ...delivery, usedTokens: 30_000 });
+        assert.strictEqual(restarted.text, "");
+        assert.strictEqual(
+          restarted.developerContext!.find((entry) => entry.key === "t3_code_captain_01")?.text,
+          turn1Profile?.text,
+        );
+
+        // Delegated Solo crew rules also go via replaceable developer context with 0 user-text bytes.
+        const soloThread = {
+          id: ThreadId.make("solo-child-replaceable"),
+          lineage: {
+            parentThreadId: captain.primaryThreadId,
+            relationshipToParent: "subagent" as const,
+          },
+        };
+        const crew = yield* readContext(soloThread, delivery);
+        assert.strictEqual(crew.text, "");
+        assert.include(
+          crew.developerContext!.find((entry) => entry.key === "t3_code_captain_01")?.text ?? "",
+          "Run focused tests before reporting.",
+        );
+      }).pipe(Effect.provide(layer));
+    }),
+);

@@ -61,6 +61,21 @@ describe("makeCaptainBriefingLedger", () => {
     expect(ledger.plan(turn("a", 9_000), "profile").full).toBe(true);
   });
 
+  it("ignores minor per-turn usage jitter that does not indicate compaction", () => {
+    const ledger = makeCaptainBriefingLedger();
+    const delivery = { ...turn("a", 80_000), nativeThreadId: "session-jitter" };
+    const hashes = new Map([["core", "hash"]]);
+    ledger.plan(delivery, hashes).commit(deliveredAt);
+
+    const jitter = ledger.plan({ ...delivery, usedTokens: 78_500 }, hashes);
+    expect(jitter.compacted).toBe(false);
+    expect(jitter.full).toBe(false);
+
+    const compacted = ledger.plan({ ...delivery, usedTokens: 64_000 }, hashes);
+    expect(compacted.compacted).toBe(true);
+    expect(compacted.full).toBe(true);
+  });
+
   it("detects a completed compaction without requiring token usage to drop", () => {
     const ledger = makeCaptainBriefingLedger();
     ledger.plan(turn("a", 50_000), "profile").commit(deliveredAt);
