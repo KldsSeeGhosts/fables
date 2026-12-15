@@ -293,13 +293,28 @@ export function SoloRequest({
               ...response,
             },
           });
+    const failure = result._tag === "Failure" ? Cause.squash<unknown>(result.cause) : null;
     const status =
       result._tag !== "Success"
-        ? soloFailure(Cause.squash<unknown>(result.cause), card.linked)
+        ? soloFailure(failure, card.linked)
         : "status" in result.value
           ? result.value.status
           : "accepted";
-    registry.set(stateAtom, { ...state, opened, status, choice });
+    const peerLabel =
+      status === "incompatible" &&
+      failure &&
+      typeof failure === "object" &&
+      "label" in failure &&
+      typeof failure.label === "string"
+        ? failure.label
+        : undefined;
+    registry.set(stateAtom, {
+      ...state,
+      opened,
+      status,
+      choice,
+      ...(peerLabel ? { peerLabel } : {}),
+    });
   };
   const options =
     card.state === "approval"
@@ -420,7 +435,7 @@ export function SoloRequest({
           {changed
             ? gt`This request changed. Review it before answering.`
             : state.status === "incompatible"
-              ? gt`Update T3 Code on ${{ environment: card.title }}`
+              ? gt`Update T3 Code on ${{ environment: state.peerLabel ?? thread.environmentId }}`
               : gt`Couldn't send the response.`}
         </AppText>
       ) : null}
@@ -431,7 +446,7 @@ export function SoloRequest({
           onPress={() => setState(review)}
         />
       ) : null}
-      {!hasPermission || (!available && !changed) ? (
+      {!hasPermission || (!available && !changed) || state.status === "incompatible" ? (
         <AppText className="text-sm text-foreground-muted">
           {card.linked
             ? gt`Connect to the Solo's machine to reply.`

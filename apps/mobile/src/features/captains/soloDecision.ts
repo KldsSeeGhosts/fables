@@ -53,6 +53,7 @@ export type DecisionState = {
   drafts?: Drafts;
   status?: "sending" | "incompatible" | SoloDecisionResult["status"];
   choice?: string;
+  peerLabel?: string;
 };
 
 export function soloFailure(error: unknown, linked: boolean) {

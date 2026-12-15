@@ -61,6 +61,7 @@ export type SoloPatch = Extract<OrchestrationV2TurnItem, { type: "file_change" }
 export function exactSoloDiff(source: SoloPatch, detail: OrchestrationV2TurnItem | null) {
   return detail?.type === "file_change" &&
     detail.id === source.id &&
+    detail.threadId === source.threadId &&
     detail.runId === source.runId &&
     detail.nodeId === source.nodeId &&
     detail.fileName === source.fileName
