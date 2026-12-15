@@ -3281,7 +3281,11 @@ export const layerWsRpc = (
             ),
           ),
         [ORCHESTRATION_V2_WS_METHODS.subscribePendingRequests]: ({ threadId }) =>
-          threadManagement.watchPendingRequests(threadId).pipe(
+          Stream.unwrap(
+            serverEnvironment.getEnvironmentId.pipe(
+              Effect.map((id) => threadManagement.watchPendingRequests(threadId, id)),
+            ),
+          ).pipe(
             Stream.mapError(
               (cause) =>
                 new OrchestrationV2GetThreadProjectionError({

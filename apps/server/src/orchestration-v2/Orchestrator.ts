@@ -208,6 +208,7 @@ import {
   runtimeModeCeilingRefusal,
   threadsStartingWork,
 } from "./DispatchModeLimit.ts";
+import { soloRevision } from "./soloDecision.ts";
 import {
   applyToProjection,
   emptyProjection,
@@ -12963,6 +12964,43 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ),
         );
       const runtimeRequest = context.request;
+      if (command.expectedRevision !== undefined) {
+        const item = context.item;
+        const shell = yield* projectionStore
+          .getThreadShell(command.threadId)
+          .pipe(mapDispatchError(command));
+        if (
+          !shell ||
+          shell.deletedAt !== null ||
+          shell.archivedAt !== null ||
+          !runtimeRequest ||
+          !item ||
+          !context.node ||
+          item.runId !== context.node.runId ||
+          (runtimeRequest.responseCapability.type === "live" &&
+            (item.runId === null || item.runId !== shell.activeRunId)) ||
+          soloRevision(shell, runtimeRequest, item) !== command.expectedRevision ||
+          (item.type === "user_input_request"
+            ? runtimeRequest.kind !== "user_input" ||
+              command.decision !== undefined ||
+              !command.answers ||
+              item.questions.some((q) => !Object.hasOwn(command.answers!, q.id)) ||
+              Object.keys(command.answers).length !== item.questions.length
+            : item.type !== "approval_request" ||
+              item.requestKind !== runtimeRequest.kind ||
+              command.answers !== undefined ||
+              command.decision === undefined ||
+              (item.options?.length &&
+                !item.options.some((option) => option.decision === command.decision)))
+        ) {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            cause:
+              "The request or its available choices changed. Review the current request before answering.",
+          });
+        }
+      }
       if (runtimeRequest === undefined) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,

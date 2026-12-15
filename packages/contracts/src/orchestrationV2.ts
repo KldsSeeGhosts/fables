@@ -1594,6 +1594,28 @@ export const OrchestrationV2RuntimeRequest = Schema.Struct({
 });
 export type OrchestrationV2RuntimeRequest = typeof OrchestrationV2RuntimeRequest.Type;
 
+export const SoloDecisionTarget = Schema.Struct({
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  requestId: RuntimeRequestId,
+  runId: Schema.NullOr(RunId),
+  revision: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
+});
+export type SoloDecisionTarget = typeof SoloDecisionTarget.Type;
+
+export const SoloDecisionInput = Schema.Struct({
+  ...SoloDecisionTarget.fields,
+  decision: Schema.optionalKey(Schema.Literals(["accept", "decline", "cancel"])),
+  answers: Schema.optionalKey(ProviderUserInputAnswers),
+  feedback: Schema.optionalKey(TrimmedNonEmptyString),
+});
+export type SoloDecisionInput = typeof SoloDecisionInput.Type;
+export const SoloDecisionResult = Schema.Struct({
+  status: Schema.Literals(["accepted", "changed", "resolved", "unavailable"]),
+  current: Schema.NullOr(SoloDecisionTarget),
+});
+export type SoloDecisionResult = typeof SoloDecisionResult.Type;
+
 /** Live questions a running provider turn waits on. A message steered into that turn never reaches them. */
 export function liveQuestionRequestIds(projection: {
   readonly runtimeRequests: ReadonlyArray<OrchestrationV2RuntimeRequest>;
@@ -3983,6 +4005,7 @@ export const OrchestrationV2Command = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("runtime-request.respond"),
+    expectedRevision: Schema.optionalKey(SoloDecisionTarget.fields.revision),
     commandId: CommandId,
     threadId: ThreadId,
     requestId: RuntimeRequestId,
@@ -5324,6 +5347,16 @@ export const OrchestrationV2RpcSchemas = {
     input: Schema.Struct({ threadId: ThreadId }),
     output: Schema.Struct({
       model: Schema.String,
+      decisions: Schema.optionalKey(Schema.Array(SoloDecisionTarget)),
+      recentAnswers: Schema.optionalKey(
+        Schema.Array(
+          Schema.Struct({
+            request: OrchestrationV2RuntimeRequest,
+            itemId: TurnItemId,
+            runId: Schema.NullOr(RunId),
+          }),
+        ),
+      ),
       runtimeRequests: Schema.Array(OrchestrationV2RuntimeRequest),
       turnItems: Schema.Array(OrchestrationV2TurnItem),
     }),

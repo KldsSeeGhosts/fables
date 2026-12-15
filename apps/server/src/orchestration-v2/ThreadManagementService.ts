@@ -1,4 +1,5 @@
 import type {
+  EnvironmentId,
   OrchestrationV2SearchThreadInput,
   OrchestrationV2SearchThreadResult,
 } from "@t3tools/contracts";
@@ -77,6 +78,7 @@ import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import { DispatchModeLimit, exceededDispatchModeLimit } from "./DispatchModeLimit.ts";
+import { soloRevision } from "./soloDecision.ts";
 import { projectTurnItemForDetail, projectTurnItemForWire } from "@t3tools/shared/wireProjection";
 import {
   cancelledBeforeStart,
@@ -467,6 +469,7 @@ export interface ThreadManagementServiceShape {
   }) => Effect.Effect<OrchestrationV2GetTurnItemResult, Orchestrator.OrchestratorV2Error>;
   readonly watchPendingRequests: (
     threadId: ThreadId,
+    environmentId?: EnvironmentId,
   ) => Stream.Stream<
     typeof OrchestrationV2RpcSchemas.subscribePendingRequests.output.Type,
     Orchestrator.OrchestratorV2Error
@@ -2268,7 +2271,7 @@ const make = Effect.gen(function* () {
         Effect.map((item) => ({ item: item === null ? null : projectTurnItemForDetail(item) })),
       );
     }),
-    watchPendingRequests: (threadId) =>
+    watchPendingRequests: (threadId, environmentId) =>
       Stream.unwrap(
         Effect.gen(function* () {
           // Replay from before the first read so updates committed during it are observed too.
@@ -2279,6 +2282,8 @@ const make = Effect.gen(function* () {
               Stream.filter(
                 ({ event }) =>
                   event.type === "runtime-request.updated" ||
+                  event.type === "thread.archived" ||
+                  event.type === "thread.unarchived" ||
                   event.type === "thread.deleted" ||
                   (event.type === "turn-item.updated" &&
                     (event.payload.type === "approval_request" ||
@@ -2301,16 +2306,45 @@ const make = Effect.gen(function* () {
                           request.kind !== "auth_refresh" && request.kind !== "dynamic_tool_call",
                       );
                 const model = thread.modelSelection.model;
-                if (runtimeRequests.length === 0) return { model, runtimeRequests, turnItems: [] };
+                const resolved =
+                  environmentId === undefined ||
+                  thread.deletedAt !== null ||
+                  thread.archivedAt !== null
+                    ? []
+                    : (yield* orchestrator.getThreadRecords(threadId, ["runtimeRequests"], {
+                        runtimeRequestStatuses: ["resolved"],
+                        recentRuntimeRequests: 8,
+                      })).runtimeRequests.filter(
+                        (request) =>
+                          request.decision !== undefined || request.answers !== undefined,
+                      );
+                if (runtimeRequests.length === 0 && resolved.length === 0)
+                  return {
+                    model,
+                    runtimeRequests,
+                    turnItems: [],
+                    decisions: [],
+                    recentAnswers: [],
+                  };
                 const { turnItems } = yield* orchestrator.getThreadRecords(
                   threadId,
                   ["turnItems"],
                   {
-                    turnItemRequestIds: runtimeRequests.map((request) => request.id),
+                    turnItemRequestIds: [...runtimeRequests, ...resolved].map(
+                      (request) => request.id,
+                    ),
                     turnItemTypes: ["approval_request", "user_input_request"],
                   },
                 );
-                const fileApprovals = turnItems.filter(
+                const sources = turnItems.filter(
+                  (item) => item.type === "approval_request" || item.type === "user_input_request",
+                );
+                const pendingItems = sources.filter((item) =>
+                  runtimeRequests.some(
+                    (request) => request.id === item.requestId && request.nodeId === item.nodeId,
+                  ),
+                );
+                const fileApprovals = pendingItems.filter(
                   (item) => item.type === "approval_request" && item.requestKind === "file-change",
                 );
                 const files =
@@ -2332,8 +2366,33 @@ const make = Effect.gen(function* () {
                 return {
                   model,
                   runtimeRequests,
+                  decisions: runtimeRequests.flatMap((request) => {
+                    const matches = pendingItems.filter((item) => item.requestId === request.id);
+                    const item = matches[0];
+                    return environmentId === undefined ||
+                      matches.length !== 1 ||
+                      !item ||
+                      request.responseCapability.type === "not_resumable"
+                      ? []
+                      : [
+                          {
+                            environmentId,
+                            threadId,
+                            requestId: request.id,
+                            runId: item.runId,
+                            revision: soloRevision(thread, request, item),
+                          },
+                        ];
+                  }),
+                  recentAnswers: resolved.flatMap((request) => {
+                    const item = sources.find(
+                      (source) =>
+                        source.requestId === request.id && source.nodeId === request.nodeId,
+                    );
+                    return item ? [{ request, itemId: item.id, runId: item.runId }] : [];
+                  }),
                   turnItems: [
-                    ...turnItems.map(projectTurnItemForDetail),
+                    ...pendingItems.map(projectTurnItemForDetail),
                     ...files.map((item) => projectTurnItemForWire(item)),
                   ],
                 };
