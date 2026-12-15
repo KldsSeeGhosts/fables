@@ -119,6 +119,15 @@ const decisionState = Atom.family((key: string) =>
   Atom.make<DecisionState>({}).pipe(Atom.setIdleTTL("30 minutes"), Atom.withLabel(key)),
 );
 
+const answersByRun = Atom.family((_key: string) =>
+  Atom.make<ReadonlyMap<string, { prompt: string; choice: string }>>(new Map()).pipe(
+    Atom.setIdleTTL("30 minutes"),
+  ),
+);
+export function soloAnswersAtom(thread: ScopedThreadRef, runId: SoloDecisionTarget["runId"]) {
+  return answersByRun(JSON.stringify([thread.environmentId, thread.threadId, runId]));
+}
+
 export function LinkedSoloDecision({ target }: { target: LinkedThreadTarget }) {
   const gt = useGT();
   const { viaEnvironmentId, environmentId, threadId, requestId, decisionTarget, title, label } =
@@ -278,7 +287,17 @@ export function SoloRequest({
         : "status" in result.value
           ? result.value.status
           : "accepted";
-    setState({ ...state, opened, status, choice });
+    registry.set(stateAtom, { ...state, opened, status, choice });
+    if (status === "accepted") {
+      const prompt =
+        card.state === "question"
+          ? card.question.questions.map((q) => q.question).join("\n")
+          : card.state === "approval"
+            ? (card.approval.detail ?? card.title)
+            : card.title;
+      const atom = soloAnswersAtom(thread, opened.runId);
+      registry.set(atom, new Map(registry.get(atom)).set(request.id, { prompt, choice }));
+    }
   };
   const options =
     card.state === "approval"
@@ -401,7 +420,7 @@ export function SoloRequest({
           }
         />
       ) : null}
-      {!hasPermission || !available ? (
+      {!hasPermission || (!available && !changed) ? (
         <AppText className="text-sm text-foreground-muted">
           {card.linked && !hasPermission
             ? gt`Connect to the Solo's machine to reply.`

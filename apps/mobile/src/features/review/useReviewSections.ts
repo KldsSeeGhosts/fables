@@ -21,6 +21,11 @@ import { reviewTurnDiffText } from "@t3tools/client-runtime/state/thread-reposit
 import { lastReviewTurnDiffsAtom } from "../../state/reviewTurnDiffs";
 import { environmentSession } from "../../state/session";
 import { useSelectedThreadProjection } from "../../state/use-thread-detail";
+import {
+  soloReviewTargets,
+  type CaptainAssignmentCard,
+} from "@t3tools/client-runtime/state/captains";
+import { useCaptainAssignments } from "../captains/useCaptainsDirectory";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { vcsEnvironment } from "../../state/vcs";
@@ -45,7 +50,13 @@ const NO_TURN_DIFFS_ATOM = Atom.make<Readonly<Record<number, string>>>({}).pipe(
   Atom.withLabel("mobile:review:turn-diffs:null"),
 );
 
+export type SoloReview = Pick<
+  CaptainAssignmentCard,
+  "ownerEnvironmentId" | "captainId" | "cardKey" | "runId"
+>;
+
 export function useReviewSections(input: {
+  readonly solo?: SoloReview | undefined;
   readonly enabled?: boolean;
   readonly environmentId?: EnvironmentId;
   readonly threadId?: ThreadId;
@@ -74,18 +85,40 @@ export function useReviewSections(input: {
   );
   const { canReadFiles } = fileAccess;
   const selectedThread = useSelectedThreadProjection();
+  const { solo } = input;
+  const assignments = useCaptainAssignments(!!solo);
+  const assignment =
+    solo &&
+    assignments?.byEnvironment
+      .get(solo.ownerEnvironmentId)
+      ?.get(solo.captainId)
+      ?.find(
+        (row) =>
+          row.cardKey === solo.cardKey &&
+          row.runId === solo.runId &&
+          row.threadId === threadId &&
+          row.environmentId === environmentId,
+      );
+  const exact =
+    assignment && selectedThread
+      ? soloReviewTargets(assignment, {
+          environmentId: selectedThread.environmentId,
+          thread: selectedThread.projection.thread,
+          checkpoints: selectedThread.projection.checkpoints,
+        }).diffs
+      : [];
   const { selectedThreadCwd } = useSelectedThreadWorktree();
   const { selectedThreadProject } = useThreadSelection();
   const atomRegistry = useContext(RegistryContext);
   const diffPreviewQuery = (sourceKind: ReviewGitSectionKind) =>
-    canReadFiles && enabled && environmentId !== undefined && selectedThreadCwd !== null
+    !solo && canReadFiles && enabled && environmentId !== undefined && selectedThreadCwd !== null
       ? reviewEnvironment.diffPreview({
           environmentId,
           input: { cwd: selectedThreadCwd, sourceKind },
         })
       : null;
   const gitStatus = useEnvironmentQuery(
-    enabled && environmentId !== undefined && selectedThreadCwd !== null
+    !solo && enabled && environmentId !== undefined && selectedThreadCwd !== null
       ? vcsEnvironment.status({ environmentId, input: { cwd: selectedThreadCwd } })
       : null,
   );
@@ -126,6 +159,16 @@ export function useReviewSections(input: {
 
   const readyCheckpoints = getReadyReviewCheckpoints(
     selectedThread === null ? [] : deriveThreadCheckpointSummaries(selectedThread.projection),
+  ).filter(
+    (checkpoint) =>
+      !solo ||
+      exact.some(
+        (diff) =>
+          diff.checkpointId === checkpoint.checkpointId &&
+          diff.scopeId === checkpoint.scopeId &&
+          diff.toTurnCount === checkpoint.checkpointTurnCount &&
+          diff.runId === checkpoint.runId,
+      ),
   );
   const checkpointBySectionId = new Map(
     readyCheckpoints.map((checkpoint) => [getReviewSectionIdForCheckpoint(checkpoint), checkpoint]),
@@ -134,15 +177,15 @@ export function useReviewSections(input: {
   // Section ids and the selection do not depend on the live query, so they are resolved first.
   const cachedSections = buildReviewSectionItems({
     checkpoints: readyCheckpoints,
-    gitSections: canReadFiles || fileAccess.isPending ? gitSections : [],
-    turnDiffById: reviewTurnDiffsBySectionId(readyCheckpoints, lastTurnDiffs),
+    gitSections: !solo && (canReadFiles || fileAccess.isPending) ? gitSections : [],
+    turnDiffById: reviewTurnDiffsBySectionId(readyCheckpoints, solo ? {} : lastTurnDiffs),
     gitSectionStates: {
       "working-tree": gitSectionState(fileAccess.isPending, workingTreePreview),
       "branch-range": gitSectionState(fileAccess.isPending, branchPreview),
     },
     ...(selectedThreadProject ? { rootName: selectedThreadProject.title } : {}),
     resolve: messages,
-  });
+  }).filter((section) => !solo || section.kind === "turn");
   const selectedSectionId = resolveReviewSelectedSectionId(
     cachedSections,
     reviewCache.selectedSectionId,
@@ -235,9 +278,11 @@ export function useReviewSections(input: {
       (selectedSection?.kind === "turn"
         ? activeTurnDiff.error
         : (selectedGitPreview?.error ?? null)) ??
-      (selectedSection === null && !fileAccess.isPending && !canReadFiles
-        ? (fileAccess.error ?? messages(msg("This connection cannot read local diffs.")))
-        : null),
+      (solo && !selectedSection
+        ? messages(msg("Review unavailable"))
+        : selectedSection === null && !fileAccess.isPending && !canReadFiles
+          ? (fileAccess.error ?? messages(msg("This connection cannot read local diffs.")))
+          : null),
     isSelectedSectionPending:
       selectedSection?.kind === "turn"
         ? activeTurnDiff.isPending

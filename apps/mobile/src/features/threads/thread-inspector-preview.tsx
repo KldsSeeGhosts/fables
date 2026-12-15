@@ -17,6 +17,7 @@ import { linkedThreadRouteParams } from "./linkedThreadRoute";
 import { LinkedThreadView } from "./LinkedThreadSheet";
 import type { ThreadInspectorPresentation } from "./thread-inspector-header";
 import { ThreadPreviewRoute } from "./thread-preview-route";
+import { ReviewSheet } from "../review/ReviewSheet";
 
 /** A thread shown beside or over the workspace does not take the workspace's content width. */
 export function InspectorContentScope({ children }: { readonly children: ReactNode }) {
@@ -55,7 +56,23 @@ export function ThreadInspectorPreview(props: {
   return (
     <ThreadInspectorNavigationContext value={props.onOpen}>
       <InspectorContentScope>
-        {target.type === "localPreview" && target.url ? (
+        {target.solo ? (
+          <ThreadPreviewRoute environmentId={target.environmentId} threadId={target.threadId}>
+            {(route) => (
+              <ReviewSheet
+                onClose={props.onClose}
+                route={{
+                  ...route,
+                  params: {
+                    environmentId: EnvironmentId.make(target.environmentId),
+                    threadId: ThreadId.make(target.threadId),
+                    solo: target.solo!,
+                  },
+                }}
+              />
+            )}
+          </ThreadPreviewRoute>
+        ) : target.type === "localPreview" && target.url ? (
           <LocalPreviewScreen
             key={`${target.environmentId}:${target.url}`}
             environmentId={EnvironmentId.make(target.environmentId)}

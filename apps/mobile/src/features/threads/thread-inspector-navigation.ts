@@ -5,10 +5,12 @@ import { resolveMobileSideThreadPresentation } from "@t3tools/client-runtime/sid
 
 import { useWorkspacePaneState } from "../layout/AdaptiveWorkspaceLayout";
 import type { LinkedDecision } from "./linkedThreadRoute";
+import type { SoloReview } from "../review/useReviewSections";
 
 export type ThreadInspectorMode = "route" | "git" | "files" | "agents" | "preview";
 
 export type ThreadInspectorTarget = {
+  readonly solo?: SoloReview;
   /** "linkedThread" is a thread on a linked environment, read through `linked.viaEnvironmentId`. */
   readonly type: "thread" | "linkedThread" | "device" | "localPreview";
   readonly environmentId: string;

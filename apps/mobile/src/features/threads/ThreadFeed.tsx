@@ -243,6 +243,7 @@ import {
   themeColorWithContrast,
 } from "../../lib/mobileTheme";
 import { DuetConversationFileCard } from "../captains/DuetConversationFileCard";
+import { DuetJob } from "../captains/DuetJob";
 import {
   extractDuetConversationFiles,
   type DuetConversationFile,
@@ -5200,6 +5201,16 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             workspaceRoot: props.workspaceRoot,
             workflowOpening,
           })}
+          {props.duet &&
+          info.item.type === "message" &&
+          info.item.message.runId &&
+          terminalAssistantMessageIds.has(info.item.message.id) ? (
+            <DuetJob
+              parent={scopeThreadRef(props.environmentId, props.threadId)}
+              captainId={props.duet.id}
+              runId={info.item.message.runId}
+            />
+          ) : null}
           {props.worktreeSetup && info.index === setupAnchorIndex ? (
             <WorktreeSetupCard
               key={props.threadId}
