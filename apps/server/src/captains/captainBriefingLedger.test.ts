@@ -78,6 +78,32 @@ describe("makeCaptainBriefingLedger", () => {
     expect(compacted.mode).toBe("compact_refresh");
   });
 
+  it("refreshes on consecutive drops or completed items including adjacent opposite signals", () => {
+    const ledger = makeCaptainBriefingLedger();
+    const briefing = new Map([["profile", "hash"]]);
+    const send = (second: number, tokens: number, item?: number) => {
+      const at = (value: number) => `2026-11-24T12:00:0${value}.000Z`;
+      const plan = ledger.plan(
+        {
+          ...turn("a", tokens),
+          nativeThreadId: "session",
+          ...(item === undefined ? {} : { latestCompletedCompactionAt: at(item) }),
+        },
+        briefing,
+      );
+      plan.commit(at(second));
+      return plan.compacted;
+    };
+    send(0, 50_000);
+    expect(send(1, 30_000)).toBe(true);
+    expect(send(2, 10_000)).toBe(true);
+    expect(send(3, 11_000, 3)).toBe(true);
+    expect(send(4, 11_000, 4)).toBe(true);
+    expect(send(5, 8_000, 4)).toBe(true);
+    expect(send(6, 5_000, 6)).toBe(true);
+    expect(send(7, 2_000, 6)).toBe(true);
+  });
+
   it("detects a completed compaction without requiring token usage to drop", () => {
     const ledger = makeCaptainBriefingLedger();
     ledger.plan(turn("a", 50_000), "profile").commit(deliveredAt);

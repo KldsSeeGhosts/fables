@@ -239,6 +239,7 @@ interface ActiveTurn {
   flushScheduled: boolean;
   interruptRequested: boolean;
   compact: boolean;
+  runtimeInstructions?: string | undefined;
 }
 
 interface MuseRetryRow {
@@ -364,6 +365,11 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
       let hasT3Mcp = false;
       let hasBrowserTools = false;
       let active: ActiveTurn | undefined;
+      let deliveredInstructions: string | undefined;
+      const forgetInstructions = () => {
+        deliveredInstructions = undefined;
+        if (active) active.runtimeInstructions = undefined;
+      };
       let lastProviderTurn: OrchestrationV2ProviderTurn | undefined;
       let latestSubscriptionUsage: MuseSubscriptionUsage | undefined;
       const agentEndedAt = new Map<string, DateTime.Utc>();
@@ -1052,6 +1058,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
       ) {
         if (active !== turn || seenTerminals.has(turn.nativeId)) return;
         seenTerminals.add(turn.nativeId);
+        deliveredInstructions = status === "completed" ? turn.runtimeInstructions : undefined;
         const completedAt = yield* DateTime.now;
         for (const item of turn.items.values()) {
           if (
@@ -1419,6 +1426,8 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
           return yield* protocolError("Muse delivery gap requires session recovery");
         if (method === "session/contextUsage") {
           const usage = yield* decode(MuseContextUsage, params);
+          const previousUsage = thread?.contextUsage?.usedTokens;
+          if (previousUsage != null && usage.usedTokens < previousUsage) forgetInstructions();
           const currentTurn = active?.providerTurn ?? lastProviderTurn;
           const updatedAt = DateTime.formatIso(yield* DateTime.now);
           const tokenUsage = {
@@ -1443,6 +1452,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
         const itemEvent = ["item/started", "item/updated", "item/completed"].includes(method)
           ? (yield* decode(MuseItemEvent, params)).item
           : undefined;
+        if (itemEvent?.kind === "compaction") forgetInstructions();
         if (itemEvent) {
           const owner = observedChildren.get(itemEvent.itemId);
           if (owner && owner !== active && itemEvent.turnId === owner.nativeId) {
@@ -1961,6 +1971,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
         if (thread) return yield* protocolError("Open a new host to attach another Muse session");
         let missingNativeSession = false;
         return yield* Effect.gen(function* () {
+          forgetInstructions();
           nativeSessionId = requestedId ?? host.connection.mintCommandId();
           const mcpSession = yield* mcpSessions.read(args.threadId);
           if (mcpSession && !host.initializeResult.grantedCapabilities.includes("sessionMcp"))
@@ -2219,25 +2230,25 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
               turnInput.runtimePolicy.workspace?.extraRoots ?? [],
               (root) => museCanonicalPath(root).pipe(Effect.flatMap(museWorkspaceRoot)),
             );
+            const instructions =
+              buildRuntimeInstructions({
+                agentFeedback: hasT3Mcp ? (turnInput.agentFeedback ?? "off") : "off",
+                harness: "Muse Code",
+                model: session.model ?? undefined,
+                reasoningEffort: effort,
+                runtimePolicy: turnInput.runtimePolicy,
+              }) +
+              (hasT3Mcp ? `\n${T3_CODE_VISUAL_INSTRUCTIONS}\n` : "") +
+              (hasBrowserTools ? `\n${T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()}\n` : "");
+            // A compaction during this turn invalidates even the instructions just offered.
+            turn.runtimeInstructions = instructions;
+            if (instructions !== deliveredInstructions) {
+              parts.unshift({ type: "text", text: instructions });
+            }
             const result = yield* request(
               "turn/start",
               {
-                input: [
-                  {
-                    type: "text",
-                    text:
-                      buildRuntimeInstructions({
-                        agentFeedback: hasT3Mcp ? (turnInput.agentFeedback ?? "off") : "off",
-                        harness: "Muse Code",
-                        model: session.model ?? undefined,
-                        reasoningEffort: effort,
-                        runtimePolicy: turnInput.runtimePolicy,
-                      }) +
-                      (hasT3Mcp ? `\n${T3_CODE_VISUAL_INSTRUCTIONS}\n` : "") +
-                      (hasBrowserTools ? `\n${T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()}\n` : ""),
-                  },
-                  ...parts,
-                ],
+                input: parts,
                 displayText: turnInput.message.text || "Image attachment",
                 // Resumed sessions retain old roots; pin edits to the current checkouts.
                 workspaceRoots: [workspaceRoot, ...extraWorkspaceRoots],
@@ -2313,6 +2324,8 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
       const runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime = {
         instanceId: options.instanceId,
         driver: MUSE_PROVIDER,
+        // A native continuation adopts a wake without sending the assembled Duet briefing.
+        hasLiveContext: (id) => id === nativeSessionId && deliveredInstructions !== undefined,
         providerSessionId: input.providerSessionId,
         providerSession: session,
         events: Stream.fromQueue(events),
