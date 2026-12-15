@@ -3278,26 +3278,30 @@ it.effect.each(["direct", "linked"])("keeps a live question's answer (%s)", (rou
     }
     if (link) {
       const client = yield* HttpClient.HttpClient.pipe(Effect.provide(FetchHttpClient.layer));
-      const sent = yield* client.execute(
-        HttpClientRequest.post(
-          `${link.url}${PEER_LINK_THREAD_PENDING_REQUESTS_ROUTE}?thread=${threadId}`,
-        ).pipe(
-          HttpClientRequest.bearerToken(link.token),
-          HttpClientRequest.bodyJsonUnsafe({
-            input: {
-              environmentId: worker.environmentId,
-              threadId,
-              requestId,
-              runId,
-              revision: expectedRevision,
-              answers,
-            },
-            sourceControlWrite: false,
-          }),
-        ),
-      );
-      assert.equal(sent.status, 200);
-      assert.deepEqual(yield* sent.json, { status: "accepted", current: null });
+      const send = (submitted: Record<string, string>) =>
+        client.execute(
+          HttpClientRequest.post(
+            `${link.url}${PEER_LINK_THREAD_PENDING_REQUESTS_ROUTE}?thread=${threadId}`,
+          ).pipe(
+            HttpClientRequest.bearerToken(link.token),
+            HttpClientRequest.bodyJsonUnsafe({
+              input: {
+                environmentId: worker.environmentId,
+                threadId,
+                requestId,
+                runId,
+                revision: expectedRevision,
+                answers: submitted,
+              },
+              sourceControlWrite: false,
+            }),
+          ),
+        );
+      const refused = yield* send({ note: "missing colour" });
+      assert.equal(refused.status, 422);
+      assert.deepEqual(yield* refused.json, { error: "answer_refused" });
+      assert.deepEqual(yield* (yield* send(answers)).json, { status: "accepted", current: null });
+      assert.deepEqual(yield* (yield* send(answers)).json, { status: "resolved", current: null });
     } else {
       const race = yield* Effect.forEach(
         [response, { ...response, commandId: CommandId.make("other-answer") }],

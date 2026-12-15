@@ -109,6 +109,19 @@ const fromLinkError = (error: PeerLinkError, label: string) =>
     cause: error,
   });
 
+const answerRefusal = (status: number, code: string | undefined, label: string) => {
+  if (status === 403 && code === "source_control_write_required") {
+    return `Approving this request requires source-control:write. Open the Solo on ${label} with a session that has that permission.`;
+  }
+  if (status === 403 && (code === "not_delegating_link" || code === "wrong_target")) {
+    return `Only the original full-access link can answer this request. Open the Solo directly on ${label}.`;
+  }
+  if (status === 422 && code === "answer_refused") {
+    return `${label} refused the answer. Open the Solo there to review the request and your permissions.`;
+  }
+  return undefined;
+};
+
 /** The linked environment's refusal, as the client that asked hears it. */
 const fromStatus = (status: number, code: string | undefined, label: string) => {
   if (status === 404 && code === "thread_not_found") {
@@ -224,10 +237,14 @@ const make = Effect.gen(function* () {
         Effect.map(decodeRefusal),
         Effect.orElseSucceed(() => Option.none()),
       );
-      const failure = fromStatus(response.status, Option.getOrUndefined(refusal)?.error, label);
+      const code = Option.getOrUndefined(refusal)?.error;
+      const message = answer && answerRefusal(response.status, code, label);
+      const failure = message
+        ? new PeerLinkThreadReadError({ reason: "rejected", label, message })
+        : fromStatus(response.status, code, label);
       // A refusal is still an answer: the link reached the peer, except where it was turned away.
       yield* links.recordOutcome(input.environmentId, {
-        error: failure.reason === "thread_not_found" ? null : failure.message,
+        error: failure.reason === "thread_not_found" || message ? null : failure.message,
       });
       return yield* failure;
     }

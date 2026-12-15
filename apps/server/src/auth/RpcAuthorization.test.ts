@@ -23,6 +23,7 @@ import {
   MessageId,
   ORCHESTRATION_V2_WS_METHODS,
   RunId,
+  RuntimeRequestId,
   WS_METHODS,
   WsRpcGroup,
 } from "@t3tools/contracts";
@@ -240,6 +241,7 @@ it.effect("allows issue reads but requires a source-control grant before comment
 it.effect("reads a linked environment's thread only for a client that may read threads here", () =>
   Effect.gen(function* () {
     const linkedThreadTags = [
+      WS_METHODS.peerLinksAnswerSolo,
       WS_METHODS.peerLinksSubscribeThread,
       WS_METHODS.peerLinksThreadHistoryPage,
       WS_METHODS.peerLinksThreadItem,
@@ -259,6 +261,8 @@ it.effect("reads a linked environment's thread only for a client that may read t
       threadId: ThreadId.make("thread:box"),
     };
     const handlers = group.toLayer({
+      [WS_METHODS.peerLinksAnswerSolo]: () =>
+        Effect.succeed({ status: "accepted" as const, current: null }),
       [WS_METHODS.peerLinksSubscribeThread]: ({ threadId }) =>
         Stream.sync(() => {
           read.push(threadId);
@@ -316,6 +320,22 @@ it.effect("reads a linked environment's thread only for a client that may read t
       Array.from(yield* reader[WS_METHODS.peerLinksSubscribeThread](input).pipe(Stream.runCollect)),
     ).toEqual([{ kind: "synchronized" }]);
     expect(read).toEqual([input.threadId]);
+    const answer = {
+      ...input,
+      requestId: RuntimeRequestId.make("approval"),
+      runId: null,
+      revision: "a".repeat(64),
+      decision: "decline" as const,
+    };
+    expect(yield* reader[WS_METHODS.peerLinksAnswerSolo](answer).pipe(Effect.flip)).toMatchObject({
+      requiredPermission: AuthOrchestrationOperateScope,
+    });
+    const operator = yield* RpcTest.makeClient(group).pipe(
+      Effect.provide(
+        Layer.merge(handlers, RpcAuthorization.layer([AuthOrchestrationOperateScope])),
+      ),
+    );
+    expect((yield* operator[WS_METHODS.peerLinksAnswerSolo](answer)).status).toBe("accepted");
     expect((yield* reader[WS_METHODS.peerLinksNames]({})).links).toEqual([
       { environmentId: input.environmentId, label: "Box" },
     ]);
