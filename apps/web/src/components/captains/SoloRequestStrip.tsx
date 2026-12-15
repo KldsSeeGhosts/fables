@@ -62,7 +62,12 @@ import { useCaptainAssignmentsAtom } from "./captainsDirectory";
 
 const decisionKey = (target: SoloDecisionTarget) =>
   JSON.stringify([target.environmentId, target.threadId, target.requestId]);
-type SavedDecision = { card: SoloRequestCard; answer?: string; review?: boolean };
+type SavedDecision = {
+  card: SoloRequestCard;
+  answer?: string;
+  review?: boolean;
+  rejectedRevision?: string;
+};
 const savedDecisions = Atom.family((key: string) =>
   Atom.make<Record<string, SavedDecision>>({}).pipe(
     Atom.setIdleTTL(30 * 60_000),
@@ -76,14 +81,14 @@ export function SoloRequestStrip({
   duet = false,
   dock = false,
   inline = false,
-  onJump,
+  belongs,
 }: {
   readonly parent: ScopedThreadRef;
   readonly captainId: CaptainId;
   readonly duet?: boolean;
   readonly dock?: boolean;
   readonly inline?: boolean;
-  readonly onJump?: () => void;
+  readonly belongs?: (thread: ScopedThreadRef) => boolean;
 }) {
   const gt = useGT();
   const assignments = useCaptainAssignmentsAtom();
@@ -122,7 +127,6 @@ export function SoloRequestStrip({
               variant="inset-row-multiline"
               onClick={() => {
                 if (card.decisionTarget) jump({ target: card.decisionTarget });
-                onJump?.();
               }}
             >
               <SoloMoon driver={null} state={WAITING_MOON} className="size-4" />
@@ -147,6 +151,7 @@ export function SoloRequestStrip({
       )}
     >
       {Array.from(rows.values(), (card) => {
+        if (belongs && !belongs(card.thread)) return null;
         const key = JSON.stringify([
           card.thread.environmentId,
           card.thread.threadId,
@@ -222,6 +227,14 @@ function SoloDecision({
     reportFailure: false,
   });
   const match = matchSoloDecision(live, opened);
+  const single =
+    card.state === "question" && card.question.questions.length === 1
+      ? card.question.questions[0]
+      : undefined;
+  const annotated =
+    single && single.allowCustomAnswer !== false && !single.multiSelect && single.options.length > 0
+      ? single
+      : null;
   const available =
     match.status !== "unavailable" &&
     (card.linked ? enabled && relayAllowed : directAllowed) &&
@@ -237,7 +250,11 @@ function SoloDecision({
     if (disabled || matchSoloDecision(registry.get(cards), opened).status !== "current") return;
     setBusy(true);
     save({ card });
-    const payload = { ...response, ...(note.trim() ? { feedback: note.trim() } : {}) };
+    // Feedback is reserved for declined approvals. A note is part of a custom answer.
+    const payload =
+      annotated && response.answers && note.trim()
+        ? { answers: { [annotated.id]: `${answer}\n\n${note.trim()}` } }
+        : response;
     const result = card.linked
       ? await relay({ environmentId: via, input: { ...opened, ...payload } })
       : await direct({
@@ -257,7 +274,16 @@ function SoloDecision({
       (!("status" in result.value) || result.value.status === "accepted")
     )
       save({ card, answer });
-    else save({ card, review: true });
+    else
+      save({
+        card,
+        review: true,
+        ...(result._tag === "Success" &&
+        "status" in result.value &&
+        result.value.status === "changed"
+          ? { rejectedRevision: opened.revision }
+          : {}),
+      });
   };
   const linked = useLinkedThreadOpener(parent, { ...card.thread, label: card.title }, card.title, {
     decisionTarget: target,
@@ -285,7 +311,7 @@ function SoloDecision({
               {available
                 ? gt`Request updated. Review it before sending again.`
                 : gt`Request unavailable. Your draft is saved.`}
-              {available && (
+              {available && saved?.rejectedRevision !== target.revision && (
                 <InlineButton
                   onClick={() => {
                     setOpened(target);
@@ -304,16 +330,18 @@ function SoloDecision({
               disabled={disabled}
               canAnswer
               note={
-                <Input
-                  aria-label={gt`Optional note`}
-                  placeholder={gt`Optional note`}
-                  disabled={disabled}
-                  value={note}
-                  onChange={(e) => {
-                    setNote(e.target.value);
-                    save({ card });
-                  }}
-                />
+                annotated && (
+                  <Input
+                    aria-label={gt`Optional note`}
+                    placeholder={gt`Optional note`}
+                    disabled={disabled}
+                    value={note}
+                    onChange={(e) => {
+                      setNote(e.target.value);
+                      save({ card });
+                    }}
+                  />
+                )
               }
               draftKey={JSON.stringify([viaKey(parent), decisionKey(target)])}
               onEdit={() => {

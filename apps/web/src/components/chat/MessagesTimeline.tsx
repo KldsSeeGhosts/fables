@@ -237,6 +237,7 @@ import {
   formatDuetTimestampDivider,
 } from "./duetStream.logic";
 import { DuetStreamContext, type DuetStreamContextValue } from "./DuetTaskContextHeader";
+import { SoloJobs, type useSoloTimeline } from "../captains/SoloJobs";
 
 const NOOP_USE_ARTIFACT_TEMPLATE = () => {};
 const NOOP_OPEN_ATTACHMENT = (_attachment: ChatFileAttachment) => {};
@@ -346,6 +347,7 @@ export interface MessagesTimelineHistoryControls {
 
 interface MessagesTimelineProps {
   duetConversation?: boolean;
+  soloTimeline?: ReturnType<typeof useSoloTimeline>;
   pendingApprovals?: ReadonlyArray<PendingApproval>;
   childThreadApprovals?: ReadonlyArray<ChildThreadApproval>;
   heldApprovalRequestIds?: ReadonlySet<string> | undefined;
@@ -504,6 +506,7 @@ export function MessagesTimeline(props: MessagesTimelineProps) {
 
 const ConversationTimeline = memo(function ConversationTimeline({
   duetConversation = false,
+  soloTimeline = null,
   pendingApprovals = EMPTY_PENDING_APPROVALS,
   childThreadApprovals = EMPTY_CHILD_THREAD_APPROVALS,
   heldApprovalRequestIds,
@@ -1875,6 +1878,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
           duetChildThreads.map((thread) => [`${thread.environmentId}\0${thread.id}`, thread.title]),
         );
   const duetStream: DuetStreamContextValue = {
+    groupedSolos: new Set(
+      soloTimeline?.rows.flatMap((row) =>
+        row.threadId && (row.id.startsWith("task:") || row.id.startsWith("solo:"))
+          ? [scopedThreadKey(scopeThreadRef(row.environmentId, row.threadId))]
+          : [],
+      ),
+    ),
     enabled: isDuetShell,
     desktopConversation: duetConversation,
     kind: captainRef === null ? "editorial" : "channel",
@@ -2300,13 +2310,24 @@ const ConversationTimeline = memo(function ConversationTimeline({
   // A run's first answer carries the byline; the rest of the run reads as the same author.
   const bylineRowIds = new Set<string>();
   const bylineRuns = new Set<string>();
+  const soloAnchors = new Map<string, string>();
+  const jobRuns = new Set(soloTimeline?.rows.map((row) => row.sourceRunId));
   for (const row of rows) {
+    if (row.kind === "message" && row.message.runId && jobRuns.has(row.message.runId))
+      soloAnchors.set(row.message.runId, row.id);
     if (row.kind !== "message" || row.message.role !== "assistant") continue;
     const runId = row.message.runId;
     if (runId === null || bylineRuns.has(runId)) continue;
     bylineRuns.add(runId);
     bylineRowIds.add(row.id);
   }
+  const anchoredRows = new Set(soloAnchors.values());
+  const focusedRun = soloTimeline?.rows.find(
+    (row) =>
+      row.environmentId === soloTimeline.focus?.target.environmentId &&
+      row.threadId === soloTimeline.focus?.target.threadId,
+  )?.sourceRunId;
+  const focusRow = focusedRun ? soloAnchors.get(focusedRun) : undefined;
   const renderItem = ({ item, index }: { item: MessagesTimelineRow; index: number }) => (
     <TimelineRowCtx value={sharedState}>
       {gapControls(item.id)}
@@ -2337,6 +2358,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
                 byline={bylineRowIds.has(item.id)}
               />
             </AudioPreviewUnmountContext>
+            {soloTimeline && anchoredRows.has(item.id) && (
+              <SoloJobs timeline={soloTimeline} anchors={soloAnchors} anchor={item.id} />
+            )}
           </div>
         </div>
       </TimelineWakeUpsRailCtx>
@@ -2351,6 +2375,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const firstMessageRow = rows.find(isMessageRow);
   const lastMessageRow = rows.findLast(isMessageRow);
   const alwaysRenderKeys = [
+    ...(focusRow ? [focusRow] : []),
     ...(firstMessageRow ? [firstMessageRow.id] : []),
     ...(lastMessageRow && lastMessageRow !== firstMessageRow ? [lastMessageRow.id] : []),
     ...pendingApprovalRowIds,
@@ -2383,6 +2408,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       status={footerStatus}
     >
       {gapControls(null)}
+      {soloTimeline && <SoloJobs timeline={soloTimeline} anchors={soloAnchors} anchor={null} />}
       {footer}
       {unmatchedPendingApprovals.length > 0 || unmatchedChildApprovals.length > 0 ? (
         <TimelineRowCtx value={sharedState}>

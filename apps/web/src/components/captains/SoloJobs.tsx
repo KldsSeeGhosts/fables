@@ -7,7 +7,7 @@ import {
   type CaptainAssignmentCard,
 } from "@t3tools/client-runtime/state/captains";
 import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
-import type { CaptainId, ScopedThreadRef } from "@t3tools/contracts";
+import type { CaptainId, ScopedThreadRef, OrchestrationV2Subagent } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useMessages } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
@@ -21,12 +21,66 @@ import { buildThreadRouteParams } from "../../threadRoutes";
 import { SoloMoon } from "../chat/SoloMoon";
 import { ContentButton, InlineButton } from "../ui/button";
 import { useCaptainAssignments } from "./captainsDirectory";
+import { useAtomValue } from "@effect/atom-react";
+import { soloFocus } from "../../state/soloInbox";
+import { SoloRequestStrip } from "./SoloRequestStrip";
 import { useDuetThreadTrigger } from "./useDuetThreadTrigger";
 
-export function SoloJobs({ parent, captainId }: { parent: ScopedThreadRef; captainId: CaptainId }) {
-  const assignments =
-    useCaptainAssignments()?.byEnvironment.get(parent.environmentId)?.get(captainId) ?? [];
-  const groups = soloJobGroups(assignments.filter((row) => row.sourceThreadId === parent.threadId));
+export function useSoloTimeline(
+  parent: ScopedThreadRef | null,
+  captainId: CaptainId | undefined,
+  agents: readonly OrchestrationV2Subagent[] | undefined,
+) {
+  const assignments = useCaptainAssignments(!!parent && !!captainId);
+  const focus = useAtomValue(soloFocus(JSON.stringify([parent?.environmentId, parent?.threadId])));
+  if (!parent || !captainId) return null;
+  const rows = assignments?.byEnvironment.get(parent.environmentId)?.get(captainId) ?? [];
+  return {
+    parent,
+    captainId,
+    focus,
+    agents,
+    rows: rows.filter((row) => row.sourceThreadId === parent.threadId),
+  };
+}
+
+export function SoloJobs({
+  timeline,
+  anchors,
+  anchor,
+}: {
+  timeline: NonNullable<ReturnType<typeof useSoloTimeline>>;
+  anchors: ReadonlyMap<string, string>;
+  anchor: string | null;
+}) {
+  const { parent, captainId, rows: all } = timeline;
+  const anchorOf = (row: CaptainAssignmentCard) =>
+    row.sourceRunId ? (anchors.get(row.sourceRunId) ?? null) : null;
+  const groups = soloJobGroups(all.filter((row) => anchorOf(row) === anchor));
+  const belongs = (thread: ScopedThreadRef) => {
+    const row = all.find(
+      (candidate) =>
+        candidate.threadId === thread.threadId && candidate.environmentId === thread.environmentId,
+    );
+    return (row ? anchorOf(row) : null) === anchor;
+  };
+  return (
+    <>
+      <JobCards groups={groups} parent={parent} agents={timeline.agents} />
+      <SoloRequestStrip inline duet parent={parent} captainId={captainId} belongs={belongs} />
+    </>
+  );
+}
+
+function JobCards({
+  groups,
+  parent,
+  agents,
+}: {
+  agents: readonly OrchestrationV2Subagent[] | undefined;
+  groups: ReturnType<typeof soloJobGroups>;
+  parent: ScopedThreadRef;
+}) {
   return Array.from(groups, ([key, rows]) => {
     const ready =
       rows.every(
@@ -44,7 +98,21 @@ export function SoloJobs({ parent, captainId }: { parent: ScopedThreadRef; capta
         className="my-2 divide-y divide-(--duet-hairline) overflow-hidden rounded-2xl border border-(--duet-hairline) bg-(--duet-card)"
       >
         {rows.map((row) => (
-          <SoloRow key={row.cardKey} row={row} parent={parent} />
+          <SoloRow
+            key={row.cardKey}
+            row={row}
+            parent={parent}
+            agent={agents?.find(
+              (agent) =>
+                agent.runId === row.sourceRunId &&
+                row.threadId !== null &&
+                (agent.remoteChild
+                  ? agent.remoteChild.environmentId === row.environmentId &&
+                    agent.remoteChild.threadId === row.threadId
+                  : row.environmentId === parent.environmentId &&
+                    agent.childThreadId === row.threadId),
+            )}
+          />
         ))}
         {ready && (
           <div className="space-y-2 px-4 py-3 text-meta">
@@ -61,7 +129,15 @@ export function SoloJobs({ parent, captainId }: { parent: ScopedThreadRef; capta
   });
 }
 
-function SoloRow({ row, parent }: { row: CaptainAssignmentCard; parent: ScopedThreadRef }) {
+function SoloRow({
+  row,
+  parent,
+  agent,
+}: {
+  row: CaptainAssignmentCard;
+  parent: ScopedThreadRef;
+  agent: OrchestrationV2Subagent | undefined;
+}) {
   const resolve = useMessages();
   const { environmentId, threadId, title } = row;
   const label = useEnvironment(environmentId)?.label ?? environmentId;
@@ -82,7 +158,7 @@ function SoloRow({ row, parent }: { row: CaptainAssignmentCard; parent: ScopedTh
       className="w-full text-left"
     >
       <SoloMoon
-        driver={null}
+        driver={agent?.driver ?? null}
         state={soloMoonState(captainAssignmentTaskStatus(state))}
         disc
         size={22}
@@ -91,6 +167,9 @@ function SoloRow({ row, parent }: { row: CaptainAssignmentCard; parent: ScopedTh
       <span className="min-w-0 flex-1">
         <span className="block truncate text-label">{title}</span>
         <span className="block truncate text-meta text-(--duet-meta)">{label}</span>
+        {state === "running" && agent?.progress && (
+          <span className="block truncate text-meta text-muted-foreground">{agent.progress}</span>
+        )}
       </span>
       <span className="text-meta text-(--duet-meta)">
         {captainAssignmentStateLabel(state, resolve)}
@@ -149,7 +228,12 @@ function SoloReview({
     checkpoints: detail.projection.checkpoints,
   });
   const diff = targets.diffs[0];
-  if (!diff && !targets.threadPullRequests.length) return <T>No changes available</T>;
+  if (!diff && !targets.threadPullRequests.length)
+    return (
+      <p>
+        <T>No changes available</T>
+      </p>
+    );
   return (
     <div className="flex flex-wrap gap-2">
       {diff && (

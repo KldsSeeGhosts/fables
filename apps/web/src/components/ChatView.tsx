@@ -43,7 +43,7 @@ import { ThreadFind, ThreadFindCanvas } from "./chat/ThreadFindProvider";
 import { closeThreadFindIn, openThreadFind, useThreadFindOpen } from "./chat/threadFindStore";
 import { useUsageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
 import { SoloRequestStrip } from "./captains/SoloRequestStrip";
-import { SoloJobs } from "./captains/SoloJobs";
+import { useSoloTimeline } from "./captains/SoloJobs";
 import { useCaptainHandoffRecoveryBannerItem } from "./captains/CaptainHandoffRecoveryBanner";
 import {
   isThreadEnvironmentLocked,
@@ -4134,6 +4134,11 @@ export default function ChatView(props: ChatViewProps) {
   ]);
 
   const shownThreadSyncPhase = activeEnvironmentUnavailable ? null : delayedThreadSyncPhase;
+  const soloTimeline = useSoloTimeline(
+    routeThreadDetailRef,
+    duetComposer && captain.kind === "duet" ? captain.id : undefined,
+    serverProjection?.subagents,
+  );
   const soloRequests =
     duetComposer && routeThreadDetailRef !== null ? (
       <SoloRequestStrip
@@ -4485,17 +4490,8 @@ export default function ChatView(props: ChatViewProps) {
                     : {})}
                   {...(onOpenWorktreeSetupTerminal ? { onOpenWorktreeSetupTerminal } : {})}
                   isPreparingWorktree={isPreparingWorktree}
-                  footer={
-                    duetComposer && captain.kind === "duet" && routeThreadDetailRef ? (
-                      <>
-                        <SoloJobs parent={routeThreadDetailRef} captainId={captain.id} />
-                        {soloRequests}
-                        {timelineFooter}
-                      </>
-                    ) : (
-                      timelineFooter
-                    )
-                  }
+                  soloTimeline={soloTimeline}
+                  footer={timelineFooter}
                   footerStatus={
                     shownThreadSyncPhase === null ? null : (
                       <ThreadSyncStatus phase={shownThreadSyncPhase} />
@@ -4651,7 +4647,6 @@ export default function ChatView(props: ChatViewProps) {
                           dock
                           parent={routeThreadDetailRef}
                           captainId={captain.id}
-                          onJump={() => scrollToEnd(false)}
                         />
                       ) : duetComposerDesktop ? (
                         soloRequests
