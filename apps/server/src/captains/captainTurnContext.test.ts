@@ -679,10 +679,18 @@ describe("compactRefresh formatting", () => {
       openLoops: "## This conversation was just compacted: open loops\n- Task 1 active",
     });
 
-    expect(Buffer.byteLength(compacted, "utf8")).toBeLessThan(800);
-    expect(Buffer.byteLength(compacted, "utf8")).toBeLessThan(Buffer.byteLength(full, "utf8") / 5);
+    expect(Buffer.byteLength(compacted, "utf8")).toBeLessThan(1_500);
+    expect(Buffer.byteLength(compacted, "utf8")).toBeLessThan(Buffer.byteLength(full, "utf8") / 2);
     expect(compacted).toContain("Read-only:");
-    expect(compacted).toContain("allowed focused read-only checks locally");
+    expect(compacted).toContain("Check locally.");
+    expect(compacted).toContain("Never edit main checkout");
+    expect(compacted).toContain("Brief: goal first");
+    expect(compacted).toContain("watch_pull_request");
+    expect(compacted).toContain("Substantial work: captain_document_write NOTES.md");
+    expect(compacted).toContain(
+      "End turn during Solos. Reports with next user message only. Never poll.",
+    );
+    expect(compacted.split("Respect approvals").length - 1).toBe(1);
     expect(compacted).toContain("before acting or delegating");
     expect(compacted).toContain('Authorized edits: ONLY delegate_task isolation:"worktree"');
     expect(compacted).toContain("Context compacted.");
@@ -717,5 +725,68 @@ describe("compactRefresh formatting", () => {
       { compactRefresh: true, compacted: false, changed: new Set(["NOTES.md"]) },
     );
     expect(withRemovedNotes).toContain("NOTES.md removed. Disregard its previous contents.");
+  });
+
+  it("keeps the coordinator work rules and the current report policy in a compact refresh", () => {
+    const waitRule = {
+      react: "End until Solo wakeup. Never poll.",
+      context: "End turn during Solos. Reports with next user message only. Never poll.",
+      ignore: "You are not told when a Solo finishes",
+    };
+    for (const reportPolicy of ["react", "context", "ignore"] as const) {
+      const text = formatCaptainBriefing(
+        {
+          captain: { ...captain, coordinatorOnly: true, reportPolicy },
+          projects: [],
+          memories: [],
+          agents: "",
+          notes: "",
+          inlineWorkspace: { state: "prepare" as const },
+        },
+        { compactRefresh: true, compacted: true, changed: new Set() },
+      );
+      expect(text).toContain(waitRule[reportPolicy]);
+      expect(text).toContain("Respect approvals/ownership/scope/Plan mode");
+      expect(text).toContain("Solos: requested, remaining authorized edits");
+      expect(text).toContain("Never edit main checkout or share editing checkouts");
+      expect(text).toContain("repositories: tracked folders only");
+      expect(text).toContain("Brief: goal first");
+      expect(text).toContain("watch_pull_request");
+      expect(text).toContain("t3_thread_organize");
+      expect(text).toContain("DIGEST.md");
+      expect(text).toContain("Substantial work: captain_document_write NOTES.md");
+      expect(text).toContain("Call t3_worktree_handoff FIRST");
+      expect(text.split("Respect approvals").length).toBe(2);
+    }
+  });
+
+  it("keeps Chorus routing and direct-editing work rules in a compact refresh", () => {
+    const chorus = formatCaptainBriefing(
+      {
+        captain: { ...captain, name: "Chorus", kind: "chorus", reportPolicy: "ignore" },
+        projects: [],
+        memories: [],
+        agents: "",
+        notes: "",
+      },
+      { compactRefresh: true, compacted: true, changed: new Set() },
+    );
+    expect(chorus).toContain("Route project work, even small edits, to the owning Duet");
+    expect(chorus).toContain("Pass the exact local `projectId`");
+    expect(chorus).toContain("duet_route_status");
+    expect(chorus).toContain('isolation: "worktree"');
+    expect(chorus).toContain("scratch: true");
+    expect(chorus).toContain("Relay each result to the user as one line");
+    expect(chorus).toContain("Keep project plans, open loops, and project rules out");
+    expect(chorus).toContain("You are not told when a Solo finishes");
+    expect(chorus.split("Route project work").length).toBe(2);
+
+    const direct = formatCaptainBriefing(
+      { captain, projects: [], memories: [], agents: "", notes: "" },
+      { compactRefresh: true, compacted: true, changed: new Set() },
+    );
+    expect(direct).toContain("Do your project work directly in the current workspace");
+    expect(direct).toContain("Substantial work: captain_document_write NOTES.md");
+    expect(direct).not.toContain("Never edit main checkout");
   });
 });

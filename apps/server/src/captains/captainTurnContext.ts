@@ -57,7 +57,7 @@ const crewWaitRule: Record<Captain["reportPolicy"], string> = {
     "While Solos work, end your turn. You are not told when a Solo finishes; check a task with `task_status` only when the user asks about it. Do not poll.",
 };
 
-const duetEditingRule = (inline: DuetInlineState | undefined, compact = false) => {
+const duetEditingRule = (inline: DuetInlineState | undefined) => {
   switch (inline?.state) {
     case "verified":
       return `Editing Solos require isolation:"worktree". Verified worktree ${inline.path} on ${inline.branch}, baseline ${inline.baseCommit}. Do a small, clear edit yourself for this project if a few calls suffice to edit and check there. Ask user which rule wins if profile mandates Solos. Exclude unrelated changes. Follow repo commit/landing rules. Land only if authorized. Report change, commit and checks.`;
@@ -68,8 +68,6 @@ const duetEditingRule = (inline: DuetInlineState | undefined, compact = false) =
         inline?.state === "unavailable"
           ? inline.reason
           : "this checkout has no verified Duet workspace";
-      if (compact)
-        return `Read-only: ${reason}. Authorized edits: ONLY delegate_task isolation:"worktree".`;
       return `Read-only: ${reason}. Never write.
 Authorized edits: ONLY delegate_task isolation:"worktree" (inspect/edit/test). No shell/setters. Explain.`;
     }
@@ -575,35 +573,12 @@ const captainBriefingSections = (
       "repeatSoloProjects",
     ]);
 
-    if (captain.kind === "duet") {
-      const workSection = sections.find((section) => section.name === "duetWorkRules");
-      if (changed.has("coordination") && workSection !== undefined) {
-        selected.push(workSection);
-      } else {
-        selected.push(
-          requiredSection(
-            "duetWorkRules",
-            captain.coordinatorOnly
-              ? `Run allowed focused read-only checks locally.\n${duetEditingRule(input.inlineWorkspace, true)}`
-              : "Do your project work directly in the current workspace. Follow the project's instructions and normal approval rules.",
-            99,
-          ),
-        );
-      }
-    } else {
-      const chorusWorkSection = sections.find((section) => section.name === "chorusWorkRules");
-      if (changed.has("chorusWorkRules") && chorusWorkSection !== undefined) {
-        selected.push(chorusWorkSection);
-      } else {
-        selected.push(
-          requiredSection(
-            "chorusWorkRules",
-            "Chorus: route project work to its owning Duet via duet_send; never edit project checkouts directly; verify ownership with duet_list.",
-            99,
-          ),
-        );
-      }
-    }
+    // Compaction can drop the previous briefing, so resend the authoritative work rules whole.
+    // A substitute loses approvals, ownership, delegation and the current report policy.
+    const workRuleSection = sections.find(
+      (section) => section.name === (captain.kind === "duet" ? "duetWorkRules" : "chorusWorkRules"),
+    );
+    if (workRuleSection !== undefined) selected.push(workRuleSection);
 
     for (const section of sections) {
       if (turnLiveSections.includes(section) || section === reportSection) {
