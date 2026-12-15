@@ -48,6 +48,7 @@ import type { LinkedThreadRouteParams } from "./linkedThreadRoute";
 import { ReadOnlyComposerBar } from "./ReadOnlyComposerBar";
 import { ThreadInspectorHeader, type ThreadInspectorPresentation } from "./thread-inspector-header";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
+import { LinkedSoloDecision } from "../captains/SoloRequestStrip";
 
 function ActivityRow(props: {
   readonly activity: ThreadFeedActivity;
@@ -584,6 +585,7 @@ export function LinkedThreadView(props: {
               {feed.map((entry) => (
                 <LinkedThreadEntry key={entry.id} entry={entry} target={target} />
               ))}
+              {target.requestId ? <LinkedSoloDecision target={target} /> : null}
               {failure === null ? null : <FailureCard failure={failure} stale onRetry={retry} />}
             </>
           )}
