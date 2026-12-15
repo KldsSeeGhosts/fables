@@ -3174,7 +3174,37 @@ export const layer: Layer.Layer<
           const pendingPrompt = Boolean(
             delivery.context || sideChatContext || restartNote || missedAttachments.length,
           );
-          const previous = projection.runs.findLast((source) => source.ordinal < run.ordinal);
+          const previous = (() => {
+            for (let index = projection.runs.length - 1; index >= 0; index -= 1) {
+              const candidate = projection.runs[index]!;
+              if (candidate.ordinal >= run.ordinal) continue;
+              if (candidate.status === "completed") return candidate;
+              // A cancelled/failed/interrupted run whose prompt never reached the native session
+              // did not modify live history; preserve continuity with the completed run before it.
+              const candidateAttemptIds = new Set(
+                projection.attempts
+                  .filter((candidateAttempt) => candidateAttempt.runId === candidate.id)
+                  .map((candidateAttempt) => candidateAttempt.id),
+              );
+              const hadDeliveredTurn = projection.providerTurns.some(
+                (turn) =>
+                  turn.runAttemptId !== null &&
+                  candidateAttemptIds.has(turn.runAttemptId) &&
+                  turn.providerThreadId === targetThread.id &&
+                  turn.promptDropped !== true,
+              );
+              if (
+                !hadDeliveredTurn &&
+                (candidate.status === "cancelled" ||
+                  candidate.status === "failed" ||
+                  candidate.status === "interrupted")
+              ) {
+                continue;
+              }
+              return candidate;
+            }
+            return undefined;
+          })();
           const continuous =
             alreadyLoaded &&
             !resumeFellBack &&
@@ -3201,6 +3231,12 @@ export const layer: Layer.Layer<
                     maxTokens: targetThread.contextUsage?.maxTokens ?? null,
                     autoCompactThreshold: targetThread.contextUsage?.autoCompactThreshold ?? null,
                     maxBytes: deliveryTarget.captainMaxBytes,
+                    ...(session.replaceableDeveloperContextMaxEntryBytes === undefined
+                      ? {}
+                      : {
+                          replaceableDeveloperContextMaxEntryBytes:
+                            session.replaceableDeveloperContextMaxEntryBytes,
+                        }),
                   },
                   message,
                   { ...projection.thread, interactionMode: resolvedRuntimePolicy.interactionMode },
@@ -3275,6 +3311,10 @@ export const layer: Layer.Layer<
           const requestText =
             turnInput.resume && prompted && userText === "" ? RESUME_PROMPT : userText;
           const text = slashCommand ? userText : withInlineContext(context, requestText);
+          const developerContext =
+            captain?.developerContext !== undefined && captain.developerContext.length > 0
+              ? [...(turnInput.developerContext ?? []), ...captain.developerContext]
+              : turnInput.developerContext;
           const operation =
             turnInput.resume && !prompted
               ? (session.resumeTurn?.({ ...resumeInput, messageId: resumeMessage.messageId }) ??
@@ -3286,6 +3326,7 @@ export const layer: Layer.Layer<
                 ))
               : start({
                   ...(prompted ? contextInput : startInput),
+                  ...(developerContext === undefined ? {} : { developerContext }),
                   message: {
                     ...turnInput.message,
                     text,

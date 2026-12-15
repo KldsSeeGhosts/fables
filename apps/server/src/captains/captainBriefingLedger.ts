@@ -20,6 +20,11 @@ export interface CaptainBriefingDelivery {
   readonly autoCompactThreshold?: number | null;
   /** The prompt budget's reservation for this briefing, when the turn starter has computed it. */
   readonly maxBytes?: number;
+  /**
+   * Maximum UTF-8 byte length per entry when the active provider supports keyed replaceable
+   * developer context instead of inline user-message briefings.
+   */
+  readonly replaceableDeveloperContextMaxEntryBytes?: number;
 }
 
 export const captainBriefingLedgerKey = (
@@ -41,6 +46,8 @@ interface SentBriefing {
   readonly deliveredAt: string;
   readonly model?: string | null;
 }
+
+const COMPACTION_USAGE_DROP_RATIO = 0.8;
 
 const timestampMillis = (value: string) => {
   const parsed = Date.parse(value);
@@ -70,10 +77,13 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
       const indivisible = typeof briefing === "string";
       const hashes = indivisible ? new Map([["briefing", briefing]]) : briefing;
       const previous = sent.get(key);
+      // Require a material usage drop (>=20%) so minor per-turn prompt/attachment jitter never
+      // false-triggers a full briefing resend; persisted compaction items still fire unconditionally.
       const compactedByUsage =
         previous?.usedTokens != null &&
+        previous.usedTokens > 0 &&
         delivery.usedTokens !== null &&
-        delivery.usedTokens < previous.usedTokens;
+        delivery.usedTokens <= previous.usedTokens * COMPACTION_USAGE_DROP_RATIO;
       const deliveredAt =
         previous?.deliveredAt === undefined ? undefined : timestampMillis(previous.deliveredAt);
       const compactedAt =

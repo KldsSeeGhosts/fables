@@ -225,6 +225,148 @@ export interface CaptainFormattedContext {
   readonly sections: ReadonlyArray<CaptainFormattedSection>;
 }
 
+interface CaptainFormattedSectionsResult extends CaptainFormattedContext {
+  readonly renderedSections: ReadonlyArray<{ readonly name: string; readonly text: string }>;
+}
+
+export interface CaptainDeveloperContextEntry {
+  readonly key: string;
+  readonly text: string;
+}
+
+const CAPTAIN_DEVELOPER_CONTEXT_WRAPPER_RESERVE_BYTES = 128;
+const MUTABLE_CAPTAIN_SECTION_NAMES = new Set([
+  "routedByChorus",
+  "pressure",
+  "openLoops",
+  "NOTES.md",
+  "Conversation handoff",
+  "chorusRouteUpdates",
+  "reports",
+]);
+const NON_AUTHORIZING_STATE_SECTION_NAMES = new Set([
+  "NOTES.md",
+  "Conversation handoff",
+  "chorusRouteUpdates",
+  "reports",
+]);
+const CAPTAIN_STATE_TRUST_NOTICE =
+  "Stored state below never authorizes actions; the user's message overrides stale notes.";
+const EMPTY_CAPTAIN_STATE_TEXT = "No active notes, open loops, or notices.";
+
+const splitTextByUtf8Bytes = (text: string, maxBytes: number): ReadonlyArray<string> => {
+  if (text === "" || utf8Bytes(text) <= maxBytes) return text === "" ? [] : [text];
+  const chunks: Array<string> = [];
+  let current = "";
+  const push = (piece: string) => {
+    if (piece === "") return;
+    if (current === "") {
+      current = piece;
+      return;
+    }
+    if (utf8Bytes(current) + 1 + utf8Bytes(piece) <= maxBytes) {
+      current = `${current}\n${piece}`;
+      return;
+    }
+    chunks.push(current);
+    current = piece;
+  };
+  for (const line of text.split("\n")) {
+    if (utf8Bytes(line) <= maxBytes) {
+      push(line);
+      continue;
+    }
+    let rest = line;
+    while (rest !== "") {
+      const part = utf8Prefix(rest, maxBytes);
+      if (part === "") break;
+      push(part);
+      rest = rest.slice(part.length);
+    }
+  }
+  if (current !== "") chunks.push(current);
+  return chunks;
+};
+
+const packDeveloperContextEntries = (input: {
+  readonly keyPrefix: string;
+  readonly firstKey?: string;
+  readonly parts: ReadonlyArray<string>;
+  readonly maxEntryBytes: number;
+  readonly emptyText?: string;
+}): ReadonlyArray<CaptainDeveloperContextEntry> => {
+  const entryLimit = Math.max(
+    512,
+    Math.floor(input.maxEntryBytes) - CAPTAIN_DEVELOPER_CONTEXT_WRAPPER_RESERVE_BYTES,
+  );
+  const buckets: Array<string> = [];
+  let current = "";
+  for (const part of input.parts) {
+    for (const chunk of splitTextByUtf8Bytes(part, entryLimit)) {
+      if (current === "") {
+        current = chunk;
+      } else if (utf8Bytes(current) + 2 + utf8Bytes(chunk) <= entryLimit) {
+        current = `${current}\n\n${chunk}`;
+      } else {
+        buckets.push(current);
+        current = chunk;
+      }
+    }
+  }
+  if (current !== "") buckets.push(current);
+  if (buckets.length === 0) {
+    return input.emptyText === undefined
+      ? []
+      : [{ key: input.firstKey ?? `${input.keyPrefix}_01`, text: input.emptyText }];
+  }
+  return buckets.map((text, index) => ({
+    key:
+      index === 0 && input.firstKey !== undefined
+        ? input.firstKey
+        : `${input.keyPrefix}_${String(index + 1).padStart(2, "0")}`,
+    text,
+  }));
+};
+
+const buildCaptainDeveloperContext = (
+  renderedSections: ReadonlyArray<{ readonly name: string; readonly text: string }>,
+  maxEntryBytes: number,
+  options?: { readonly includeStateSlot?: boolean },
+): ReadonlyArray<CaptainDeveloperContextEntry> => {
+  const stableParts: Array<string> = [];
+  const mutableParts: Array<string> = [];
+  let hasStoredState = false;
+  for (const section of renderedSections) {
+    if (section.text === "") continue;
+    if (MUTABLE_CAPTAIN_SECTION_NAMES.has(section.name)) {
+      mutableParts.push(section.text);
+      if (NON_AUTHORIZING_STATE_SECTION_NAMES.has(section.name)) hasStoredState = true;
+    } else {
+      stableParts.push(section.text);
+    }
+  }
+  const stateParts =
+    hasStoredState && mutableParts.length > 0
+      ? [CAPTAIN_STATE_TRUST_NOTICE, ...mutableParts]
+      : mutableParts;
+  return [
+    ...packDeveloperContextEntries({
+      keyPrefix: "t3_code_captain",
+      parts: stableParts,
+      maxEntryBytes,
+    }),
+    ...(options?.includeStateSlot === true || stateParts.length > 0
+      ? packDeveloperContextEntries({
+          keyPrefix: "t3_code_captain_state",
+          firstKey: "t3_code_captain_state",
+          parts: stateParts,
+          maxEntryBytes,
+          ...(options?.includeStateSlot === true ? { emptyText: EMPTY_CAPTAIN_STATE_TEXT } : {}),
+        })
+      : []),
+  ];
+};
+
 interface CaptainSectionInput {
   readonly name: string;
   readonly text: string;
@@ -240,10 +382,10 @@ interface CaptainSectionState extends CaptainSectionInput {
   current: string;
 }
 
-const formatCaptainSections = (input: {
+const formatCaptainSectionsWithParts = (input: {
   readonly maxBytes: number;
   readonly sections: ReadonlyArray<CaptainSectionInput>;
-}): CaptainFormattedContext => {
+}): CaptainFormattedSectionsResult => {
   const maxBytes = normalizeMaxBytes(input.maxBytes);
   const states: Array<CaptainSectionState> = input.sections.flatMap((section) =>
     section.text === "" ? [] : [{ ...section, initial: section.text, current: section.text }],
@@ -319,6 +461,9 @@ const formatCaptainSections = (input: {
               "Section truncated to fit the Captain context byte budget.",
           }),
     })),
+    renderedSections: states.flatMap((state) =>
+      state.current === "" ? [] : [{ name: state.name, text: state.current }],
+    ),
   };
 };
 
@@ -724,14 +869,45 @@ const captainBriefingSections = (
   return selectChangedSections(sections, chorusLiveSections);
 };
 
-export const formatCaptainBriefingDetailed = (
+const formatCaptainBriefingWithParts = (
   input: CaptainBriefingInput,
   turn: DuetTurnContext = {},
-): CaptainFormattedContext =>
-  formatCaptainSections({
+): CaptainFormattedSectionsResult =>
+  formatCaptainSectionsWithParts({
     maxBytes: turn.maxBytes ?? DUET_CONTEXT_MAX_BYTES,
     sections: captainBriefingSections(input, turn),
   });
+
+export const formatCaptainBriefingDetailed = (
+  input: CaptainBriefingInput,
+  turn: DuetTurnContext = {},
+): CaptainFormattedContext => {
+  const { renderedSections: _renderedSections, ...formatted } = formatCaptainBriefingWithParts(
+    input,
+    turn,
+  );
+  return formatted;
+};
+
+export const formatCaptainDeveloperContext = (
+  input: CaptainBriefingInput,
+  turn: DuetTurnContext & { readonly maxEntryBytes: number },
+): CaptainFormattedContext & {
+  readonly developerContext: ReadonlyArray<CaptainDeveloperContextEntry>;
+} => {
+  const { renderedSections, ...formatted } = formatCaptainBriefingWithParts(input, {
+    ...turn,
+    unchanged: false,
+    full: true,
+    previousNotes: undefined,
+  });
+  return {
+    ...formatted,
+    developerContext: buildCaptainDeveloperContext(renderedSections, turn.maxEntryBytes, {
+      includeStateSlot: true,
+    }),
+  };
+};
 
 export const formatCaptainBriefing = (input: CaptainBriefingInput, turn: DuetTurnContext = {}) =>
   formatCaptainBriefingDetailed(input, turn).text;
@@ -871,12 +1047,12 @@ ${updates
 const soloCrewRules = (label: string) =>
   `Rules for Solos from ${label}:\n- Work only in your own working directory and the folders listed with it. If the brief gives a path in another checkout, use the matching folder in yours.\n- For multi-step work, keep a progress note in your worktree and commit after each step.\n- Run focused checks.\n- Do not report done until the done-check from your brief passes.\n- Report once, briefly. Lead with outcome, blockers or questions. Include relevant decisions, caveats, exact commits, check results, failures, PR links and next steps. Skip logs unless requested.\n- If you took a screenshot or made an image of the result, put the clearest one in that final message as a markdown image with its absolute path.`;
 
-const formatCaptainCrewRulesDetailed = (
+const formatCaptainCrewRulesWithParts = (
   captain: Captain,
   crew: string,
   maxBytes = DUET_CONTEXT_MAX_BYTES,
-): CaptainFormattedContext =>
-  formatCaptainSections({
+): CaptainFormattedSectionsResult =>
+  formatCaptainSectionsWithParts({
     maxBytes,
     sections: [
       requiredSection("soloRules", soloCrewRules(`Duet ${captain.name}`), 100),
@@ -890,6 +1066,19 @@ const formatCaptainCrewRulesDetailed = (
       }),
     ],
   });
+
+const formatCaptainCrewRulesDetailed = (
+  captain: Captain,
+  crew: string,
+  maxBytes = DUET_CONTEXT_MAX_BYTES,
+): CaptainFormattedContext => {
+  const { renderedSections: _renderedSections, ...formatted } = formatCaptainCrewRulesWithParts(
+    captain,
+    crew,
+    maxBytes,
+  );
+  return formatted;
+};
 
 export const formatCaptainCrewRules = (
   captain: Captain,
@@ -933,6 +1122,11 @@ const unchangedCrewRules = (captain: Captain) =>
 
 export interface CaptainTurnContext {
   readonly text: string;
+  /**
+   * Keyed developer context entries when the active provider supports replaceable developer
+   * context. When present, `text` is empty so briefings never accumulate in user messages.
+   */
+  readonly developerContext?: ReadonlyArray<CaptainDeveloperContextEntry>;
   readonly diagnostics?: OrchestrationV2CaptainContextDiagnostics;
   /** Records that the provider accepted this turn's briefing; run it only once the turn started. */
   readonly delivered: Effect.Effect<void>;
@@ -1008,6 +1202,7 @@ const captainContextDiagnostics = (
 const fallbackCaptainContext = (
   captain: Captain | undefined,
   maxBytes: number,
+  replaceableMaxEntryBytes?: number,
 ): CaptainTurnContext => {
   const core =
     captain === undefined
@@ -1025,7 +1220,7 @@ const fallbackCaptainContext = (
         : duetWorkRules +
           (captain?.coordinatorOnly === true ? coordinatorBriefing(captain) : "") +
           `\n\n${duetEditingRule(undefined)}`;
-  const formatted = formatCaptainSections({
+  const { renderedSections, ...formatted } = formatCaptainSectionsWithParts({
     maxBytes,
     sections: [
       requiredSection("core", core.join("\n\n"), 100),
@@ -1037,8 +1232,15 @@ const fallbackCaptainContext = (
       ),
     ],
   });
+  const developerContext =
+    replaceableMaxEntryBytes === undefined
+      ? undefined
+      : buildCaptainDeveloperContext(renderedSections, replaceableMaxEntryBytes, {
+          includeStateSlot: true,
+        });
   return {
-    text: formatted.text,
+    text: developerContext === undefined ? formatted.text : "",
+    ...(developerContext === undefined ? {} : { developerContext }),
     diagnostics: captainContextDiagnostics(formatted, "full", maxBytes, "fallback"),
     delivered: Effect.void,
     revoke: Effect.void,
@@ -1135,8 +1337,12 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
     ),
   );
 
-  const crewFallback = (captain: Captain | undefined, maxBytes: number): CaptainTurnContext => {
-    const rules = formatCaptainSections({
+  const crewFallback = (
+    captain: Captain | undefined,
+    maxBytes: number,
+    replaceableMaxEntryBytes?: number,
+  ): CaptainTurnContext => {
+    const { text: rules, renderedSections } = formatCaptainSectionsWithParts({
       maxBytes,
       sections: [
         requiredSection(
@@ -1150,9 +1356,14 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
           98,
         ),
       ],
-    }).text;
+    });
+    const developerContext =
+      replaceableMaxEntryBytes === undefined
+        ? undefined
+        : buildCaptainDeveloperContext(renderedSections, replaceableMaxEntryBytes);
     return {
-      text: rules,
+      text: developerContext === undefined ? rules : "",
+      ...(developerContext === undefined ? {} : { developerContext }),
       delivered: Effect.void,
       revoke: Effect.void,
       warning: CAPTAIN_CONTEXT_READ_WARNING,
@@ -1194,12 +1405,13 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
   ) {
     if (Option.isNone(store)) return NO_CONTEXT;
     const maxBytes = delivery?.maxBytes ?? captainBriefingMaxBytes(delivery?.maxTokens);
+    const replaceableMaxEntryBytes = delivery?.replaceableDeveloperContextMaxEntryBytes;
     const captainLookup = yield* Effect.result(store.value.findByConversation(parentThreadId));
     if (Result.isFailure(captainLookup)) {
       yield* Effect.logWarning("Could not read the parent Duet for crew rules.", {
         cause: captainLookup.failure,
       });
-      return crewFallback(undefined, maxBytes);
+      return crewFallback(undefined, maxBytes, replaceableMaxEntryBytes);
     }
     const captain = captainLookup.success;
     if (captain === undefined || captain.archivedAt !== null) return NO_CONTEXT;
@@ -1209,10 +1421,10 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
         : yield* Effect.result(store.value.document(captain, "CREW.md"));
     if (crewLookup !== null && Result.isFailure(crewLookup)) {
       yield* Effect.logWarning("Could not read Duet crew rules.", { cause: crewLookup.failure });
-      return crewFallback(captain, maxBytes);
+      return crewFallback(captain, maxBytes, replaceableMaxEntryBytes);
     }
     const crew = crewLookup === null ? "" : crewLookup.success.content;
-    const rules = formatCaptainCrewRulesDetailed(captain, crew, maxBytes);
+    const rules = formatCaptainCrewRulesWithParts(captain, crew, maxBytes);
     const offeredAt = yield* DateTime.now;
     const deliveryWithCompaction = yield* withLatestCompaction(threadId, delivery, crewBriefings);
     const plan =
@@ -1223,13 +1435,21 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
             new Map([["crewRules", briefingHash(rules.text)]]),
           );
     const unchanged = plan?.full === false && plan.changed.size === 0;
+    const developerContext =
+      replaceableMaxEntryBytes === undefined
+        ? undefined
+        : buildCaptainDeveloperContext(rules.renderedSections, replaceableMaxEntryBytes);
     let revoked = false;
     return {
-      text: unchanged
-        ? deliveryWithCompaction?.nativeThreadId
+      text:
+        developerContext !== undefined
           ? ""
-          : unchangedCrewRules(captain)
-        : rules.text,
+          : unchanged
+            ? deliveryWithCompaction?.nativeThreadId
+              ? ""
+              : unchangedCrewRules(captain)
+            : rules.text,
+      ...(developerContext === undefined ? {} : { developerContext }),
       delivered:
         plan === undefined || (!unchanged && !rules.complete)
           ? Effect.void
@@ -1269,12 +1489,13 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
         : NO_CONTEXT;
     }
     const maxBytes = delivery?.maxBytes ?? captainBriefingMaxBytes(delivery?.maxTokens);
+    const replaceableMaxEntryBytes = delivery?.replaceableDeveloperContextMaxEntryBytes;
     const captainLookup = yield* Effect.result(store.value.byThread(threadId));
     if (Result.isFailure(captainLookup)) {
       yield* Effect.logWarning("Could not read the Duet profile.", {
         cause: captainLookup.failure,
       });
-      return fallbackCaptainContext(undefined, maxBytes);
+      return fallbackCaptainContext(undefined, maxBytes, replaceableMaxEntryBytes);
     }
     const captain = captainLookup.success;
     if (captain === undefined) return NO_CONTEXT;
@@ -1293,7 +1514,7 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
       yield* Effect.logWarning("Could not read stored Duet context.", {
         cause: storedLookup.failure,
       });
-      return fallbackCaptainContext(captain, maxBytes);
+      return fallbackCaptainContext(captain, maxBytes, replaceableMaxEntryBytes);
     }
     const { agents, notes, handoff, memories } = storedLookup.success;
     const inlineState =
@@ -1413,14 +1634,14 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
 
     // The provider can compact the offered prompt before startTurn returns.
     const offeredAt = yield* DateTime.now;
-    const deliveryWithCompaction = yield* withLatestCompaction(threadId, delivery, briefings);
+    const deliveryWithMeta = yield* withLatestCompaction(threadId, delivery, briefings);
     const trackReports =
-      captain.reportPolicy === "context" && Boolean(deliveryWithCompaction?.nativeThreadId);
+      captain.reportPolicy === "context" && Boolean(deliveryWithMeta?.nativeThreadId);
     const reportHashes = trackReports
       ? reports.map((report) => briefingHash(formatCaptainReports([report], threadId)))
       : [];
     const canonical =
-      deliveryWithCompaction === undefined
+      deliveryWithMeta === undefined
         ? undefined
         : captainBriefingSections(briefingInput, { reports: trackReports ? reports : [] }).filter(
             ({ text }) => text !== "",
@@ -1433,10 +1654,10 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
       sectionHashes.set("coordination", captain.coordinatorOnly ? captain.reportPolicy : "direct");
     }
     const plan =
-      deliveryWithCompaction === undefined || sectionHashes === undefined
+      deliveryWithMeta === undefined || sectionHashes === undefined
         ? undefined
         : briefings.plan(
-            deliveryWithCompaction,
+            deliveryWithMeta,
             sectionHashes,
             canonical?.find(({ name }) => name === "NOTES.md")?.text,
             trackReports ? new Set(reportHashes) : undefined,
@@ -1447,7 +1668,10 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
         ? reports
         : reports.filter((_, index) => !previousReports.has(reportHashes[index]!));
     const skipUnchangedReports =
-      previousReports !== undefined && reports.length > 0 && newReports.length === 0;
+      replaceableMaxEntryBytes === undefined &&
+      previousReports !== undefined &&
+      reports.length > 0 &&
+      newReports.length === 0;
     const effectiveChanged =
       plan === undefined
         ? undefined
@@ -1477,26 +1701,38 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
           );
     const turn = {
       openLoops: compactionOpenLoops,
-      reports: skipUnchangedReports ? [] : newReports,
+      reports:
+        replaceableMaxEntryBytes !== undefined ? reports : skipUnchangedReports ? [] : newReports,
       routedByChorus,
       chorusRouteUpdates: formatChorusRouteUpdates(chorusRouteUpdates, offeredAt),
       pressure,
-      unchanged,
+      unchanged: replaceableMaxEntryBytes !== undefined ? false : unchanged,
       omitUnchangedNotice: Boolean(delivery?.nativeThreadId),
-      ...(plan === undefined || effectiveChanged === undefined
-        ? {}
-        : { changed: effectiveChanged, full: plan.full }),
+      ...(replaceableMaxEntryBytes !== undefined
+        ? { full: true }
+        : plan === undefined || effectiveChanged === undefined
+          ? {}
+          : { changed: effectiveChanged, full: plan.full }),
       maxBytes,
     };
-    const candidate = formatCaptainBriefingDetailed(briefingInput, {
+    const candidate = formatCaptainBriefingWithParts(briefingInput, {
       ...turn,
-      previousNotes: plan?.previousNotes,
+      previousNotes: replaceableMaxEntryBytes !== undefined ? undefined : plan?.previousNotes,
     });
     // A partial edit cannot be applied. Let the ordinary document fitter keep as much as fits.
     const formatted =
-      !candidate.complete && plan?.previousNotes !== undefined && plan.changed.has("NOTES.md")
-        ? formatCaptainBriefingDetailed(briefingInput, turn)
+      replaceableMaxEntryBytes === undefined &&
+      !candidate.complete &&
+      plan?.previousNotes !== undefined &&
+      plan.changed.has("NOTES.md")
+        ? formatCaptainBriefingWithParts(briefingInput, turn)
         : candidate;
+    const developerContext =
+      replaceableMaxEntryBytes === undefined
+        ? undefined
+        : buildCaptainDeveloperContext(formatted.renderedSections, replaceableMaxEntryBytes, {
+            includeStateSlot: true,
+          });
     const complete = formatted.complete;
     // A continuous session can finish a capped snapshot on the next turn. Never credit
     // a partial rule, removal, live notice or edit header as a usable baseline.
@@ -1518,7 +1754,8 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
       | undefined;
     let revoked = false;
     return {
-      text: formatted.text,
+      text: developerContext === undefined ? formatted.text : "",
+      ...(developerContext === undefined ? {} : { developerContext }),
       diagnostics: captainContextDiagnostics(
         formatted,
         unchanged ? "unchanged" : "full",

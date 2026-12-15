@@ -135,7 +135,10 @@ import * as PortScanner from "../../preview/PortScanner.ts";
 import { getCodexServiceTierOptionValue } from "../../codexModelOptions.ts";
 import { ServerConfig } from "../../config.ts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
-import { buildCodexAdditionalContext } from "../../provider/CodexDeveloperInstructions.ts";
+import {
+  buildCodexAdditionalContext,
+  CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES,
+} from "../../provider/CodexDeveloperInstructions.ts";
 import {
   describeMcpElicitation,
   toMcpElicitationResponse,
@@ -1033,6 +1036,7 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
     readonly deviceToolsAvailable?: boolean;
     readonly subscriptionSharing?: boolean;
     readonly appContext?: ProviderAdapter.ProviderAdapterV2TurnInput["appContext"];
+    readonly developerContext?: ProviderAdapter.ProviderAdapterV2TurnInput["developerContext"];
     /** Set only for a model that offers Cyber Access; custom models never do. */
     readonly cyberAccess?: { readonly defaultProgram: string | undefined } | undefined;
     /** The user's `model_reasoning_summary` from the Codex config, when set. */
@@ -1064,6 +1068,12 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
         { kind: "untrusted" as const, value: entry.text },
       ]),
     );
+    const developerContext = Object.fromEntries(
+      (input.developerContext ?? []).map((entry) => [
+        entry.key,
+        { kind: "application" as const, value: entry.text },
+      ]),
+    );
     const t3Context =
       input.hasT3Mcp === true
         ? buildCodexAdditionalContext(
@@ -1088,9 +1098,10 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
     const additionalContext =
       t3Context === undefined &&
       workspaceContext === undefined &&
+      Object.keys(developerContext).length === 0 &&
       Object.keys(appContext).length === 0
         ? undefined
-        : { ...t3Context, ...workspaceContext, ...appContext };
+        : { ...t3Context, ...workspaceContext, ...developerContext, ...appContext };
     return yield* decodeCodexTurnStartParams({
       threadId: input.nativeThreadId,
       input: input.codexInput,
@@ -2505,9 +2516,11 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           function* (threadId: string) {
             const context = (yield* Ref.get(additionalContextByThread)).get(threadId);
             if (!context) return;
+            const entries = Object.entries(context).filter(([, entry]) => entry.value !== "");
+            if (entries.length === 0) return;
             yield* client.request("thread/inject_items", {
               threadId,
-              items: Object.entries(context).map(([key, entry]) =>
+              items: entries.map(([key, entry]) =>
                 entry.kind === "untrusted"
                   ? {
                       type: "message",
@@ -9165,6 +9178,30 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 }),
               }).pipe(withAppServerDeadline("thread/resume"));
             }
+            const previousAdditionalContext = (yield* Ref.get(additionalContextByThread)).get(
+              threadId,
+            );
+            const previousCaptainEntries = Object.entries(previousAdditionalContext ?? {}).filter(
+              ([key, entry]) =>
+                key.startsWith("t3_code_captain_") &&
+                entry.kind === "application" &&
+                entry.value !== "",
+            );
+            // Preserve previously sent Captain keys on slash/compact turns (when developerContext is
+            // omitted), and explicitly overwrite removed overflow keys when a new snapshot shrinks.
+            const effectiveDeveloperContext =
+              turnInput.developerContext === undefined
+                ? previousCaptainEntries.length === 0
+                  ? undefined
+                  : previousCaptainEntries.map(([key, entry]) => ({ key, text: entry.value }))
+                : [
+                    ...turnInput.developerContext,
+                    ...previousCaptainEntries
+                      .filter(
+                        ([key]) => !turnInput.developerContext!.some((entry) => entry.key === key),
+                      )
+                      .map(([key]) => ({ key, text: "" })),
+                  ];
             const turnStartParams = yield* buildCodexTurnStartParams({
               cyberAccess: codexCyberAccess(models, turnInput.modelSelection.model),
               models,
@@ -9178,6 +9215,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               deviceToolsAvailable: mcpSession?.capabilities?.has("device") ?? false,
               subscriptionSharing: adapterOptions.resolveRuntime !== undefined,
               ...(turnInput.appContext === undefined ? {} : { appContext: turnInput.appContext }),
+              ...(effectiveDeveloperContext === undefined
+                ? {}
+                : { developerContext: effectiveDeveloperContext }),
               ...(configuredReasoningSummary === undefined ? {} : { configuredReasoningSummary }),
             });
             const pendingTurn = { turnInput, hasPrompt: codexInput.length > 0, startSent: false };
@@ -9188,8 +9228,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             });
             yield* Ref.update(additionalContextByThread, (current) => {
               const next = new Map(current);
-              if (turnStartParams.additionalContext)
-                next.set(threadId, turnStartParams.additionalContext);
+              const retained = turnStartParams.additionalContext
+                ? Object.fromEntries(
+                    Object.entries(turnStartParams.additionalContext).filter(
+                      ([, entry]) => entry.value !== "",
+                    ),
+                  )
+                : undefined;
+              if (retained && Object.keys(retained).length > 0) next.set(threadId, retained);
               else next.delete(threadId);
               return next;
             });
@@ -9723,6 +9769,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           events: Stream.fromEffectRepeat(Queue.take(events)),
           canReuseContextUsage: canReuseCodexContextUsage,
           hasLiveContext: (id) => loadedConfig.has(id) && !threadClosings.has(id),
+          replaceableDeveloperContextMaxEntryBytes: CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES,
           normalizeThreadLoadModelSelection: normalizeCodexThreadLoadModelSelection,
           // Exec sessions, background terminals and subagents all live in the app-server process.
           backgroundTasksEndWithProcess: true,
