@@ -483,7 +483,7 @@ function nowTimestampMs(): number {
 }
 
 export interface ThreadFeedProps {
-  readonly duet?: Pick<Captain, "id" | "name"> | null;
+  readonly duet?: (Pick<Captain, "id" | "name"> & Partial<Pick<Captain, "kind">>) | null;
   readonly duetDockQuestion?: string | null;
   readonly childThreadInputs?: ThreadFeedDisplay["childThreadInputs"];
   readonly onOpenAgents?: (() => void) | undefined;
@@ -5205,6 +5205,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             workflowOpening,
           })}
           {props.duet &&
+          props.duet.kind !== "chorus" &&
           info.item.type === "message" &&
           info.item.message.runId &&
           jobAnchors.get(info.item.message.runId) === info.item.message.id ? (

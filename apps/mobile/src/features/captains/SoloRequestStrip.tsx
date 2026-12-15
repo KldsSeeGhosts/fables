@@ -67,10 +67,12 @@ export function useDuetRequests(parent: ScopedThreadRef, captainId: CaptainId) {
 export function SoloRequestStrip({
   parent,
   captainId,
+  chorus,
   maxHeight,
 }: {
   readonly parent: ScopedThreadRef;
   readonly captainId: CaptainId;
+  readonly chorus?: boolean;
   readonly maxHeight: DerivedValue<number>;
 }) {
   const gt = useGT();
@@ -96,7 +98,13 @@ export function SoloRequestStrip({
                 {gt`Couldn't load requests from ${{ name: card.title }}.`}
               </AppText>
             ) : (
-              <SoloRequest key={key} captainId={captainId} parent={parent} card={card} />
+              <SoloRequest
+                key={key}
+                captainId={captainId}
+                parent={parent}
+                card={card}
+                inline={!!chorus}
+              />
             );
           })}
         </View>
@@ -301,7 +309,15 @@ export function SoloRequest({
       <DuetRequestPill
         tone="ghost"
         compact
-        label={gt`Needs you` + " · " + card.title}
+        label={[
+          gt`Needs you`,
+          card.title,
+          card.state === "question"
+            ? card.question.questions[0]?.header
+            : m(SOLO_REQUEST_KIND_LABEL[request.kind]),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
         onPress={() => open?.()}
         disabled={!open}
       />
