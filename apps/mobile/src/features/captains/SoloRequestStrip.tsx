@@ -11,11 +11,8 @@ import type { LinkedThreadTarget } from "@t3tools/client-runtime/linked-thread";
 import { uuidv4 } from "../../lib/uuid";
 import { peerLinkEnvironment } from "../../state/peerLinks";
 import { use, useMemo } from "react";
-import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
-import {
-  createSoloRequestCardsAtom,
-  matchSoloDecision,
-} from "@t3tools/client-runtime/state/solo-requests";
+import { soloDecision, type Drafts, type DecisionState } from "./soloDecision";
+import { createSoloRequestCardsAtom } from "@t3tools/client-runtime/state/solo-requests";
 import {
   buildPendingUserInputAnswers,
   isPendingUserInputOptionSelected,
@@ -108,13 +105,6 @@ export function SoloRequestStrip({
   );
 }
 
-type Drafts = Record<string, PendingUserInputDraftAnswer>;
-type DecisionState = {
-  opened?: SoloDecisionTarget;
-  drafts?: Drafts;
-  status?: "sending" | "accepted" | "resolved" | "changed" | "unavailable";
-  choice?: string;
-};
 const decisionState = Atom.family((key: string) =>
   Atom.make<DecisionState>({}).pipe(Atom.setIdleTTL("30 minutes"), Atom.withLabel(key)),
 );
@@ -219,9 +209,6 @@ export function SoloRequest({
   const [firstTarget, setFirstTarget] = useState(initial ?? card.decisionTarget);
   if (!firstTarget && card.decisionTarget) setFirstTarget(card.decisionTarget);
   const opened = state.opened ?? firstTarget;
-  const match = opened ? matchSoloDecision([card], opened) : null;
-  const changed =
-    match?.status === "changed" || state.status === "changed" || state.status === "unavailable";
   const open = useOpenDuetNeedsYouEntry(
     captainId
       ? {
@@ -256,17 +243,17 @@ export function SoloRequest({
     reportFailure: false,
   });
   const responseStatus = state.status ?? "idle";
-  const available =
-    match?.status === "current" &&
-    (card.state === "approval"
-      ? card.approval.responseCapability === "live"
-      : card.state === "question" && card.question.responseCapability !== "not_resumable");
+  const { changed, available, review, sendTarget } = soloDecision(
+    card,
+    state,
+    firstTarget,
+    hasPermission,
+  );
   const send = async (
     response: Pick<SoloDecisionInput, "decision" | "answers">,
     choice: string,
   ) => {
-    if (!opened || !available || !hasPermission || changed || registry.get(stateAtom).status)
-      return;
+    if (!opened || !sendTarget || registry.get(stateAtom) !== state) return;
     setState({ ...state, opened, status: "sending", choice });
     const result = card.linked
       ? await relay({ environmentId: via, input: { ...opened, ...response } })
@@ -404,21 +391,8 @@ export function SoloRequest({
             : gt`This request changed. Review it before answering.`}
         </AppText>
       ) : null}
-      {changed &&
-      card.decisionTarget &&
-      hasPermission &&
-      responseStatus !== "sending" &&
-      (responseStatus !== "changed" || match?.status === "changed") ? (
-        <DuetRequestPill
-          label={gt`Review request`}
-          tone="soft"
-          onPress={() =>
-            setState({
-              opened: card.decisionTarget!,
-              ...(state.drafts ? { drafts: state.drafts } : {}),
-            })
-          }
-        />
+      {review ? (
+        <DuetRequestPill label={gt`Review request`} tone="soft" onPress={() => setState(review)} />
       ) : null}
       {!hasPermission || (!available && !changed) ? (
         <AppText className="text-sm text-foreground-muted">

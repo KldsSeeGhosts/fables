@@ -6,6 +6,57 @@ import { CaptainId, EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/c
 import { describe, expect, it } from "vite-plus/test";
 
 import { duetNeedsYouQueue } from "./duetNavigation";
+import { soloDecision } from "./soloDecision";
+import type { SoloRequestCard } from "@t3tools/client-runtime/state/solo-requests";
+import { RunId } from "@t3tools/contracts";
+
+it("keeps a revised Linux answer but requires review before resending to the exact Solo", () => {
+  const thread = { environmentId: EnvironmentId.make("linux"), threadId: ThreadId.make("worker") };
+  const requestId = RuntimeRequestId.make("scope");
+  const opened = {
+    ...thread,
+    requestId,
+    runId: RunId.make("worker-run"),
+    revision: "a".repeat(64),
+  };
+  const current = { ...opened, revision: "b".repeat(64) };
+  const drafts = { os: { customAnswer: "Linux only" } };
+  const card: SoloRequestCard = {
+    thread,
+    title: "Linux",
+    model: null,
+    linked: true,
+    decisionTarget: current,
+    state: "question",
+    request: { id: requestId, kind: "user_input", createdAt: "2026-12-01T00:00:00Z" },
+    question: {
+      requestId,
+      createdAt: "2026-12-01T00:00:00Z",
+      responseCapability: "live",
+      dismissible: false,
+      questions: [
+        {
+          id: "os",
+          header: "Scope",
+          question: "Include Linux ARM?",
+          multiSelect: false,
+          options: [],
+        },
+      ],
+    },
+  };
+  const revised = soloDecision(card, { opened, drafts, status: "changed" }, opened, true);
+  expect(revised.sendTarget).toBeNull();
+  expect(revised.review).toEqual({ opened: current, drafts });
+  const retry = soloDecision(card, { ...revised.review, status: "unavailable" }, opened, true);
+  expect(retry.sendTarget).toBeNull();
+  expect(retry.review?.drafts).toEqual(drafts);
+  expect(soloDecision(card, retry.review!, opened, false).sendTarget).toBeNull();
+  expect(soloDecision(card, retry.review!, opened, true).sendTarget).toEqual(current);
+  expect(
+    soloDecision(card, { ...retry.review, status: "resolved" }, opened, true).sendTarget,
+  ).toBeNull();
+});
 
 const home = EnvironmentId.make("home");
 const request = (title: string, kind: CaptainInboxItem["kind"], updatedAt: string) =>
@@ -29,6 +80,29 @@ const review = (title: string, updatedAt: string) =>
   }) as CaptainAssignmentCard;
 
 describe("duetNeedsYouQueue", () => {
+  it("deduplicates assignment echoes without dropping a second question or a sibling Solo", () => {
+    const linux = request("Linux", "input", "2026-11-01T00:00:00Z");
+    const sibling = request("Windows", "input", linux.updatedAt);
+    const decisionTarget = {
+      ...linux.threadRef,
+      requestId: linux.requestId,
+      runId: null,
+      revision: "b".repeat(64),
+    };
+    const queue = duetNeedsYouQueue(
+      [
+        linux,
+        sibling,
+        { ...linux, decisionTarget },
+        { ...linux, requestId: RuntimeRequestId.make("second") },
+      ],
+      [],
+      10,
+    );
+    expect(queue.total).toBe(3);
+    expect(new Set(queue.entries.map((entry) => entry.key)).size).toBe(3);
+    expect(queue.entries[0]).toMatchObject({ decisionTarget });
+  });
   it("shows the newest requests and reviews and counts past the cap", () => {
     const queue = duetNeedsYouQueue(
       [

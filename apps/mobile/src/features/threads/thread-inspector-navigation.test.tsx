@@ -2,7 +2,7 @@ import * as NodeModule from "node:module";
 import * as React from "react";
 import { act, useLayoutEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, RuntimeRequestId, RunId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 
 const sheet = vi.hoisted(() => ({
@@ -176,7 +176,16 @@ it.each([
       threadId: ThreadId.make("there"),
     };
     const linked = { viaEnvironmentId: EnvironmentId.make("remote-environment"), label: "fs-17" };
+    const requestId = RuntimeRequestId.make("linux");
+    const decisionTarget = {
+      ...thread,
+      requestId,
+      runId: RunId.make("worker"),
+      revision: "a".repeat(64),
+    };
     screen.openLinkedRead(thread, linked, "Fix the build", {
+      requestId,
+      decisionTarget,
       source: screen.source,
       replace: fromAgents,
     });
@@ -189,7 +198,7 @@ it.each([
           inspector: {
             type: "linkedThread",
             ...thread,
-            linked: { ...linked, title: "Fix the build" },
+            linked: { ...linked, title: "Fix the build", requestId, decisionTarget },
           },
         },
       });
@@ -204,6 +213,8 @@ it.each([
     expect(screen.state.routes.at(-1)?.params).toEqual({
       ...thread,
       ...linked,
+      requestId,
+      decisionTarget,
       title: "Fix the build",
     });
   },
