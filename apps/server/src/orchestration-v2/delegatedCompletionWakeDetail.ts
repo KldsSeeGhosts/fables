@@ -36,23 +36,24 @@ export function delegatedCompletionWakeDetail(
       id.startsWith("node:delegated-task:") && child === id.replace(/^node:/, "thread:");
     const thread = child == null || sameCommand ? "" : ` childThreadId=${child}`;
     const title = task?.title ? ` ${task.title}` : "";
-    const header = `taskId ${id} [${task?.status ?? "terminal"}]${thread}${title}\n`;
+    const header = `[${task?.status ?? "terminal"}]${thread}${title}\n`;
+    const identifier = `taskId ${id} `;
     if (task === undefined) {
-      const body = "Task record unavailable.";
-      return { index, header, body, fallback: body, extraBytes: 0, inline: true };
+      const body = identifier + header + "Task record unavailable.";
+      return { index, body, fallback: body, extraBytes: 0, inline: true };
     }
     if (!task.result) {
-      const body = "Result unavailable. Check task_status.";
-      return { index, header, body, fallback: body, extraBytes: 0, inline: true };
+      const body = identifier + header + "Result unavailable. Check task_status.";
+      return { index, body, fallback: body, extraBytes: 0, inline: true };
     }
     const resultBytes = Buffer.byteLength(task.result);
     const cue = omittedAttentionCue(task.status, task.result);
-    const fallback = `Result omitted (${resultBytes} bytes${cue}). Read full result with task_status(taskId: "${id}").`;
-    const extraBytes = resultBytes - Buffer.byteLength(fallback);
+    const body = identifier + header + task.result;
+    const fallback = `${header}Result omitted (${resultBytes} bytes${cue}). Read full result with task_status(taskId: "${id}").`;
+    const extraBytes = Buffer.byteLength(body) - Buffer.byteLength(fallback);
     return {
       index,
-      header,
-      body: task.result,
+      body,
       fallback,
       extraBytes,
       inline: extraBytes <= 0,
@@ -64,7 +65,7 @@ export function delegatedCompletionWakeDetail(
   let remaining = DELEGATED_RESULT_INLINE_BYTES;
   for (const [position, report] of reports.entries()) {
     const baseline = report.inline ? report.body : report.fallback;
-    remaining -= Buffer.byteLength(report.header) + Buffer.byteLength(baseline);
+    remaining -= Buffer.byteLength(baseline);
     if (position > 0) remaining -= 2;
   }
   const candidates = reports
@@ -75,7 +76,5 @@ export function delegatedCompletionWakeDetail(
     report.inline = true;
     remaining -= report.extraBytes;
   }
-  return reports
-    .map((report) => report.header + (report.inline ? report.body : report.fallback))
-    .join("\n\n");
+  return reports.map((report) => (report.inline ? report.body : report.fallback)).join("\n\n");
 }
