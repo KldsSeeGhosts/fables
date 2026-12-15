@@ -402,6 +402,8 @@ export const McpToolUseCase = Schema.Struct({
           Schema.Struct({ id: Contracts.ProjectId, title: Schema.String }),
         ),
         inlineState: Schema.optional(Schema.Literals(["prepare", "unavailable"])),
+        compactRefresh: Schema.optional(Schema.Boolean),
+        compacted: Schema.optional(Schema.Boolean),
         workspace: Schema.optional(
           Schema.Struct({ path: Schema.String, branch: Schema.String, baseCommit: Schema.String }),
         ),
@@ -542,26 +544,32 @@ const coordinatorCaptain = {
 
 const duetCaptainBriefing = (setup: McpToolUseCase["setup"]["duetBriefing"]) => {
   const projects = setup?.localProject === undefined ? [] : [setup.localProject];
-  return formatCaptainBriefing({
-    captain: { ...coordinatorCaptain, scopedProjectIds: projects.map(({ id }) => id) },
-    projects,
-    memories: [],
-    agents: "",
-    notes: setup?.notes ?? "",
-    ...(setup?.workspace !== undefined
-      ? { inlineWorkspace: { state: "verified" as const, ...setup.workspace } }
-      : setup?.inlineState === undefined
-        ? {}
-        : {
-            inlineWorkspace:
-              setup.inlineState === "prepare"
-                ? { state: "prepare" as const }
-                : {
-                    state: "unavailable" as const,
-                    reason: "the checkout has no matching Duet workspace record",
-                  },
-          }),
-  });
+  return formatCaptainBriefing(
+    {
+      captain: { ...coordinatorCaptain, scopedProjectIds: projects.map(({ id }) => id) },
+      projects,
+      memories: [],
+      agents: "",
+      notes: setup?.notes ?? "",
+      ...(setup?.workspace !== undefined
+        ? { inlineWorkspace: { state: "verified" as const, ...setup.workspace } }
+        : setup?.inlineState === undefined
+          ? {}
+          : {
+              inlineWorkspace:
+                setup.inlineState === "prepare"
+                  ? { state: "prepare" as const }
+                  : {
+                      state: "unavailable" as const,
+                      reason: "the checkout has no matching Duet workspace record",
+                    },
+            }),
+    },
+    {
+      ...(setup?.compactRefresh === undefined ? {} : { compactRefresh: setup.compactRefresh }),
+      ...(setup?.compacted === undefined ? {} : { compacted: setup.compacted }),
+    },
+  );
 };
 const chorusCaptainBriefing = (
   repeatSoloProjects: ReadonlyArray<{

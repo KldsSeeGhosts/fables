@@ -4146,6 +4146,23 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  it.effect(
+    "does not promote mutable Captain context into Codex application additionalContext",
+    () =>
+      Effect.gen(function* () {
+        const params = yield* CodexAdapterV2.buildCodexTurnStartParams({
+          nativeThreadId: "captain-untrusted-thread",
+          codexInput: [{ type: "text", text: "turn one" }],
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+          modelSelection: CODEX_TEST_MODEL_SELECTION,
+          appContext: [{ key: "notes", text: "Stored note" }],
+        });
+        assert.deepStrictEqual(params.additionalContext, {
+          notes: { kind: "untrusted", value: "Stored note" },
+        });
+      }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   it.effect.each(["reset", "billable-only", "missing", "other-turn-reset", "late-reset"] as const)(
     "compacts Codex with %s token telemetry",
     (usageKind) =>

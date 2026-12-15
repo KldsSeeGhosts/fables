@@ -1314,6 +1314,47 @@ const make = Effect.gen(function* () {
     Effect.catch(captainUnavailable),
   );
 
+  const latestDeliveredNativeTurnAt = Effect.fn("CaptainStore.latestDeliveredNativeTurnAt")(
+    function* (threadId: ThreadId, providerThreadId: ProviderThreadId, nativeThreadId: string) {
+      const [row] = yield* sql<{ readonly deliveredAt: string }>`
+        SELECT COALESCE(
+          provider_turn.completed_at,
+          provider_turn.started_at,
+          json_extract(attempt.payload_json, '$.completedAt'),
+          json_extract(attempt.payload_json, '$.startedAt'),
+          run.completed_at,
+          run.requested_at,
+          ''
+        ) AS deliveredAt
+        FROM orchestration_v2_projection_run_attempts AS attempt
+        LEFT JOIN orchestration_v2_projection_provider_turns AS provider_turn
+          ON provider_turn.provider_turn_id = attempt.provider_turn_id
+        LEFT JOIN orchestration_v2_projection_runs AS run
+          ON run.run_id = attempt.run_id
+        LEFT JOIN orchestration_v2_projection_messages AS message
+          ON message.message_id = json_extract(run.payload_json, '$.userMessageId')
+        WHERE attempt.thread_id = ${threadId}
+          AND attempt.provider_thread_id = ${providerThreadId}
+          AND attempt.status IN ('completed', 'interrupted', 'failed')
+          AND COALESCE(
+            json_extract(provider_turn.payload_json, '$.nativeThreadRef.nativeId'),
+            json_extract(attempt.payload_json, '$.nativeThreadId')
+          ) = ${nativeThreadId}
+          AND COALESCE(json_extract(provider_turn.payload_json, '$.promptDropped'), 0) = 0
+          AND (
+            json_extract(attempt.payload_json, '$.captainContextDiagnostics.transportOutcome') = 'delivered'
+            OR (
+              json_extract(attempt.payload_json, '$.captainContextDiagnostics') IS NULL
+              AND COALESCE(TRIM(json_extract(message.payload_json, '$.text')), '') NOT LIKE '/%'
+            )
+          )
+        ORDER BY deliveredAt DESC LIMIT 1
+      `;
+      return row?.deliveredAt;
+    },
+    Effect.catch(captainUnavailable),
+  );
+
   const saveRolloverResend = Effect.fn("CaptainStore.saveRolloverResend")(function* (
     runId: RunId,
     sourceMessageId: MessageId,
@@ -2281,6 +2322,7 @@ const make = Effect.gen(function* () {
     revokeChorusRoutesDelivered,
     save,
     latestCompletedCompactionAt: readOnReader(latestCompletedCompactionAt),
+    latestDeliveredNativeTurnAt: readOnReader(latestDeliveredNativeTurnAt),
     saveHandoffIntent,
     readCaptainHandoff: readOnReader(readCaptainHandoff),
     hasUnresolvedCaptainHandoff: readOnReader(hasUnresolvedCaptainHandoff),

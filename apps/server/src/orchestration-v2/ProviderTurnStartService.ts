@@ -204,6 +204,53 @@ function nextProviderTurnOrdinal(
   return Math.max(0, ...turns.map((turn) => turn.ordinal)) + 1 + unstored;
 }
 
+type AuthorityRunSlice = Pick<
+  OrchestrationV2Run,
+  | "id"
+  | "userMessageId"
+  | "manualContinuationOfRunId"
+  | "restartContinuationOfRunId"
+  | "usageLimitContinuationOfRunId"
+>;
+
+export function resolveCaptainAuthorityMessage<
+  TMessage extends OrchestrationV2ThreadProjection["messages"][number],
+>(input: {
+  readonly run: AuthorityRunSlice;
+  readonly message: TMessage;
+  readonly runs: ReadonlyArray<AuthorityRunSlice>;
+  readonly messages: ReadonlyArray<TMessage>;
+}): TMessage {
+  const { run, message, runs, messages } = input;
+  if (
+    run.manualContinuationOfRunId === undefined &&
+    run.restartContinuationOfRunId === undefined &&
+    run.usageLimitContinuationOfRunId === undefined
+  ) {
+    return message;
+  }
+  let cursor: AuthorityRunSlice | undefined = run;
+  const seen = new Set<string>([run.id]);
+  while (
+    cursor?.manualContinuationOfRunId !== undefined ||
+    cursor?.restartContinuationOfRunId !== undefined ||
+    cursor?.usageLimitContinuationOfRunId !== undefined
+  ) {
+    const parentId: RunId | undefined =
+      cursor.manualContinuationOfRunId ??
+      cursor.restartContinuationOfRunId ??
+      cursor.usageLimitContinuationOfRunId;
+    if (parentId === undefined || seen.has(parentId)) break;
+    seen.add(parentId);
+    const parent: AuthorityRunSlice | undefined = runs.find(
+      (candidate) => candidate.id === parentId,
+    );
+    if (parent === undefined) break;
+    cursor = parent;
+  }
+  return messages.find((candidate) => candidate.id === cursor?.userMessageId) ?? message;
+}
+
 /**
  * The run whose ready end checkpoint is still the baseline before `run`: the last run, when every
  * run since is a queued message steered into it while it ran, after anything that message did.
@@ -3174,26 +3221,70 @@ export const layer: Layer.Layer<
           const pendingPrompt = Boolean(
             delivery.context || sideChatContext || restartNote || missedAttachments.length,
           );
-          const previous = projection.runs.findLast((source) => source.ordinal < run.ordinal);
-          const continuous =
+          const previous = (() => {
+            for (let index = projection.runs.length - 1; index >= 0; index -= 1) {
+              const candidate = projection.runs[index]!;
+              if (candidate.ordinal >= run.ordinal) continue;
+              if (candidate.status === "completed") return candidate;
+              // A cancelled/failed/interrupted run whose prompt never reached the native session
+              // did not modify live history; preserve continuity with the completed run before it.
+              const candidateAttemptIds = new Set(
+                projection.attempts
+                  .filter((candidateAttempt) => candidateAttempt.runId === candidate.id)
+                  .map((candidateAttempt) => candidateAttempt.id),
+              );
+              const hadDeliveredTurn = projection.providerTurns.some(
+                (turn) =>
+                  turn.runAttemptId !== null &&
+                  candidateAttemptIds.has(turn.runAttemptId) &&
+                  turn.providerThreadId === targetThread.id &&
+                  turn.promptDropped !== true,
+              );
+              if (
+                !hadDeliveredTurn &&
+                (candidate.status === "cancelled" ||
+                  candidate.status === "failed" ||
+                  candidate.status === "interrupted")
+              ) {
+                continue;
+              }
+              return candidate;
+            }
+            return undefined;
+          })();
+          const sameLiveBaseline =
             alreadyLoaded &&
             !resumeFellBack &&
             !manualResume &&
             run.restartContinuationOfRunId === undefined &&
+            run.usageLimitContinuationOfRunId === undefined &&
             run.freshContext !== true &&
             attempt.attemptOrdinal === 1 &&
-            previous?.status === "completed" &&
+            (previous?.status === "completed" || previous?.status === "interrupted") &&
             // A native restart can continue without submitting the assembled prompt.
             previous.restartContinuationOfRunId === undefined &&
             targetThread.nativeThreadRef?.nativeId != null &&
             session.hasLiveContext?.(targetThread.nativeThreadRef.nativeId) !== false;
+          const continuous = sameLiveBaseline && previous.status === "completed";
+          // Trace manual/restart/usage-limit continuations back to the originating turn's message
+          // so resuming a non-direct run (Solo wake, Chorus route, scheduled task) never unlocks inline edits.
+          const captainMessage = resolveCaptainAuthorityMessage({
+            run,
+            message,
+            runs: projection.runs,
+            messages: projection.messages,
+          });
           const captain =
-            compact || slashCommand || (turnInput.resume && !pendingPrompt)
+            compact || slashCommand
               ? undefined
               : yield* readCaptainContext(
                   projection.thread,
                   {
-                    continuity: { runId: run.id, previousRunId: continuous ? previous.id : null },
+                    continuity: {
+                      runId: run.id,
+                      previousRunId: sameLiveBaseline ? previous.id : null,
+                      allowRelativeNotes: continuous,
+                    },
                     providerThreadId: targetThread.id,
                     nativeThreadId: targetThread.nativeThreadRef?.nativeId ?? null,
                     model: run.modelSelection.model ?? null,
@@ -3202,7 +3293,7 @@ export const layer: Layer.Layer<
                     autoCompactThreshold: targetThread.contextUsage?.autoCompactThreshold ?? null,
                     maxBytes: deliveryTarget.captainMaxBytes,
                   },
-                  message,
+                  captainMessage,
                   { ...projection.thread, interactionMode: resolvedRuntimePolicy.interactionMode },
                 );
           captainDelivery = captain;
@@ -3293,9 +3384,9 @@ export const layer: Layer.Layer<
                       ? {}
                       : { attachments: [...missedAttachments, ...turnInput.message.attachments] }),
                   },
-                  ...(text === userText
+                  ...(text === requestText
                     ? {}
-                    : { inlineContextLength: text.length - userText.length }),
+                    : { inlineContextLength: text.length - requestText.length }),
                 });
           yield* operation.pipe(
             Effect.onError(() => captain?.revoke ?? Effect.void),

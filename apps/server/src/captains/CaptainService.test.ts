@@ -1435,13 +1435,14 @@ it.effect(
         const secondNativeCrew = yield* readContext(crewThread, nativeCrewDelivery);
         assert.equal(secondNativeCrew.text, "");
         yield* secondNativeCrew.delivered;
-        // Persisted compaction on the Solo thread forces full crew rules back even without a usage drop.
+        // Persisted compaction on the Solo thread sends a compact refresh pointer instead of replaying CREW.md.
         const compactedCrew = yield* readContext(crewThread, {
           ...nativeCrewDelivery,
           latestCompletedCompactionAt: "2099-01-01T00:00:00.000Z",
         });
-        assert.include(compactedCrew.text, "keep a progress note in your worktree");
-        assert.include(compactedCrew.text, "Run the tests before reporting.");
+        assert.include(compactedCrew.text, "Solo rules still apply.");
+        assert.include(compactedCrew.text, "captain_document_read");
+        assert.notInclude(compactedCrew.text, "keep a progress note in your worktree");
         yield* compactedCrew.delivered;
         // Editing CREW.md re-sends updated crew rules immediately on the next native turn.
         yield* service.updateDocument({
@@ -1612,7 +1613,9 @@ it.effect("reconstructs visible NOTES edits only against a delivered native brie
       const pressure = yield* read(thread, { ...delivery, maxTokens: 1200, maxBytes: 30 });
       assert.isFalse(pressure.diagnostics?.complete);
       yield* pressure.delivered;
-      assert.include((yield* read(thread, delivery)).text, lines.join("\n"));
+      const afterTruncatedPressure = yield* read(thread, delivery);
+      assert.include(afterTruncatedPressure.text, "Session continued.");
+      assert.notInclude(afterTruncatedPressure.text, "Duet profile:");
     }).pipe(Effect.provide(layer));
   }),
 );
@@ -1686,7 +1689,10 @@ it.effect(
         yield* first.delivered;
 
         const regrown = yield* readContext(thread, { ...delivery, usedTokens: 2_000 });
-        assert.include(regrown.text, "Always mention this");
+        assert.include(regrown.text, "Context compacted.");
+        assert.include(regrown.text, "captain_memory_search");
+        assert.notInclude(regrown.text, "Always mention this");
+        assert.notInclude(regrown.text, "Duet profile:");
         assert.include(regrown.text, "This conversation was just compacted: open loops");
         assert.include(regrown.text, "Compaction open loop");
         yield* regrown.delivered;
@@ -1715,29 +1721,37 @@ it.effect(
         yield* TestClock.adjust("1 second");
         const missingUsage = yield* readContext(thread, { ...delivery, usedTokens: null });
         assert.include(missingUsage.text, "This conversation was just compacted: open loops");
-        assert.include(missingUsage.text, "NOTES.md details omitted.");
+        assert.include(missingUsage.text, "Updated: NOTES.md.");
+        assert.include(missingUsage.text, "i".repeat(100));
+        assert.notInclude(missingUsage.text, "n".repeat(100));
         yield* missingUsage.delivered;
-        const retried = yield* readContext(thread, {
-          ...delivery,
-          usedTokens: null,
-          maxTokens: 64_000,
-        });
-        assert.include(retried.text, "Compaction open loop");
-        assert.include(retried.text, "Always mention this");
-        assert.include(retried.text, "n".repeat(3_400));
-        assert.notInclude(retried.text, "Duet profile:");
-        yield* retried.delivered;
         const settled = yield* readContext(thread, { ...delivery, usedTokens: 3_000 });
         assert.equal(settled.text, "");
 
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_messages (
+            message_id, thread_id, role, streaming, created_at, updated_at, payload_json
+          ) VALUES ('msg-compaction', ${thread.id}, 'user', 0,
+            '2026-11-24T12:00:00.000Z', '2026-11-24T12:00:00.000Z',
+            ${JSON.stringify({ text: "Check status" })})
+        `;
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_runs (
+            run_id, thread_id, ordinal, provider, provider_thread_id, status, requested_at, completed_at, payload_json
+          ) VALUES ('run-compaction', ${thread.id}, 1, 'codex', ${delivery.providerThreadId}, 'completed',
+            '2026-11-24T12:00:00.000Z', '2026-11-24T12:00:01.000Z',
+            ${JSON.stringify({ userMessageId: "msg-compaction" })})
+        `;
         const readAfterRestart = yield* makeReadCaptainTurnContext;
         const restarted = yield* readAfterRestart(thread, {
           ...delivery,
           usedTokens: null,
           maxTokens: 64_000,
         });
-        assert.include(restarted.text, "Always mention this");
+        assert.include(restarted.text, "Context compacted.");
         assert.include(restarted.text, "This conversation was just compacted: open loops");
+        assert.notInclude(restarted.text, "Duet profile:");
+        assert.notInclude(restarted.text, "Always mention this");
       }).pipe(Effect.provide(layer));
     }),
 );
@@ -2204,8 +2218,10 @@ it.effect("builds a bounded Chorus roster from local state and sends it only whe
         ...nativeDelivery,
         latestCompletedCompactionAt: "2099-01-01T00:00:00.000Z",
       });
-      assert.include(afterCompaction.text, "Duet profile: Chorus (Coordinator)");
-      assert.include(afterCompaction.text, "Shipped v2 router");
+      assert.include(afterCompaction.text, "Chorus: route project work");
+      assert.include(afterCompaction.text, "Context compacted.");
+      assert.include(afterCompaction.text, "duet_list");
+      assert.notInclude(afterCompaction.text, "Duet profile: Chorus (Coordinator)");
     }).pipe(
       Effect.provide(
         Layer.merge(
@@ -2586,4 +2602,209 @@ it.effect("pages delegated tasks only across the Duet's own conversations", () =
       assert.equal(deep.subagents[0]?.remoteChild?.threadId, "remote-earliest-linked");
     }).pipe(Effect.provide(layer));
   }),
+);
+
+it.effect(
+  "keeps Captain briefings untrusted and uses compact refresh across compactions and restarts on fresh and legacy SQLite histories",
+  () =>
+    Effect.gen(function* () {
+      const { layer } = fixture();
+      yield* Effect.gen(function* () {
+        const service = yield* CaptainService.CaptainService;
+        const store = yield* CaptainStore.CaptainStore;
+        const sql = yield* SqlClient.SqlClient;
+        const captain = yield* service.create({
+          ...input,
+          coordinatorOnly: true,
+          instructions: "Respect workspace permissions and never push unasked.",
+        });
+        const { revision: notesRev } = yield* store.document(captain, "NOTES.md");
+        yield* service.updateDocument({
+          captainId: captain.id,
+          name: "NOTES.md",
+          content: "- Decision: keep Cedar.\n- Blocker: waiting on PR #42 review.",
+          expectedRevision: notesRev,
+        });
+        const { revision: crewRev } = yield* store.document(captain, "CREW.md");
+        yield* service.updateDocument({
+          captainId: captain.id,
+          name: "CREW.md",
+          content: "Run focused tests before reporting.",
+          expectedRevision: crewRev,
+        });
+        const thread = {
+          id: captain.primaryThreadId,
+          lineage: { parentThreadId: null, relationshipToParent: null },
+        };
+        const delivery = {
+          providerThreadId: "provider-compact-refresh",
+          nativeThreadId: "native-compact-refresh",
+          usedTokens: 120_000,
+          maxTokens: 150_000,
+          autoCompactThreshold: 150_000,
+        };
+        const readContext = yield* makeReadCaptainTurnContext;
+
+        yield* TestClock.setTime(Date.parse("2026-11-24T12:00:00.000Z"));
+        const turn1 = yield* readContext(thread, delivery);
+        assert.isFalse("developerContext" in turn1);
+        assert.include(turn1.text, "Duet profile: Maria (Coordinator)");
+        assert.include(turn1.text, "Respect workspace permissions");
+        assert.include(turn1.text, "Decision: keep Cedar.");
+        assert.include(turn1.text, "Context check:");
+        yield* turn1.delivered;
+
+        // Persist a completed turn (with captainContextDiagnostics) + compaction + active task + pre-restart report.
+        const compactedAt = "2026-11-24T12:00:02.000Z";
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_messages (
+            message_id, thread_id, role, streaming, created_at, updated_at, payload_json
+          ) VALUES ('msg-r1', ${thread.id}, 'user', 0,
+            '2026-11-24T12:00:00.000Z', '2026-11-24T12:00:00.000Z',
+            ${JSON.stringify({ text: "Check Cedar release" })})
+        `;
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_runs (
+            run_id, thread_id, ordinal, provider, provider_thread_id, status, requested_at, completed_at, payload_json
+          ) VALUES ('run-r1', ${thread.id}, 1, 'codex', ${delivery.providerThreadId}, 'completed',
+            '2026-11-24T12:00:00.000Z', '2026-11-24T12:00:01.000Z',
+            ${JSON.stringify({ userMessageId: "msg-r1" })})
+        `;
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_run_attempts (
+            attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, provider,
+            provider_thread_id, provider_turn_id, status, payload_json
+          ) VALUES ('attempt-r1', ${thread.id}, 'run-r1', 1, 'node-r1', 'codex',
+            ${delivery.providerThreadId}, 'turn-r1', 'completed',
+            ${JSON.stringify({
+              nativeThreadId: delivery.nativeThreadId,
+              startedAt: "2026-11-24T12:00:00.000Z",
+              completedAt: "2026-11-24T12:00:01.000Z",
+              captainContextDiagnostics: { transportOutcome: "delivered", mode: "full" },
+            })})
+        `;
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_provider_turns (
+            provider_turn_id, thread_id, provider_thread_id, node_id, run_attempt_id, ordinal,
+            status, payload_json
+          ) VALUES ('turn-r1', ${thread.id}, ${delivery.providerThreadId}, 'node-r1',
+            'attempt-r1', 1, 'completed', '{}')
+        `;
+        yield* TestClock.setTime(Date.parse(compactedAt));
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_turn_items (
+            turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+            parent_item_id, ordinal, type, status, updated_at, payload_json
+          ) VALUES ('compact-r1', ${thread.id}, 'run-r1', 'node-r1',
+            ${delivery.providerThreadId}, 'turn-r1', NULL, 1, 'compaction', 'completed', ${compactedAt},
+            ${JSON.stringify({ type: "compaction", completedAt: compactedAt })})
+        `;
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_subagents (
+            subagent_id, thread_id, parent_node_id, provider, origin, status,
+            child_thread_id, started_at, updated_at, payload_json
+          ) VALUES ('task-open-1', ${thread.id}, 'node-r1', 'codex', 'app_owned', 'running',
+            'thread-child-1', ${compactedAt}, ${compactedAt}, ${JSON.stringify({ title: "Verify checkout fix" })})
+        `;
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_subagents (
+            subagent_id, thread_id, parent_node_id, provider, origin, status,
+            child_thread_id, started_at, completed_at, updated_at, payload_json
+          ) VALUES ('task-old-done', ${thread.id}, 'node-r1', 'codex', 'app_owned', 'completed',
+            'thread-child-old', '2026-11-24T11:50:00.000Z', '2026-11-24T11:55:00.000Z',
+            '2026-11-24T11:55:00.000Z', ${JSON.stringify({ title: "Old review", result: "Old pre-restart report body." })})
+        `;
+
+        // First resumed turn after compaction: compact refresh (open loops + permissions + pointers), zero full replay.
+        yield* TestClock.adjust("1 second");
+        const postCompact1 = yield* readContext(thread, { ...delivery, usedTokens: 25_000 });
+        assert.include(postCompact1.text, "Context compacted.");
+        assert.include(postCompact1.text, "Read-only:");
+        assert.include(postCompact1.text, "This conversation was just compacted: open loops");
+        assert.include(postCompact1.text, "Verify checkout fix");
+        assert.notInclude(postCompact1.text, "Duet profile:");
+        assert.notInclude(postCompact1.text, "Respect workspace permissions");
+        assert.notInclude(postCompact1.text, "Decision: keep Cedar.");
+        assert.notInclude(postCompact1.text, "Context check:");
+        assert.isBelow(Buffer.byteLength(postCompact1.text, "utf8"), 800);
+        yield* postCompact1.delivered;
+
+        // Next turn after compact refresh is 0 bytes when unchanged.
+        const postCompact2 = yield* readContext(thread, { ...delivery, usedTokens: 28_000 });
+        assert.strictEqual(postCompact2.text, "");
+        yield* postCompact2.delivered;
+
+        // Server restart (fresh reader instance): SQLite proves prior delivery -> compact refresh without replaying full briefing or pre-restart reports.
+        yield* sql`
+          UPDATE orchestration_v2_projection_run_attempts
+          SET payload_json = ${JSON.stringify({
+            nativeThreadId: delivery.nativeThreadId,
+            startedAt: "2026-11-24T12:00:00.000Z",
+            completedAt: "2026-11-24T12:00:05.000Z",
+            captainContextDiagnostics: { transportOutcome: "delivered", mode: "full" },
+          })}
+          WHERE attempt_id = 'attempt-r1'
+        `;
+        const readAfterRestart = yield* makeReadCaptainTurnContext;
+        const restarted = yield* readAfterRestart(thread, { ...delivery, usedTokens: 30_000 });
+        assert.include(restarted.text, "Session continued.");
+        assert.include(restarted.text, "Read-only:");
+        assert.notInclude(restarted.text, "Duet profile:");
+        assert.notInclude(restarted.text, "Respect workspace permissions");
+        assert.notInclude(restarted.text, "Old pre-restart report body.");
+        assert.isBelow(Buffer.byteLength(restarted.text, "utf8"), 500);
+
+        // Legacy native history without captainContextDiagnostics is also detected via persisted user turns.
+        const legacyNative = "native-legacy-no-diag";
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_messages (
+            message_id, thread_id, role, streaming, created_at, updated_at, payload_json
+          ) VALUES ('msg-legacy', ${thread.id}, 'user', 0,
+            '2026-11-24T12:01:00.000Z', '2026-11-24T12:01:00.000Z',
+            ${JSON.stringify({ text: "Continue legacy session" })})
+        `;
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_runs (
+            run_id, thread_id, ordinal, provider, provider_thread_id, status, requested_at, completed_at, payload_json
+          ) VALUES ('run-legacy', ${thread.id}, 2, 'codex', ${delivery.providerThreadId}, 'completed',
+            '2026-11-24T12:01:00.000Z', '2026-11-24T12:01:01.000Z',
+            ${JSON.stringify({ userMessageId: "msg-legacy" })})
+        `;
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_run_attempts (
+            attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, provider,
+            provider_thread_id, provider_turn_id, status, payload_json
+          ) VALUES ('attempt-legacy', ${thread.id}, 'run-legacy', 1, 'node-legacy', 'codex',
+            ${delivery.providerThreadId}, 'turn-legacy', 'completed',
+            ${JSON.stringify({
+              nativeThreadId: legacyNative,
+              startedAt: "2026-11-24T12:01:00.000Z",
+              completedAt: "2026-11-24T12:01:01.000Z",
+            })})
+        `;
+        const legacyTurn = yield* readAfterRestart(thread, {
+          ...delivery,
+          nativeThreadId: legacyNative,
+          usedTokens: 32_000,
+        });
+        assert.include(legacyTurn.text, "Session continued.");
+        assert.notInclude(legacyTurn.text, "Duet profile:");
+        assert.isBelow(Buffer.byteLength(legacyTurn.text, "utf8"), 500);
+
+        // Delegated Solo crew rules: full once, compact refresh on compaction.
+        const soloThread = {
+          id: ThreadId.make("solo-child-compact"),
+          lineage: {
+            parentThreadId: captain.primaryThreadId,
+            relationshipToParent: "subagent" as const,
+          },
+        };
+        const crew1 = yield* readContext(soloThread, delivery);
+        assert.isFalse("developerContext" in crew1);
+        assert.include(crew1.text, "Run focused tests before reporting.");
+        yield* crew1.delivered;
+        const crew2 = yield* readContext(soloThread, delivery);
+        assert.strictEqual(crew2.text, "");
+      }).pipe(Effect.provide(layer));
+    }),
 );
