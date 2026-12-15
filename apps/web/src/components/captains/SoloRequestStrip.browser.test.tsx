@@ -361,6 +361,84 @@ it("groups two Solos, retains the parent scroll and draft, and only offers the m
   await expect.element(screen.getByText("No changes available")).toBeVisible();
 });
 
+it("keeps finished Duet history out of the footer while live work and its request stay reachable", async () => {
+  approve.mockReset().mockResolvedValue(AsyncResult.success(undefined));
+  const registry = AtomRegistry.make();
+  registry.set(requests, AsyncResult.success(snapshot));
+  const source = assignments.byEnvironment.get(parent.environmentId)!.get(captainId)![0]!;
+  const history = Array.from({ length: 83 }, (_, index) => ({
+    ...source,
+    id: `task:history-${index}`,
+    assignmentId: ThreadId.make(`history-${index}`),
+    cardKey: `history-${index}`,
+    threadId: ThreadId.make(`history-${index}`),
+    sourceRunId: RunId.make(`history-run-${index}`),
+    runId: RunId.make(`history-worker-${index}`),
+    title: `History ${index}`,
+    execution: index % 2 === 0 ? ("completed" as const) : ("failed" as const),
+    settlement: "none" as const,
+    pendingRequest: null,
+  }));
+  const live = {
+    ...source,
+    id: "task:live",
+    assignmentId: ThreadId.make("live-solo"),
+    cardKey: "live",
+    threadId: ThreadId.make("live-solo"),
+    title: "Running Solo",
+    execution: "running" as const,
+    settlement: "none" as const,
+  };
+  const anchored = {
+    ...source,
+    id: "task:anchored",
+    cardKey: "anchored",
+    sourceRunId: RunId.make("anchored-run"),
+    runId: RunId.make("nightly"),
+    title: "Anchored result",
+    execution: "completed" as const,
+    settlement: "result_produced" as const,
+    pendingRequest: null,
+  };
+  const rows = [...history, live];
+  const timeline = { parent, captainId, focus: null, agents: undefined, rows };
+  registry.set(assignmentsAtom, {
+    ...assignments,
+    byEnvironment: new Map([[parent.environmentId, new Map([[captainId, rows]])]]),
+  });
+  await using screen = await render(
+    <RegistryContext.Provider value={registry}>
+      <SoloJobs timeline={timeline} anchors={new Map()} anchor={null} />
+    </RegistryContext.Provider>,
+  );
+  // The 83 finished rows keep their own messages, so none of them reaches the footer.
+  expect(screen.getByText("Finished, no result recorded").elements()).toHaveLength(0);
+  expect(screen.getByText("Failed").elements()).toHaveLength(0);
+  expect(screen.getByRole("button", { name: /^History \d+$/ }).elements()).toHaveLength(0);
+  await expect.element(screen.getByRole("button", { name: /^Running Solo/ })).toBeVisible();
+  const approval = screen.getByRole("article", { name: "Command approval from Running Solo" });
+  await expect.element(approval).toBeVisible();
+  await approval.getByRole("button", { name: "Allow", exact: true }).click();
+  expect(approve).toHaveBeenCalledWith({
+    environmentId: worker.environmentId,
+    input: { threadId: live.threadId, requestId: approvalId, decision: "accept" },
+  });
+  // Finished work still renders at the message that owns it, with its review.
+  await screen.rerender(
+    <RegistryContext.Provider value={registry}>
+      <SoloJobs
+        timeline={{ ...timeline, rows: [...rows, anchored] }}
+        anchors={new Map([["anchored-run", "message"]])}
+        anchor="message"
+      />
+    </RegistryContext.Provider>,
+  );
+  await expect.element(screen.getByRole("button", { name: /^Anchored result/ })).toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: "Ready to review" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Review changes" })).toBeVisible();
+  expect(screen.getByRole("button", { name: /^History \d+$/ }).elements()).toHaveLength(0);
+});
+
 it("answers the Solo's approval and question from the parent and follows server resolution", async () => {
   approve.mockReset();
   answer.mockReset();

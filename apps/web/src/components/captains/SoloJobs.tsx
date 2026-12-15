@@ -5,6 +5,7 @@ import {
   soloJobGroups,
   soloReviewTargets,
   type CaptainAssignmentCard,
+  type CaptainAssignmentState,
 } from "@t3tools/client-runtime/state/captains";
 import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import type { CaptainId, ScopedThreadRef, OrchestrationV2Subagent } from "@t3tools/contracts";
@@ -41,6 +42,14 @@ export function useSoloTimeline(
   };
 }
 
+/** Work that has not finished, so its own message can still arrive later. */
+const liveStates: ReadonlySet<CaptainAssignmentState> = new Set([
+  "source_queued",
+  "destination_accepted",
+  "running",
+  "blocked",
+]);
+
 export function SoloJobs({
   timeline,
   anchors,
@@ -55,7 +64,15 @@ export function SoloJobs({
   const { parent, captainId, rows: all } = timeline;
   const anchorOf = (row: CaptainAssignmentCard) =>
     row.sourceRunId ? (anchors.get(row.sourceRunId) ?? null) : null;
-  const groups = soloJobGroups(all.filter((row) => anchorOf(row) === anchor));
+  // The footer stands in for a message that is not mounted yet. Finished work keeps its own
+  // message, so only live work may fall back to it.
+  const groups = soloJobGroups(
+    all.filter(
+      (row) =>
+        anchorOf(row) === anchor &&
+        (anchor !== null || liveStates.has(captainAssignmentState(row))),
+    ),
+  );
   const belongs = (thread: ScopedThreadRef, runId: CaptainAssignmentCard["runId"]) => {
     const rows = all.filter(
       (candidate) =>
