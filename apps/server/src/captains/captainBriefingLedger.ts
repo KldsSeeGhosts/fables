@@ -23,8 +23,6 @@ export interface CaptainBriefingDelivery {
   readonly continuity?: {
     readonly runId: string;
     readonly previousRunId: string | null;
-    /** False when the predecessor was not completed so relative anchor diffs are skipped. */
-    readonly allowRelativeNotes?: boolean;
   };
   /** The active run attempt starting this turn, when invoked through ProviderTurnStartService. */
   readonly attemptId?: string;
@@ -275,10 +273,7 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
           retryOpenLoops: previous.retryOpenLoops || includeOpenLoops,
         });
       };
-      const previousNotes =
-        mode !== "delta" || !hasNativeSession || delivery.continuity?.allowRelativeNotes === false
-          ? undefined
-          : previous?.notes;
+      const previousNotes = mode !== "delta" || !hasNativeSession ? undefined : previous?.notes;
       const previousReports = full || !hasNativeSession ? undefined : previous?.reports;
       return {
         key,

@@ -1435,13 +1435,12 @@ it.effect(
         const secondNativeCrew = yield* readContext(crewThread, nativeCrewDelivery);
         assert.equal(secondNativeCrew.text, "");
         yield* secondNativeCrew.delivered;
-        // Persisted compaction on the Solo thread sends a compact refresh pointer instead of replaying CREW.md.
         const compactedCrew = yield* readContext(crewThread, {
           ...nativeCrewDelivery,
           latestCompletedCompactionAt: "2099-01-01T00:00:00.000Z",
         });
-        assert.include(compactedCrew.text, "Solo rules still apply.");
-        assert.include(compactedCrew.text, "captain_document_read");
+        assert.include(compactedCrew.text, "Run the tests before reporting.");
+        assert.notInclude(compactedCrew.text, "captain_document_read");
         assert.notInclude(compactedCrew.text, "keep a progress note in your worktree");
         yield* compactedCrew.delivered;
         // Editing CREW.md re-sends updated crew rules immediately on the next native turn.
@@ -1697,6 +1696,10 @@ it.effect(
         assert.include(regrown.text, "Compaction open loop");
         yield* regrown.delivered;
 
+        const delayedUsage = yield* readContext(thread, delivery);
+        assert.include(delayedUsage.text, "Context compacted.");
+        yield* delayedUsage.delivered;
+
         const freshCompactionAt = "2026-11-24T12:00:03.000Z";
         yield* TestClock.setTime(Date.parse(freshCompactionAt));
         yield* compaction("compaction-2", freshCompactionAt, "turn-compaction");
@@ -1774,6 +1777,19 @@ it.effect(
         assert.include(restartedAfterCompaction.text, "Compaction open loop");
         assert.notInclude(restartedAfterCompaction.text, "Duet profile:");
         assert.notInclude(restartedAfterCompaction.text, "Always mention this");
+        yield* settled.delivered;
+        const dropped = yield* readContext(thread, { ...delivery, maxTokens: 64_000 });
+        assert.include(dropped.text, "Context compacted.");
+        yield* dropped.delivered;
+        yield* TestClock.adjust("1 second");
+        yield* compaction("late", "2026-11-24T12:00:05.000Z", "turn-compaction");
+        const delayedItem = yield* readContext(thread, { ...delivery, maxTokens: 64_000 });
+        assert.include(delayedItem.text, "Context compacted.");
+        yield* delayedItem.delivered;
+        yield* TestClock.adjust("1 second");
+        yield* compaction("next", "2026-11-24T12:00:06.000Z", "turn-compaction");
+        const next = yield* readContext(thread, { ...delivery, maxTokens: 64_000 });
+        assert.include(next.text, "Context compacted.");
       }).pipe(Effect.provide(layer));
     }),
 );
@@ -2302,6 +2318,12 @@ it.effect("surfaces reports from conversations before a reset on the current con
       yield* report("after-reset", captain.primaryThreadId, "2026-11-24T11:00:00.000Z");
       yield* report("current", next.primaryThreadId, "2026-11-24T11:00:00.000Z");
 
+      const session = { providerThreadId: "react", nativeThreadId: "react", usedTokens: 5000 };
+      yield* (yield* readContext(primaryThread, session)).delivered;
+      yield* report("late", captain.primaryThreadId, "2026-11-24T11:05:00.000Z");
+      const refreshed = yield* readContext(primaryThread, { ...session, usedTokens: 1000 });
+      assert.include(refreshed.text, "late result");
+      assert.notInclude(refreshed.text, "current result");
       const reacting = yield* read();
       assert.include(reacting, "after-reset result");
       assert.notInclude(reacting, "before-reset result");
@@ -2737,6 +2759,18 @@ it.effect(
             '2026-11-24T11:55:00.000Z', ${JSON.stringify({ title: "Old review", result: "Old pre-restart report body." })})
         `;
 
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_runtime_requests (
+            runtime_request_id, thread_id, node_id, kind, status, created_at, payload_json
+          ) VALUES ('decision-1', 'thread-child-1', 'node', 'user_input', 'pending', ${compactedAt}, '{}')
+        `;
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_turn_items (
+            turn_item_id, thread_id, ordinal, type, status, updated_at, payload_json
+          ) VALUES ('decision-item', 'thread-child-1', 1, 'user_input_request', 'pending', ${compactedAt},
+            ${JSON.stringify({ requestId: "decision-1", questions: [{ question: "Which certificate?" }] })})
+        `;
+
         // First resumed turn after compaction: compact refresh (open loops + permissions + pointers), zero full replay.
         yield* TestClock.adjust("1 second");
         const postCompact1 = yield* readContext(thread, { ...delivery, usedTokens: 25_000 });
@@ -2744,8 +2778,9 @@ it.effect(
         assert.include(postCompact1.text, "Read-only:");
         assert.include(postCompact1.text, "This conversation was just compacted: open loops");
         assert.include(postCompact1.text, "Verify checkout fix");
+        assert.include(postCompact1.text, "Which certificate?");
         assert.notInclude(postCompact1.text, "Duet profile:");
-        assert.notInclude(postCompact1.text, "Respect workspace permissions");
+        assert.include(postCompact1.text, "Respect workspace permissions");
         assert.notInclude(postCompact1.text, "Decision: keep Cedar.");
         assert.notInclude(postCompact1.text, "Context check:");
         assert.isBelow(Buffer.byteLength(postCompact1.text, "utf8"), 800);
@@ -2756,12 +2791,20 @@ it.effect(
         assert.strictEqual(postCompact2.text, "");
         yield* postCompact2.delivered;
 
-        // Server restart (fresh reader instance): SQLite proves prior delivery -> compact refresh without replaying full briefing or pre-restart reports.
+        // A Solo that finished during the last turn was absent from its prompt.
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_subagents (
+            subagent_id, thread_id, parent_node_id, provider, origin, status,
+            child_thread_id, started_at, completed_at, updated_at, payload_json
+          ) VALUES ('task-late', ${thread.id}, 'node-r1', 'codex', 'app_owned', 'completed',
+            'thread-child-late', '2026-11-24T11:50:00.000Z', '2026-11-24T12:00:04.000Z',
+            '2026-11-24T12:00:04.000Z', ${JSON.stringify({ result: "Signing blocked. Approve?" })})
+        `;
         yield* sql`
           UPDATE orchestration_v2_projection_run_attempts
           SET payload_json = ${JSON.stringify({
             nativeThreadId: delivery.nativeThreadId,
-            startedAt: "2026-11-24T12:00:00.000Z",
+            startedAt: "2026-11-24T12:00:03.000Z",
             completedAt: "2026-11-24T12:00:05.000Z",
             captainContextDiagnostics: { transportOutcome: "delivered", mode: "full" },
           })}
@@ -2773,9 +2816,30 @@ it.effect(
         assert.include(restarted.text, "Read-only:");
         assert.include(restarted.text, "Verify checkout fix");
         assert.notInclude(restarted.text, "Duet profile:");
-        assert.notInclude(restarted.text, "Respect workspace permissions");
+        assert.include(restarted.text, "Respect workspace permissions");
         assert.notInclude(restarted.text, "Old pre-restart report body.");
-        assert.isBelow(Buffer.byteLength(restarted.text, "utf8"), 700);
+        assert.include(restarted.text, "Verify checkout fix");
+        assert.include(restarted.text, "Which certificate?");
+        assert.include(restarted.text, "Signing blocked. Approve?");
+        assert.notInclude(restarted.text, "just compacted");
+        assert.isBelow(Buffer.byteLength(restarted.text, "utf8"), 800);
+        yield* restarted.revoke;
+        const retry = yield* readAfterRestart(thread, delivery);
+        assert.include(retry.text, "Which certificate?");
+        assert.include(retry.text, "Signing blocked. Approve?");
+        assert.notInclude(retry.text, "Old pre-restart report body.");
+        assert.include(retry.text, "Read-only:");
+
+        yield* retry.delivered;
+        yield* service.update({ captainId: captain.id, coordinatorOnly: false });
+        const direct = yield* readAfterRestart(thread, { ...delivery, usedTokens: 20_000 });
+        assert.include(direct.text, "Do your project work directly");
+        assert.notInclude(direct.text, "Read-only:");
+        yield* direct.delivered;
+        yield* service.update({ captainId: captain.id, coordinatorOnly: true });
+        const restricted = yield* readAfterRestart(thread, { ...delivery, usedTokens: 10_000 });
+        assert.include(restricted.text, "Read-only:");
+        assert.notInclude(restricted.text, "Do your project work directly");
 
         // Legacy native history without captainContextDiagnostics is also detected via persisted user turns.
         const legacyNative = "native-legacy-no-diag";
@@ -2823,6 +2887,7 @@ it.effect(
         assert.include(legacyTurn.text, "Verify checkout fix");
         assert.include(legacyTurn.text, "Equal-ms report body.");
         assert.notInclude(legacyTurn.text, "Duet profile:");
+        assert.include(legacyTurn.text, "Which certificate?");
         assert.isBelow(Buffer.byteLength(legacyTurn.text, "utf8"), 800);
 
         // Delegated Solo crew rules: full once, compact refresh on compaction.

@@ -78,6 +78,7 @@ it("keeps single overflowing local and linked wakes to a compact pointer so retr
     ["node:delegated-task:remote-1"],
     [{ ...task("node:delegated-task:remote-1", report), childThreadId: null }],
   );
+  expect(localWake.split(id)).toHaveLength(2);
   for (const wake of [localWake, linkedWake]) {
     expect(Buffer.byteLength(wake)).toBeLessThan(260);
     expect(wake).toContain("Result omitted");

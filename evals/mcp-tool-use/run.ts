@@ -40,6 +40,7 @@ import * as McpSchema from "effect/ai/McpSchema";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 
 import { taskPrompt } from "../../apps/server/src/mcp/delegatedTaskModes.ts";
+import { delegatedCompletionWakeDetail } from "../../apps/server/src/orchestration-v2/delegatedCompletionWakeDetail.ts";
 import { formatCaptainBriefing } from "../../apps/server/src/captains/captainTurnContext.ts";
 import * as McpInvocationContext from "../../apps/server/src/mcp/McpInvocationContext.ts";
 import { advertisedJsonSchema } from "../../apps/server/src/mcp/advertisedJsonSchema.ts";
@@ -395,6 +396,13 @@ export const McpToolUseCase = Schema.Struct({
     captainBriefing: Schema.optional(Schema.Boolean),
     /** Expose the matching role's tools and include its briefing. */
     captainKind: Schema.optional(Contracts.CaptainKind),
+    soloWake: Schema.optional(
+      Schema.Struct({
+        taskId: Contracts.NodeId,
+        title: Schema.String,
+        result: Schema.String,
+      }),
+    ),
     duetBriefing: Schema.optional(
       Schema.Struct({
         notes: Schema.optional(Schema.String),
@@ -402,6 +410,7 @@ export const McpToolUseCase = Schema.Struct({
           Schema.Struct({ id: Contracts.ProjectId, title: Schema.String }),
         ),
         inlineState: Schema.optional(Schema.Literals(["prepare", "unavailable"])),
+        instructions: Schema.optional(Schema.String),
         compactRefresh: Schema.optional(Schema.Boolean),
         compacted: Schema.optional(Schema.Boolean),
         workspace: Schema.optional(
@@ -546,7 +555,11 @@ const duetCaptainBriefing = (setup: McpToolUseCase["setup"]["duetBriefing"]) => 
   const projects = setup?.localProject === undefined ? [] : [setup.localProject];
   return formatCaptainBriefing(
     {
-      captain: { ...coordinatorCaptain, scopedProjectIds: projects.map(({ id }) => id) },
+      captain: {
+        ...coordinatorCaptain,
+        instructions: setup?.instructions ?? "",
+        scopedProjectIds: projects.map(({ id }) => id),
+      },
       projects,
       memories: [],
       agents: "",
@@ -3765,11 +3778,31 @@ const main = Effect.gen(function* () {
           return { ...turn, toolCalls };
         }),
       );
+      const wake = testCase.setup.soloWake;
+      const task = wake && {
+        id: wake.taskId,
+        title: wake.title,
+        childThreadId: null,
+        status: "completed" as const,
+        result: wake.result,
+      };
       return {
         ...testCase,
+        prompt: task ? delegatedCompletionWakeDetail([task.id], [task]) : testCase.prompt,
         expect: flags.arm === "raw" ? (testCase.expectRaw ?? testCase.expect) : testCase.expect,
         setup: {
           ...testCase.setup,
+          ...(task && {
+            mocks: {
+              ...testCase.setup.mocks,
+              task_status: {
+                taskId: task.id,
+                title: task.title,
+                status: task.status,
+                summary: task.result,
+              },
+            },
+          }),
           priorTurns,
         },
       };

@@ -1,3 +1,4 @@
+import { captainAuthorityMessage, captainOriginRun } from "../orchestration-v2/captainAuthority.ts";
 import {
   CommandId,
   isCaptainThreadId,
@@ -227,13 +228,31 @@ const make = Effect.gen(function* () {
                 "A Duet checkout can only be created from the active user turn.",
               );
             }
-            const {
-              messages: [message],
-            } = yield* threadManagement
+            const origin =
+              run.manualContinuationOfRunId ||
+              run.restartContinuationOfRunId ||
+              run.usageLimitContinuationOfRunId
+                ? captainOriginRun(
+                    run,
+                    (yield* threadManagement
+                      .getThreadRecords(thread.id, ["runs"])
+                      .pipe(asOperationFailed("Unable to trace the Duet request"))).runs,
+                  )
+                : run;
+            const { messages } = yield* threadManagement
               .getThreadRecords(thread.id, ["messages"], {
-                messageIds: [run.userMessageId],
+                messageIds:
+                  origin && origin !== run
+                    ? [run.userMessageId, origin.userMessageId]
+                    : [run.userMessageId],
               })
               .pipe(asOperationFailed("Unable to read the Duet request"));
+            const message = captainAuthorityMessage(
+              run,
+              origin,
+              messages.find((candidate) => candidate.id === origin?.userMessageId),
+              messages.find((candidate) => candidate.id === run.userMessageId),
+            );
             if (message === undefined || !isDirectDuetUserMessage(message)) {
               return yield* failure(
                 "invalid_request",

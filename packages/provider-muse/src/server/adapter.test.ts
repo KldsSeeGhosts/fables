@@ -968,6 +968,39 @@ describe("MuseAdapterV2", () => {
       }).pipe(Effect.scoped, Effect.provide(MUSE_TEST_LAYER)),
   );
 
+  it.effect("reuses Muse runtime instructions only across completed turns before compaction", () =>
+    Effect.gen(function* () {
+      const fake = yield* makeMuse();
+      const { thread } = yield* openMuse(fake);
+      for (const ordinal of [1, 2, 3, 4, 5]) {
+        const turn = yield* thread.startTurn("Hello Muse");
+        const call = yield* fake.takeCall("turn/start");
+        yield* turn.awaitStarted();
+        const input = JSON.stringify(call.params.input);
+        assert.include(input, "Hello Muse");
+        assert.equal(input.includes("<runtime_info>"), [1, 3, 5].includes(ordinal));
+        if (ordinal === 2) {
+          yield* fake.emit("item/completed", {
+            turnId: call.commandId,
+            item: {
+              itemId: "automatic-compact",
+              turnId: call.commandId,
+              kind: "compaction",
+              revision: 1,
+              status: "completed",
+              outcome: "compacted",
+            },
+          });
+        }
+        yield* fake.emit("turn/completed", {
+          turnId: call.commandId,
+          terminal: ordinal === 4 ? "cancelled" : "completed",
+        });
+        yield* turn.awaitTerminal();
+      }
+    }).pipe(Effect.scoped, Effect.provide(MUSE_TEST_LAYER)),
+  );
+
   it.effect("projects native todos with stable identity and removes cancelled steps", () =>
     Effect.gen(function* () {
       const fake = yield* makeMuse();

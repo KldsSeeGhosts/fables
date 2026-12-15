@@ -1388,6 +1388,9 @@ const make = Effect.gen(function* () {
           json_extract(attempt.payload_json, '$.startedAt'),
           provider_turn.started_at,
           run.requested_at,
+          provider_turn.completed_at,
+          json_extract(attempt.payload_json, '$.completedAt'),
+          run.completed_at,
           ''
         ) AS offeredAt
         FROM orchestration_v2_projection_run_attempts AS attempt
