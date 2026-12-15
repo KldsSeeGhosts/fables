@@ -24114,5 +24114,16 @@
   "8a7fde7c3ead39fc": "审查导览已就绪",
   "6d7f7e9d1c304fbf": "审查导览生成失败",
   "3c0251c48f1b09b1": "打开导览",
-  "f105ebba00bd4f07": "无法开始生成审查导览"
+  "f105ebba00bd4f07": "无法开始生成审查导览",
+  "739ddc8af3f10901": "等待审核",
+  "88cc1e5fac774d6d": "没有可用的更改",
+  "43c1de0750832200": ["已回答：", ["answer"]],
+  "2da5e6358c8ce374": "请求已更新。请在重新发送前检查。",
+  "950e5d05544470e3": "请求不可用。草稿已保存。",
+  "ad803ebd9ea19a41": "备注（可选）",
+  "14b65b222493ea40": "查看更新",
+  "bb83060b761c8f25": "Always allow",
+  "67b5784d378d7faf": "Request resolved",
+  "9c5752d0fa592e9f": "Permission denied. Open Solo to check access. Your draft is saved.",
+  "8d6c0c519720fdd1": "Couldn't send the response. Your draft is saved."
 }

@@ -12,6 +12,8 @@ export function linkedThreadSurface(target: LinkedThreadTarget): LinkedThreadSur
   return {
     id: `linked-thread:${encodeURIComponent(target.viaEnvironmentId)}:${encodeURIComponent(target.environmentId)}:${encodeURIComponent(target.threadId)}`,
     kind: "linked-thread",
+    ...(target.requestId ? { requestId: target.requestId } : {}),
+    ...(target.decisionTarget ? { decisionTarget: target.decisionTarget } : {}),
     viaEnvironmentId: target.viaEnvironmentId,
     environmentId: target.environmentId,
     threadId: target.threadId,

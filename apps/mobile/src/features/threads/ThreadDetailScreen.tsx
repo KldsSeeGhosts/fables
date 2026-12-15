@@ -2184,6 +2184,7 @@ function ThreadDetailBody(
                     />
                     {duet && props.selectedThreadDetailRef ? (
                       <SoloRequestStrip
+                        chorus={duet.kind === "chorus"}
                         parent={props.selectedThreadDetailRef}
                         captainId={duet.id}
                         maxHeight={pendingUserInputMaxHeight}

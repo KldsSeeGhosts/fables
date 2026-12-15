@@ -1,8 +1,20 @@
 import * as NodeSqlite from "node:sqlite";
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as LinkThreadHttp from "../peer/linkThreadHttp.ts";
+import { descriptorOf, servePeer } from "../peer/PeerLinks.testkit.ts";
+import * as ThreadManagement from "./ThreadManagementService.ts";
+import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 
 import { assert, it } from "@effect/vitest";
 import {
   CommandId,
+  EnvironmentId,
+  PEER_LINK_THREAD_PENDING_REQUESTS_ROUTE,
   MessageId,
   EventId,
   NodeId,
@@ -45,6 +57,7 @@ import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import { soloRevision } from "./soloDecision.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -3040,7 +3053,15 @@ it.effect("refuses a live question answer keyed by an unknown question id", () =
   }).pipe(Effect.provide(layerTest)),
 );
 
-it.effect("keeps a live question's answer after the provider reports it resolved", () =>
+const answerLayer = Layer.mergeAll(
+  NodeHttpServer.layerTest,
+  OrchestrationEventStore.layer,
+  ThreadManagement.layer.pipe(
+    Layer.provide(Layer.merge(ServerSettings.layerTest(), CommandReceiptStore.layer)),
+  ),
+).pipe(Layer.provideMerge(layerTest));
+
+it.effect.each(["direct", "linked"])("keeps a live question's answer (%s)", (route) =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
@@ -3050,10 +3071,39 @@ it.effect("keeps a live question's answer after the provider reports it resolved
     const requestId = RuntimeRequestId.make("request:live-answer-kept");
     const nodeId = NodeId.make("node:live-answer-kept");
     const itemId = TurnItemId.make("item:live-answer-kept");
+    const runId = RunId.make("run:live-answer-kept");
     const now = yield* DateTime.now;
+    const worker = descriptorOf("worker", "Worker", { linkSoloDecisions: true });
+    const host = EnvironmentId.make("host");
+    const serve = Effect.gen(function* () {
+      const peer = yield* servePeer(worker, Layer.empty, LinkThreadHttp.layer);
+      const grant = yield* peer.auth.issueMcpClientSession({
+        label: "Host",
+        access: "full-access",
+        peerLink: true,
+        peerEnvironmentId: host,
+        client: { deviceType: "bot" },
+      });
+      return { ...grant, url: peer.url };
+    });
+    const link = route === "linked" ? yield* serve : null;
     yield* orchestrator.dispatch({
       type: "thread.create",
       commandId: CommandId.make("create-live-answer-kept"),
+      ...(link
+        ? {
+            linkOrigin: {
+              sessionId: link.sessionId,
+              label: "Host",
+              access: "full-access" as const,
+            },
+            delegatedFrom: {
+              environmentId: host,
+              threadId: ThreadId.make("parent"),
+              title: "Parent",
+            },
+          }
+        : {}),
       threadId,
       projectId: ProjectId.make("project:live-answer-kept"),
       title: "Live answer kept",
@@ -3094,10 +3144,33 @@ it.effect("keeps a live question's answer after the provider reports it resolved
       createdAt: now,
       resolvedAt: null,
     };
+    yield* projections.apply({
+      id: EventId.make("live-answer-kept:run"),
+      type: "run.created",
+      threadId,
+      occurredAt: now,
+      payload: {
+        id: runId,
+        threadId,
+        ordinal: 1,
+        providerInstanceId: instanceId,
+        modelSelection,
+        providerThreadId: ProviderThreadId.make("provider:live-answer-kept"),
+        userMessageId: MessageId.make("message:live-answer-kept"),
+        rootNodeId: nodeId,
+        activeAttemptId: RunAttemptId.make("attempt:live-answer-kept"),
+        status: "running",
+        requestedAt: now,
+        startedAt: now,
+        completedAt: null,
+        checkpointId: null,
+        contextHandoffId: null,
+      },
+    });
     const pendingItem = {
       id: itemId,
       threadId,
-      runId: null,
+      runId,
       nodeId,
       providerThreadId: null,
       providerTurnId: null,
@@ -3122,6 +3195,7 @@ it.effect("keeps a live question's answer after the provider reports it resolved
           ],
           multiSelect: false,
         },
+        { id: "note", header: "Note", question: "Anything else?", options: [], required: false },
       ],
     };
     yield* projections.apply({
@@ -3139,7 +3213,7 @@ it.effect("keeps a live question's answer after the provider reports it resolved
       payload: {
         id: nodeId,
         threadId,
-        runId: null,
+        runId,
         parentNodeId: null,
         rootNodeId: nodeId,
         kind: "user_input_request",
@@ -3162,15 +3236,80 @@ it.effect("keeps a live question's answer after the provider reports it resolved
       payload: pendingItem,
     });
     const answers = { colour: "Green" };
-    yield* orchestrator.dispatch({
+    const current = yield* projections.getRuntimeResponseContext(threadId, requestId);
+    const expectedRevision = soloRevision(
+      yield* projections.getThread(threadId),
+      current.request!,
+      current.item!,
+    );
+    const response = {
       type: "runtime-request.respond",
       commandId: CommandId.make("respond-live-answer-kept"),
+      expectedRevision,
       threadId,
       requestId,
       answers,
       createdBy: "user",
       creationSource: "web",
-    });
+    } as const;
+    assert.isTrue(
+      Result.isFailure(
+        yield* orchestrator
+          .dispatch({
+            ...response,
+            commandId: CommandId.make("stale-answer"),
+            expectedRevision: "0".repeat(64),
+          })
+          .pipe(Effect.result),
+      ),
+    );
+    for (const invalid of [{ note: "missing colour" }, { colour: "Green", unknown: "bad" }]) {
+      assert.isTrue(
+        Result.isFailure(
+          yield* orchestrator
+            .dispatch({
+              ...response,
+              commandId: CommandId.make(`invalid:${Object.keys(invalid).join(",")}`),
+              answers: invalid,
+            })
+            .pipe(Effect.result),
+        ),
+      );
+    }
+    if (link) {
+      const client = yield* HttpClient.HttpClient.pipe(Effect.provide(FetchHttpClient.layer));
+      const send = (submitted: Record<string, string>) =>
+        client.execute(
+          HttpClientRequest.post(
+            `${link.url}${PEER_LINK_THREAD_PENDING_REQUESTS_ROUTE}?thread=${threadId}`,
+          ).pipe(
+            HttpClientRequest.bearerToken(link.token),
+            HttpClientRequest.bodyJsonUnsafe({
+              input: {
+                environmentId: worker.environmentId,
+                threadId,
+                requestId,
+                runId,
+                revision: expectedRevision,
+                answers: submitted,
+              },
+              sourceControlWrite: false,
+            }),
+          ),
+        );
+      const refused = yield* send({ note: "missing colour" });
+      assert.equal(refused.status, 422);
+      assert.deepEqual(yield* refused.json, { error: "answer_refused" });
+      assert.deepEqual(yield* (yield* send(answers)).json, { status: "accepted", current: null });
+      assert.deepEqual(yield* (yield* send(answers)).json, { status: "resolved", current: null });
+    } else {
+      const race = yield* Effect.forEach(
+        [response, { ...response, commandId: CommandId.make("other-answer") }],
+        (command) => orchestrator.dispatch(command).pipe(Effect.result),
+        { concurrency: 2 },
+      );
+      assert.lengthOf(race.filter(Result.isSuccess), 1);
+    }
 
     // A live adapter (Pi) reports the resolution from its own copy of the request and item.
     yield* eventSink.write({
@@ -3199,7 +3338,7 @@ it.effect("keeps a live question's answer after the provider reports it resolved
     const reply = projection.messages.find((message) => message.role === "user");
     assert.equal(reply?.text, "Which colour should the button be?\nGreen");
     assert.equal(reply?.createdBy, "user");
-    assert.equal(reply?.creationSource, "web");
+    assert.equal(reply?.creationSource, link ? "server" : "web");
     assert.isTrue(
       projection.turnItems.some(
         (candidate) =>
@@ -3213,7 +3352,7 @@ it.effect("keeps a live question's answer after the provider reports it resolved
     if (item?.type === "user_input_request") {
       assert.deepEqual(item.questionAnswer?.answers, answers);
     }
-  }).pipe(Effect.provide(layerTest)),
+  }).pipe(Effect.provide(answerLayer), Effect.scoped),
 );
 
 it.effect("deletes a thread without reading its finished runs' history", () =>

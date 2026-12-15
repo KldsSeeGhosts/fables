@@ -141,6 +141,14 @@ export function createPeerLinkEnvironmentAtoms<R, E>(
       onSuccess: ({ environmentId }, registry) => refreshLinks(registry, environmentId),
     }),
     threadView: (target: LinkedThreadViewTarget) => threadView(threadViewKey(target)),
+    answerSolo: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:peer-links:answer-solo",
+      tag: WS_METHODS.peerLinksAnswerSolo,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input]),
+      },
+    }),
     lastThreadView: (target: LinkedThreadViewTarget) => lastThreadView(threadViewKey(target)),
     /** One item of a linked environment's thread in full, for a row the reader opened. */
     threadItem: createEnvironmentRpcQueryAtomFamily(runtime, {

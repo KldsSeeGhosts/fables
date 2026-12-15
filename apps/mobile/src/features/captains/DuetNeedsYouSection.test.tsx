@@ -1,4 +1,4 @@
-import { CaptainId, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { CaptainId, EnvironmentId, ThreadId, RuntimeRequestId, RunId } from "@t3tools/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
@@ -112,17 +112,32 @@ it("opens the exact request in its thread from the inbox", async () => {
 
 it("opens a worker reachable only through the Duet host as a linked read", async () => {
   state.linked = new Map([["studio", "Mac Studio"]]);
-  await using view = await mount({ entries: [request("Patch", studio, "studio-approval")] });
+  const decisionTarget = {
+    environmentId: studio,
+    threadId: ThreadId.make("Patch"),
+    requestId: RuntimeRequestId.make("studio-approval"),
+    runId: RunId.make("run"),
+    revision: "a".repeat(64),
+  };
+  await using view = await mount({
+    entries: [{ ...request("Patch", studio, "studio-approval"), decisionTarget }],
+  });
   await view.press("Patch");
   expect(state.openLinkedRead).toHaveBeenCalledWith(
     { environmentId: studio, threadId: "Patch" },
     { viaEnvironmentId: home, label: "Mac Studio" },
     "Patch",
-    { replace: true },
+    { replace: true, requestId: "studio-approval", decisionTarget },
   );
   expect(state.selectDetail).not.toHaveBeenCalledWith(
     expect.objectContaining({ params: expect.objectContaining({ threadId: "Patch" }) }),
   );
+  const sourceThreadId = ThreadId.make("earlier-duet");
+  await using source = await mount({
+    entries: [{ ...request("Patch", studio, "studio-approval"), sourceThreadId, decisionTarget }],
+  });
+  await source.press("Patch");
+  expect(state.openFromSheet).toHaveBeenCalledWith(home, sourceThreadId, null);
 });
 
 it("can open an unpaired worker before link names load", async () => {
@@ -133,7 +148,7 @@ it("can open an unpaired worker before link names load", async () => {
     { environmentId: linkedOnly, threadId: "Review" },
     { viaEnvironmentId: home, label: linkedOnly },
     "Review",
-    { replace: true },
+    { replace: true, requestId: "worker-approval" },
   );
 });
 

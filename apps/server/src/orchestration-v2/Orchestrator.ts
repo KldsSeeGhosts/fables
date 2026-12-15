@@ -15,7 +15,7 @@ import {
   runRanAfter,
   usageLimitBlockedRun,
 } from "@t3tools/shared/orchestrationV2ThreadError";
-import { threadIssueKeysEqual } from "@t3tools/contracts";
+import { SoloDecisionRefusal, threadIssueKeysEqual } from "@t3tools/contracts";
 import { canonicalizeGitCafePullRequestUrl } from "@t3tools/source-control-definitions/registry";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
 import {
@@ -208,6 +208,7 @@ import {
   runtimeModeCeilingRefusal,
   threadsStartingWork,
 } from "./DispatchModeLimit.ts";
+import { soloRevision } from "./soloDecision.ts";
 import {
   applyToProjection,
   emptyProjection,
@@ -266,6 +267,9 @@ const isMessageQuestionAnswer = Schema.is(
   Schema.Union([TrimmedNonEmptyString, Schema.NonEmptyArray(TrimmedNonEmptyString)]),
 );
 
+export const SOURCE_CONTROL_APPROVAL_DENIED =
+  "Approving this request requires source-control:write.";
+
 export const CanApproveSourceControl = Context.Reference<boolean>(
   "t3/orchestration-v2/CanApproveSourceControl",
   { defaultValue: () => false },
@@ -274,6 +278,7 @@ export const CanApproveSourceControl = Context.Reference<boolean>(
 export class OrchestratorDispatchError extends Schema.TaggedError<OrchestratorDispatchError>()(
   "OrchestratorDispatchError",
   {
+    soloRefusal: Schema.optional(SoloDecisionRefusal),
     commandId: CommandId,
     commandType: Schema.String,
     cause: Schema.optional(Schema.Defect()),
@@ -12963,6 +12968,64 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ),
         );
       const runtimeRequest = context.request;
+      if (command.expectedRevision !== undefined) {
+        const item = context.item;
+        const shell = yield* projectionStore
+          .getThreadShell(command.threadId)
+          .pipe(mapDispatchError(command));
+        if (runtimeRequest?.status === "resolved") {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            soloRefusal: "resolved",
+            cause: `Runtime request ${command.requestId} is resolved.`,
+          });
+        }
+        if (
+          !shell ||
+          shell.deletedAt !== null ||
+          shell.archivedAt !== null ||
+          !runtimeRequest ||
+          runtimeRequest.status !== "pending" ||
+          !item ||
+          !context.node ||
+          item.runId !== context.node.runId ||
+          (runtimeRequest.responseCapability.type === "live" &&
+            (item.runId === null || item.runId !== shell.activeRunId))
+        ) {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            soloRefusal: "unavailable",
+            cause: "This request is unavailable.",
+          });
+        }
+        if (
+          soloRevision(shell, runtimeRequest, item) !== command.expectedRevision ||
+          (item.type === "user_input_request"
+            ? runtimeRequest.kind !== "user_input" ||
+              command.decision !== undefined ||
+              !command.answers ||
+              item.questions.some(
+                (q) => q.required !== false && !Object.hasOwn(command.answers!, q.id),
+              ) ||
+              Object.keys(command.answers).some((key) => !item.questions.some((q) => q.id === key))
+            : item.type !== "approval_request" ||
+              item.requestKind !== runtimeRequest.kind ||
+              command.answers !== undefined ||
+              command.decision === undefined ||
+              (item.options?.length &&
+                !item.options.some((option) => option.decision === command.decision)))
+        ) {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            soloRefusal: "changed",
+            cause:
+              "The request or its available choices changed. Review the current request before answering.",
+          });
+        }
+      }
       if (runtimeRequest === undefined) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
@@ -13051,7 +13114,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
-          cause: "Approving this request requires source-control:write.",
+          soloRefusal: "denied",
+          cause: SOURCE_CONTROL_APPROVAL_DENIED,
         });
       }
       // Adapters forward answer keys verbatim, so a key that names no question is lost silently.

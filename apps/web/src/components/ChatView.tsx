@@ -43,6 +43,7 @@ import { ThreadFind, ThreadFindCanvas } from "./chat/ThreadFindProvider";
 import { closeThreadFindIn, openThreadFind, useThreadFindOpen } from "./chat/threadFindStore";
 import { useUsageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
 import { SoloRequestStrip } from "./captains/SoloRequestStrip";
+import { useSoloTimeline } from "./captains/SoloJobs";
 import { useCaptainHandoffRecoveryBannerItem } from "./captains/CaptainHandoffRecoveryBanner";
 import {
   isThreadEnvironmentLocked,
@@ -4133,12 +4134,18 @@ export default function ChatView(props: ChatViewProps) {
   ]);
 
   const shownThreadSyncPhase = activeEnvironmentUnavailable ? null : delayedThreadSyncPhase;
+  const soloTimeline = useSoloTimeline(
+    routeThreadDetailRef,
+    duetComposer && captain.kind === "duet" ? captain.id : undefined,
+    serverProjection?.subagents,
+  );
   const soloRequests =
     duetComposer && routeThreadDetailRef !== null ? (
       <SoloRequestStrip
         parent={routeThreadDetailRef}
         captainId={captain.id}
         duet={duetComposerDesktop}
+        inline={captain.kind === "duet"}
       />
     ) : null;
   // A Duet's Solos are its task list, so its own checklist would be a second one.
@@ -4483,6 +4490,7 @@ export default function ChatView(props: ChatViewProps) {
                     : {})}
                   {...(onOpenWorktreeSetupTerminal ? { onOpenWorktreeSetupTerminal } : {})}
                   isPreparingWorktree={isPreparingWorktree}
+                  soloTimeline={soloTimeline}
                   footer={timelineFooter}
                   footerStatus={
                     shownThreadSyncPhase === null ? null : (
@@ -4634,13 +4642,21 @@ export default function ChatView(props: ChatViewProps) {
                       contextRow={showComposerContextStrip}
                       duet={duetComposerDesktop}
                     >
-                      {duetComposerDesktop ? soloRequests : null}
+                      {duetComposer && captain.kind === "duet" && routeThreadDetailRef ? (
+                        <SoloRequestStrip
+                          dock
+                          parent={routeThreadDetailRef}
+                          captainId={captain.id}
+                        />
+                      ) : duetComposerDesktop ? (
+                        soloRequests
+                      ) : null}
                       <div
                         ref={setComposerRequestCardHost}
                         data-chat-composer-request-host="true"
                         className="empty:hidden in-data-duet-conversation:mb-2"
                       />
-                      {duetComposerDesktop ? null : soloRequests}
+                      {duetComposerDesktop || captain?.kind === "duet" ? null : soloRequests}
                       {hasThreadNow ? (
                         <div className="surface-composer-banner ps-2.5 pe-3.25 pt-2">
                           <ThreadNow

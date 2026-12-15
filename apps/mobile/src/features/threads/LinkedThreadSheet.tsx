@@ -48,6 +48,7 @@ import type { LinkedThreadRouteParams } from "./linkedThreadRoute";
 import { ReadOnlyComposerBar } from "./ReadOnlyComposerBar";
 import { ThreadInspectorHeader, type ThreadInspectorPresentation } from "./thread-inspector-header";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
+import { LinkedSoloDecision } from "../captains/SoloRequestStrip";
 
 function ActivityRow(props: {
   readonly activity: ThreadFeedActivity;
@@ -291,6 +292,18 @@ export function LinkedThreadView(props: {
           locale,
         });
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const requestAnchor =
+    target.requestId &&
+    feed.find(
+      (entry) =>
+        entry.type === "activity-group" &&
+        entry.activities.some(
+          ({ projectedItem: { item } }) =>
+            (item.type === "approval_request" || item.type === "user_input_request") &&
+            item.requestId === target.requestId,
+        ),
+    );
+  const focusedRequest = useRef<string | null>(null);
   // Follows new items only while the reader is already at the end.
   const atEnd = useRef(true);
   const showHistoryError =
@@ -581,9 +594,36 @@ export function LinkedThreadView(props: {
                   <T>Nothing in this thread yet.</T>
                 </Text>
               ) : null}
-              {feed.map((entry) => (
-                <LinkedThreadEntry key={entry.id} entry={entry} target={target} />
-              ))}
+              {feed.map((entry) =>
+                entry === requestAnchor ? (
+                  <View
+                    key={entry.id}
+                    className="gap-2"
+                    onLayout={({ nativeEvent }) => {
+                      if (
+                        !target.requestId ||
+                        focusedRequest.current === target.requestId ||
+                        isDraggingRef.current
+                      )
+                        return;
+                      focusedRequest.current = target.requestId;
+                      atEnd.current = false;
+                      scroll.current?.scrollTo({
+                        y: nativeEvent.layout.y - contentInsetsRef.current.top,
+                        animated: false,
+                      });
+                    }}
+                  >
+                    <LinkedThreadEntry entry={entry} target={target} />
+                    <LinkedSoloDecision key={target.requestId} target={target} />
+                  </View>
+                ) : (
+                  <LinkedThreadEntry key={entry.id} entry={entry} target={target} />
+                ),
+              )}
+              {target.requestId && !requestAnchor ? (
+                <LinkedSoloDecision key={target.requestId} target={target} />
+              ) : null}
               {failure === null ? null : <FailureCard failure={failure} stale onRetry={retry} />}
             </>
           )}
@@ -643,6 +683,7 @@ export function LinkedThreadSheet({ route }: StaticScreenProps<LinkedThreadRoute
     <LinkedThreadView
       key={`${viaEnvironmentId}:${environmentId}:${threadId}`}
       target={{
+        ...route.params,
         viaEnvironmentId: EnvironmentId.make(viaEnvironmentId),
         environmentId: EnvironmentId.make(environmentId),
         threadId: ThreadId.make(threadId),

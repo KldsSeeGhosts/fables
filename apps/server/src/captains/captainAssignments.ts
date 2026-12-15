@@ -565,6 +565,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         WHERE latestAttemptRank = 1
       )
       SELECT limited.*, COALESCE(attempt_lists.attemptsJson, '[]') AS attemptsJson,
+        json_extract(task.payload_json, '$.runId') AS sourceRunId,
         CASE WHEN limited.status IN ('completed', 'failed', 'cancelled', 'interrupted')
           THEN COALESCE(
             NULLIF(

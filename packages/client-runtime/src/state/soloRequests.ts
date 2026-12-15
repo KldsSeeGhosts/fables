@@ -6,11 +6,12 @@ import type {
   ProviderRequestKind,
   RuntimeRequestId,
   ScopedThreadRef,
+  SoloDecisionTarget,
 } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
 
-import type { CaptainAssignmentIndex } from "./captains.ts";
+import type { CaptainAssignmentIndex, CaptainInboxItem } from "./captains.ts";
 import { threadKey } from "./entities.ts";
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
@@ -28,6 +29,9 @@ type RequestSummary = {
 };
 
 interface SoloRequestTarget {
+  readonly sourceThreadId?: ScopedThreadRef["threadId"];
+  readonly captainId?: CaptainId;
+  readonly viaEnvironmentId?: EnvironmentId;
   readonly thread: ScopedThreadRef;
   readonly title: string;
   readonly model: string | null;
@@ -43,6 +47,7 @@ export type SoloRequestCard = Omit<SoloRequestTarget, "request"> &
   SoloRequestCardContent & {
     readonly request: RequestSummary;
     readonly linked: boolean;
+    readonly decisionTarget?: SoloDecisionTarget;
   };
 
 export type SoloRequestStreamUnavailable = SoloRequestTarget & {
@@ -65,7 +70,8 @@ export const SOLO_REQUEST_KIND_LABEL = {
 } satisfies Record<SoloRequestKind, string>;
 
 export function selectSoloRequestTargets(input: {
-  readonly parent: ScopedThreadRef;
+  readonly parent: Pick<ScopedThreadRef, "environmentId"> &
+    Partial<Pick<ScopedThreadRef, "threadId">>;
   readonly captainId: CaptainId;
   readonly children: ReadonlyArray<EnvironmentThreadShell>;
   readonly assignments: CaptainAssignmentIndex | null;
@@ -73,11 +79,19 @@ export function selectSoloRequestTargets(input: {
   const { parent, captainId, children, assignments } = input;
   const targets = new Map<string, SoloRequestTarget>();
   for (const child of children) {
+    if (
+      child.environmentId !== parent.environmentId ||
+      child.lineage.parentThreadId !== parent.threadId
+    )
+      continue;
     const request = child.source.pendingRuntimeRequest;
     // Side chats stay included: in a Duet this strip replaces the child approvals strip.
     if (request == null || request.userOnly === true || !isAnswerableKind(request.kind)) continue;
     const thread = { environmentId: child.environmentId, threadId: child.id };
     targets.set(threadKey(thread), {
+      captainId,
+      viaEnvironmentId: parent.environmentId,
+      ...(parent.threadId ? { sourceThreadId: parent.threadId } : {}),
       thread,
       title: child.title,
       model: child.modelSelection.model,
@@ -92,12 +106,14 @@ export function selectSoloRequestTargets(input: {
     []) {
     const { pendingRequest: request, threadId } = assignment;
     if (
-      assignment.sourceThreadId !== parent.threadId ||
-      assignment.environmentId === parent.environmentId ||
+      assignment.sourceThreadId == null ||
+      (parent.threadId !== undefined && assignment.sourceThreadId !== parent.threadId) ||
+      (assignment.environmentId === parent.environmentId && request === null) ||
       threadId === null ||
       assignment.delivery !== "destination_accepted" ||
       assignment.id.includes("scratch:") ||
       assignment.id.includes("route:") ||
+      assignment.id.startsWith("peer:") ||
       (request === null &&
         (assignment.settlement !== "none" ||
           assignment.execution === "completed" ||
@@ -109,6 +125,9 @@ export function selectSoloRequestTargets(input: {
     const key = threadKey(ref);
     if (targets.has(key)) continue;
     targets.set(key, {
+      captainId,
+      viaEnvironmentId: parent.environmentId,
+      sourceThreadId: assignment.sourceThreadId,
       thread: ref,
       title: assignment.title,
       model: null,
@@ -126,6 +145,81 @@ export function selectSoloRequestTargets(input: {
 }
 
 type RequestSnapshot = typeof OrchestrationV2RpcSchemas.subscribePendingRequests.output.Type;
+
+export function selectInboxSoloTargets(
+  index: CaptainAssignmentIndex | null,
+  environmentId: EnvironmentId,
+) {
+  const targets = new Map<string, SoloRequestTarget>();
+  for (const captainId of index?.byEnvironment.get(environmentId)?.keys() ?? []) {
+    for (const target of selectSoloRequestTargets({
+      parent: { environmentId },
+      captainId,
+      children: [],
+      assignments: index,
+    }))
+      targets.set(threadKey(target.thread), target);
+  }
+  return [...targets.values()];
+}
+
+export function soloInboxItems(
+  cards: ReadonlyArray<SoloRequestCard | SoloRequestStreamUnavailable>,
+  index: CaptainAssignmentIndex | null,
+): CaptainInboxItem[] {
+  return cards.flatMap((card) => {
+    if (!card.captainId || !card.viaEnvironmentId || card.request === null) return [];
+    const rows = index?.byEnvironment.get(card.viaEnvironmentId)?.get(card.captainId);
+    const candidates =
+      rows?.filter(
+        (row) =>
+          row.environmentId === card.thread.environmentId &&
+          row.threadId === card.thread.threadId &&
+          row.sourceThreadId !== null,
+      ) ?? [];
+    const runId = card.decisionTarget?.runId;
+    const matches = runId ? candidates.filter((row) => row.runId === runId) : candidates;
+    const exact =
+      matches.length > 1
+        ? matches.filter((row) => row.pendingRequest?.id === card.request.id)
+        : matches;
+    if (candidates.length > 1 && exact.length !== 1) return [];
+    const source = exact[0];
+    const sourceThreadId = source?.sourceThreadId ?? card.sourceThreadId;
+    return [
+      {
+        kind: card.request.kind === "user_input" ? "input" : "approval",
+        environmentId: card.viaEnvironmentId,
+        captainId: card.captainId,
+        ...(sourceThreadId ? { sourceThreadId } : {}),
+        threadRef: card.thread,
+        requestId: card.request.id,
+        title: source?.title ?? card.title,
+        isChild: true,
+        createdAt: card.request.createdAt,
+        updatedAt: card.request.createdAt,
+        ...(card.decisionTarget ? { decisionTarget: card.decisionTarget } : {}),
+      },
+    ];
+  });
+}
+
+export function matchSoloDecision(
+  cards: ReadonlyArray<SoloRequestCard | SoloRequestStreamUnavailable>,
+  opened: SoloDecisionTarget,
+) {
+  const card = cards.find(
+    (entry) =>
+      entry.thread.environmentId === opened.environmentId &&
+      entry.thread.threadId === opened.threadId &&
+      entry.request?.id === opened.requestId,
+  );
+  if (!card?.request || !card.decisionTarget) return { status: "unavailable" } as const;
+  return card.decisionTarget.runId === opened.runId &&
+    card.decisionTarget.revision === opened.revision
+    ? ({ status: "current", card } as const)
+    : ({ status: "changed", card } as const);
+}
 
 export function createSoloRequestCardsAtom<E, F>(input: {
   readonly targets: Atom.Atom<ReadonlyArray<SoloRequestTarget>>;
@@ -173,6 +267,19 @@ export function createSoloRequestCardsAtom<E, F>(input: {
         continue;
       }
       const { approvals, userInputs } = derivePendingThreadRequests(snapshot.value);
+      const decision = (requestId: RuntimeRequestId) => {
+        const decisionTarget = snapshot.value.decisions?.find(
+          (entry) =>
+            entry.environmentId === environmentId &&
+            entry.threadId === threadId &&
+            entry.requestId === requestId,
+        );
+        return decisionTarget &&
+          !snapshot.waiting &&
+          (!linked || get(input.connectionPhase(input.viaEnvironmentId)) === "connected")
+          ? { decisionTarget }
+          : {};
+      };
       const model = snapshot.value.model || target.model;
       for (const approval of approvals) {
         cards.push({
@@ -180,6 +287,7 @@ export function createSoloRequestCardsAtom<E, F>(input: {
           model,
           linked,
           state: "approval",
+          ...decision(approval.requestId),
           approval,
           request: {
             id: approval.requestId,
@@ -194,6 +302,7 @@ export function createSoloRequestCardsAtom<E, F>(input: {
           model,
           linked,
           state: "question",
+          ...decision(question.requestId),
           question,
           request: { id: question.requestId, kind: "user_input", createdAt: question.createdAt },
         });
@@ -294,4 +403,36 @@ export function getSoloRequestCardsAtom<E, F>(input: {
     if (oldest !== undefined) soloRequestCardsAtomCache.delete(oldest);
   }
   return atom;
+}
+
+export function soloFailure(error: unknown, linked: boolean) {
+  if (typeof error !== "object" || error === null) return "unavailable";
+  if ("soloRefusal" in error) {
+    const status = error.soloRefusal;
+    if (
+      status === "changed" ||
+      status === "resolved" ||
+      status === "denied" ||
+      status === "unavailable"
+    )
+      return status;
+  }
+  if ("_tag" in error && error._tag === "EnvironmentAuthorizationError") return "denied";
+  if (linked && "reason" in error && error.reason === "rejected") return "denied";
+  if (linked && "reason" in error && error.reason === "incompatible") return "incompatible";
+  // Older direct servers provided only the dispatch detail.
+  if (
+    !linked &&
+    [
+      "message" in error && error.message,
+      "detail" in error && error.detail,
+      "cause" in error && error.cause,
+    ].some(
+      (text) =>
+        text ===
+        "The request or its available choices changed. Review the current request before answering.",
+    )
+  )
+    return "changed";
+  return "unavailable";
 }

@@ -400,6 +400,7 @@ const CaptainAssignmentAttempt = Schema.Struct({
 });
 
 export const CaptainAssignmentSummary = Schema.Struct({
+  sourceRunId: Schema.optionalKey(Schema.NullOr(RunId)),
   resultPreview: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(640))),
   id: Schema.String,
   captainId: CaptainId,

@@ -1,5 +1,11 @@
 import {
   CaptainId,
+  CheckpointId,
+  CheckpointRef,
+  CheckpointScopeId,
+  NodeId,
+  ProviderSessionId,
+  RunId,
   EnvironmentId,
   RuntimeRequestId,
   ThreadId,
@@ -12,13 +18,21 @@ import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
-import type { CaptainAssignmentIndex } from "./captains.ts";
+import {
+  indexCaptainAssignments,
+  soloJobGroups,
+  soloReviewTargets,
+  type CaptainAssignmentIndex,
+} from "./captains.ts";
 import { presentThreadShell, type EnvironmentThreadShell } from "./models.ts";
 import { v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 import {
   createSoloRequestCardsAtom,
   getSoloRequestCardsAtom,
+  matchSoloDecision,
   selectSoloRequestTargets,
+  selectInboxSoloTargets,
+  soloInboxItems,
 } from "./soloRequests.ts";
 
 const environmentId = EnvironmentId.make("duet-host");
@@ -45,6 +59,136 @@ const assignment = {
   pendingRequest: null,
   updatedAt: "2026-11-30T20:00:00.000Z",
 } satisfies CaptainAssignmentSummary;
+
+it("shares exact host-only inbox decisions and opens only the named Solo's checkpoint", () => {
+  const runId = RunId.make("worker-run");
+  const sourceRunId = RunId.make("job");
+  const rows = [worker.threadId, ThreadId.make("other")].map((threadId) => ({
+    ...assignment,
+    threadId,
+    id: `task:${threadId}`,
+    runId,
+    sourceRunId,
+  }));
+  const index = indexCaptainAssignments([
+    { environmentId, connected: true, page: { assignments: rows, nextCursor: null } },
+  ]);
+  const targets = selectInboxSoloTargets(index, environmentId);
+  const group = soloJobGroups(index.byEnvironment.get(environmentId)!.get(captainId)!);
+  expect([...group.values()].map((job) => job.length)).toEqual([2]);
+  const now = DateTime.makeUnsafe(0);
+  const cards = createSoloRequestCardsAtom({
+    targets: Atom.make(targets),
+    viaEnvironmentId: environmentId,
+    connectionPhase: (id) => Atom.make(id === environmentId ? ("connected" as const) : undefined),
+    pendingRequests: () => {
+      throw new Error("no direct connection");
+    },
+    linkedPendingRequests: ({ input }) => {
+      const ids = ["one", "two"].map((id) => RuntimeRequestId.make(id));
+      return Atom.make(
+        AsyncResult.success({
+          model: "test",
+          turnItems: [],
+          runtimeRequests: ids.map((id) => ({
+            id,
+            kind: "command" as const,
+            status: "pending" as const,
+            nodeId: NodeId.make(id),
+            providerTurnId: null,
+            nativeRequestRef: null,
+            createdAt: now,
+            resolvedAt: null,
+            responseCapability: {
+              type: "live" as const,
+              providerSessionId: ProviderSessionId.make("provider"),
+            },
+          })),
+          decisions: ids.map((requestId) => ({
+            ...input,
+            requestId,
+            runId,
+            revision: "b".repeat(64),
+          })),
+        }),
+      );
+    },
+  });
+  const live = AtomRegistry.make().get(cards);
+  const inbox = soloInboxItems(live, index);
+  expect(inbox).toHaveLength(4);
+  expect(inbox.every((item) => item.sourceThreadId === parent.threadId)).toBe(true);
+  const previous = {
+    ...assignment,
+    id: "task:previous",
+    runId: RunId.make("previous-run"),
+    sourceThreadId: ThreadId.make("previous-duet"),
+  };
+  const reused = indexCaptainAssignments([
+    {
+      environmentId,
+      connected: true,
+      page: { assignments: [previous, ...rows], nextCursor: null },
+    },
+  ]);
+  const stale = live.map((card) => ({ ...card, sourceThreadId: previous.sourceThreadId }));
+  expect(soloInboxItems(stale, reused)).toEqual(inbox);
+  expect(
+    inbox.find((item) => item.threadRef.threadId === worker.threadId && item.requestId === "two")
+      ?.decisionTarget,
+  ).toEqual({ ...worker, requestId: "two", runId, revision: "b".repeat(64) });
+  const opened = inbox[0]!.decisionTarget!;
+  expect(matchSoloDecision(live, opened).status).toBe("current");
+  expect(matchSoloDecision(live, { ...opened, revision: "a".repeat(64) }).status).toBe("changed");
+  expect(matchSoloDecision([], opened).status).toBe("unavailable");
+  const detail = {
+    environmentId: worker.environmentId,
+    thread: { id: worker.threadId, worktreePath: "/work/solo" },
+    checkpoints: [
+      {
+        id: CheckpointId.make("checkpoint"),
+        threadId: worker.threadId,
+        runId,
+        nodeId: NodeId.make("node"),
+        scopeId: CheckpointScopeId.make("scope"),
+        ref: CheckpointRef.make("refs/t3/cp"),
+        parentCheckpointId: null,
+        status: "ready" as const,
+        ordinalWithinScope: 4,
+        appRunOrdinal: 3,
+        capturedAt: now,
+        files: [{ path: "file.ts", kind: "modified", additions: 1, deletions: 0 }],
+      },
+    ],
+  };
+  expect(soloReviewTargets(rows[0]!, detail)).toMatchObject({
+    diffs: [{ ...worker, runId, fromTurnCount: 2, toTurnCount: 3 }],
+    tests: null,
+    review: null,
+  });
+  expect(soloReviewTargets(rows[1]!, detail).diffs).toEqual([]);
+  expect(soloReviewTargets({ ...rows[0]!, runId: RunId.make("later") }, detail).diffs).toEqual([]);
+});
+
+it("scopes linked requests to their source conversation except in the global inbox", () => {
+  const other = ThreadId.make("previous-solo");
+  const rows = [
+    assignment,
+    { ...assignment, id: "previous", threadId: other, sourceThreadId: ThreadId.make("previous") },
+    { ...assignment, id: "orphan", threadId: ThreadId.make("orphan"), sourceThreadId: null },
+  ];
+  const assignments = indexCaptainAssignments([
+    { environmentId, connected: true, page: { assignments: rows, nextCursor: null } },
+  ]);
+  expect(
+    selectInboxSoloTargets(assignments, environmentId)
+      .map((t) => t.thread.threadId)
+      .sort(),
+  ).toEqual([other, worker.threadId]);
+  expect(
+    selectSoloRequestTargets({ parent, captainId, children: [], assignments }).map((t) => t.thread),
+  ).toEqual([worker]);
+});
 
 it("keeps a side chat's request, which the Duet no longer shows anywhere else", () => {
   const requestId = RuntimeRequestId.make("side-chat-approval");

@@ -7,7 +7,9 @@ import {
 import type { Captain, CaptainAssignmentsPage, EnvironmentId } from "@t3tools/contracts";
 import { useNavigation } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
-import { useState } from "react";
+import { use, useState } from "react";
+import { RegistryContext } from "@effect/atom-react";
+import { decisionState } from "./soloDecision";
 import { Pressable, View } from "react-native";
 
 import { RelativeTime } from "../../components/RelativeTime";
@@ -21,6 +23,7 @@ import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspace
 import { duetNeedsYouQueue, type DuetNeedsYouEntry } from "./duetNavigation";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
 import { useOpenDuetSolo } from "../threads/useOpenDuetSolo";
+import { linkedDecision } from "../threads/linkedThreadRoute";
 import { useOpenThreadFromSheet } from "./captainSheetSupport";
 import { useAssignmentThreadTargets } from "./useAssignmentThreadTargets";
 
@@ -65,6 +68,7 @@ export function useOpenDuetNeedsYouEntry(
   fromConversation = false,
 ) {
   const navigation = useNavigation();
+  const registry = use(RegistryContext);
   const selectDetail = useSelectWorkspaceDetail();
   const openFromSheet = useOpenThreadFromSheet();
   const openLinkedRead = useOpenLinkedThreadRead();
@@ -86,6 +90,26 @@ export function useOpenDuetNeedsYouEntry(
       });
       return;
     }
+    const opened = entry.decisionTarget;
+    if (
+      !fromConversation &&
+      entry.sourceThreadId &&
+      opened &&
+      opened.environmentId === entry.threadRef.environmentId &&
+      opened.threadId === entry.threadRef.threadId &&
+      opened.requestId === entry.requestId
+    ) {
+      const atom = decisionState(entry.environmentId, opened, opened.requestId);
+      const state = registry.get(atom);
+      if (!state.opened) registry.set(atom, { ...state, opened });
+      if (full) openFromSheet(entry.environmentId, entry.sourceThreadId, null);
+      else
+        selectDetail({
+          name: "Thread",
+          params: { environmentId: entry.environmentId, threadId: entry.sourceThreadId },
+        });
+      return;
+    }
     const destination = remote === null ? null : target(remote);
     const linked =
       destination?.linked ??
@@ -98,12 +122,16 @@ export function useOpenDuetNeedsYouEntry(
         linked === undefined ? entry.threadRef : { ...entry.threadRef, linked },
         entry.title,
         entry.requestId,
+        entry.decisionTarget,
       )
     ) {
       return;
     }
     if (linked !== undefined) {
-      openLinkedRead(entry.threadRef, linked, entry.title, { replace: full });
+      openLinkedRead(entry.threadRef, linked, entry.title, {
+        replace: full,
+        ...linkedDecision(entry.requestId, entry.decisionTarget),
+      });
       return;
     }
     if (full) {

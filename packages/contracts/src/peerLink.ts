@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { SoloDecisionRefusal } from "./orchestrationV2.ts";
 
 import { AuthEnvironmentScope, AuthMcpClientAccess } from "./auth.ts";
 import { EnvironmentId, ThreadId, TrimmedNonEmptyString, TurnItemId } from "./baseSchemas.ts";
@@ -150,6 +151,7 @@ export type PeerLinkThreadItemInput = typeof PeerLinkThreadItemInput.Type;
 export class PeerLinkThreadReadError extends Schema.TaggedError<PeerLinkThreadReadError>()(
   "PeerLinkThreadReadError",
   {
+    soloRefusal: Schema.optional(SoloDecisionRefusal),
     reason: Schema.Literals([
       /** Linked environments is off here. */
       "disabled",
