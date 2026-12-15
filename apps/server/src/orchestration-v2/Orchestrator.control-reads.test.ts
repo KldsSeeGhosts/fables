@@ -45,6 +45,7 @@ import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import { soloRevision } from "./soloDecision.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -3050,6 +3051,7 @@ it.effect("keeps a live question's answer after the provider reports it resolved
     const requestId = RuntimeRequestId.make("request:live-answer-kept");
     const nodeId = NodeId.make("node:live-answer-kept");
     const itemId = TurnItemId.make("item:live-answer-kept");
+    const runId = RunId.make("run:live-answer-kept");
     const now = yield* DateTime.now;
     yield* orchestrator.dispatch({
       type: "thread.create",
@@ -3094,10 +3096,33 @@ it.effect("keeps a live question's answer after the provider reports it resolved
       createdAt: now,
       resolvedAt: null,
     };
+    yield* projections.apply({
+      id: EventId.make("live-answer-kept:run"),
+      type: "run.created",
+      threadId,
+      occurredAt: now,
+      payload: {
+        id: runId,
+        threadId,
+        ordinal: 1,
+        providerInstanceId: instanceId,
+        modelSelection,
+        providerThreadId: ProviderThreadId.make("provider:live-answer-kept"),
+        userMessageId: MessageId.make("message:live-answer-kept"),
+        rootNodeId: nodeId,
+        activeAttemptId: RunAttemptId.make("attempt:live-answer-kept"),
+        status: "running",
+        requestedAt: now,
+        startedAt: now,
+        completedAt: null,
+        checkpointId: null,
+        contextHandoffId: null,
+      },
+    });
     const pendingItem = {
       id: itemId,
       threadId,
-      runId: null,
+      runId,
       nodeId,
       providerThreadId: null,
       providerTurnId: null,
@@ -3139,7 +3164,7 @@ it.effect("keeps a live question's answer after the provider reports it resolved
       payload: {
         id: nodeId,
         threadId,
-        runId: null,
+        runId,
         parentNodeId: null,
         rootNodeId: nodeId,
         kind: "user_input_request",
@@ -3162,15 +3187,39 @@ it.effect("keeps a live question's answer after the provider reports it resolved
       payload: pendingItem,
     });
     const answers = { colour: "Green" };
-    yield* orchestrator.dispatch({
+    const current = yield* projections.getRuntimeResponseContext(threadId, requestId);
+    const expectedRevision = soloRevision(
+      yield* projections.getThread(threadId),
+      current.request!,
+      current.item!,
+    );
+    const response = {
       type: "runtime-request.respond",
       commandId: CommandId.make("respond-live-answer-kept"),
+      expectedRevision,
       threadId,
       requestId,
       answers,
       createdBy: "user",
       creationSource: "web",
-    });
+    } as const;
+    assert.isTrue(
+      Result.isFailure(
+        yield* orchestrator
+          .dispatch({
+            ...response,
+            commandId: CommandId.make("stale-answer"),
+            expectedRevision: "0".repeat(64),
+          })
+          .pipe(Effect.result),
+      ),
+    );
+    const race = yield* Effect.forEach(
+      [response, { ...response, commandId: CommandId.make("other-answer") }],
+      (command) => orchestrator.dispatch(command).pipe(Effect.result),
+      { concurrency: 2 },
+    );
+    assert.lengthOf(race.filter(Result.isSuccess), 1);
 
     // A live adapter (Pi) reports the resolution from its own copy of the request and item.
     yield* eventSink.write({

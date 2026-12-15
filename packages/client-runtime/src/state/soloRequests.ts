@@ -6,11 +6,12 @@ import type {
   ProviderRequestKind,
   RuntimeRequestId,
   ScopedThreadRef,
+  SoloDecisionTarget,
 } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
 
-import type { CaptainAssignmentIndex } from "./captains.ts";
+import type { CaptainAssignmentIndex, CaptainInboxItem } from "./captains.ts";
 import { threadKey } from "./entities.ts";
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
@@ -28,6 +29,8 @@ type RequestSummary = {
 };
 
 interface SoloRequestTarget {
+  readonly captainId?: CaptainId;
+  readonly viaEnvironmentId?: EnvironmentId;
   readonly thread: ScopedThreadRef;
   readonly title: string;
   readonly model: string | null;
@@ -43,6 +46,7 @@ export type SoloRequestCard = Omit<SoloRequestTarget, "request"> &
   SoloRequestCardContent & {
     readonly request: RequestSummary;
     readonly linked: boolean;
+    readonly decisionTarget?: SoloDecisionTarget;
   };
 
 export type SoloRequestStreamUnavailable = SoloRequestTarget & {
@@ -65,7 +69,8 @@ export const SOLO_REQUEST_KIND_LABEL = {
 } satisfies Record<SoloRequestKind, string>;
 
 export function selectSoloRequestTargets(input: {
-  readonly parent: ScopedThreadRef;
+  readonly parent: Pick<ScopedThreadRef, "environmentId"> &
+    Partial<Pick<ScopedThreadRef, "threadId">>;
   readonly captainId: CaptainId;
   readonly children: ReadonlyArray<EnvironmentThreadShell>;
   readonly assignments: CaptainAssignmentIndex | null;
@@ -78,6 +83,8 @@ export function selectSoloRequestTargets(input: {
     if (request == null || request.userOnly === true || !isAnswerableKind(request.kind)) continue;
     const thread = { environmentId: child.environmentId, threadId: child.id };
     targets.set(threadKey(thread), {
+      captainId,
+      viaEnvironmentId: parent.environmentId,
       thread,
       title: child.title,
       model: child.modelSelection.model,
@@ -92,12 +99,13 @@ export function selectSoloRequestTargets(input: {
     []) {
     const { pendingRequest: request, threadId } = assignment;
     if (
-      assignment.sourceThreadId !== parent.threadId ||
+      assignment.sourceThreadId === null ||
       assignment.environmentId === parent.environmentId ||
       threadId === null ||
       assignment.delivery !== "destination_accepted" ||
       assignment.id.includes("scratch:") ||
       assignment.id.includes("route:") ||
+      assignment.id.startsWith("peer:") ||
       (request === null &&
         (assignment.settlement !== "none" ||
           assignment.execution === "completed" ||
@@ -109,6 +117,8 @@ export function selectSoloRequestTargets(input: {
     const key = threadKey(ref);
     if (targets.has(key)) continue;
     targets.set(key, {
+      captainId,
+      viaEnvironmentId: parent.environmentId,
       thread: ref,
       title: assignment.title,
       model: null,
@@ -126,6 +136,62 @@ export function selectSoloRequestTargets(input: {
 }
 
 type RequestSnapshot = typeof OrchestrationV2RpcSchemas.subscribePendingRequests.output.Type;
+
+export function selectInboxSoloTargets(
+  index: CaptainAssignmentIndex | null,
+  environmentId: EnvironmentId,
+) {
+  const targets = new Map<string, SoloRequestTarget>();
+  for (const captainId of index?.byEnvironment.get(environmentId)?.keys() ?? []) {
+    for (const target of selectSoloRequestTargets({
+      parent: { environmentId },
+      captainId,
+      children: [],
+      assignments: index,
+    }))
+      targets.set(threadKey(target.thread), target);
+  }
+  return [...targets.values()];
+}
+
+export function soloInboxItems(
+  cards: ReadonlyArray<SoloRequestCard | SoloRequestStreamUnavailable>,
+): CaptainInboxItem[] {
+  return cards.flatMap((card) => {
+    if (!card.captainId || !card.viaEnvironmentId || card.request === null) return [];
+    return [
+      {
+        kind: card.request.kind === "user_input" ? "input" : "approval",
+        environmentId: card.viaEnvironmentId,
+        captainId: card.captainId,
+        threadRef: card.thread,
+        requestId: card.request.id,
+        title: card.title,
+        isChild: true,
+        createdAt: card.request.createdAt,
+        updatedAt: card.request.createdAt,
+        ...(card.decisionTarget ? { decisionTarget: card.decisionTarget } : {}),
+      },
+    ];
+  });
+}
+
+export function matchSoloDecision(
+  cards: ReadonlyArray<SoloRequestCard | SoloRequestStreamUnavailable>,
+  opened: SoloDecisionTarget,
+) {
+  const card = cards.find(
+    (entry) =>
+      entry.thread.environmentId === opened.environmentId &&
+      entry.thread.threadId === opened.threadId &&
+      entry.request?.id === opened.requestId,
+  );
+  if (!card?.request || !card.decisionTarget) return { status: "unavailable" } as const;
+  return card.decisionTarget.runId === opened.runId &&
+    card.decisionTarget.revision === opened.revision
+    ? ({ status: "current", card } as const)
+    : ({ status: "changed", card } as const);
+}
 
 export function createSoloRequestCardsAtom<E, F>(input: {
   readonly targets: Atom.Atom<ReadonlyArray<SoloRequestTarget>>;
@@ -173,6 +239,19 @@ export function createSoloRequestCardsAtom<E, F>(input: {
         continue;
       }
       const { approvals, userInputs } = derivePendingThreadRequests(snapshot.value);
+      const decision = (requestId: RuntimeRequestId) => {
+        const decisionTarget = snapshot.value.decisions?.find(
+          (entry) =>
+            entry.environmentId === environmentId &&
+            entry.threadId === threadId &&
+            entry.requestId === requestId,
+        );
+        return decisionTarget &&
+          !snapshot.waiting &&
+          (!linked || get(input.connectionPhase(input.viaEnvironmentId)) === "connected")
+          ? { decisionTarget }
+          : {};
+      };
       const model = snapshot.value.model || target.model;
       for (const approval of approvals) {
         cards.push({
@@ -180,6 +259,7 @@ export function createSoloRequestCardsAtom<E, F>(input: {
           model,
           linked,
           state: "approval",
+          ...decision(approval.requestId),
           approval,
           request: {
             id: approval.requestId,
@@ -194,6 +274,7 @@ export function createSoloRequestCardsAtom<E, F>(input: {
           model,
           linked,
           state: "question",
+          ...decision(question.requestId),
           question,
           request: { id: question.requestId, kind: "user_input", createdAt: question.createdAt },
         });

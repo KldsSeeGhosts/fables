@@ -50,7 +50,6 @@ const box = descriptorOf("environment-box", "Box", {
   linkThreadStream: true,
   linkSoloDecisions: true,
 });
-const boxRoutes = LinkThreadHttp.layer;
 const boxThread = ThreadId.make("thread:box");
 const boxItem = TurnItemId.make("item:box");
 const input = { environmentId: box.environmentId, threadId: boxThread };
@@ -88,7 +87,7 @@ const serveBox = Effect.gen(function* () {
       Effect.succeed({ snapshotSequence: 7, items: [], hasMoreHistory: false, nextCursor: cursor }),
     getTurnItem: () => Effect.succeed({ item: null }),
   });
-  const peer = yield* servePeer(box, Layer.empty, boxRoutes).pipe(
+  const peer = yield* servePeer(box, Layer.empty, LinkThreadHttp.layer).pipe(
     Effect.provide(
       Layer.merge(threads, Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({})),
     ),
@@ -169,7 +168,7 @@ it.effect(
               return { sequence: 1, storedEvents: [] };
             }),
         });
-        const b = yield* servePeer(box, Layer.empty, boxRoutes).pipe(
+        const b = yield* servePeer(box, Layer.empty, LinkThreadHttp.layer).pipe(
           Effect.provide(
             Layer.merge(threads, Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({})),
           ),
@@ -197,6 +196,14 @@ it.effect(
           }),
         ]);
         expect(yield* read(second)).toMatchObject({ value: { decisions: [pending[1]] } });
+        yield* Ref.set(
+          b.descriptor,
+          descriptorOf("environment-box", "Box", { linkThreadStream: true }),
+        );
+        expect(yield* a.relay.answerSolo(answer, false).pipe(Effect.flip)).toMatchObject({
+          reason: "incompatible",
+        });
+        yield* Ref.set(b.descriptor, box);
         sessionId = "revoked";
         expect(yield* a.relay.answerSolo(answer, false).pipe(Effect.flip)).toMatchObject({
           reason: "rejected",
@@ -444,7 +451,7 @@ it.effect(
         const b = yield* servePeer(
           box,
           Layer.empty,
-          Layer.mergeAll(boxRoutes, ServerHttp.layerHttpCompression, recordUrls),
+          Layer.mergeAll(LinkThreadHttp.layer, ServerHttp.layerHttpCompression, recordUrls),
         ).pipe(
           Effect.provide(
             Layer.merge(threads, Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({})),

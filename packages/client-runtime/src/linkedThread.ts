@@ -5,6 +5,8 @@ import type {
   OrchestrationV2ThreadProjection,
   OrchestrationV2ThreadStreamItem,
   PeerLinkClientPairingResult,
+  RuntimeRequestId,
+  SoloDecisionTarget,
   ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -33,6 +35,8 @@ import {
 
 /** A thread on a linked environment, read through the environment that holds the link. */
 export interface LinkedThreadTarget {
+  readonly requestId?: RuntimeRequestId;
+  readonly decisionTarget?: SoloDecisionTarget;
   /** The environment this client is connected to, which reads the thread over its link. */
   readonly viaEnvironmentId: EnvironmentId;
   /** The linked environment the thread lives in. */
