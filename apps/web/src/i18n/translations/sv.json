@@ -25427,5 +25427,12 @@
   "8a7fde7c3ead39fc": "Granskningsguiden är klar",
   "6d7f7e9d1c304fbf": "Granskningsguiden misslyckades",
   "3c0251c48f1b09b1": "Öppna guiden",
-  "f105ebba00bd4f07": "Kunde inte starta en granskningsguide"
+  "f105ebba00bd4f07": "Kunde inte starta en granskningsguide",
+  "739ddc8af3f10901": "Redo för granskning",
+  "88cc1e5fac774d6d": "Inga ändringar tillgängliga",
+  "43c1de0750832200": ["Svar: ", ["answer"]],
+  "2da5e6358c8ce374": "Begäran har ändrats. Granska den innan du skickar igen.",
+  "950e5d05544470e3": "Begäran är inte tillgänglig. Ditt utkast har sparats.",
+  "ad803ebd9ea19a41": "Valfri anteckning",
+  "14b65b222493ea40": "Granska uppdateringen"
 }

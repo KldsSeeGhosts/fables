@@ -205,7 +205,10 @@ function CaptainInboxCard({
     remote ? { ...item.threadRef, label: item.title } : undefined,
     item.title,
   );
-  const parent = scopeThreadRef(item.environmentId, captain?.primaryThreadId ?? item.threadRef.threadId);
+  const parent = scopeThreadRef(
+    item.environmentId,
+    captain?.primaryThreadId ?? item.threadRef.threadId,
+  );
   const focus = useFocusSolo(parent);
   const review = () => {
     if (captain && item.decisionTarget) {
@@ -570,10 +573,13 @@ export function CaptainsInbox({
   );
   const duetNavigation = useDuetNavigation();
   const shellItems = captainInboxItems(environments, shells);
-  const items = useSoloInbox(assignments, withCaptainAssignmentInboxItems(
-    duetNavigation ? shellItems.filter(({ kind }) => kind !== "subagent-request") : shellItems,
+  const items = useSoloInbox(
     assignments,
-  ));
+    withCaptainAssignmentInboxItems(
+      duetNavigation ? shellItems.filter(({ kind }) => kind !== "subagent-request") : shellItems,
+      assignments,
+    ),
+  );
   const reviews = duetNavigation ? captainResultsAwaitingReview(assignments) : [];
   const attentionCount = items.length + reviews.length;
   const partial = duetNavigation ? (assignments?.partial ?? new Map()) : new Map();

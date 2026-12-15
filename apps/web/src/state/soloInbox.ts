@@ -1,5 +1,8 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { CaptainAssignmentIndex, CaptainInboxItem } from "@t3tools/client-runtime/state/captains";
+import type {
+  CaptainAssignmentIndex,
+  CaptainInboxItem,
+} from "@t3tools/client-runtime/state/captains";
 import {
   createSoloRequestCardsAtom,
   selectInboxSoloTargets,
@@ -11,7 +14,10 @@ import { orchestrationEnvironment } from "./orchestration";
 import { environmentPresentations } from "./presentation";
 
 export const soloFocus = Atom.family((key: string) =>
-  Atom.make<{ target: SoloDecisionTarget } | null>(null).pipe(Atom.setIdleTTL(60_000), Atom.withLabel(`solo-focus:${key}`)),
+  Atom.make<{ target: SoloDecisionTarget } | null>(null).pipe(
+    Atom.setIdleTTL(60_000),
+    Atom.withLabel(`solo-focus:${key}`),
+  ),
 );
 
 export function useFocusSolo(parent: ScopedThreadRef) {

@@ -25544,5 +25544,12 @@
   "8a7fde7c3ead39fc": "Guía de revisión lista",
   "6d7f7e9d1c304fbf": "Falló la guía de revisión",
   "3c0251c48f1b09b1": "Abrir guía",
-  "f105ebba00bd4f07": "No se pudo iniciar una guía de revisión"
+  "f105ebba00bd4f07": "No se pudo iniciar una guía de revisión",
+  "739ddc8af3f10901": "Listo para revisar",
+  "88cc1e5fac774d6d": "No hay cambios disponibles",
+  "43c1de0750832200": ["Respuesta: ", ["answer"]],
+  "2da5e6358c8ce374": "La solicitud cambió. Revísala antes de volver a enviarla.",
+  "950e5d05544470e3": "Solicitud no disponible. Se guardó el borrador.",
+  "ad803ebd9ea19a41": "Nota opcional",
+  "14b65b222493ea40": "Revisar actualización"
 }
