@@ -1911,98 +1911,6 @@ it("/side sends the draft's attachments and context, and keeps them when it does
   );
 });
 
-it.each([
-  { device: "phone", width: 390, height: 844 },
-  { device: "iPad", width: 820, height: 1180 },
-])(
-  "shows and accepts a suggested prompt on a touch-only $device",
-  async ({ device, width, height }) => {
-    await using _viewport = await appViewport(width, height);
-    const thread = threadWithHistory(`thread-touch-suggestion-${device}`, 1);
-    const runId = thread.runs[0]!.id;
-    using _environment = installFakeEnvironment([thread], {
-      settings: { promptSuggestionsEnabled: true },
-    });
-    using _suggestion = answerRpc(ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion, () =>
-      Stream.make({ runId, text: "Check the touch composer tests" }).pipe(
-        Stream.concat(Stream.never),
-      ),
-    );
-    const touch = cdp();
-    await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true });
-    await using _touch = {
-      async [Symbol.asyncDispose]() {
-        await touch.send("Emulation.setTouchEmulationEnabled", { enabled: false });
-      },
-    };
-    const tap = async (button: ReturnType<typeof page.getByRole>) => {
-      await expect.element(button).toBeVisible();
-      let previous: string | null = null;
-      await vi.waitFor(
-        () => {
-          const bounds = button.element().getBoundingClientRect();
-          const box = `${bounds.left}:${bounds.top}:${bounds.width}:${bounds.height}`;
-          // The phone composer expands into place; a touch must land on a settled target.
-          if (previous === null) {
-            previous = box;
-            throw new Error("sample the next frame");
-          }
-          const stable = box === previous;
-          previous = box;
-          expect(stable).toBe(true);
-        },
-        { timeout: 5_000, interval: 50 },
-      );
-      const point = await vi.waitFor(() => {
-        const element = button.element();
-        const bounds = element.getBoundingClientRect();
-        const x = bounds.left + bounds.width / 2;
-        const y = bounds.top + bounds.height / 2;
-        expect(element.contains(document.elementFromPoint(x, y))).toBe(true);
-        const frame = window.frameElement?.getBoundingClientRect();
-        return { x: x + (frame?.left ?? 0), y: y + (frame?.top ?? 0) };
-      });
-      await touch.send("Input.dispatchTouchEvent", {
-        type: "touchStart",
-        touchPoints: [point],
-      });
-      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    };
-    expect(window.matchMedia("(pointer: coarse)").matches).toBe(true);
-    expect(window.matchMedia("(any-pointer: fine)").matches).toBe(false);
-    __setClientSettingsForTests({
-      ...DEFAULT_CLIENT_SETTINGS,
-      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-    });
-    const router = getRouter(
-      createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
-    );
-    await router.load();
-    await using screen = await render(<AppRoot router={router} />, {
-      // AppRoot brings its own router.
-      container: appContainer(),
-      router: false,
-    });
-
-    await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
-    if (device === "phone") {
-      const expandComposer = page.getByRole("button", { name: "Expand composer" });
-      await expect.element(expandComposer).toHaveTextContent("Check the touch composer tests");
-      await tap(expandComposer);
-    }
-    await vi.waitFor(() => {
-      const composerBody = screen.container.querySelector<HTMLElement>(
-        '[data-chat-composer-body="true"]',
-      );
-      expect(composerBody?.textContent).toContain("Check the touch composer tests");
-      expect(composerBody?.getClientRects().length).toBeGreaterThan(0);
-    });
-    await tap(page.getByRole("button", { name: "Use suggested prompt" }));
-    await expect
-      .element(page.getByTestId("composer-editor"))
-      .toHaveTextContent("Check the touch composer tests");
-  },
-);
 it("/side in a thread pop-out starts nothing and keeps the draft", async () => {
   const thread = threadWithHistory("side-popout", 1);
   const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
@@ -4268,3 +4176,98 @@ it("deleting a side chat with its Delete button does not add it to Reopen Closed
       .entries.map((entry) => (entry.kind === "panel-tab" ? entry.surface.id : entry.kind)),
   ).toEqual(["diff"]);
 });
+
+// Keep touch emulation last. Disabling it leaves headless Chromium with pointer:none
+// instead of pointer:fine, which hides the narrow timeline minimap for the rest of the page.
+it.each([
+  { device: "phone", width: 390, height: 844 },
+  { device: "iPad", width: 820, height: 1180 },
+])(
+  "shows and accepts a suggested prompt on a touch-only $device",
+  async ({ device, width, height }) => {
+    await using _viewport = await appViewport(width, height);
+    const thread = threadWithHistory(`thread-touch-suggestion-${device}`, 1);
+    const runId = thread.runs[0]!.id;
+    using _environment = installFakeEnvironment([thread], {
+      settings: { promptSuggestionsEnabled: true },
+    });
+    using _suggestion = answerRpc(ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion, () =>
+      Stream.make({ runId, text: "Check the touch composer tests" }).pipe(
+        Stream.concat(Stream.never),
+      ),
+    );
+    const touch = cdp();
+    await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await using _touch = {
+      async [Symbol.asyncDispose]() {
+        await touch.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+      },
+    };
+    const tap = async (button: ReturnType<typeof page.getByRole>) => {
+      await expect.element(button).toBeVisible();
+      let previous: string | null = null;
+      await vi.waitFor(
+        () => {
+          const bounds = button.element().getBoundingClientRect();
+          const box = `${bounds.left}:${bounds.top}:${bounds.width}:${bounds.height}`;
+          // The phone composer expands into place; a touch must land on a settled target.
+          if (previous === null) {
+            previous = box;
+            throw new Error("sample the next frame");
+          }
+          const stable = box === previous;
+          previous = box;
+          expect(stable).toBe(true);
+        },
+        { timeout: 5_000, interval: 50 },
+      );
+      const point = await vi.waitFor(() => {
+        const element = button.element();
+        const bounds = element.getBoundingClientRect();
+        const x = bounds.left + bounds.width / 2;
+        const y = bounds.top + bounds.height / 2;
+        expect(element.contains(document.elementFromPoint(x, y))).toBe(true);
+        const frame = window.frameElement?.getBoundingClientRect();
+        return { x: x + (frame?.left ?? 0), y: y + (frame?.top ?? 0) };
+      });
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [point],
+      });
+      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    };
+    expect(window.matchMedia("(pointer: coarse)").matches).toBe(true);
+    expect(window.matchMedia("(any-pointer: fine)").matches).toBe(false);
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const router = getRouter(
+      createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+    );
+    await router.load();
+    await using screen = await render(<AppRoot router={router} />, {
+      // AppRoot brings its own router.
+      container: appContainer(),
+      router: false,
+    });
+
+    await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
+    if (device === "phone") {
+      const expandComposer = page.getByRole("button", { name: "Expand composer" });
+      await expect.element(expandComposer).toHaveTextContent("Check the touch composer tests");
+      await tap(expandComposer);
+    }
+    await vi.waitFor(() => {
+      const composerBody = screen.container.querySelector<HTMLElement>(
+        '[data-chat-composer-body="true"]',
+      );
+      expect(composerBody?.textContent).toContain("Check the touch composer tests");
+      expect(composerBody?.getClientRects().length).toBeGreaterThan(0);
+    });
+    await tap(page.getByRole("button", { name: "Use suggested prompt" }));
+    await expect
+      .element(page.getByTestId("composer-editor"))
+      .toHaveTextContent("Check the touch composer tests");
+  },
+);
