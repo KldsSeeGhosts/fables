@@ -250,6 +250,7 @@ vi.mock("./duetShell", async (importOriginal) => ({
 }));
 vi.mock("./useDuetTokens", () => ({ useDuetTokens: () => ({}), useDuetSkyTokens: () => ({}) }));
 vi.mock("./useCaptainsDirectory", () => ({
+  useSoloInbox: () => [],
   useCaptainsDirectory: () => ({ environments: [{ environmentId, captains }], shells: [] }),
   useCaptainAssignments: () => null,
 }));

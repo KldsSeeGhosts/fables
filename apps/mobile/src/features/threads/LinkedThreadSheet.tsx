@@ -643,6 +643,7 @@ export function LinkedThreadSheet({ route }: StaticScreenProps<LinkedThreadRoute
     <LinkedThreadView
       key={`${viaEnvironmentId}:${environmentId}:${threadId}`}
       target={{
+        ...route.params,
         viaEnvironmentId: EnvironmentId.make(viaEnvironmentId),
         environmentId: EnvironmentId.make(environmentId),
         threadId: ThreadId.make(threadId),

@@ -126,10 +126,12 @@ function LinkedThread(props: {
       label: props.linked.label,
     },
     props.linked.title ?? null,
+    props.linked,
   );
   return (
     <LinkedThreadView
       target={{
+        ...params,
         viaEnvironmentId: EnvironmentId.make(params.viaEnvironmentId),
         environmentId: EnvironmentId.make(params.environmentId),
         threadId: ThreadId.make(params.threadId),

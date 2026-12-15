@@ -45,6 +45,7 @@ import { CaptainEnvironmentNotices } from "./captainSheetSupport";
 import { DuetCreature } from "./DuetCreature";
 import { DuetNeedsYouSection, LaterNeedsYou } from "./DuetNeedsYouSection";
 import { duetNeedsYouQueue, type DuetNeedsYouEntry } from "./duetNavigation";
+import { useSoloInbox } from "./useCaptainsDirectory";
 import { duetCreatureState, duetRowTrail } from "./duetHomeRow";
 import {
   useCaptainAssignments,
@@ -248,10 +249,11 @@ export function CaptainsOverviewScreen() {
   const active = roster.filter(
     (row) => row.hasCaptainRecord && (row.fleetState === undefined || row.fleetState === "ready"),
   );
-  const requests = withCaptainAssignmentInboxItems(
-    captainInboxItems(environments, shells),
-    assignments,
-  );
+  const solos = useSoloInbox(visible ? assignments : null);
+  const requests = [
+    ...withCaptainAssignmentInboxItems(captainInboxItems(environments, shells), assignments),
+    ...solos,
+  ];
   const needsYou = duetNeedsYouQueue(
     requests,
     captainResultsAwaitingReview(assignments),

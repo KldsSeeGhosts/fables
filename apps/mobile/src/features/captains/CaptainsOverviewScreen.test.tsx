@@ -155,6 +155,7 @@ vi.mock("./useAssignmentThreadTargets", () => ({
     thread,
 }));
 vi.mock("./useCaptainsDirectory", () => ({
+  useSoloInbox: () => [],
   useCaptainsDirectory: () => ({
     environments: fixture.environments,
     shells: fixture.shells,

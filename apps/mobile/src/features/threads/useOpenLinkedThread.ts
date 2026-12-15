@@ -3,7 +3,7 @@ import { use } from "react";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
 import { linkedThreadStep } from "../../lib/android-workspace-navigation";
-import { linkedThreadRouteParams } from "./linkedThreadRoute";
+import { linkedThreadRouteParams, type LinkedDecision } from "./linkedThreadRoute";
 import {
   ThreadInspectorNavigationContext,
   type ThreadInspectorTarget,
@@ -52,7 +52,7 @@ export function useOpenLinkedThreadRead() {
     thread: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId },
     linked: { readonly viaEnvironmentId: EnvironmentId; readonly label: string },
     title: string | null,
-    options?: {
+    options?: LinkedDecision & {
       readonly source?: { readonly environmentId: string; readonly threadId: string };
       /** Replaces the calling sheet instead of stacking on it. */
       readonly replace?: boolean;
@@ -60,13 +60,14 @@ export function useOpenLinkedThreadRead() {
       readonly fromAgents?: boolean;
     },
   ) => {
-    const params = linkedThreadRouteParams(thread, linked, title);
+    const params = linkedThreadRouteParams(thread, linked, title, options);
     const target: ThreadInspectorTarget = {
       type: "linkedThread",
       environmentId: params.environmentId,
       threadId: params.threadId,
       ...(options?.fromAgents ? { fromAgents: true } : {}),
       linked: {
+        ...params,
         viaEnvironmentId: params.viaEnvironmentId,
         label: params.label,
         ...(params.title === undefined ? {} : { title: params.title }),

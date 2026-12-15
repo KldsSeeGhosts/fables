@@ -40,6 +40,7 @@ import { duetRowTrail } from "./duetHomeRow";
 import { duetShellEnabled } from "./duetShell";
 import { useDuetNavigation } from "./useDuetNavigation";
 import { duetNeedsYouQueue } from "./duetNavigation";
+import { useSoloInbox } from "./useCaptainsDirectory";
 import { useEnvironments } from "../../state/environments";
 import { warmDuetThread } from "../../state/duet-warm-cache";
 
@@ -77,6 +78,7 @@ export function CaptainsHomeSection(props: {
   const { fleet } = props;
   const openLinkedThreadRead = useOpenLinkedThreadRead();
   const assignments = useCaptainAssignments();
+  const solos = useSoloInbox(visible && duetNavigation ? assignments : null);
   if (props.hidden) return null;
   const remoteAttention = captainAssignmentAttention(assignments);
   const byConversation = captainShellsByConversation(shells);
@@ -189,7 +191,7 @@ export function CaptainsHomeSection(props: {
   const inbox = withCaptainAssignmentInboxItems(shellInbox, assignments);
   if (isDuet) {
     const queue = duetNavigation
-      ? duetNeedsYouQueue(inbox, captainResultsAwaitingReview(assignments), Infinity)
+      ? duetNeedsYouQueue([...inbox, ...solos], captainResultsAwaitingReview(assignments), Infinity)
       : null;
     const byDuet = new Map<string, DuetRowWaiting>();
     for (const entry of queue?.entries ?? []) {

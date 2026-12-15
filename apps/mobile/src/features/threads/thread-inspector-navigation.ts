@@ -4,6 +4,7 @@ import { createContext, use } from "react";
 import { resolveMobileSideThreadPresentation } from "@t3tools/client-runtime/side-thread";
 
 import { useWorkspacePaneState } from "../layout/AdaptiveWorkspaceLayout";
+import type { LinkedDecision } from "./linkedThreadRoute";
 
 export type ThreadInspectorMode = "route" | "git" | "files" | "agents" | "preview";
 
@@ -14,7 +15,7 @@ export type ThreadInspectorTarget = {
   readonly threadId: string;
   /** Opened from the Agents inspector pane, so the preview header offers a Back button to Agents. */
   readonly fromAgents?: boolean;
-  readonly linked?: {
+  readonly linked?: LinkedDecision & {
     readonly viaEnvironmentId: string;
     readonly label: string;
     readonly title?: string;

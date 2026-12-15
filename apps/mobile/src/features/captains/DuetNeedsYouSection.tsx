@@ -21,6 +21,7 @@ import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspace
 import { duetNeedsYouQueue, type DuetNeedsYouEntry } from "./duetNavigation";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
 import { useOpenDuetSolo } from "../threads/useOpenDuetSolo";
+import { linkedDecision } from "../threads/linkedThreadRoute";
 import { useOpenThreadFromSheet } from "./captainSheetSupport";
 import { useAssignmentThreadTargets } from "./useAssignmentThreadTargets";
 
@@ -98,12 +99,16 @@ export function useOpenDuetNeedsYouEntry(
         linked === undefined ? entry.threadRef : { ...entry.threadRef, linked },
         entry.title,
         entry.requestId,
+        entry.decisionTarget,
       )
     ) {
       return;
     }
     if (linked !== undefined) {
-      openLinkedRead(entry.threadRef, linked, entry.title, { replace: full });
+      openLinkedRead(entry.threadRef, linked, entry.title, {
+        replace: full,
+        ...linkedDecision(entry.requestId, entry.decisionTarget),
+      });
       return;
     }
     if (full) {
