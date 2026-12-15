@@ -24475,5 +24475,9 @@
   "2da5e6358c8ce374": "요청이 변경되었습니다. 다시 보내기 전에 검토하세요.",
   "950e5d05544470e3": "요청을 사용할 수 없습니다. 초안이 저장되었습니다.",
   "ad803ebd9ea19a41": "메모 선택 사항",
-  "14b65b222493ea40": "변경 사항 검토"
+  "14b65b222493ea40": "변경 사항 검토",
+  "bb83060b761c8f25": "Always allow",
+  "67b5784d378d7faf": "Request resolved",
+  "9c5752d0fa592e9f": "Permission denied. Open Solo to check access. Your draft is saved.",
+  "8d6c0c519720fdd1": "Couldn't send the response. Your draft is saved."
 }

@@ -147,6 +147,7 @@ const PreviewPanel = lazy(() =>
   import("./preview/PreviewPanel").then((module) => ({ default: module.PreviewPanel })),
 );
 const DiffPanel = lazy(() => import("./DiffPanel"));
+const SoloCheckpointPanel = lazy(() => import("./captains/SoloCheckpointPanel"));
 const DevicePanel = lazy(() =>
   import("./device/DevicePanel").then((module) => ({ default: module.DevicePanel })),
 );
@@ -908,6 +909,13 @@ function ThreadSurfaceContent({
         />
       );
     case "diff":
+      if ("checkpoint" in surface) {
+        return (
+          <Suspense fallback={null}>
+            <SoloCheckpointPanel key={surface.id} checkpoint={surface.checkpoint} />
+          </Suspense>
+        );
+      }
       return (
         <Suspense fallback={null}>
           <DiffPanel

@@ -22,6 +22,9 @@ import {
   type LinkedThreadSurface,
 } from "./linkedThreadSurface";
 import type { ChatFileAttachment } from "./types";
+import type { soloReviewTargets } from "@t3tools/client-runtime/state/captains";
+
+export type SoloCheckpoint = ReturnType<typeof soloReviewTargets>["diffs"][number];
 
 const RIGHT_PANEL_KINDS = [
   "diff",
@@ -71,6 +74,7 @@ export type RightPanelSurface =
       splitDirection?: "horizontal" | "vertical";
     }
   | { id: "diff"; kind: "diff" }
+  | { id: `solo-diff:${string}`; kind: "diff"; checkpoint: SoloCheckpoint }
   | { id: "captain-brief"; kind: "captain-brief" }
   | {
       id: "files";
@@ -226,6 +230,7 @@ interface RightPanelStoreState {
   ) => void;
   /** Opens a side chat or subagent of `ref`'s environment as a tab; `ref` itself has no tab. */
   openThread: (ref: ScopedThreadRef, threadId: ThreadId) => void;
+  openSoloDiff: (ref: ScopedThreadRef, checkpoint: SoloCheckpoint) => void;
   openLinkedThread: (ref: ScopedThreadRef, target: LinkedThreadTarget) => void;
   openLineageThread: (ref: ScopedThreadRef, target: ThreadId | LinkedThreadTarget) => void;
   /** Records the title the linked environment gave, so the tab and a reopened one show it. */
@@ -1080,6 +1085,16 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         });
         return opened;
       },
+      openSoloDiff: (ref, checkpoint) =>
+        set((state) =>
+          userAction(state, scopedThreadKey(ref), (current) =>
+            upsertSurface(current, {
+              kind: "diff",
+              id: `solo-diff:${encodeURIComponent(JSON.stringify(checkpoint))}`,
+              checkpoint,
+            }),
+          ),
+        ),
       open: (ref, kind) =>
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) => {

@@ -24121,5 +24121,9 @@
   "2da5e6358c8ce374": "请求已更新。请在重新发送前检查。",
   "950e5d05544470e3": "请求不可用。草稿已保存。",
   "ad803ebd9ea19a41": "备注（可选）",
-  "14b65b222493ea40": "查看更新"
+  "14b65b222493ea40": "查看更新",
+  "bb83060b761c8f25": "Always allow",
+  "67b5784d378d7faf": "Request resolved",
+  "9c5752d0fa592e9f": "Permission denied. Open Solo to check access. Your draft is saved.",
+  "8d6c0c519720fdd1": "Couldn't send the response. Your draft is saved."
 }
