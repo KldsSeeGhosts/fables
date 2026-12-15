@@ -83,6 +83,8 @@ const make = Effect.gen(function* () {
       FROM orchestration_v2_projection_runs run
       WHERE run.status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
         AND (json_extract(run.payload_json, '$.delegatedTaskId') IS NOT NULL
+          OR EXISTS (SELECT 1 FROM orchestration_v2_projection_subagents task
+            WHERE task.child_thread_id = run.thread_id AND task.origin = 'app_owned')
           OR EXISTS (SELECT 1 FROM duet_solo_launch_receipts receipt
             WHERE receipt.command_id = run.thread_id))
     `;

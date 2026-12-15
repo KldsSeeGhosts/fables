@@ -925,15 +925,20 @@ const placementResources = (
   ageMs = Effect.succeed(0),
   pressure = CALM_HOST_PRESSURE,
   diskFreeBytes = Effect.succeed(100_000_000_000),
+  overrides: {
+    readonly cpuCount?: number;
+    readonly totalMemoryBytes?: number;
+    readonly availableMemoryBytes?: number;
+  } = {},
 ) =>
   Layer.mock(HostResources.HostResources)({
     read: Effect.gen(function* () {
       const cpu = yield* cpuUtilization;
       return {
-        cpuCount: 8,
+        cpuCount: overrides.cpuCount ?? 8,
         cpuUtilization: cpu,
-        totalMemoryBytes: 16_000_000_000,
-        availableMemoryBytes: 12_000_000_000,
+        totalMemoryBytes: overrides.totalMemoryBytes ?? 16_000_000_000,
+        availableMemoryBytes: overrides.availableMemoryBytes ?? 12_000_000_000,
         diskFreeBytes: yield* diskFreeBytes,
         sampledAt: DateTime.toEpochMillis(yield* DateTime.now) - (yield* ageMs),
       };
@@ -1362,7 +1367,17 @@ const layerSoloGit = GitVcsDriver.layer.pipe(
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 
-const serveSoloBoxOn = Effect.fnUntraced(function* (descriptor: ExecutionEnvironmentDescriptor) {
+const serveSoloBoxOn = Effect.fnUntraced(function* (
+  descriptor: ExecutionEnvironmentDescriptor,
+  resources?: {
+    readonly cpuUtilization?: Effect.Effect<number>;
+    readonly pressure?: typeof CALM_HOST_PRESSURE;
+    readonly diskFreeBytes?: Effect.Effect<number>;
+    readonly cpuCount?: number;
+    readonly totalMemoryBytes?: number;
+    readonly availableMemoryBytes?: number;
+  },
+) {
   const git = yield* GitVcsDriver.GitVcsDriver;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -1446,10 +1461,11 @@ const serveSoloBoxOn = Effect.fnUntraced(function* (descriptor: ExecutionEnviron
     projects,
     CaptainStore.layer.pipe(Layer.provide(database)),
     placementResources(
-      Effect.succeed(0.25),
+      resources?.cpuUtilization ?? Effect.succeed(0.25),
       Ref.get(loadAgeMs),
-      CALM_HOST_PRESSURE,
-      Ref.get(diskFreeBytes),
+      resources?.pressure ?? CALM_HOST_PRESSURE,
+      resources?.diskFreeBytes ?? Ref.get(diskFreeBytes),
+      resources,
     ),
     settings,
     Layer.succeed(GitVcsDriver.GitVcsDriver, git),
@@ -1663,6 +1679,213 @@ const soloTask = (result: McpSchema.CallToolResult) => {
     remoteChild?: { environmentId: string; threadId: ThreadId } | null;
   };
 };
+
+it.live("falls back to source-side reservations for a receiver without capacity claims", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const baseRevision = yield* destination.head(destination.workspace);
+      const calls = yield* Ref.make<ReadonlyArray<string>>([]);
+      const { source } = yield* makeSoloLaptop(
+        (peer) => ({
+          call: (input) =>
+            Ref.update(calls, (seen) => [...seen, input.tool]).pipe(
+              Effect.andThen(
+                Effect.gen(function* () {
+                  if (input.tool === duetSoloClaimTool) {
+                    return yield* PeerMcpClient.beforeTool(
+                      new OrchestratorMcpFailure({
+                        code: "invalid_request",
+                        message: `Tool '${input.tool}' not found`,
+                      }),
+                    );
+                  }
+                  const result = yield* peer.call(input);
+                  if (input.tool !== duetSoloPreflightTool) return result;
+                  const {
+                    assignments: _a,
+                    diskFreeBytes: _d,
+                    ...older
+                  } = result as unknown as Record<string, unknown>;
+                  return older as unknown as typeof result;
+                }),
+              ),
+            ),
+        }),
+        { baseRevision, cpu: yield* Ref.make(0.99) },
+      );
+      yield* linkTo(source.links, destination.peer, "auto");
+      const task = soloTask(yield* automaticSolo(source, "legacy-claim"));
+      expect(task.remoteChild?.environmentId).toBe(box.environmentId);
+      expect(yield* Ref.get(calls)).not.toContain(duetSoloClaimTool);
+      expect(yield* destination.journal.placementLoad).toBe(1);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live("counts a running local Solo as assigned work when placing the next", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const { source } = yield* makeSoloLaptop(undefined, {
+        baseRevision: yield* destination.head(destination.workspace),
+        cpu: yield* Ref.make(0.1),
+      });
+      yield* linkTo(source.links, destination.peer, "auto");
+      const first = soloTask(yield* automaticSolo(source, "local-first"));
+      expect(first.childThreadId).not.toBeNull();
+      const second = soloTask(yield* automaticSolo(source, "after-local"));
+      expect(second.remoteChild?.environmentId).toBe(box.environmentId);
+      expect(yield* destination.journal.placementLoad).toBe(1);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live("automatic placement skips a host missing the exact base commit", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const missing = "2".repeat(40);
+      const { source } = yield* makeSoloLaptop(undefined, {
+        baseRevision: missing,
+        cpu: yield* Ref.make(0.99),
+      });
+      yield* linkTo(source.links, destination.peer, "auto");
+      const task = soloTask(yield* automaticSolo(source, "missing-base"));
+      expect(task.childThreadId).not.toBeNull();
+      expect(yield* Ref.get(destination.launchCount)).toBe(0);
+      expect(
+        soloFailure(
+          yield* scopedSolo(source, {
+            clientRequestId: "pinned-missing-base",
+            target: {
+              environmentId: box.environmentId,
+              projectId: duetProject,
+              providerInstanceId: boxClaude.instanceId,
+              model: "claude-sonnet-4-6",
+              requiredCapabilities: { baseRevision: missing },
+            },
+          }),
+        ),
+      ).toMatchObject({ code: "invalid_request" });
+      expect(yield* Ref.get(destination.launchCount)).toBe(0);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live("claim tool refuses read-only links and unattested callers", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const { source, peer } = yield* makeSoloLaptop();
+      const token = "123e4567-e89b-42d3-a456-426614174010";
+      const claim = {
+        environmentId: box.environmentId,
+        tool: duetSoloClaimTool,
+        arguments: {
+          token,
+          expected: 0,
+          runtimeMode: "auto-accept-edits",
+          interactionMode: "default",
+        },
+        sender: {
+          environmentId: laptop.environmentId,
+          threadId: duetThread,
+          title: "Source Duet",
+        },
+        senderCaptainKind: "duet" as const,
+        limits: { runtimeMode: "auto-accept-edits", interactionMode: "default" } as const,
+        success: DuetSoloToolkit.tools.duet_solo_claim.successSchema,
+      };
+      yield* linkTo(source.links, destination.peer, "read-only");
+      expect((yield* peer.call(claim).pipe(Effect.flip)).code).toBe("capability_denied");
+      yield* linkTo(source.links, destination.peer, "auto");
+      const { senderCaptainKind: _kind, ...unattested } = claim;
+      expect((yield* peer.call(unattested).pipe(Effect.flip)).code).toBe("capability_denied");
+      expect((yield* peer.call(claim)).accepted).toBe(true);
+      expect(yield* destination.journal.placementLoad).toBe(1);
+      expect(
+        (yield* peer.call({ ...claim, arguments: { ...claim.arguments, expected: null } })).load,
+      ).toBe(0);
+      expect(yield* destination.journal.placementLoad).toBe(0);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live("picks a calm Ubuntu host over an elevated Studio and a busy Windows host", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const studio = descriptorOf("environment-studio", "Studio", { runScopedThreadWait: true });
+      const windows = descriptorOf("environment-windows", "Windows", {
+        runScopedThreadWait: true,
+      });
+      const ubuntu = descriptorOf("environment-ubuntu", "Ubuntu", { runScopedThreadWait: true });
+      const windowsServer = yield* Layer.build(Layer.fresh(NodeHttpServer.layerTest));
+      const ubuntuServer = yield* Layer.build(Layer.fresh(NodeHttpServer.layerTest));
+      const [studioBox, windowsBox, ubuntuBox] = yield* Effect.all(
+        [
+          serveSoloBoxOn(studio, {
+            cpuUtilization: Effect.succeed(0.05),
+            pressure: { ...CALM_HOST_PRESSURE, memory: "elevated" },
+            cpuCount: 12,
+            totalMemoryBytes: 32_000_000_000,
+            availableMemoryBytes: 2_800_000_000,
+          }),
+          serveSoloBoxOn(windows, {
+            cpuUtilization: Effect.succeed(1),
+            cpuCount: 16,
+            totalMemoryBytes: 64_000_000_000,
+            availableMemoryBytes: 35_000_000_000,
+          }).pipe(Effect.provide(windowsServer)),
+          serveSoloBoxOn(ubuntu, {
+            cpuUtilization: Effect.succeed(0.06),
+            cpuCount: 8,
+            totalMemoryBytes: 16_000_000_000,
+            availableMemoryBytes: 12_000_000_000,
+          }).pipe(Effect.provide(ubuntuServer)),
+        ],
+        { concurrency: "unbounded" },
+      );
+      const baseRevision = yield* studioBox.head(studioBox.workspace);
+      const { source } = yield* makeSoloLaptop(undefined, {
+        baseRevision,
+        cpu: yield* Ref.make(0.99),
+      });
+      yield* linkTo(source.links, studioBox.peer, "auto");
+      yield* linkTo(source.links, windowsBox.peer, "auto");
+      yield* linkTo(source.links, ubuntuBox.peer, "auto");
+      const task = soloTask(yield* automaticSolo(source, "pressure"));
+      expect(task.remoteChild?.environmentId).toBe(ubuntu.environmentId);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live("bounds wait on a hanging preflight peer and falls back locally", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const preflights = yield* Ref.make(0);
+      const { source } = yield* makeSoloLaptop(
+        (peer) => ({
+          call: (input) =>
+            input.tool === duetSoloPreflightTool
+              ? Ref.update(preflights, (n) => n + 1).pipe(Effect.andThen(Effect.never))
+              : peer.call(input),
+        }),
+        {
+          baseRevision: yield* destination.head(destination.workspace),
+          cpu: yield* Ref.make(0.25),
+        },
+      );
+      yield* linkTo(source.links, destination.peer, "auto");
+      const task = soloTask(
+        yield* automaticSolo(source, "hanging-peer").pipe(Effect.timeout("8 seconds")),
+      );
+      expect(task.childThreadId).not.toBeNull();
+      expect(yield* Ref.get(preflights)).toBe(1);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
 
 it.live.each([
   "source HEAD",
