@@ -26,7 +26,8 @@ import { useOpenDuetSolo } from "../threads/useOpenDuetSolo";
 import { useOpenSoloReview } from "../threads/thread-inspector-navigation";
 import { useAssignmentThreadTargets } from "./useAssignmentThreadTargets";
 import { useCaptainAssignments } from "./useCaptainsDirectory";
-import { SoloRequest, useDuetRequests, soloAnswersAtom } from "./SoloRequestStrip";
+import { SoloRequest, useDuetRequests, SoloAnswer } from "./SoloRequestStrip";
+import { matchesSoloRun } from "./soloDecision";
 import { SoloMoon } from "./SoloMoon";
 import { DuetRequestCard, DuetRequestPill } from "./DuetRequestCard";
 
@@ -50,14 +51,34 @@ export function DuetJob({
     <View key={key} className="my-2">
       <DuetRequestCard>
         {rows.map((row) => (
-          <SoloRow key={row.cardKey} row={row} parent={parent} />
+          <SoloRow
+            key={row.cardKey}
+            row={row}
+            parent={parent}
+            uniqueThread={
+              !assignments?.some(
+                (other) =>
+                  other.cardKey !== row.cardKey &&
+                  other.environmentId === row.environmentId &&
+                  other.threadId === row.threadId,
+              )
+            }
+          />
         ))}
       </DuetRequestCard>
     </View>
   ));
 }
 
-function SoloRow({ row, parent }: { row: CaptainAssignmentCard; parent: ScopedThreadRef }) {
+function SoloRow({
+  row,
+  parent,
+  uniqueThread,
+}: {
+  row: CaptainAssignmentCard;
+  parent: ScopedThreadRef;
+  uniqueThread: boolean;
+}) {
   const gt = useGT();
   const m = useMessages();
   const open = useOpenDuetSolo();
@@ -74,7 +95,7 @@ function SoloRow({ row, parent }: { row: CaptainAssignmentCard; parent: ScopedTh
       c.request &&
       c.thread.environmentId === environmentId &&
       c.thread.threadId === threadId &&
-      (!c.decisionTarget || !runId || c.decisionTarget.runId === runId),
+      matchesSoloRun(runId, c.decisionTarget?.runId ?? null, uniqueThread),
   );
   const state = captainAssignmentState(row);
   const review = soloReviewTargets(
@@ -129,13 +150,13 @@ function SoloRow({ row, parent }: { row: CaptainAssignmentCard; parent: ScopedTh
           />
         ) : null,
       )}
-      {thread && runId ? (
+      {thread && target ? (
         <SoloAnswers
           thread={thread}
           via={parent.environmentId}
           linked={!!target?.linked}
           runId={runId}
-          live={!!target && (row.execution === "running" || row.execution === "blocked")}
+          uniqueThread={uniqueThread}
         />
       ) : null}
       {row.resultPreview ? (
@@ -173,29 +194,10 @@ type AnswerProps = {
   thread: ScopedThreadRef;
   via: ScopedThreadRef["environmentId"];
   linked: boolean;
-  runId: RunId;
+  runId: RunId | null;
+  uniqueThread: boolean;
 };
-function SoloAnswers(props: AnswerProps & { live: boolean }) {
-  const saved = useAtomValue(soloAnswersAtom(props.thread, props.runId));
-  return (
-    <>
-      {Array.from(saved, ([id, answer]) => (
-        <View key={id}>
-          <Text className="text-sm text-foreground">{answer.prompt}</Text>
-          <Text className="font-t3-medium text-sm text-foreground-muted">{answer.choice}</Text>
-        </View>
-      ))}
-      {props.live ? <RecentAnswers {...props} saved={saved} /> : null}
-    </>
-  );
-}
-function RecentAnswers({
-  thread,
-  via,
-  linked,
-  runId,
-  saved,
-}: AnswerProps & { saved: ReadonlyMap<string, unknown> }) {
+function SoloAnswers({ thread, via, linked, runId, uniqueThread }: AnswerProps) {
   const source: Atom.Atom<
     AsyncResult.AsyncResult<
       typeof OrchestrationV2RpcSchemas.subscribePendingRequests.output.Type,
@@ -209,17 +211,9 @@ function RecentAnswers({
       });
   const result = useAtomValue(source);
   if (result._tag !== "Success") return null;
-  return result.value.recentAnswers?.map(({ request, itemId, runId: source }) => {
-    if (source !== runId || saved.has(request.id)) return null;
-    return (
-      <View key={itemId}>
-        <Text className="font-t3-medium text-sm text-foreground-muted">
-          {request.decision ??
-            Object.values(request.answers ?? {})
-              .flat()
-              .join(", ")}
-        </Text>
-      </View>
-    );
-  });
+  return result.value.recentAnswers?.map((receipt) =>
+    matchesSoloRun(runId, receipt.runId, uniqueThread) ? (
+      <SoloAnswer key={receipt.itemId} receipt={receipt} />
+    ) : null,
+  );
 }

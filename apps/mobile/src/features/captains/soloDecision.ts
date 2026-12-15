@@ -3,7 +3,48 @@ import {
   matchSoloDecision,
   type SoloRequestCard,
 } from "@t3tools/client-runtime/state/solo-requests";
-import type { SoloDecisionResult, SoloDecisionTarget } from "@t3tools/contracts";
+import type {
+  OrchestrationV2RpcSchemas,
+  SoloDecisionResult,
+  SoloDecisionTarget,
+} from "@t3tools/contracts";
+
+export type SoloReceipt = NonNullable<
+  typeof OrchestrationV2RpcSchemas.subscribePendingRequests.output.Type.recentAnswers
+>[number];
+
+export function receiptLines(
+  receipt: Pick<SoloReceipt, "questions" | "prompt" | "decisionLabel"> & {
+    request: Pick<SoloReceipt["request"], "answers" | "decision">;
+  },
+) {
+  const { request, questions, prompt, decisionLabel } = receipt;
+  if (request.decision)
+    return [{ id: request.decision, prompt, choice: decisionLabel, decision: request.decision }];
+  return (
+    questions ??
+    Object.keys(request.answers ?? {}).map((id) => ({ id, question: undefined, options: [] }))
+  ).map(({ id, question, options }) => {
+    const answer = request.answers?.[id];
+    const values: unknown[] = Array.isArray(answer) ? answer : [answer];
+    const choice = values
+      .flatMap((value) =>
+        typeof value === "string"
+          ? [options.find((opt) => (opt.value ?? opt.label) === value)?.label ?? value]
+          : [],
+      )
+      .join(", ");
+    return { id, prompt: question, choice, decision: undefined };
+  });
+}
+
+export function matchesSoloRun(
+  run: SoloDecisionTarget["runId"],
+  source: SoloDecisionTarget["runId"],
+  uniqueThread: boolean,
+) {
+  return source === null ? uniqueThread : source === run;
+}
 
 export type Drafts = Record<string, PendingUserInputDraftAnswer>;
 export type DecisionState = {

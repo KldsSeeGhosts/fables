@@ -11,7 +11,13 @@ import type { LinkedThreadTarget } from "@t3tools/client-runtime/linked-thread";
 import { uuidv4 } from "../../lib/uuid";
 import { peerLinkEnvironment } from "../../state/peerLinks";
 import { use, useMemo } from "react";
-import { soloDecision, type Drafts, type DecisionState } from "./soloDecision";
+import {
+  soloDecision,
+  receiptLines,
+  type SoloReceipt,
+  type Drafts,
+  type DecisionState,
+} from "./soloDecision";
 import { createSoloRequestCardsAtom } from "@t3tools/client-runtime/state/solo-requests";
 import {
   buildPendingUserInputAnswers,
@@ -117,13 +123,25 @@ const decisionState = Atom.family((key: string) =>
   Atom.make<DecisionState>({}).pipe(Atom.setIdleTTL("30 minutes"), Atom.withLabel(key)),
 );
 
-const answersByRun = Atom.family((_key: string) =>
-  Atom.make<ReadonlyMap<string, { prompt: string; choice: string }>>(new Map()).pipe(
-    Atom.setIdleTTL("30 minutes"),
-  ),
-);
-export function soloAnswersAtom(thread: ScopedThreadRef, runId: SoloDecisionTarget["runId"]) {
-  return answersByRun(JSON.stringify([thread.environmentId, thread.threadId, runId]));
+export function SoloAnswer({ receipt }: { receipt: SoloReceipt }) {
+  const gt = useGT();
+  const decisions = {
+    accept: gt`Allow once`,
+    acceptForSession: gt`Allow session`,
+    acceptAlways: gt`Always allow`,
+    decline: gt({ context: "verb, rejects the approval request" })`Decline`,
+    cancel: gt`Cancel`,
+  };
+  return receiptLines(receipt).map(({ id, prompt, choice, decision }) => (
+    <View key={id}>
+      <AppText className="text-sm text-foreground">
+        {prompt || gt`This request is unavailable.`}
+      </AppText>
+      <AppText className="font-t3-medium text-sm text-foreground-muted">
+        {choice || (decision ? decisions[decision] : gt`Already answered`)}
+      </AppText>
+    </View>
+  ));
 }
 
 export function LinkedSoloDecision({ target }: { target: LinkedThreadTarget }) {
@@ -162,15 +180,7 @@ export function LinkedSoloDecision({ target }: { target: LinkedThreadTarget }) {
     snapshot.value.recentAnswers?.find(
       (a) => a.request.id === requestId && (!decisionTarget || a.runId === decisionTarget.runId),
     );
-  if (answered)
-    return (
-      <AppText className="text-sm text-foreground">
-        {answered.request.decision ??
-          Object.values(answered.request.answers ?? {})
-            .flat()
-            .join(", ")}
-      </AppText>
-    );
+  if (answered) return <SoloAnswer receipt={answered} />;
   if (!card?.request)
     return (
       <AppText className="text-sm text-foreground-muted">
@@ -283,16 +293,6 @@ export function SoloRequest({
           ? result.value.status
           : "accepted";
     registry.set(stateAtom, { ...state, opened, status, choice });
-    if (status === "accepted") {
-      const prompt =
-        card.state === "question"
-          ? card.question.questions.map((q) => q.question).join("\n")
-          : card.state === "approval"
-            ? (card.approval.detail ?? card.title)
-            : card.title;
-      const atom = soloAnswersAtom(thread, opened.runId);
-      registry.set(atom, new Map(registry.get(atom)).set(request.id, { prompt, choice }));
-    }
   };
   const options =
     card.state === "approval"
@@ -397,7 +397,14 @@ export function SoloRequest({
           canAnswer={hasPermission || !!state.drafts}
           saved={state.drafts}
           save={(drafts) => setState({ ...state, ...(opened ? { opened } : {}), drafts })}
-          onSubmit={(answers) => void send({ answers }, Object.values(answers).flat().join(", "))}
+          onSubmit={(answers) =>
+            void send(
+              { answers },
+              receiptLines({ questions: card.question.questions, request: { answers } })
+                .map((line) => line.choice)
+                .join("\n"),
+            )
+          }
         />
       ) : null}
       {changed ? (

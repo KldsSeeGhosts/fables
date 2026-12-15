@@ -6,9 +6,39 @@ import { CaptainId, EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/c
 import { describe, expect, it } from "vite-plus/test";
 
 import { duetNeedsYouQueue } from "./duetNavigation";
-import { soloDecision } from "./soloDecision";
+import { matchesSoloRun, receiptLines, soloDecision } from "./soloDecision";
 import type { SoloRequestCard } from "@t3tools/client-runtime/state/solo-requests";
 import { RunId } from "@t3tools/contracts";
+
+it("reconstructs question and answer pairs from another client's receipt without a draft", () => {
+  const request = { answers: { detail: "Custom", os: ["lnx", "mac"] } };
+  expect(
+    receiptLines({
+      request,
+      questions: [
+        {
+          id: "os",
+          question: "Which OS?",
+          options: [
+            { value: "lnx", label: "Linux" },
+            { value: "mac", label: "macOS" },
+          ],
+        },
+        { id: "detail", question: "Anything else?", options: [] },
+      ],
+    }),
+  ).toEqual([
+    { id: "os", prompt: "Which OS?", choice: "Linux, macOS" },
+    { id: "detail", prompt: "Anything else?", choice: "Custom" },
+  ]);
+  expect(receiptLines({ request })[0]?.prompt).toBeUndefined();
+  const run = RunId.make("first");
+  expect(matchesSoloRun(run, null, true)).toBe(true);
+  expect(matchesSoloRun(null, null, true)).toBe(true);
+  expect(matchesSoloRun(run, null, false)).toBe(false);
+  expect(matchesSoloRun(null, run, true)).toBe(false);
+  expect(matchesSoloRun(run, RunId.make("next"), true)).toBe(false);
+});
 
 it("keeps a revised Linux answer but requires review before resending to the exact Solo", () => {
   const thread = { environmentId: EnvironmentId.make("linux"), threadId: ThreadId.make("worker") };
