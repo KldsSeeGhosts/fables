@@ -1299,7 +1299,7 @@ it.effect(
         assert.isAtMost(Buffer.byteLength(context), DUET_CONTEXT_MAX_BYTES);
         yield* service.update({ captainId: captain.id, coordinatorOnly: true });
         const coordinated = yield* read(captain.primaryThreadId);
-        assert.include(coordinated, "Check locally.");
+        assert.include(coordinated, "Run allowed focused read-only checks locally.");
         assert.include(coordinated, 'isolation:"worktree"');
         yield* service.update({ captainId: captain.id, coordinatorOnly: false });
 
@@ -2256,7 +2256,10 @@ it.effect("builds a bounded Chorus roster from local state and sends it only whe
         ...nativeDelivery,
         latestCompletedCompactionAt: "2099-01-01T00:00:00.000Z",
       });
-      assert.include(afterCompaction.text, "Chorus: route project work");
+      assert.include(
+        afterCompaction.text,
+        "Route project work, even small edits, to the owning Duet",
+      );
       assert.include(afterCompaction.text, "Context compacted.");
       assert.include(afterCompaction.text, "duet_list");
       assert.notInclude(afterCompaction.text, "Duet profile: Chorus (Coordinator)");
@@ -2781,9 +2784,12 @@ it.effect(
         assert.include(postCompact1.text, "Which certificate?");
         assert.notInclude(postCompact1.text, "Duet profile:");
         assert.include(postCompact1.text, "Respect workspace permissions");
+        assert.include(postCompact1.text, "Run allowed focused read-only checks locally.");
+        assert.include(postCompact1.text, "Isolate writes/services.");
+        assert.include(postCompact1.text, "Never edit main checkout");
         assert.notInclude(postCompact1.text, "Decision: keep Cedar.");
         assert.notInclude(postCompact1.text, "Context check:");
-        assert.isBelow(Buffer.byteLength(postCompact1.text, "utf8"), 800);
+        assert.isBelow(Buffer.byteLength(postCompact1.text, "utf8"), 2_000);
         yield* postCompact1.delivered;
 
         // Next turn after compact refresh is 0 bytes when unchanged.
@@ -2822,7 +2828,7 @@ it.effect(
         assert.include(restarted.text, "Which certificate?");
         assert.include(restarted.text, "Signing blocked. Approve?");
         assert.notInclude(restarted.text, "just compacted");
-        assert.isBelow(Buffer.byteLength(restarted.text, "utf8"), 800);
+        assert.isBelow(Buffer.byteLength(restarted.text, "utf8"), 2_000);
         yield* restarted.revoke;
         const retry = yield* readAfterRestart(thread, delivery);
         assert.include(retry.text, "Which certificate?");
@@ -2888,7 +2894,7 @@ it.effect(
         assert.include(legacyTurn.text, "Equal-ms report body.");
         assert.notInclude(legacyTurn.text, "Duet profile:");
         assert.include(legacyTurn.text, "Which certificate?");
-        assert.isBelow(Buffer.byteLength(legacyTurn.text, "utf8"), 800);
+        assert.isBelow(Buffer.byteLength(legacyTurn.text, "utf8"), 2_000);
 
         // Delegated Solo crew rules: full once, compact refresh on compaction.
         const soloThread = {

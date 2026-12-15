@@ -74,7 +74,7 @@ Authorized edits: ONLY delegate_task isolation:"worktree" (inspect/edit/test). N
   }
 };
 
-const duetWorkRules = `Respect approvals/ownership/scope/Plan mode. Check locally. Isolate writes/services.
+const duetWorkRules = `Respect approvals/ownership/scope/Plan mode. Run allowed focused read-only checks locally. Isolate writes/services.
 Solos: requested, remaining authorized edits, separate checkout/host/model, review, parallel jobs, worthwhile broad research.
 Never edit main checkout or share editing checkouts. repositories: tracked folders only. Relative paths. Commit dependencies, pass exact revision.`;
 

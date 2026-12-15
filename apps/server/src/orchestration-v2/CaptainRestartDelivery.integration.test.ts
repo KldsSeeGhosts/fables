@@ -426,8 +426,8 @@ describe("Captain cold-restart delivery integration (ProviderTurnStartService + 
           assert.include(captured2.text, "Migration check failed: missing index on orders.");
           // Pre-turn report already delivered in Turn 1 is NOT replayed.
           assert.notInclude(captured2.text, "Pre-turn audit already seen.");
-          // Compact size preserved (excluding user message).
-          assert.isBelow(Buffer.byteLength(captured2.text, "utf8"), 1200);
+          // Compact size preserved with the full work rules (excluding user message).
+          assert.isBelow(Buffer.byteLength(captured2.text, "utf8"), 2_000);
 
           // Now remove NOTES.md before a third cold restart!
           yield* store.updateDocument({

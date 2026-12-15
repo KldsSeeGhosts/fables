@@ -125,7 +125,7 @@ describe("formatCaptainBriefing", () => {
     expect(coordinated).toContain("Never write.");
     expect(coordinated).toContain('delegate_task isolation:"worktree"');
     expect(coordinated).toContain("Never edit main checkout");
-    expect(coordinated).toContain("Check locally.");
+    expect(coordinated).toContain("Run allowed focused read-only checks locally.");
     expect(coordinated).toContain("captain_document_write");
     expect(coordinated).toContain("repositories: tracked folders only");
     expect(coordinated).toContain("Relative paths");
@@ -682,7 +682,9 @@ describe("compactRefresh formatting", () => {
     expect(Buffer.byteLength(compacted, "utf8")).toBeLessThan(1_500);
     expect(Buffer.byteLength(compacted, "utf8")).toBeLessThan(Buffer.byteLength(full, "utf8") / 2);
     expect(compacted).toContain("Read-only:");
-    expect(compacted).toContain("Check locally.");
+    expect(compacted).toContain("Run allowed focused read-only checks locally.");
+    expect(compacted).not.toContain("Check locally.");
+    expect(compacted).toContain("Isolate writes/services.");
     expect(compacted).toContain("Never edit main checkout");
     expect(compacted).toContain("Brief: goal first");
     expect(compacted).toContain("watch_pull_request");
@@ -747,6 +749,9 @@ describe("compactRefresh formatting", () => {
       );
       expect(text).toContain(waitRule[reportPolicy]);
       expect(text).toContain("Respect approvals/ownership/scope/Plan mode");
+      expect(text).toContain("Run allowed focused read-only checks locally.");
+      expect(text).not.toContain("Check locally.");
+      expect(text).toContain("Isolate writes/services.");
       expect(text).toContain("Solos: requested, remaining authorized edits");
       expect(text).toContain("Never edit main checkout or share editing checkouts");
       expect(text).toContain("repositories: tracked folders only");
