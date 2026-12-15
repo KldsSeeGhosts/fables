@@ -40,7 +40,7 @@ it.effect.each(["sqlite"] as const)(
     Effect.gen(function* () {
       const store = yield* ProjectionStore.ProjectionStoreV2;
       const now = yield* DateTime.now;
-      const threadId = ThreadId.make("thread:completion-reads");
+      const threadId = ThreadId.make("captain:completion-reads:0");
       const runId = RunId.make("run:completion-reads");
       const messageId = MessageId.make("message:completion-reads");
       const instanceId = ProviderInstanceId.make("codex");
@@ -494,6 +494,14 @@ it.effect.each(["sqlite"] as const)(
           if (resumed.captainMessage) assert.notProperty(resumed.captainMessage, "text");
         }
       }
+      yield* store.apply({
+        id: EventId.make("manual-click"),
+        type: "message.updated",
+        threadId,
+        runId,
+        occurredAt: now,
+        payload: click,
+      });
       for (const continuation of [
         { manualContinuationOfRunId: RunId.make("missing") },
         { manualContinuationOfRunId: runId },
@@ -507,6 +515,15 @@ it.effect.each(["sqlite"] as const)(
           "usageLimitContinuationOfRunId" in continuation,
         );
       }
+      yield* putRun({ ...run, ordinal: 3, manualContinuationOfRunId: oldRunId });
+      yield* putRun({
+        ...run,
+        id: oldRunId,
+        ordinal: 1,
+        status: "interrupted",
+        userMessageId: MessageId.make("missing-origin"),
+      });
+      assert.isUndefined((yield* store.getTurnStartContext(threadId, runId)).captainMessage);
       const other = ThreadId.make("other");
       yield* putThread({ ...thread, id: other });
       assert.deepEqual((yield* store.getTurnStartContext(other, runId)).messages, []);
@@ -561,7 +578,7 @@ it.effect.each(["sqlite"] as const)(
           },
         },
       });
-      const recordingId = "thread-completion-reads-0b9f6c1e-3c1d-4f7a-9d2e-5a6b7c8d9e0f-webm";
+      const recordingId = "captain-completion-reads-0-0b9f6c1e-3c1d-4f7a-9d2e-5a6b7c8d9e0f-webm";
       yield* store.apply({
         id: EventId.make("attachment:recording-event"),
         type: "turn-item.updated",
@@ -583,8 +600,8 @@ it.effect.each(["sqlite"] as const)(
         "answer-document",
         "answer-image",
         "attachment:old",
-        "message-file",
         recordingId,
+        "message-file",
       ]);
     }).pipe(Effect.provide(layerDatabase)),
 );

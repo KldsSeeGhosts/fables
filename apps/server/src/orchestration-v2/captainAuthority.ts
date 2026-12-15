@@ -32,13 +32,12 @@ type AuthorityMessage = Pick<
 >;
 
 export function captainAuthorityMessage<T extends AuthorityMessage>(
-  run: OrchestrationV2Run | undefined,
+  run: OrchestrationV2Run,
   origin: OrchestrationV2Run | undefined,
   source: T | undefined,
   current: AuthorityMessage | undefined,
 ) {
   if (
-    !run ||
     !origin ||
     !current ||
     current.role !== "user" ||

@@ -2,6 +2,7 @@ import { getActiveWorkspaces } from "../workspace/activeWorkspaceBindings.ts";
 import type { WorkspaceIdentity } from "../workspace/workspaceIdentity.ts";
 import type { ProjectThreadAwarenessV2Input } from "@t3tools/shared/agentAwareness";
 import {
+  isCaptainThreadId,
   isIntermediateCheckpointBaseline,
   findProviderHandoffAtRewindBoundary,
   applyOrchestrationV2ThreadVisit,
@@ -117,6 +118,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 
@@ -1758,31 +1760,19 @@ const decodeRuntimeRequestPayload = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2RuntimeRequestJsonSchema),
 );
 const CaptainMessage = OrchestrationV2ConversationMessageJsonSchema.mapFields(
-  ({
-    id,
-    threadId,
-    runId,
-    role,
-    createdBy,
-    creationSource,
-    senderThreadId,
-    linkedSender,
-    scheduledTaskId,
-    retryOfRunId,
-    delegatedCompletion,
-  }) => ({
-    id,
-    threadId,
-    runId,
-    role,
-    createdBy,
-    creationSource,
-    senderThreadId,
-    linkedSender,
-    scheduledTaskId,
-    retryOfRunId,
-    delegatedCompletion,
-  }),
+  Struct.pick([
+    "id",
+    "threadId",
+    "runId",
+    "role",
+    "createdBy",
+    "creationSource",
+    "senderThreadId",
+    "linkedSender",
+    "scheduledTaskId",
+    "retryOfRunId",
+    "delegatedCompletion",
+  ]),
 );
 const decodeCaptainMessage = Schema.decodeUnknownOption(Schema.fromJsonString(CaptainMessage));
 
@@ -6882,19 +6872,24 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 WHERE thread_id = ${threadId} AND ${sql.literal(DEFERRED_COMMAND_MESSAGE_CONDITION)}
               ) ORDER BY created_at ASC, message_id ASC
             `.pipe(Effect.flatMap(decodeRows(decodeMessagePayload, threadId)));
-            const current = messages.find((message) => message.id === run?.userMessageId);
-            const origin = run && captainOriginRun(run, runs);
-            let source: typeof CaptainMessage.Type | undefined = messages.find(
-              (message) => message.id === origin?.userMessageId,
-            );
-            // Delivered requests supply provenance only. Never add their text to the resume prompt.
-            if (origin && origin !== run && !source) {
-              const [row] = yield* sql<PayloadRow>`
-                SELECT json_remove(payload_json, '$.text', '$.attachments', '$.context') AS payload_json
-                FROM orchestration_v2_projection_messages
-                WHERE thread_id = ${threadId} AND message_id = ${origin.userMessageId}
-              `;
-              if (row) source = Option.getOrUndefined(decodeCaptainMessage(row.payload_json));
+            let captainMessage: typeof CaptainMessage.Type | undefined;
+            if (run && isCaptainThreadId(threadId)) {
+              const current = messages.find((message) => message.id === run.userMessageId);
+              const origin = captainOriginRun(run, runs);
+              let source: typeof CaptainMessage.Type | undefined =
+                origin === run
+                  ? current
+                  : messages.find((message) => message.id === origin?.userMessageId);
+              // Delivered requests supply provenance only. Never add their text to the resume prompt.
+              if (origin && origin !== run && !source) {
+                const [row] = yield* sql<PayloadRow>`
+                  SELECT json_remove(payload_json, '$.text', '$.attachments', '$.context') AS payload_json
+                  FROM orchestration_v2_projection_messages
+                  WHERE thread_id = ${threadId} AND message_id = ${origin.userMessageId}
+                `;
+                if (row) source = Option.getOrUndefined(decodeCaptainMessage(row.payload_json));
+              }
+              captainMessage = captainAuthorityMessage(run, origin, source, current);
             }
             const conversation = yield* sql<{ present: number }>`
               SELECT EXISTS(
@@ -6905,7 +6900,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               ) AS present
             `;
             return {
-              captainMessage: captainAuthorityMessage(run, origin, source, current),
+              captainMessage,
               hasConversation:
                 conversation[0]?.present === 1 ||
                 inheritsForkConversation({ thread, contextTransfers, contextHandoffs }),
