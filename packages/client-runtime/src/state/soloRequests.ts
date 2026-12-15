@@ -108,8 +108,7 @@ export function selectSoloRequestTargets(input: {
     if (
       assignment.sourceThreadId == null ||
       (parent.threadId !== undefined && assignment.sourceThreadId !== parent.threadId) ||
-      (assignment.environmentId === parent.environmentId &&
-        (parent.threadId !== undefined || request === null)) ||
+      (assignment.environmentId === parent.environmentId && request === null) ||
       threadId === null ||
       assignment.delivery !== "destination_accepted" ||
       assignment.id.includes("scratch:") ||
@@ -166,18 +165,36 @@ export function selectInboxSoloTargets(
 
 export function soloInboxItems(
   cards: ReadonlyArray<SoloRequestCard | SoloRequestStreamUnavailable>,
+  index: CaptainAssignmentIndex | null,
 ): CaptainInboxItem[] {
   return cards.flatMap((card) => {
     if (!card.captainId || !card.viaEnvironmentId || card.request === null) return [];
+    const rows = index?.byEnvironment.get(card.viaEnvironmentId)?.get(card.captainId);
+    const candidates =
+      rows?.filter(
+        (row) =>
+          row.environmentId === card.thread.environmentId &&
+          row.threadId === card.thread.threadId &&
+          row.sourceThreadId !== null,
+      ) ?? [];
+    const runId = card.decisionTarget?.runId;
+    const matches = runId ? candidates.filter((row) => row.runId === runId) : candidates;
+    const exact =
+      matches.length > 1
+        ? matches.filter((row) => row.pendingRequest?.id === card.request.id)
+        : matches;
+    if (candidates.length > 1 && exact.length !== 1) return [];
+    const source = exact[0];
+    const sourceThreadId = source?.sourceThreadId ?? card.sourceThreadId;
     return [
       {
         kind: card.request.kind === "user_input" ? "input" : "approval",
         environmentId: card.viaEnvironmentId,
         captainId: card.captainId,
-        ...(card.sourceThreadId ? { sourceThreadId: card.sourceThreadId } : {}),
+        ...(sourceThreadId ? { sourceThreadId } : {}),
         threadRef: card.thread,
         requestId: card.request.id,
-        title: card.title,
+        title: source?.title ?? card.title,
         isChild: true,
         createdAt: card.request.createdAt,
         updatedAt: card.request.createdAt,
@@ -387,6 +404,7 @@ export function getSoloRequestCardsAtom<E, F>(input: {
   }
   return atom;
 }
+
 export function soloFailure(error: unknown, linked: boolean) {
   if (typeof error !== "object" || error === null) return "unavailable";
   if ("soloRefusal" in error) {
@@ -400,6 +418,7 @@ export function soloFailure(error: unknown, linked: boolean) {
       return status;
   }
   if ("_tag" in error && error._tag === "EnvironmentAuthorizationError") return "denied";
+  if (linked && "reason" in error && error.reason === "rejected") return "denied";
   if (linked && "reason" in error && error.reason === "incompatible") return "incompatible";
   // Older direct servers provided only the dispatch detail.
   if (

@@ -34,7 +34,7 @@ const inbox = Atom.family((index: CaptainAssignmentIndex | null) => {
       linkedPendingRequests: orchestrationEnvironment.v2.linkedPendingRequests,
     }).pipe(Atom.setIdleTTL(0)),
   );
-  return Atom.make((get) => sources.flatMap((source) => soloInboxItems(get(source)))).pipe(
+  return Atom.make((get) => sources.flatMap((source) => soloInboxItems(get(source), index))).pipe(
     Atom.setIdleTTL(0),
   );
 });

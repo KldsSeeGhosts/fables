@@ -115,9 +115,24 @@ it("shares exact host-only inbox decisions and opens only the named Solo's check
     },
   });
   const live = AtomRegistry.make().get(cards);
-  const inbox = soloInboxItems(live);
+  const inbox = soloInboxItems(live, index);
   expect(inbox).toHaveLength(4);
   expect(inbox.every((item) => item.sourceThreadId === parent.threadId)).toBe(true);
+  const previous = {
+    ...assignment,
+    id: "task:previous",
+    runId: RunId.make("previous-run"),
+    sourceThreadId: ThreadId.make("previous-duet"),
+  };
+  const reused = indexCaptainAssignments([
+    {
+      environmentId,
+      connected: true,
+      page: { assignments: [previous, ...rows], nextCursor: null },
+    },
+  ]);
+  const stale = live.map((card) => ({ ...card, sourceThreadId: previous.sourceThreadId }));
+  expect(soloInboxItems(stale, reused)).toEqual(inbox);
   expect(
     inbox.find((item) => item.threadRef.threadId === worker.threadId && item.requestId === "two")
       ?.decisionTarget,

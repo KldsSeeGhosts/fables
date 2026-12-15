@@ -137,7 +137,12 @@ export function useSoloInbox(index: CaptainAssignmentIndex | null) {
         linkedPendingRequests: orchestrationEnvironment.v2.linkedPendingRequests,
       }),
     );
-    return Atom.make((get) => soloInboxItems(sources.flatMap((source) => get(source))));
+    return Atom.make((get) =>
+      soloInboxItems(
+        sources.flatMap((source) => get(source)),
+        index,
+      ),
+    );
   }, [index]);
   return useAtomValue(inbox);
 }

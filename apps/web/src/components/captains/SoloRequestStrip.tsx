@@ -155,7 +155,7 @@ export function SoloRequestStrip({
   readonly dock?: boolean;
   readonly inline?: boolean;
   readonly focusReady?: boolean;
-  readonly belongs?: (thread: ScopedThreadRef) => boolean;
+  readonly belongs?: (thread: ScopedThreadRef, runId: SoloDecisionTarget["runId"]) => boolean;
 }) {
   const gt = useGT();
   const assignments = useCaptainAssignmentsAtom();
@@ -171,16 +171,19 @@ export function SoloRequestStrip({
   });
   const index = useAtomValue(assignments);
   const sources = index?.byEnvironment.get(parent.environmentId)?.get(captainId);
-  const inParent = (thread: ScopedThreadRef) =>
+  const inParent = (thread: ScopedThreadRef, runId: SoloDecisionTarget["runId"]) =>
     (thread.environmentId === parent.environmentId ||
       sources?.some(
         (row) =>
           row.sourceThreadId === parent.threadId &&
           row.environmentId === thread.environmentId &&
-          row.threadId === thread.threadId,
+          row.threadId === thread.threadId &&
+          (!runId || !row.runId || row.runId === runId),
       )) &&
-    (!belongs || belongs(thread));
-  const cards = useAtomValue(cardsAtom).filter((card) => inParent(card.thread));
+    (!belongs || belongs(thread, runId));
+  const cards = useAtomValue(cardsAtom).filter((card) =>
+    inParent(card.thread, card.request ? (card.decisionTarget?.runId ?? null) : null),
+  );
   const parentKey = JSON.stringify([parent.environmentId, parent.threadId]);
   const [saved, setSaved] = useAtom(savedDecisions(parentKey));
   const receipts = useAtomValue(
@@ -193,7 +196,7 @@ export function SoloRequestStrip({
           !threadId ||
           row.sourceThreadId !== parent.threadId ||
           row.delivery !== "destination_accepted" ||
-          !inParent({ environmentId, threadId }) ||
+          !inParent({ environmentId, threadId }, row.runId) ||
           row.id.startsWith("peer:") ||
           row.id.includes("route:") ||
           row.id.includes("scratch:")
@@ -288,7 +291,7 @@ export function SoloRequestStrip({
     ]),
   );
   for (const [key, entry] of Object.entries(saved)) {
-    if (!inParent(entry.card.thread)) continue;
+    if (!inParent(entry.card.thread, entry.card.decisionTarget?.runId ?? null)) continue;
     if (!rows.get(key)?.request || !("decisionTarget" in (rows.get(key) ?? {})))
       rows.set(key, entry.card);
   }

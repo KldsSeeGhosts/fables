@@ -56,11 +56,14 @@ export function SoloJobs({
   const anchorOf = (row: CaptainAssignmentCard) =>
     row.sourceRunId ? (anchors.get(row.sourceRunId) ?? null) : null;
   const groups = soloJobGroups(all.filter((row) => anchorOf(row) === anchor));
-  const belongs = (thread: ScopedThreadRef) => {
-    const row = all.find(
+  const belongs = (thread: ScopedThreadRef, runId: CaptainAssignmentCard["runId"]) => {
+    const rows = all.filter(
       (candidate) =>
         candidate.threadId === thread.threadId && candidate.environmentId === thread.environmentId,
     );
+    const row =
+      rows.length === 1 ? rows[0] : rows.find((candidate) => runId && candidate.runId === runId);
+    if (rows.length > 1 && !row) return false;
     return (row ? anchorOf(row) : null) === anchor;
   };
   return (
