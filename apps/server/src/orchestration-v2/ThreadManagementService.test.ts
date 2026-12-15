@@ -5,6 +5,8 @@ import {
   EnvironmentId,
   EventId,
   MessageId,
+  NodeId,
+  RuntimeRequestId,
   type OrchestrationV2Command,
   type OrchestrationV2ProviderThread,
   type OrchestrationV2ThreadProjection,
@@ -25,6 +27,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -695,6 +698,116 @@ it.effect("forceStopThread refuses once a newer run has started without killing 
     expect(killed).toBe(false);
   }).pipe(Effect.provide(layer));
 });
+
+it.effect(
+  "a fresh Solo subscription reconstructs a resolved runless question from persisted records",
+  () => {
+    const threadId = ThreadId.make("thread:receipt");
+    const environmentId = EnvironmentId.make("environment:receipt");
+    return Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const sink = yield* EventSink.EventSinkV2;
+      const threads = yield* ThreadManagementService.ThreadManagementService;
+      const now = yield* DateTime.now;
+      const nodeId = NodeId.make("node:receipt");
+      const requestId = RuntimeRequestId.make("request:receipt");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("create:receipt"),
+        threadId,
+        projectId: ProjectId.make("project:receipt"),
+        title: "Solo",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+        createdBy: "user",
+        creationSource: "web",
+      });
+      yield* sink.write({
+        events: [
+          {
+            id: EventId.make("receipt:item"),
+            type: "turn-item.updated",
+            threadId,
+            occurredAt: now,
+            payload: {
+              type: "user_input_request",
+              id: TurnItemId.make("item:receipt"),
+              requestId,
+              threadId,
+              runId: null,
+              nodeId,
+              providerThreadId: null,
+              providerTurnId: null,
+              nativeItemRef: null,
+              parentItemId: null,
+              ordinal: 1,
+              status: "completed",
+              title: null,
+              startedAt: now,
+              completedAt: now,
+              updatedAt: now,
+              questions: [
+                {
+                  id: "os",
+                  header: "Scope",
+                  question: "Which platform?",
+                  options: [{ value: "lnx", label: "Linux", description: "Linux only" }],
+                },
+              ],
+            },
+          },
+          {
+            id: EventId.make("receipt:request"),
+            type: "runtime-request.updated",
+            threadId,
+            occurredAt: now,
+            payload: {
+              id: requestId,
+              nodeId,
+              providerTurnId: null,
+              nativeRequestRef: null,
+              kind: "user_input",
+              status: "resolved",
+              responseCapability: { type: "message" },
+              createdAt: now,
+              resolvedAt: now,
+              answers: { os: "lnx" },
+            },
+          },
+        ],
+      });
+      const snapshot = yield* threads
+        .watchPendingRequests(threadId, environmentId)
+        .pipe(Stream.runHead);
+      expect(snapshot).toMatchObject({
+        value: {
+          runtimeRequests: [],
+          recentAnswers: [
+            {
+              runId: null,
+              request: { id: requestId, answers: { os: "lnx" } },
+              questions: [
+                {
+                  id: "os",
+                  question: "Which platform?",
+                  options: [{ value: "lnx", label: "Linux" }],
+                },
+              ],
+            },
+          ],
+        },
+      });
+    }).pipe(
+      Effect.provide(makeLayer()),
+      Effect.provideService(ServerEnvironment.ServerEnvironmentIdentity, {
+        getEnvironmentId: Effect.succeed(environmentId),
+      }),
+    );
+  },
+);
 
 it.effect("item, timeline and transcript reads carry a running command's live output", () => {
   const projectId = ProjectId.make("project:thread-management:live-output");
