@@ -2256,15 +2256,19 @@ it.live(
           );
           const task = soloTask(yield* launch);
           expect(soloTask(yield* launch).taskId).toBe(task.taskId);
-          return task.remoteChild?.environmentId;
+          return task.remoteChild;
         });
-        const hosts = yield* Effect.forEach(
+        const children = yield* Effect.forEach(
           [laptop, descriptorOf("second-owner", "Second owner")],
           submit,
           { concurrency: "unbounded" },
         );
+        const hosts = children.map((child) => child?.environmentId);
         expect(hosts.toSorted()).toEqual([box.environmentId, other.environmentId]);
         for (const destination of [first, second]) {
+          const { environmentId } = yield* Ref.get(destination.peer.descriptor);
+          const child = children.find((entry) => entry?.environmentId === environmentId);
+          yield* awaitSoloWorktree(destination, child!.threadId);
           expect(yield* destination.journal.placementLoad).toBe(1);
           expect(yield* Ref.get(destination.launchCount)).toBe(1);
         }
