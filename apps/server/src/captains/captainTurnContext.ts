@@ -1569,15 +1569,8 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
     const newReports =
       previousReports !== undefined
         ? reports.filter((_, index) => !previousReports.has(reportHashes[index]!))
-        : plan?.compactRefresh === true
-          ? priorDeliveredAt
-            ? reports.filter(
-                (report) =>
-                  report.completedAt != null &&
-                  report.completedAt !== "" &&
-                  report.completedAt > priorDeliveredAt,
-              )
-            : []
+        : plan?.compactRefresh && priorDeliveredAt
+          ? reports.filter((report) => !report.completedAt || report.completedAt > priorDeliveredAt)
           : reports;
     const skipUnchangedReports =
       (previousReports !== undefined || plan?.compactRefresh === true) &&

@@ -9,8 +9,6 @@ export interface CaptainBriefingDelivery {
   readonly continuity?: {
     readonly runId: string;
     readonly previousRunId: string | null;
-    /** False when the predecessor was not completed so relative anchor diffs are skipped. */
-    readonly allowRelativeNotes?: boolean;
   };
   /** The durable provider thread row; combined with the native session below for the ledger key. */
   readonly providerThreadId: string;
@@ -155,6 +153,11 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
         retrySections: readonly string[] = [],
       ) => {
         const reusable = complete || retrySections.length > 0;
+        // A dropped first refresh must re-read the persisted cutoff for unseen Solo reports.
+        if (!reusable && previous === undefined && hasPersistedBaseline) {
+          sent.delete(key);
+          return;
+        }
         const nextRetrySections = reusable
           ? retrySections
           : [...new Set([...retrySections, ...changed])];
@@ -186,10 +189,7 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
           sent.delete(sent.keys().next().value!);
         }
       };
-      const previousNotes =
-        mode !== "delta" || !hasNativeSession || delivery.continuity?.allowRelativeNotes === false
-          ? undefined
-          : previous?.notes;
+      const previousNotes = mode !== "delta" || !hasNativeSession ? undefined : previous?.notes;
       const previousReports = full || !hasNativeSession ? undefined : previous?.reports;
       return {
         key,

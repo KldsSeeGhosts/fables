@@ -3260,12 +3260,11 @@ export const layer: Layer.Layer<
             run.usageLimitContinuationOfRunId === undefined &&
             run.freshContext !== true &&
             attempt.attemptOrdinal === 1 &&
-            (previous?.status === "completed" || previous?.status === "interrupted") &&
+            previous?.status === "completed" &&
             // A native restart can continue without submitting the assembled prompt.
             previous.restartContinuationOfRunId === undefined &&
             targetThread.nativeThreadRef?.nativeId != null &&
             session.hasLiveContext?.(targetThread.nativeThreadRef.nativeId) !== false;
-          const continuous = sameLiveBaseline && previous.status === "completed";
           // Trace manual/restart/usage-limit continuations back to the originating turn's message
           // so resuming a non-direct run (Solo wake, Chorus route, scheduled task) never unlocks inline edits.
           const captainMessage = resolveCaptainAuthorityMessage({
@@ -3283,7 +3282,6 @@ export const layer: Layer.Layer<
                     continuity: {
                       runId: run.id,
                       previousRunId: sameLiveBaseline ? previous.id : null,
-                      allowRelativeNotes: continuous,
                     },
                     providerThreadId: targetThread.id,
                     nativeThreadId: targetThread.nativeThreadRef?.nativeId ?? null,

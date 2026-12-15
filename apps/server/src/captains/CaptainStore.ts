@@ -1318,12 +1318,12 @@ const make = Effect.gen(function* () {
     function* (threadId: ThreadId, providerThreadId: ProviderThreadId, nativeThreadId: string) {
       const [row] = yield* sql<{ readonly deliveredAt: string }>`
         SELECT COALESCE(
-          provider_turn.completed_at,
           provider_turn.started_at,
-          json_extract(attempt.payload_json, '$.completedAt'),
           json_extract(attempt.payload_json, '$.startedAt'),
-          run.completed_at,
           run.requested_at,
+          provider_turn.completed_at,
+          json_extract(attempt.payload_json, '$.completedAt'),
+          run.completed_at,
           ''
         ) AS deliveredAt
         FROM orchestration_v2_projection_run_attempts AS attempt

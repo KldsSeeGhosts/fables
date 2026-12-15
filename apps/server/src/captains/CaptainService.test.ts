@@ -2297,6 +2297,12 @@ it.effect("surfaces reports from conversations before a reset on the current con
       yield* report("after-reset", captain.primaryThreadId, "2026-11-24T11:00:00.000Z");
       yield* report("current", next.primaryThreadId, "2026-11-24T11:00:00.000Z");
 
+      const session = { providerThreadId: "react", nativeThreadId: "react", usedTokens: 5000 };
+      yield* (yield* readContext(primaryThread, session)).delivered;
+      yield* report("late", captain.primaryThreadId, "2026-11-24T11:05:00.000Z");
+      const refreshed = yield* readContext(primaryThread, { ...session, usedTokens: 1000 });
+      assert.include(refreshed.text, "late result");
+      assert.notInclude(refreshed.text, "current result");
       const reacting = yield* read();
       assert.include(reacting, "after-reset result");
       assert.notInclude(reacting, "before-reset result");
@@ -2764,12 +2770,20 @@ it.effect(
         assert.strictEqual(postCompact2.text, "");
         yield* postCompact2.delivered;
 
-        // Server restart (fresh reader instance): SQLite proves prior delivery -> compact refresh without replaying full briefing or pre-restart reports.
+        // A Solo that finished during the last turn was absent from its prompt.
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_subagents (
+            subagent_id, thread_id, parent_node_id, provider, origin, status,
+            child_thread_id, started_at, completed_at, updated_at, payload_json
+          ) VALUES ('task-late', ${thread.id}, 'node-r1', 'codex', 'app_owned', 'completed',
+            'thread-child-late', '2026-11-24T11:50:00.000Z', '2026-11-24T12:00:04.000Z',
+            '2026-11-24T12:00:04.000Z', ${JSON.stringify({ result: "Signing blocked. Approve?" })})
+        `;
         yield* sql`
           UPDATE orchestration_v2_projection_run_attempts
           SET payload_json = ${JSON.stringify({
             nativeThreadId: delivery.nativeThreadId,
-            startedAt: "2026-11-24T12:00:00.000Z",
+            startedAt: "2026-11-24T12:00:03.000Z",
             completedAt: "2026-11-24T12:00:05.000Z",
             captainContextDiagnostics: { transportOutcome: "delivered", mode: "full" },
           })}
@@ -2784,12 +2798,26 @@ it.effect(
         assert.notInclude(restarted.text, "Old pre-restart report body.");
         assert.include(restarted.text, "Verify checkout fix");
         assert.include(restarted.text, "Which certificate?");
+        assert.include(restarted.text, "Signing blocked. Approve?");
         assert.notInclude(restarted.text, "just compacted");
         assert.isBelow(Buffer.byteLength(restarted.text, "utf8"), 800);
         yield* restarted.revoke;
         const retry = yield* readAfterRestart(thread, delivery);
         assert.include(retry.text, "Which certificate?");
+        assert.include(retry.text, "Signing blocked. Approve?");
+        assert.notInclude(retry.text, "Old pre-restart report body.");
         assert.include(retry.text, "Read-only:");
+
+        yield* retry.delivered;
+        yield* service.update({ captainId: captain.id, coordinatorOnly: false });
+        const direct = yield* readAfterRestart(thread, { ...delivery, usedTokens: 20_000 });
+        assert.include(direct.text, "Do your project work directly");
+        assert.notInclude(direct.text, "Read-only:");
+        yield* direct.delivered;
+        yield* service.update({ captainId: captain.id, coordinatorOnly: true });
+        const restricted = yield* readAfterRestart(thread, { ...delivery, usedTokens: 10_000 });
+        assert.include(restricted.text, "Read-only:");
+        assert.notInclude(restricted.text, "Do your project work directly");
 
         // Legacy native history without captainContextDiagnostics is also detected via persisted user turns.
         const legacyNative = "native-legacy-no-diag";
