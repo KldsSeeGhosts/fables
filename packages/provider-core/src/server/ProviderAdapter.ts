@@ -619,15 +619,6 @@ export interface ProviderAdapterV2TurnInput {
     /** ISO time the note was last set, so a resent note reads as earlier state, not news. */
     readonly updatedAt?: string;
   }>;
-  /**
-   * Keyed application-authored developer context entries for providers declaring
-   * `replaceableDeveloperContextMaxEntryBytes`. Earlier values of a key are replaced
-   * across turns and compaction instead of retained as historical user messages.
-   */
-  readonly developerContext?: ReadonlyArray<{
-    readonly key: string;
-    readonly text: string;
-  }>;
   /** The highest stored turn ordinal of a provider thread in an app thread, or 0. */
   readonly readLatestProviderTurnOrdinal?: (input: {
     readonly threadId: ThreadId;
@@ -847,12 +838,6 @@ export interface ProviderAdapterV2SessionRuntime {
   readonly canReuseContextUsage?: (previous: ModelSelection, next: ModelSelection) => boolean;
   /** The adapter can lose a live conversation while its session manager is still running. */
   readonly hasLiveContext?: (nativeThreadId: string) => boolean;
-  /**
-   * Maximum UTF-8 byte length per keyed `turnInput.developerContext` entry when the provider
-   * replaces earlier values of each key across turns and compaction instead of retaining them
-   * as user messages.
-   */
-  readonly replaceableDeveloperContextMaxEntryBytes?: number;
   /**
    * False when the native session no longer holds a cancelled turn's request. Set only by
    * providers that can drop one, so a turn a restart cut off is settled like a Stop.

@@ -8,13 +8,15 @@ import type { OrchestrationV2Subagent } from "@t3tools/contracts";
 export const DELEGATED_RESULT_INLINE_BYTES = 1_024;
 
 const APPROVAL_OR_BLOCKER_SIGNAL =
-  /\b(?:approv(?:al|e|ed)|block(?:ed|er|ing)?|permission|confirm(?:ation)?)\b/i;
+  /\b(?:approv(?:al|e|ed|ing)|block(?:ed|er|ing)?|permission|confirm(?:ation|ed|ing)?|go[\s-]?ahead|sign[\s-]?off|authoriz(?:e|ation)|consent|waiting\s+(?:for|on)\s+(?:your|user)|awaiting\s+(?:your|user|approval|confirmation|input|decision)|need(?:s|ed)?\s+(?:your|user)\s+(?:input|decision|approval|confirmation|go[\s-]?ahead))\b/i;
+const QUESTION_SIGNAL = /\?|\bquestion(?:s)?\b/i;
 const FAILURE_SIGNAL = /\b(?:fail(?:ed|ure|ing)?|error|denied|roll\s?back|revert)\b/i;
 
 function omittedAttentionCue(status: string | undefined, result: string): string {
   const flags: Array<string> = [];
   if (status === "failed" || FAILURE_SIGNAL.test(result)) flags.push("failure");
   if (APPROVAL_OR_BLOCKER_SIGNAL.test(result)) flags.push("approval/blocker");
+  if (QUESTION_SIGNAL.test(result)) flags.push("question");
   return flags.length === 0 ? "" : `; flags ${flags.join(", ")}`;
 }
 

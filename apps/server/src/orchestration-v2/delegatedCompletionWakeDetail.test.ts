@@ -46,7 +46,7 @@ it("packs whole reports shortest-first and points overflowing reports to task_st
   expect(text).toContain(fitting);
   expect(text).not.toContain("Second finding");
   expect(text).toContain(
-    `Result omitted (${Buffer.byteLength(overflowing)} bytes; flags failure, approval/blocker).`,
+    `Result omitted (${Buffer.byteLength(overflowing)} bytes; flags failure, approval/blocker, question).`,
   );
   expect(text).toContain('task_status(taskId: "two")');
   expect(text).not.toContain("\uFFFD");
@@ -109,4 +109,30 @@ it("omits only redundant initial child IDs and preserves short unstructured evid
   expect(text).toContain(id);
   expect(text).not.toContain(childThreadId);
   expect(text).toContain(report);
+});
+
+it("captures 'Waiting for your go-ahead.' and question-only cues on omitted Solo reports", () => {
+  const goAheadReport =
+    "Prepared the migration plan.\n" +
+    "details ".repeat(300) +
+    "\nWaiting for your go-ahead.\n" +
+    "trailing ".repeat(100);
+  const goAheadWake = delegatedCompletionWakeDetail(
+    ["task-go-ahead"],
+    [task("task-go-ahead", goAheadReport)],
+  );
+  expect(goAheadWake).toContain("flags approval/blocker");
+  expect(goAheadWake).toContain('task_status(taskId: "task-go-ahead")');
+
+  const questionReport =
+    "Reviewed both routing paths.\n" +
+    "details ".repeat(300) +
+    "\nShould we keep the legacy route or drop it?\n" +
+    "trailing ".repeat(100);
+  const questionWake = delegatedCompletionWakeDetail(
+    ["task-question"],
+    [task("task-question", questionReport)],
+  );
+  expect(questionWake).toContain("flags question");
+  expect(questionWake).toContain('task_status(taskId: "task-question")');
 });
