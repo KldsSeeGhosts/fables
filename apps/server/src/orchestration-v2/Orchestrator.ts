@@ -12984,8 +12984,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ? runtimeRequest.kind !== "user_input" ||
               command.decision !== undefined ||
               !command.answers ||
-              item.questions.some((q) => !Object.hasOwn(command.answers!, q.id)) ||
-              Object.keys(command.answers).length !== item.questions.length
+              item.questions.some(
+                (q) => q.required !== false && !Object.hasOwn(command.answers!, q.id),
+              ) ||
+              Object.keys(command.answers).some((key) => !item.questions.some((q) => q.id === key))
             : item.type !== "approval_request" ||
               item.requestKind !== runtimeRequest.kind ||
               command.answers !== undefined ||
