@@ -20,6 +20,7 @@ import { act, render } from "../../../test/render";
 import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
 import { useSoloInbox } from "../../state/soloInbox";
 import { useReviewSolo } from "./useReviewSolo";
+import SoloCheckpointPanel from "./SoloCheckpointPanel";
 
 const { approve, answer, openLinked, relay, dispatchCommand } = vi.hoisted(() => ({
   dispatchCommand: vi.fn(),
@@ -29,7 +30,10 @@ const { approve, answer, openLinked, relay, dispatchCommand } = vi.hoisted(() =>
   openLinked: vi.fn(),
 }));
 vi.mock("../../state/peerLinks", () => ({
-  peerLinkEnvironment: { answerSolo: Object.assign(relay, { permissionAtom: () => permission }) },
+  peerLinkEnvironment: {
+    answerSolo: Object.assign(relay, { permissionAtom: () => permission }),
+    threadItem: () => questionDetail,
+  },
 }));
 vi.mock("../../state/environments", () => ({
   useEnvironment: () => ({
@@ -70,12 +74,25 @@ vi.mock("../../state/entities", () => ({
     },
   }),
 }));
+vi.mock("../../state/queries", () => ({
+  useCheckpointDiff: () => ({
+    isPending: false,
+    error: null,
+    data: {
+      threadId: worker.threadId,
+      fromTurnCount: 1,
+      toTurnCount: 2,
+      diff: "+release manifest",
+    },
+  }),
+}));
 
 vi.mock("../../state/linkedThreadView", () => ({
   useLinkedThreadOpener: () => ({ mode: "linked", open: openLinked }),
 }));
 vi.mock("../../state/orchestration", () => ({
   orchestrationEnvironment: {
+    turnItem: () => questionDetail,
     v2: {
       dispatchCommand,
       pendingRequests: () => requests,
@@ -178,6 +195,7 @@ const snapshot: Snapshot = {
     },
   ],
 };
+const questionDetail = Atom.make(AsyncResult.success({ item: snapshot.turnItems[1] }));
 const permission = Atom.make(true);
 const phase = Atom.make<"connected" | undefined>("connected");
 const hostPhase = Atom.make("connected");
@@ -330,6 +348,17 @@ it("groups two Solos, retains the parent scroll and draft, and only offers the m
   expect(selectThreadRightPanelState(panels, worker).isOpen).toBe(false);
   expect(lane.scrollTop).toBe(before);
   await expect.element(composer).toHaveValue("Review these together");
+  const tab = selectThreadRightPanelState(panels, parent).surfaces.find(
+    (surface) => surface.kind === "diff" && "checkpoint" in surface,
+  );
+  if (!tab || !("checkpoint" in tab)) throw new Error("Missing Solo diff tab");
+  await screen.rerender(<SoloCheckpointPanel checkpoint={tab.checkpoint} />);
+  await expect.element(screen.getByText("+release manifest")).toBeVisible();
+  await screen.rerender(
+    <SoloCheckpointPanel checkpoint={{ ...tab.checkpoint, runId: RunId.make("unrelated") }} />,
+  );
+  await expect.element(screen.getByText("+release manifest")).not.toBeInTheDocument();
+  await expect.element(screen.getByText("No changes available")).toBeVisible();
 });
 
 it("answers the Solo's approval and question from the parent and follows server resolution", async () => {
@@ -533,11 +562,22 @@ it("focuses one source row from inbox and dock, locks a direct answer and restor
   await act(() => registry.set(requests, AsyncResult.success(resolved)));
   await expect.element(screen.getByText("Answered: Other client")).toBeVisible();
   const reload = AtomRegistry.make();
-  reload.set(requests, AsyncResult.success({ ...resolved, turnItems: [] }));
+  reload.set(
+    requests,
+    AsyncResult.success({
+      ...resolved,
+      turnItems: [],
+      recentAnswers: resolved.recentAnswers!.map((entry) => ({
+        ...entry,
+        request: { ...entry.request, answers: { target: "nightly" } },
+      })),
+    }),
+  );
   await screen.rerender(
     <RegistryContext.Provider value={reload}>
       <SoloRequestStrip parent={parent} captainId={captainId} inline />
     </RegistryContext.Provider>,
   );
-  await expect.element(screen.getByText("Answered: Other client")).toBeVisible();
+  await expect.element(screen.getByText("Answered: Nightly")).toBeVisible();
+  await expect.element(screen.getByText("Which release should I prepare?")).toBeVisible();
 });

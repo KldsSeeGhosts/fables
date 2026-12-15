@@ -204,11 +204,26 @@ export function SoloRequestStrip({
           if (request.status !== "resolved" || (row.runId && row.runId !== runId)) continue;
           const key = JSON.stringify([environmentId, threadId, request.id]);
           const previous = saved[key]?.card;
-          const item = snapshot.value.turnItems.find(
-            (entry) => entry.id === itemId && entry.threadId === threadId && entry.runId === runId,
-          );
+          let item = snapshot.value.turnItems.find((entry) => entry.id === itemId);
+          if (!item && request.kind === "user_input" && previous?.state !== "question") {
+            const input = { threadId, itemId, revision: "live" };
+            const detail = direct
+              ? get(orchestrationEnvironment.turnItem({ environmentId, input }))
+              : get(
+                  peerLinkEnvironment.threadItem({
+                    environmentId: parent.environmentId,
+                    input: { environmentId, ...input },
+                  }),
+                );
+            if (detail._tag === "Success") item = detail.value.item ?? undefined;
+          }
           const questions =
-            item?.type === "user_input_request"
+            item?.type === "user_input_request" &&
+            item.id === itemId &&
+            item.threadId === threadId &&
+            item.runId === runId &&
+            item.requestId === request.id &&
+            item.nodeId === request.nodeId
               ? item.questions
               : previous?.state === "question"
                 ? previous.question.questions
