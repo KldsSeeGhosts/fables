@@ -2,6 +2,8 @@ import { RegistryContext, useAtom, useAtomValue } from "@effect/atom-react";
 import {
   CommandId,
   type CaptainId,
+  type OrchestrationV2RuntimeRequest,
+  type OrchestrationV2UserInputQuestion,
   type ScopedThreadRef,
   type SoloDecisionInput,
   type SoloDecisionTarget,
@@ -67,7 +69,58 @@ type SavedDecision = {
   answer?: string;
   review?: boolean;
   rejectedRevision?: string;
+  status?: "resolved" | "unavailable" | "denied" | "failed" | "sending";
 };
+
+function answerText(
+  answers: NonNullable<OrchestrationV2RuntimeRequest["answers"]>,
+  questions: readonly OrchestrationV2UserInputQuestion[] = [],
+) {
+  return Object.entries(answers)
+    .flatMap(([id, raw]) => {
+      const question = questions.find((q) => q.id === id);
+      return (Array.isArray(raw) ? raw : [raw]).flatMap((value: unknown) => {
+        if (typeof value !== "string") return [];
+        const option = question?.options.find(
+          (o) => (o.value ?? o.label) === value || value.startsWith(`${o.value ?? o.label}\n\n`),
+        );
+        return option
+          ? [option.label + value.slice((option.value ?? option.label).length)]
+          : [value];
+      });
+    })
+    .join(", ");
+}
+
+function Receipt({
+  title,
+  request,
+  questions,
+}: {
+  title: string;
+  request: OrchestrationV2RuntimeRequest;
+  questions: readonly OrchestrationV2UserInputQuestion[] | undefined;
+}) {
+  const gt = useGT();
+  const resolve = useMessages();
+  const option = DEFAULT_APPROVAL_OPTIONS.find((o) => o.decision === request.decision);
+  const answer = option
+    ? resolve(option.label)
+    : request.decision === "acceptAlways"
+      ? gt`Always allow`
+      : answerText(request.answers ?? {}, questions);
+  return (
+    <article aria-label={title} className={DUET_REQUEST_CLASS}>
+      <p>{title}</p>
+      {questions?.map((q) => (
+        <p key={q.id}>{q.question}</p>
+      ))}
+      <p role="status" className="whitespace-pre-wrap wrap-anywhere">
+        {answer ? gt`Answered: ${{ answer }}` : gt`Request resolved`}
+      </p>
+    </article>
+  );
+}
 const savedDecisions = Atom.family((key: string) =>
   Atom.make<Record<string, SavedDecision>>({}).pipe(
     Atom.setIdleTTL(30 * 60_000),
@@ -116,6 +169,57 @@ export function SoloRequestStrip({
   const cards = useAtomValue(cardsAtom).filter((card) => inParent(card.thread));
   const parentKey = JSON.stringify([parent.environmentId, parent.threadId]);
   const [saved, setSaved] = useAtom(savedDecisions(parentKey));
+  const receipts = useAtomValue(
+    Atom.make((get) => {
+      const result = new Map<string, React.ReactNode>();
+      if (dock) return result;
+      for (const row of sources ?? []) {
+        const { environmentId, threadId, title } = row;
+        if (
+          !threadId ||
+          row.sourceThreadId !== parent.threadId ||
+          row.delivery !== "destination_accepted" ||
+          !inParent({ environmentId, threadId }) ||
+          row.id.startsWith("peer:") ||
+          row.id.includes("route:") ||
+          row.id.includes("scratch:")
+        )
+          continue;
+        const direct =
+          get(environmentPresentations.connectionPhaseAtom(environmentId)) === "connected";
+        const snapshot = direct
+          ? get(orchestrationEnvironment.v2.pendingRequests({ environmentId, input: { threadId } }))
+          : environmentId !== parent.environmentId
+            ? get(
+                orchestrationEnvironment.v2.linkedPendingRequests({
+                  environmentId: parent.environmentId,
+                  input: { environmentId, threadId },
+                }),
+              )
+            : null;
+        if (snapshot?._tag !== "Success") continue;
+        for (const { request, itemId, runId } of snapshot.value.recentAnswers ?? []) {
+          if (request.status !== "resolved" || (row.runId && row.runId !== runId)) continue;
+          const key = JSON.stringify([environmentId, threadId, request.id]);
+          const previous = saved[key]?.card;
+          const item = snapshot.value.turnItems.find(
+            (entry) => entry.id === itemId && entry.threadId === threadId && entry.runId === runId,
+          );
+          const questions =
+            item?.type === "user_input_request"
+              ? item.questions
+              : previous?.state === "question"
+                ? previous.question.questions
+                : undefined;
+          result.set(
+            key,
+            <Receipt key={key} title={title} request={request} questions={questions} />,
+          );
+        }
+      }
+      return result;
+    }).pipe(Atom.setIdleTTL(0)),
+  );
   const focus = useAtomValue(soloFocus(parentKey));
   const jump = useFocusSolo(parent);
   const rows = new Map(
@@ -153,7 +257,8 @@ export function SoloRequestStrip({
         )}
       </div>
     );
-  if (rows.size === 0) return null;
+  for (const key of receipts.keys()) rows.delete(key);
+  if (rows.size === 0 && receipts.size === 0) return null;
   return (
     <section
       aria-label={gt`Solo requests`}
@@ -163,6 +268,7 @@ export function SoloRequestStrip({
         duet ? "mb-2 gap-2 p-0.5" : "gap-1.5 px-2.5 pt-2",
       )}
     >
+      {Array.from(receipts.values())}
       {Array.from(rows.values(), (card) => {
         const key = JSON.stringify([
           card.thread.environmentId,
@@ -215,7 +321,8 @@ function SoloDecision({
   const live = useAtomValue(cards);
   const focused = focus && decisionKey(focus.target) === decisionKey(target) ? focus : null;
   const [opened, setOpened] = useState(saved?.card.decisionTarget ?? focused?.target ?? target);
-  const [busy, setBusy] = useState(false);
+  const busy = saved?.status === "sending";
+  const lock = useRef(false);
   const [note, setNote] = useAtom(noteAtom(JSON.stringify([viaKey(parent), decisionKey(target)])));
   const ref = useRef<HTMLElement>(null);
   const clearFocus = useFocusSolo(parent);
@@ -224,9 +331,10 @@ function SoloDecision({
     if (!focused) return;
     ref.current?.scrollIntoView({ block: "center" });
     ref.current?.focus({ preventScroll: true });
-    if (matchSoloDecision(live, focused.target).status !== "current") save({ card, review: true });
+    if (!saved && matchSoloDecision(live, focused.target).status !== "current")
+      save({ card, review: true });
     clearFocus(null);
-  }, [focused, live, clearFocus, save, card]);
+  }, [focused, live, clearFocus, save, card, saved]);
   const via = parent.environmentId;
   const enabled =
     useEnvironment(via)?.serverConfig?.environment.capabilities.linkSoloDecisions === true;
@@ -244,28 +352,36 @@ function SoloDecision({
       ? card.question.questions[0]
       : undefined;
   const annotated =
-    single && single.allowCustomAnswer !== false && !single.multiSelect && single.options.length > 0
+    single && single.allowCustomAnswer === true && !single.multiSelect && single.options.length > 0
       ? single
       : null;
+  const allowed = card.linked ? relayAllowed : directAllowed;
   const available =
     match.status !== "unavailable" &&
-    (card.linked ? enabled && relayAllowed : directAllowed) &&
+    (!card.linked || enabled) &&
+    allowed &&
     (card.state === "question"
       ? card.question.responseCapability !== "not_resumable"
       : card.state === "approval" && card.approval.responseCapability === "live");
-  const review = saved?.review || match.status !== "current";
+  const review = saved?.review || match.status !== "current" || saved?.status === "resolved";
   const disabled = busy || !available || review;
   const send = async (
     response: Pick<SoloDecisionInput, "decision" | "answers">,
     answer: string,
   ) => {
-    if (disabled || matchSoloDecision(registry.get(cards), opened).status !== "current") return;
-    setBusy(true);
-    save({ card });
+    if (
+      lock.current ||
+      disabled ||
+      saved?.answer !== undefined ||
+      matchSoloDecision(registry.get(cards), opened).status !== "current"
+    )
+      return;
+    lock.current = true;
+    save({ card, status: "sending" });
     // Feedback is reserved for declined approvals. A note is part of a custom answer.
     const payload =
-      annotated && response.answers && note.trim()
-        ? { answers: { [annotated.id]: `${answer}\n\n${note.trim()}` } }
+      annotated && typeof response.answers?.[annotated.id] === "string" && note.trim()
+        ? { answers: { [annotated.id]: `${response.answers[annotated.id]}\n\n${note.trim()}` } }
         : response;
     const result = card.linked
       ? await relay({ environmentId: via, input: { ...opened, ...payload } })
@@ -280,22 +396,27 @@ function SoloDecision({
             ...payload,
           },
         });
-    setBusy(false);
-    if (
-      result._tag === "Success" &&
-      (!("status" in result.value) || result.value.status === "accepted")
-    )
-      save({ card, answer });
-    else
-      save({
-        card,
-        review: true,
-        ...(result._tag === "Success" &&
-        "status" in result.value &&
-        result.value.status === "changed"
-          ? { rejectedRevision: opened.revision }
-          : {}),
-      });
+    if (result._tag === "Success") {
+      const status = result.value && "status" in result.value ? result.value.status : "accepted";
+      if (status === "accepted") save({ card, answer });
+      else if (status === "resolved") save({ card, status });
+      else if (status === "changed")
+        save({ card, review: true, rejectedRevision: opened.revision });
+      else save({ card, review: true, status: "unavailable" });
+    } else {
+      const failure = isAtomCommandInterrupted(result) ? null : squashAtomCommandFailure(result);
+      const message = failure instanceof Error ? failure.message : "";
+      if (/already resolved|already answered/i.test(message)) save({ card, status: "resolved" });
+      else if (/choices changed|request changed/i.test(message))
+        save({ card, review: true, rejectedRevision: opened.revision });
+      else
+        save({
+          card,
+          review: true,
+          status: /permission|denied|forbidden/i.test(message) ? "denied" : "failed",
+        });
+    }
+    lock.current = false;
   };
   const linked = useLinkedThreadOpener(parent, { ...card.thread, label: card.title }, card.title, {
     decisionTarget: target,
@@ -310,19 +431,25 @@ function SoloDecision({
           <T>Open Solo</T>
         </InlineButton>
       </div>
-      {saved?.answer !== undefined ? (
+      {saved?.status === "resolved" ? (
+        <p role="status">{gt`Request resolved`}</p>
+      ) : saved?.answer !== undefined ? (
         <div role="status">
           {saved.card.state === "question" &&
             saved.card.question.questions.map((q) => <p key={q.id}>{q.question}</p>)}
-          <p>{gt`Answered: ${{ answer: saved.answer }}`}</p>
+          <p className="whitespace-pre-wrap wrap-anywhere">{gt`Answered: ${{ answer: saved.answer }}`}</p>
         </div>
       ) : (
         <>
           {(!available || review) && (
             <div role="alert">
-              {available
-                ? gt`Request updated. Review it before sending again.`
-                : gt`Request unavailable. Your draft is saved.`}
+              {!allowed || saved?.status === "denied"
+                ? gt`Permission denied. Open Solo to check access. Your draft is saved.`
+                : saved?.status === "failed"
+                  ? gt`Couldn't send the response. Your draft is saved.`
+                  : !available || saved?.status === "unavailable"
+                    ? gt`Request unavailable. Your draft is saved.`
+                    : gt`Request updated. Review it before sending again.`}
               {available && saved?.rejectedRevision !== target.revision && (
                 <InlineButton
                   onClick={() => {
@@ -330,7 +457,7 @@ function SoloDecision({
                     save({ card });
                   }}
                 >
-                  <T>Review update</T>
+                  {saved?.status ? <T>Try again</T> : <T>Review update</T>}
                 </InlineButton>
               )}
             </div>
@@ -338,7 +465,20 @@ function SoloDecision({
           {card.state === "question" && (
             <QuestionFields
               duet
-              question={card.question}
+              question={{
+                ...card.question,
+                questions: card.question.questions.map((question) => ({
+                  ...question,
+                  allowCustomAnswer:
+                    question.allowCustomAnswer !== false &&
+                    (question.options.length === 0 || question.allowCustomAnswer === true) &&
+                    !(
+                      question.multiSelect &&
+                      question.required &&
+                      question.minSelections !== undefined
+                    ),
+                })),
+              }}
               disabled={disabled}
               canAnswer
               note={
@@ -362,13 +502,8 @@ function SoloDecision({
               onSubmit={(answers) =>
                 void send(
                   { answers },
-                  card.question.questions
-                    .flatMap((q) =>
-                      [answers[q.id]]
-                        .flat()
-                        .map((value) => q.options.find((o) => o.value === value)?.label ?? value),
-                    )
-                    .join(", "),
+                  answerText(answers, card.question.questions) +
+                    (annotated && note.trim() ? `\n\n${note.trim()}` : ""),
                 )
               }
             />
@@ -401,7 +536,13 @@ function SoloDecision({
                 )}
                 onRespondToApproval={async (_, decision) => {
                   if (decision === "accept" || decision === "decline" || decision === "cancel")
-                    await send({ decision }, decision);
+                    await send(
+                      { decision },
+                      card.approval.options?.find((o) => o.decision === decision)?.label ??
+                        resolve(
+                          DEFAULT_APPROVAL_OPTIONS.find((o) => o.decision === decision)!.label,
+                        ),
+                    );
                 }}
               />
             </>

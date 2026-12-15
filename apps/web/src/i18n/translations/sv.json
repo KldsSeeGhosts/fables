@@ -25434,5 +25434,9 @@
   "2da5e6358c8ce374": "Begäran har ändrats. Granska den innan du skickar igen.",
   "950e5d05544470e3": "Begäran är inte tillgänglig. Ditt utkast har sparats.",
   "ad803ebd9ea19a41": "Valfri anteckning",
-  "14b65b222493ea40": "Granska uppdateringen"
+  "14b65b222493ea40": "Granska uppdateringen",
+  "bb83060b761c8f25": "Always allow",
+  "67b5784d378d7faf": "Request resolved",
+  "9c5752d0fa592e9f": "Permission denied. Open Solo to check access. Your draft is saved.",
+  "8d6c0c519720fdd1": "Couldn't send the response. Your draft is saved."
 }
