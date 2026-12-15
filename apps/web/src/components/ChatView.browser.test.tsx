@@ -2303,9 +2303,38 @@ it("ends a long Duet conversation a small gap above the docked composer", async 
   useLayoutStore.getState().reset();
   using _layout = { [Symbol.dispose]: () => useLayoutStore.getState().reset() };
   const thread = threadWithHistory("captain:end-gap:0", 12);
+  const regular = threadWithHistory("end-gap-regular", 12);
+  const at = DateTime.makeUnsafe("2026-01-01T00:00:00.000Z");
+  const providerThread: OrchestrationV2ProviderThread = {
+    id: ProviderThreadId.make("end-gap-provider"),
+    driver: ProviderDriverKind.make("codex"),
+    providerInstanceId: ProviderInstanceId.make("codex"),
+    providerSessionId: null,
+    appThreadId: thread.id,
+    ownerNodeId: null,
+    nativeThreadRef: null,
+    nativeConversationHeadRef: null,
+    status: "idle",
+    firstRunOrdinal: 1,
+    lastRunOrdinal: 12,
+    handoffIds: [],
+    forkedFrom: null,
+    pendingBackgroundTasks: [0, 1, 2, 3].map((index) => ({
+      taskId: `end-gap-solo-${index}`,
+      kind: "subagent" as const,
+      description: `Solo task ${index + 1}`,
+      childThreadId: ThreadId.make(`end-gap-solo-child-${index}`),
+    })),
+    contextUsage: null,
+    nativeMetadata: null,
+    goal: null,
+    createdAt: at,
+    updatedAt: at,
+  };
+  const duet = { ...thread, providerThreads: [providerThread] };
   const captain = {
     id: CaptainId.make("end-gap"),
-    primaryThreadId: thread.id,
+    primaryThreadId: duet.id,
     earlierThreadIds: [],
     name: "Ye",
     role: "Coordinator",
@@ -2319,7 +2348,7 @@ it("ends a long Duet conversation a small gap above the docked composer", async 
     updatedAt: "2026-01-01T00:00:00.000Z",
     archivedAt: null,
   } satisfies Captain;
-  using _environment = installFakeEnvironment([thread], { supportsCaptains: true });
+  using _environment = installFakeEnvironment([duet, regular], { supportsCaptains: true });
   using _captains = answerRpc(WS_METHODS.captainsSubscribe, () =>
     Stream.concat(
       Stream.succeed({ captains: [captain], documents: [], memories: [] }),
@@ -2334,11 +2363,13 @@ it("ends a long Duet conversation a small gap above the docked composer", async 
   });
   setDuetShellForTest(true);
   setTheme("ksg-salon");
+  setAppearanceMode("light");
   onTestFinished(() => {
+    setAppearanceMode("system");
     setTheme("system");
   });
   const router = getRouter(
-    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${duet.id}`] }),
   );
   await router.load();
   await using screen = await render(<AppRoot router={router} />, {
@@ -2346,37 +2377,139 @@ it("ends a long Duet conversation a small gap above the docked composer", async 
     router: false,
   });
   await expect.element(screen.getByTestId("composer-editor")).toBeVisible();
+  const waitingBar = screen.getByText(/Waiting on 4 Solos/);
+  await expect.element(waitingBar).toBeVisible();
   const lastAnswer = screen.getByText("Answer 11 for captain:end-gap:0.");
   await expect.element(lastAnswer).toBeVisible();
   const overlay = document.querySelector<HTMLElement>("[data-chat-composer-overlay]")!;
   expect(overlay.dataset.chatComposerLayout).toBe("docked");
   const scroller = lastAnswer.element().closest<HTMLElement>(".messages-timeline-scroll")!;
+  const latestRow = lastAnswer.element().closest<HTMLElement>("[data-timeline-row-id]")!;
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-  const assertEndGap = () => {
-    expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeLessThan(1);
+  const measureEnd = (
+    targetOverlay: HTMLElement,
+    targetScroller: HTMLElement,
+    targetRow: HTMLElement,
+  ) => {
+    const overlayRect = targetOverlay.getBoundingClientRect();
+    const scrollerRect = targetScroller.getBoundingClientRect();
+    const rowRect = targetRow.getBoundingClientRect();
     const rowsBottom = Math.max(
-      ...[...scroller.querySelectorAll<HTMLElement>("[data-timeline-row-id]")].map(
+      ...[...targetScroller.querySelectorAll<HTMLElement>("[data-timeline-row-id]")].map(
         (row) => row.getBoundingClientRect().bottom,
       ),
     );
-    const overlayRect = overlay.getBoundingClientRect();
-    const fadeTop = overlayRect.bottom - parseFloat(getComputedStyle(overlay, "::before").height);
-    const gap = overlayRect.top - rowsBottom;
-    // The newest row clears the canvas fade and the composer, with the normal 1rem end spacing.
-    expect(rowsBottom).toBeLessThanOrEqual(fadeTop + 0.5);
-    expect(gap).toBeLessThanOrEqual(1.5 * rem);
+    return {
+      overlayHeight: overlayRect.height,
+      overlayTop: overlayRect.top,
+      inset: parseFloat(getComputedStyle(targetScroller).scrollPaddingBottom),
+      fadeHeight: parseFloat(getComputedStyle(targetOverlay, "::before").height),
+      gap: overlayRect.top - rowsBottom,
+      rowsBottom,
+      latestRowTop: rowRect.top,
+      latestRowBottom: rowRect.bottom,
+      scrollerTop: scrollerRect.top,
+      scrollerBottom: scrollerRect.bottom,
+      distanceToEnd:
+        targetScroller.scrollHeight - targetScroller.clientHeight - targetScroller.scrollTop,
+    };
+  };
+  const assertEnd = (
+    targetOverlay: HTMLElement,
+    targetScroller: HTMLElement,
+    targetRow: HTMLElement,
+  ) => {
+    const measured = measureEnd(targetOverlay, targetScroller, targetRow);
+    expect(measured.distanceToEnd).toBeLessThan(1);
+    // The inset is the measured overlay alone, so the fade reaches only into the 1rem end spacer.
+    expect(Math.abs(measured.inset - measured.overlayHeight)).toBeLessThan(1.5);
+    expect(measured.fadeHeight - measured.overlayHeight).toBeCloseTo(rem, 0);
+    expect(measured.rowsBottom).toBeLessThanOrEqual(measured.overlayTop - rem + 0.5);
+    expect(measured.gap).toBeGreaterThanOrEqual(rem - 0.5);
+    expect(measured.gap).toBeLessThanOrEqual(1.5 * rem);
+    // The newest row sits inside the scroller and clears the composer overlay.
+    expect(measured.latestRowTop).toBeGreaterThanOrEqual(measured.scrollerTop - 0.5);
+    expect(measured.latestRowBottom).toBeLessThanOrEqual(measured.scrollerBottom + 0.5);
+    expect(measured.latestRowBottom).toBeLessThanOrEqual(measured.overlayTop + 0.5);
+    return measured;
   };
 
   scroller.scrollTop = scroller.scrollHeight;
-  await vi.waitFor(() => assertEndGap());
+  await vi.waitFor(() => assertEnd(overlay, scroller, latestRow));
 
-  // A banner over the composer, like "Waiting on 4 Solos", grows the measured overlay.
-  const host = overlay.querySelector<HTMLElement>("[data-chat-composer-request-host]")!;
-  const banner = document.createElement("div");
-  banner.style.height = "44px";
-  host.append(banner);
-  onTestFinished(() => banner.remove());
-  await vi.waitFor(() => assertEndGap());
+  setAppearanceMode("dark");
+  await vi.waitFor(() => expect(document.documentElement.classList.contains("dark")).toBe(true));
+  await vi.waitFor(() => assertEnd(overlay, scroller, latestRow));
+  const darkWaiting = assertEnd(overlay, scroller, latestRow);
+
+  // Growing and collapsing the composer changes the measured overlay and the end inset.
+  const editor = screen.getByTestId("composer-editor");
+  await userEvent.click(editor);
+  await insertText("first line\nsecond line\nthird line\nfourth line");
+  await vi.waitFor(() =>
+    expect(overlay.getBoundingClientRect().height).toBeGreaterThan(darkWaiting.overlayHeight + 20),
+  );
+  await vi.waitFor(() => assertEnd(overlay, scroller, latestRow));
+  const grownComposer = assertEnd(overlay, scroller, latestRow);
+  await userEvent.clear(editor);
+  await vi.waitFor(() =>
+    expect(overlay.getBoundingClientRect().height).toBeLessThan(grownComposer.overlayHeight - 20),
+  );
+  await vi.waitFor(() => assertEnd(overlay, scroller, latestRow));
+  const restoredComposer = assertEnd(overlay, scroller, latestRow);
+
+  // A reader scrolled up stays put when the waiting bar leaves and the inset shrinks.
+  scroller.scrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight - 320);
+  scroller.dispatchEvent(
+    new WheelEvent("wheel", { deltaY: -320, bubbles: true, cancelable: true }),
+  );
+  scroller.dispatchEvent(new Event("scroll"));
+  await vi.waitFor(() =>
+    expect(
+      [...document.querySelectorAll<HTMLElement>(".chat-scroll-to-bottom")].some(
+        (button) => button.dataset.visible === "true",
+      ),
+    ).toBe(true),
+  );
+  const readingTop = scroller.scrollTop;
+  await act(() =>
+    emitThreadEvent(duet.id, {
+      type: "provider-thread.updated",
+      payload: { ...providerThread, pendingBackgroundTasks: [] },
+    }),
+  );
+  await expect.element(screen.getByText(/Waiting on 4 Solos/)).not.toBeInTheDocument();
+  await vi.waitFor(() =>
+    expect(overlay.getBoundingClientRect().height).toBeLessThan(darkWaiting.overlayHeight - 20),
+  );
+  expect(Math.abs(scroller.scrollTop - readingTop)).toBeLessThan(1);
+  const barRemoved = measureEnd(overlay, scroller, latestRow);
+  expect(barRemoved.overlayHeight).toBeLessThan(restoredComposer.overlayHeight);
+
+  scroller.scrollTop = scroller.scrollHeight;
+  await vi.waitFor(() => assertEnd(overlay, scroller, latestRow));
+
+  // The regular chat uses the same measured overlay and end spacer.
+  await act(() =>
+    router.navigate({
+      to: "/$environmentId/$threadId",
+      params: { environmentId: ENVIRONMENT_ID, threadId: regular.id },
+    }),
+  );
+  const regularAnswer = screen.getByText("Answer 11 for end-gap-regular.");
+  await expect.element(regularAnswer).toBeVisible();
+  const regularOverlay = document.querySelector<HTMLElement>("[data-chat-composer-overlay]")!;
+  expect(regularOverlay.dataset.chatComposerLayout).toBe("docked");
+  const regularScroller = regularAnswer
+    .element()
+    .closest<HTMLElement>(".messages-timeline-scroll")!;
+  const regularRow = regularAnswer.element().closest<HTMLElement>("[data-timeline-row-id]")!;
+  regularScroller.scrollTop = regularScroller.scrollHeight;
+  await vi.waitFor(() => assertEnd(regularOverlay, regularScroller, regularRow));
+
+  setAppearanceMode("light");
+  await vi.waitFor(() => expect(document.documentElement.classList.contains("dark")).toBe(false));
+  await vi.waitFor(() => assertEnd(regularOverlay, regularScroller, regularRow));
 });
 
 it("respects live HTML width in Duet, Chorus and regular chats without covering page controls", async () => {
