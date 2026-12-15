@@ -204,53 +204,6 @@ function nextProviderTurnOrdinal(
   return Math.max(0, ...turns.map((turn) => turn.ordinal)) + 1 + unstored;
 }
 
-type AuthorityRunSlice = Pick<
-  OrchestrationV2Run,
-  | "id"
-  | "userMessageId"
-  | "manualContinuationOfRunId"
-  | "restartContinuationOfRunId"
-  | "usageLimitContinuationOfRunId"
->;
-
-export function resolveCaptainAuthorityMessage<
-  TMessage extends OrchestrationV2ThreadProjection["messages"][number],
->(input: {
-  readonly run: AuthorityRunSlice;
-  readonly message: TMessage;
-  readonly runs: ReadonlyArray<AuthorityRunSlice>;
-  readonly messages: ReadonlyArray<TMessage>;
-}): TMessage {
-  const { run, message, runs, messages } = input;
-  if (
-    run.manualContinuationOfRunId === undefined &&
-    run.restartContinuationOfRunId === undefined &&
-    run.usageLimitContinuationOfRunId === undefined
-  ) {
-    return message;
-  }
-  let cursor: AuthorityRunSlice | undefined = run;
-  const seen = new Set<string>([run.id]);
-  while (
-    cursor?.manualContinuationOfRunId !== undefined ||
-    cursor?.restartContinuationOfRunId !== undefined ||
-    cursor?.usageLimitContinuationOfRunId !== undefined
-  ) {
-    const parentId: RunId | undefined =
-      cursor.manualContinuationOfRunId ??
-      cursor.restartContinuationOfRunId ??
-      cursor.usageLimitContinuationOfRunId;
-    if (parentId === undefined || seen.has(parentId)) break;
-    seen.add(parentId);
-    const parent: AuthorityRunSlice | undefined = runs.find(
-      (candidate) => candidate.id === parentId,
-    );
-    if (parent === undefined) break;
-    cursor = parent;
-  }
-  return messages.find((candidate) => candidate.id === cursor?.userMessageId) ?? message;
-}
-
 /**
  * The run whose ready end checkpoint is still the baseline before `run`: the last run, when every
  * run since is a queued message steered into it while it ran, after anything that message did.
@@ -3265,14 +3218,6 @@ export const layer: Layer.Layer<
             previous.restartContinuationOfRunId === undefined &&
             targetThread.nativeThreadRef?.nativeId != null &&
             session.hasLiveContext?.(targetThread.nativeThreadRef.nativeId) !== false;
-          // Trace manual/restart/usage-limit continuations back to the originating turn's message
-          // so resuming a non-direct run (Solo wake, Chorus route, scheduled task) never unlocks inline edits.
-          const captainMessage = resolveCaptainAuthorityMessage({
-            run,
-            message,
-            runs: projection.runs,
-            messages: projection.messages,
-          });
           const captain =
             compact || slashCommand
               ? undefined
@@ -3291,7 +3236,7 @@ export const layer: Layer.Layer<
                     autoCompactThreshold: targetThread.contextUsage?.autoCompactThreshold ?? null,
                     maxBytes: deliveryTarget.captainMaxBytes,
                   },
-                  captainMessage,
+                  projection.captainMessage,
                   { ...projection.thread, interactionMode: resolvedRuntimePolicy.interactionMode },
                 );
           captainDelivery = captain;

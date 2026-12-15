@@ -6,6 +6,10 @@ import {
   MessageId,
   ProjectId,
   ProviderInstanceId,
+  ProviderThreadId,
+  ProviderTurnId,
+  RunAttemptId,
+  ScheduledTaskId,
   RunId,
   RuntimeRequestId,
   ThreadId,
@@ -18,6 +22,7 @@ import * as Effect from "effect/Effect";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
+import { isDirectDuetUserMessage } from "../captains/duetInlineWorkspace.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
@@ -403,6 +408,105 @@ it.effect.each(["sqlite"] as const)(
         )?.text,
         "Original request",
       );
+      // A delivered, interrupted request is absent from the prompt on manual resume.
+      const attemptId = RunAttemptId.make("delivered");
+      const providerThreadId = ProviderThreadId.make("provider");
+      const providerTurnId = ProviderTurnId.make("turn");
+      yield* store.apply({
+        id: EventId.make("delivered-attempt"),
+        type: "run-attempt.created",
+        threadId,
+        runId: oldRunId,
+        occurredAt: now,
+        payload: {
+          id: attemptId,
+          runId: oldRunId,
+          attemptOrdinal: 1,
+          rootNodeId: run.rootNodeId!,
+          providerInstanceId: instanceId,
+          providerThreadId,
+          providerTurnId,
+          reason: "initial",
+          status: "interrupted",
+          startedAt: now,
+          completedAt: now,
+        },
+      });
+      yield* store.apply({
+        id: EventId.make("delivered-turn"),
+        type: "provider-turn.updated",
+        threadId,
+        runId: oldRunId,
+        occurredAt: now,
+        payload: {
+          id: providerTurnId,
+          providerThreadId,
+          nodeId: run.rootNodeId!,
+          runAttemptId: attemptId,
+          nativeTurnRef: null,
+          ordinal: 1,
+          status: "interrupted",
+          startedAt: now,
+          completedAt: now,
+        },
+      });
+      const { delegatedCompletion, ...plain } = message;
+      const click = { ...plain, createdBy: "user" as const, creationSource: "web" as const };
+      const original = { ...click, id: originalId, runId: oldRunId, text: "Original" };
+      for (const [index, source] of [
+        {
+          ...original,
+          delegatedCompletion,
+          createdBy: "system" as const,
+          creationSource: "server" as const,
+        },
+        { ...original, scheduledTaskId: ScheduledTaskId.make("scheduled") },
+        { ...original, senderThreadId: ThreadId.make("chorus") },
+        original,
+      ].entries()) {
+        yield* store.apply({
+          id: EventId.make("origin-" + index),
+          type: "message.updated",
+          threadId,
+          runId: oldRunId,
+          occurredAt: now,
+          payload: source,
+        });
+        for (const manual of [true, false]) {
+          yield* putRun({
+            ...run,
+            ordinal: 3,
+            ...(manual
+              ? { manualContinuationOfRunId: retryId }
+              : { restartContinuationOfRunId: oldRunId }),
+          });
+          yield* store.apply({
+            id: EventId.make("resume-" + index + manual),
+            type: "message.updated",
+            threadId,
+            runId,
+            occurredAt: now,
+            payload: manual ? click : plain,
+          });
+          const resumed = yield* store.getTurnStartContext(threadId, runId);
+          assert.isFalse(resumed.messages.some((m) => m.id === originalId));
+          assert.equal(isDirectDuetUserMessage(resumed.captainMessage), source === original);
+          if (resumed.captainMessage) assert.notProperty(resumed.captainMessage, "text");
+        }
+      }
+      for (const continuation of [
+        { manualContinuationOfRunId: RunId.make("missing") },
+        { manualContinuationOfRunId: runId },
+        { manualContinuationOfRunId: oldRunId, restartContinuationOfRunId: retryId },
+        { usageLimitContinuationOfRunId: oldRunId },
+      ]) {
+        yield* putRun({ ...run, ordinal: 3, ...continuation });
+        const resumed = yield* store.getTurnStartContext(threadId, runId);
+        assert.equal(
+          isDirectDuetUserMessage(resumed.captainMessage),
+          "usageLimitContinuationOfRunId" in continuation,
+        );
+      }
       const other = ThreadId.make("other");
       yield* putThread({ ...thread, id: other });
       assert.deepEqual((yield* store.getTurnStartContext(other, runId)).messages, []);
