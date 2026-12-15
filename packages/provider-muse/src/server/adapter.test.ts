@@ -1299,6 +1299,38 @@ describe("MuseAdapterV2", () => {
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 
+  it.effect("reuses Muse runtime instructions only across completed turns before compaction", () =>
+    Effect.gen(function* () {
+      const fake = yield* makeFakeMuse();
+      const harness = yield* makeHarness(fake);
+      for (const ordinal of [1, 2, 3, 4, 5]) {
+        yield* harness.runtime.startTurn(yield* turnInput(harness.providerThread, ordinal));
+        const call = yield* fake.takeCall("turn/start");
+        const input = JSON.stringify(call.params.input);
+        assert.include(input, "Hello Muse");
+        assert.equal(input.includes("<runtime_info>"), [1, 3, 5].includes(ordinal));
+        if (ordinal === 2) {
+          yield* fake.emit("item/completed", {
+            turnId: call.commandId,
+            item: {
+              itemId: "automatic-compact",
+              turnId: call.commandId,
+              kind: "compaction",
+              revision: 1,
+              status: "completed",
+              outcome: "compacted",
+            },
+          });
+        }
+        yield* fake.emit("turn/completed", {
+          turnId: call.commandId,
+          terminal: ordinal === 4 ? "cancelled" : "completed",
+        });
+        yield* harness.takeEvent("turn.terminal");
+      }
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
   it.effect("reports a no-op compaction as a visible failure and permits another turn", () =>
     Effect.gen(function* () {
       const fake = yield* makeFakeMuse();
