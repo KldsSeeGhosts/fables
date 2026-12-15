@@ -39,6 +39,31 @@ export default Effect.gen(function* () {
       )
   `;
   yield* sql`
+    CREATE INDEX IF NOT EXISTS captain_briefing_baseline_idx
+      ON captain_briefing_deliveries (thread_id, provider_thread_id, scope, status, mode)
+      WHERE mode = 'full' AND has_baseline = 1 AND status = 'delivered'
+  `;
+  yield* sql`
+    CREATE INDEX IF NOT EXISTS captain_recent_reports_idx
+      ON orchestration_v2_projection_subagents (thread_id, completed_at DESC, subagent_id DESC)
+      WHERE origin = 'app_owned' AND status IN ('completed', 'failed', 'cancelled', 'interrupted')
+  `;
+  yield* sql`
+    CREATE TRIGGER IF NOT EXISTS captain_briefing_thread_deleted
+    AFTER UPDATE OF deleted_at ON orchestration_v2_projection_threads
+    WHEN NEW.deleted_at IS NOT NULL AND OLD.deleted_at IS NULL
+    BEGIN
+      DELETE FROM captain_briefing_deliveries WHERE thread_id = NEW.thread_id;
+    END
+  `;
+  yield* sql`
+    CREATE TRIGGER IF NOT EXISTS captain_briefing_thread_removed
+    AFTER DELETE ON orchestration_v2_projection_threads
+    BEGIN
+      DELETE FROM captain_briefing_deliveries WHERE thread_id = OLD.thread_id;
+    END
+  `;
+  yield* sql`
     CREATE INDEX IF NOT EXISTS captain_briefing_deliveries_attempt_idx
       ON captain_briefing_deliveries (attempt_id)
       WHERE attempt_id IS NOT NULL

@@ -1428,6 +1428,10 @@ const make = Effect.gen(function* () {
           ON message.message_id = json_extract(run.payload_json, '$.userMessageId')
         WHERE attempt.thread_id = ${threadId}
           AND attempt.provider_thread_id = ${providerThreadId}
+          AND NOT EXISTS (
+            SELECT 1 FROM orchestration_v2_projection_threads
+            WHERE thread_id = ${threadId} AND deleted_at IS NOT NULL
+          )
           AND attempt.status IN ('completed', 'interrupted', 'failed', 'cancelled', 'running')
           AND (${excludeAttemptId} IS NULL OR attempt.attempt_id <> ${excludeAttemptId})
           AND COALESCE(
@@ -1668,7 +1672,7 @@ const make = Effect.gen(function* () {
           compaction_item_id,
           model,
           used_tokens
-        ) VALUES (
+        ) SELECT
           ${record.deliveryKey},
           ${record.attemptId},
           ${record.runId},
@@ -1688,6 +1692,9 @@ const make = Effect.gen(function* () {
           ${record.compactionItemId},
           ${record.model},
           ${record.usedTokens}
+        WHERE NOT EXISTS (
+          SELECT 1 FROM orchestration_v2_projection_threads
+          WHERE thread_id = ${record.threadId} AND deleted_at IS NOT NULL
         )
         ON CONFLICT(delivery_key) DO UPDATE SET
           attempt_id = excluded.attempt_id,

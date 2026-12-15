@@ -699,6 +699,22 @@ describe("Captain cold-restart delivery integration (ProviderTurnStartService + 
             scope: "captain",
           });
           assert.deepEqual(legacyResolved, { kind: "legacy", offeredAt: equalTs });
+          yield* sql`UPDATE orchestration_v2_projection_run_attempts SET status = 'interrupted'
+            WHERE attempt_id = 'att-leg'`;
+          const lookup = (native: string) =>
+            store.latestBriefingDelivery({
+              threadId,
+              providerThreadId,
+              nativeThreadId: native,
+              scope: "captain",
+            });
+          assert.deepEqual(yield* lookup(legacyNative), legacyResolved);
+          assert.isUndefined(yield* lookup("unrelated-native-session"));
+          yield* sql`UPDATE orchestration_v2_projection_threads SET deleted_at = ${now}
+            WHERE thread_id = ${threadId}`;
+          assert.isUndefined(yield* lookup(legacyNative));
+          assert.isUndefined(yield* lookup(nativeThreadId));
+          assert.isEmpty(yield* sql`SELECT 1 FROM captain_briefing_deliveries`);
         }).pipe(Effect.provide(storeLayer));
 
         // 4. Stale continuation authorization fails closed when parent run or originating message is missing or cyclic.
