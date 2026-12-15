@@ -1030,8 +1030,25 @@ const unchangedBriefing = (captain: Captain) =>
 const unchangedCrewRules = (captain: Captain) =>
   `Duet ${captain.name}'s rules for Solos are unchanged since they were last given in this conversation.`;
 
-const compactCrewRulesRefresh = (captain: Captain, crewChanged: boolean) =>
-  `Duet ${captain.name}'s Solo rules still apply.${crewChanged ? " CREW.md was updated." : ""} Read CREW.md with captain_document_read [Duet ${captain.id}] if needed.`;
+const compactCrewRulesRefresh = (captain: Captain, crewChanged: boolean, crewRemoved = false) =>
+  `Duet ${captain.name}'s Solo rules still apply.${
+    crewChanged
+      ? crewRemoved
+        ? " CREW.md was removed. Disregard its previous contents."
+        : " CREW.md was updated."
+      : ""
+  } Read CREW.md with captain_document_read [Duet ${captain.id}] if needed.`;
+
+let adhocBriefingDeliverySeq = 0;
+
+const makeBriefingDeliveryKey = (
+  delivery: CaptainBriefingDelivery,
+  offeredAtIso: string,
+  scope: CaptainStore.CaptainBriefingScope,
+) =>
+  delivery.attemptId !== undefined
+    ? `attempt:${delivery.attemptId}:${delivery.nativeThreadId ?? ""}:${scope}`
+    : `adhoc:${delivery.providerThreadId}:${delivery.nativeThreadId ?? ""}:${offeredAtIso}:${++adhocBriefingDeliverySeq}:${scope}`;
 
 export interface CaptainTurnContext {
   readonly text: string;
@@ -1261,18 +1278,24 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
     };
   };
 
-  const withLatestCompaction = Effect.fnUntraced(function* (
+  const withLatestDelivery = Effect.fnUntraced(function* (
     threadId: ThreadId,
     delivery: CaptainBriefingDelivery | undefined,
     ledger: ReturnType<typeof makeCaptainBriefingLedger>,
+    scope: CaptainStore.CaptainBriefingScope,
   ) {
     if (delivery === undefined || Option.isNone(store)) return delivery;
     let lookupFailed = false;
-    const latestCompletedCompactionAt =
+    const latestCompaction =
       delivery.nativeThreadId == null || delivery.latestCompletedCompactionAt !== undefined
-        ? delivery.latestCompletedCompactionAt
+        ? delivery.latestCompletedCompactionAt === undefined
+          ? undefined
+          : {
+              completedAt: delivery.latestCompletedCompactionAt,
+              itemId: delivery.latestCompletedCompactionItemId,
+            }
         : yield* store.value
-            .latestCompletedCompactionAt(
+            .latestCompletedCompaction(
               threadId,
               ProviderThreadId.make(delivery.providerThreadId),
               delivery.nativeThreadId,
@@ -1284,23 +1307,61 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
                 return undefined;
               }),
             );
+    const shouldQueryPersisted =
+      !lookupFailed &&
+      delivery.nativeThreadId != null &&
+      delivery.persisted === undefined &&
+      delivery.priorBriefingDeliveredAt === undefined;
+    let persistedLookupSucceeded = false;
+    const persistedBriefing = shouldQueryPersisted
+      ? yield* store.value
+          .latestBriefingDelivery({
+            threadId,
+            providerThreadId: ProviderThreadId.make(delivery.providerThreadId),
+            nativeThreadId: delivery.nativeThreadId!,
+            scope,
+            ...(delivery.attemptId === undefined ? {} : { excludeAttemptId: delivery.attemptId }),
+          })
+          .pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                persistedLookupSucceeded = true;
+              }),
+            ),
+            Effect.orElseSucceed(() => undefined),
+          )
+      : undefined;
+    const persisted =
+      delivery.persisted ??
+      (persistedBriefing?.kind === "durable"
+        ? {
+            runId: persistedBriefing.runId,
+            hashes: persistedBriefing.hashes,
+            reports: persistedBriefing.reports,
+            hasBaseline: persistedBriefing.hasBaseline,
+            incomplete: persistedBriefing.incomplete,
+            retrySections: persistedBriefing.retrySections,
+            retryOpenLoops: persistedBriefing.retryOpenLoops,
+            usedTokens: persistedBriefing.usedTokens,
+            offeredAt: persistedBriefing.offeredAt,
+            compactionItemId: persistedBriefing.compactionItemId,
+            ...(persistedBriefing.model === undefined ? {} : { model: persistedBriefing.model }),
+          }
+        : undefined);
     const priorBriefingDeliveredAt =
-      lookupFailed ||
-      delivery.nativeThreadId == null ||
-      delivery.priorBriefingDeliveredAt !== undefined ||
-      ledger.has(captainBriefingLedgerKey(delivery))
-        ? delivery.priorBriefingDeliveredAt
-        : yield* store.value
-            .latestDeliveredNativeTurnAt(
-              threadId,
-              ProviderThreadId.make(delivery.providerThreadId),
-              delivery.nativeThreadId,
-            )
-            .pipe(Effect.orElseSucceed(() => undefined));
+      delivery.priorBriefingDeliveredAt ??
+      (persistedBriefing?.kind === "legacy" ? persistedBriefing.offeredAt : undefined);
     return {
       ...delivery,
-      ...(latestCompletedCompactionAt === undefined ? {} : { latestCompletedCompactionAt }),
+      ...(latestCompaction?.completedAt === undefined
+        ? {}
+        : { latestCompletedCompactionAt: latestCompaction.completedAt }),
+      ...(latestCompaction?.itemId === undefined
+        ? {}
+        : { latestCompletedCompactionItemId: latestCompaction.itemId }),
+      ...(persisted === undefined ? {} : { persisted }),
       ...(priorBriefingDeliveredAt === undefined ? {} : { priorBriefingDeliveredAt }),
+      ...(persistedLookupSucceeded ? { authoritativePersistence: true } : {}),
     };
   });
 
@@ -1332,7 +1393,13 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
     const crew = crewLookup === null ? "" : crewLookup.success.content;
     const rules = formatCaptainCrewRulesDetailed(captain, crew, maxBytes);
     const offeredAt = yield* DateTime.now;
-    const deliveryWithCompaction = yield* withLatestCompaction(threadId, delivery, crewBriefings);
+    const offeredAtIso = DateTime.formatIso(offeredAt);
+    const deliveryWithCompaction = yield* withLatestDelivery(
+      threadId,
+      delivery,
+      crewBriefings,
+      "crew",
+    );
     const plan =
       deliveryWithCompaction === undefined
         ? undefined
@@ -1343,29 +1410,77 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
     const unchanged = plan?.mode === "delta" && plan.changed.size === 0;
     const compactRefresh = plan?.mode === "compact_refresh";
     const text = compactRefresh
-      ? compactCrewRulesRefresh(captain, plan.changed.has("crewRules"))
+      ? compactCrewRulesRefresh(captain, plan.changed.has("crewRules"), crew.trim() === "")
       : unchanged
         ? deliveryWithCompaction?.nativeThreadId
           ? ""
           : unchangedCrewRules(captain)
         : rules.text;
+    const deliveryKey =
+      deliveryWithCompaction === undefined
+        ? undefined
+        : makeBriefingDeliveryKey(deliveryWithCompaction, offeredAtIso, "crew");
+    const canPersistDelivery =
+      deliveryWithCompaction !== undefined &&
+      deliveryKey !== undefined &&
+      (deliveryWithCompaction.nativeThreadId != null ||
+        deliveryWithCompaction.attemptId !== undefined);
     let revoked = false;
     return {
       text,
       delivered:
         plan === undefined || (!unchanged && !compactRefresh && !rules.complete)
           ? Effect.void
-          : Effect.sync(() => {
+          : Effect.gen(function* () {
               if (revoked) return;
-              plan.commit(DateTime.formatIso(offeredAt));
+              const committed = yield* Effect.sync(() => plan.commit(offeredAtIso));
+              if (canPersistDelivery) {
+                yield* store.value
+                  .recordBriefingDelivery({
+                    deliveryKey,
+                    attemptId: deliveryWithCompaction.attemptId ?? null,
+                    runId: deliveryWithCompaction.continuity?.runId ?? null,
+                    threadId,
+                    providerThreadId: deliveryWithCompaction.providerThreadId,
+                    nativeThreadId: deliveryWithCompaction.nativeThreadId ?? "",
+                    scope: "crew",
+                    offeredAt: offeredAtIso,
+                    mode: plan.mode,
+                    hasBaseline: committed.hasBaseline,
+                    incomplete: committed.incomplete,
+                    retryOpenLoops: committed.retryOpenLoops,
+                    sectionHashes: Object.fromEntries(committed.hashes),
+                    retrySections: committed.retrySections,
+                    reportHashes: null,
+                    compactionItemId: committed.compactionItemId,
+                    model: committed.model ?? null,
+                    usedTokens: committed.usedTokens,
+                  })
+                  .pipe(
+                    Effect.catch((cause) =>
+                      Effect.logWarning("Could not record crew briefing delivery.", { cause }),
+                    ),
+                  );
+              }
             }),
       revoke:
         plan === undefined
           ? Effect.void
-          : Effect.sync(() => {
+          : Effect.gen(function* () {
               if (revoked) return;
               revoked = true;
-              plan.commit(DateTime.formatIso(offeredAt), false);
+              yield* Effect.sync(() => {
+                plan.revoke();
+              });
+              if (canPersistDelivery) {
+                yield* store.value
+                  .revokeBriefingDelivery({ deliveryKey })
+                  .pipe(
+                    Effect.catch((cause) =>
+                      Effect.logWarning("Could not revoke crew briefing delivery.", { cause }),
+                    ),
+                  );
+              }
             }),
     };
   });
@@ -1444,6 +1559,11 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
             )
         : undefined;
     const scopedProjects = yield* projectEntries(captain.scopedProjectIds);
+    // Capture the prompt-offer boundary before reading reports so any report arriving during
+    // prompt assembly or execution is strictly at or after offeredAt and absent from reportHashes.
+    const offeredAt = yield* DateTime.now;
+    const offeredAtIso = DateTime.formatIso(offeredAt);
+    const deliveryWithMeta = yield* withLatestDelivery(threadId, delivery, briefings, "captain");
     // Earlier conversations can't be woken, so their late reports surface here under react too.
     const reportThreadIds =
       captain.reportPolicy === "context"
@@ -1452,6 +1572,12 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
           ? captain.earlierThreadIds
           : [];
     const onlySinceLastTurn = captain.reportPolicy === "react";
+    const reactUsesDurableHashes =
+      onlySinceLastTurn && deliveryWithMeta?.persisted?.reports !== undefined;
+    const reactFallbackBoundary =
+      onlySinceLastTurn && !reactUsesDurableHashes
+        ? (deliveryWithMeta?.priorBriefingDeliveredAt ?? null)
+        : null;
     const reports =
       reportThreadIds.length > 0 && Option.isSome(sql)
         ? yield* sql.value<CaptainReport>`
@@ -1466,12 +1592,28 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
             AND origin = 'app_owned'
             AND status IN ('completed', 'failed', 'cancelled', 'interrupted')
             AND json_extract(payload_json, '$.result') IS NOT NULL
-            AND (${onlySinceLastTurn ? 1 : 0} = 0 OR completed_at > COALESCE(
-              (SELECT max(requested_at) FROM orchestration_v2_projection_runs
-                WHERE thread_id = ${threadId} AND completed_at IS NOT NULL),
-              (SELECT created_at FROM orchestration_v2_projection_threads
-                WHERE thread_id = ${threadId}),
-              ''))
+            AND (
+              ${onlySinceLastTurn ? 1 : 0} = 0
+              OR (
+                ${reactUsesDurableHashes ? 1 : 0} = 1
+                AND completed_at >= COALESCE(
+                  (SELECT created_at FROM orchestration_v2_projection_threads
+                    WHERE thread_id = ${threadId}),
+                  ''
+                )
+              )
+              OR (
+                ${reactUsesDurableHashes ? 1 : 0} = 0
+                AND completed_at >= COALESCE(
+                  ${reactFallbackBoundary},
+                  (SELECT max(requested_at) FROM orchestration_v2_projection_runs
+                    WHERE thread_id = ${threadId} AND completed_at IS NOT NULL),
+                  (SELECT created_at FROM orchestration_v2_projection_threads
+                    WHERE thread_id = ${threadId}),
+                  ''
+                )
+              )
+            )
           ORDER BY completed_at DESC, subagent_id DESC LIMIT 6
         `.pipe(Effect.orElseSucceed(() => []))
         : [];
@@ -1534,11 +1676,9 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
       ...(inlineState === undefined ? {} : { inlineWorkspace: inlineState }),
     };
 
-    // The provider can compact the offered prompt before startTurn returns.
-    const offeredAt = yield* DateTime.now;
-    const deliveryWithMeta = yield* withLatestCompaction(threadId, delivery, briefings);
     const trackReports =
-      captain.reportPolicy === "context" && Boolean(deliveryWithMeta?.nativeThreadId);
+      reportThreadIds.length > 0 &&
+      (Boolean(deliveryWithMeta?.nativeThreadId) || deliveryWithMeta?.attemptId !== undefined);
     const reportHashes = trackReports
       ? reports.map((report) => briefingHash(formatCaptainReports([report], threadId)))
       : [];
@@ -1575,7 +1715,7 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
                 (report) =>
                   report.completedAt != null &&
                   report.completedAt !== "" &&
-                  report.completedAt > priorDeliveredAt,
+                  report.completedAt >= priorDeliveredAt,
               )
             : []
           : reports;
@@ -1597,6 +1737,7 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
               Effect.provideService(SqlClient.SqlClient, sql.value),
               Effect.orElseSucceed(() => ({ activeTasks: [], pendingRequests: [] })),
             ),
+            { compacted: plan.compacted },
           )
         : "";
     const pressure =
@@ -1656,6 +1797,14 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
     let routeDeliveryReversal:
       | Effect.Success<ReturnType<typeof markChorusRoutesDelivered>>
       | undefined;
+    const deliveryKey =
+      deliveryWithMeta === undefined
+        ? undefined
+        : makeBriefingDeliveryKey(deliveryWithMeta, offeredAtIso, "captain");
+    const canPersistDelivery =
+      deliveryWithMeta !== undefined &&
+      deliveryKey !== undefined &&
+      (deliveryWithMeta.nativeThreadId != null || deliveryWithMeta.attemptId !== undefined);
     let revoked = false;
     return {
       text: formatted.text,
@@ -1670,9 +1819,37 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
           ? Effect.void
           : Effect.gen(function* () {
               if (revoked) return;
-              yield* Effect.sync(() =>
-                plan.commit(DateTime.formatIso(offeredAt), complete, retrySections),
+              const committed = yield* Effect.sync(() =>
+                plan.commit(offeredAtIso, complete, retrySections),
               );
+              if (canPersistDelivery) {
+                yield* store.value
+                  .recordBriefingDelivery({
+                    deliveryKey,
+                    attemptId: deliveryWithMeta.attemptId ?? null,
+                    runId: deliveryWithMeta.continuity?.runId ?? null,
+                    threadId,
+                    providerThreadId: deliveryWithMeta.providerThreadId,
+                    nativeThreadId: deliveryWithMeta.nativeThreadId ?? "",
+                    scope: "captain",
+                    offeredAt: offeredAtIso,
+                    mode: plan.mode,
+                    hasBaseline: committed.hasBaseline,
+                    incomplete: committed.incomplete,
+                    retryOpenLoops: committed.retryOpenLoops,
+                    sectionHashes: Object.fromEntries(committed.hashes),
+                    retrySections: committed.retrySections,
+                    reportHashes: committed.reports === undefined ? null : [...committed.reports],
+                    compactionItemId: committed.compactionItemId,
+                    model: committed.model ?? null,
+                    usedTokens: committed.usedTokens,
+                  })
+                  .pipe(
+                    Effect.catch((cause) =>
+                      Effect.logWarning("Could not record Captain briefing delivery.", { cause }),
+                    ),
+                  );
+              }
               if (deliveredRouteUpdates) {
                 // A crash before acknowledgement can replay an accepted routed result.
                 routeDeliveryReversal = yield* markChorusRoutesDelivered(
@@ -1688,8 +1865,17 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
               if (revoked) return;
               revoked = true;
               yield* Effect.sync(() => {
-                plan.commit(DateTime.formatIso(offeredAt), false);
+                plan.revoke();
               });
+              if (canPersistDelivery) {
+                yield* store.value
+                  .revokeBriefingDelivery({ deliveryKey })
+                  .pipe(
+                    Effect.catch((cause) =>
+                      Effect.logWarning("Could not revoke Captain briefing delivery.", { cause }),
+                    ),
+                  );
+              }
               if (routeDeliveryReversal === undefined) return;
               yield* store.value
                 .revokeChorusRoutesDelivered(routeDeliveryReversal)

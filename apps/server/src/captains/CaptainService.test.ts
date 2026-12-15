@@ -1748,10 +1748,32 @@ it.effect(
           usedTokens: null,
           maxTokens: 64_000,
         });
-        assert.include(restarted.text, "Context compacted.");
-        assert.include(restarted.text, "This conversation was just compacted: open loops");
+        // Durable persistence knows compaction-2 was already refreshed by missingUsage, so restart
+        // continues with current open loops instead of falsely claiming another compaction.
+        assert.include(restarted.text, "Session continued.");
+        assert.include(restarted.text, "Current open loops");
+        assert.include(restarted.text, "Compaction open loop");
         assert.notInclude(restarted.text, "Duet profile:");
         assert.notInclude(restarted.text, "Always mention this");
+
+        // A new compaction after the last durable delivery triggers a compaction refresh after restart.
+        const postRestartCompactionAt = "2026-11-24T12:00:05.000Z";
+        yield* TestClock.setTime(Date.parse(postRestartCompactionAt));
+        yield* compaction("compaction-3", postRestartCompactionAt, "turn-compaction");
+        const readAfterSecondRestart = yield* makeReadCaptainTurnContext;
+        const restartedAfterCompaction = yield* readAfterSecondRestart(thread, {
+          ...delivery,
+          usedTokens: null,
+          maxTokens: 64_000,
+        });
+        assert.include(restartedAfterCompaction.text, "Context compacted.");
+        assert.include(
+          restartedAfterCompaction.text,
+          "This conversation was just compacted: open loops",
+        );
+        assert.include(restartedAfterCompaction.text, "Compaction open loop");
+        assert.notInclude(restartedAfterCompaction.text, "Duet profile:");
+        assert.notInclude(restartedAfterCompaction.text, "Always mention this");
       }).pipe(Effect.provide(layer));
     }),
 );
@@ -2749,10 +2771,11 @@ it.effect(
         const restarted = yield* readAfterRestart(thread, { ...delivery, usedTokens: 30_000 });
         assert.include(restarted.text, "Session continued.");
         assert.include(restarted.text, "Read-only:");
+        assert.include(restarted.text, "Verify checkout fix");
         assert.notInclude(restarted.text, "Duet profile:");
         assert.notInclude(restarted.text, "Respect workspace permissions");
         assert.notInclude(restarted.text, "Old pre-restart report body.");
-        assert.isBelow(Buffer.byteLength(restarted.text, "utf8"), 500);
+        assert.isBelow(Buffer.byteLength(restarted.text, "utf8"), 700);
 
         // Legacy native history without captainContextDiagnostics is also detected via persisted user turns.
         const legacyNative = "native-legacy-no-diag";
@@ -2782,14 +2805,25 @@ it.effect(
               completedAt: "2026-11-24T12:01:01.000Z",
             })})
         `;
+        // A report finishing at the exact legacy offer timestamp is NOT silently suppressed.
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_subagents (
+            subagent_id, thread_id, parent_node_id, provider, origin, status,
+            child_thread_id, started_at, completed_at, updated_at, payload_json
+          ) VALUES ('task-equal-ts', ${thread.id}, 'node-legacy', 'codex', 'app_owned', 'completed',
+            'thread-child-eq', '2026-11-24T12:00:30.000Z', '2026-11-24T12:01:00.000Z',
+            '2026-11-24T12:01:00.000Z', ${JSON.stringify({ title: "Equal-ms review", result: "Equal-ms report body." })})
+        `;
         const legacyTurn = yield* readAfterRestart(thread, {
           ...delivery,
           nativeThreadId: legacyNative,
           usedTokens: 32_000,
         });
         assert.include(legacyTurn.text, "Session continued.");
+        assert.include(legacyTurn.text, "Verify checkout fix");
+        assert.include(legacyTurn.text, "Equal-ms report body.");
         assert.notInclude(legacyTurn.text, "Duet profile:");
-        assert.isBelow(Buffer.byteLength(legacyTurn.text, "utf8"), 500);
+        assert.isBelow(Buffer.byteLength(legacyTurn.text, "utf8"), 800);
 
         // Delegated Solo crew rules: full once, compact refresh on compaction.
         const soloThread = {

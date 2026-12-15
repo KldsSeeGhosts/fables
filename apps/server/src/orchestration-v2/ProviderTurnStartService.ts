@@ -231,6 +231,7 @@ export function resolveCaptainAuthorityMessage<
   }
   let cursor: AuthorityRunSlice | undefined = run;
   const seen = new Set<string>([run.id]);
+  let chainBroken = false;
   while (
     cursor?.manualContinuationOfRunId !== undefined ||
     cursor?.restartContinuationOfRunId !== undefined ||
@@ -240,15 +241,31 @@ export function resolveCaptainAuthorityMessage<
       cursor.manualContinuationOfRunId ??
       cursor.restartContinuationOfRunId ??
       cursor.usageLimitContinuationOfRunId;
-    if (parentId === undefined || seen.has(parentId)) break;
+    if (parentId === undefined || seen.has(parentId)) {
+      chainBroken = true;
+      break;
+    }
     seen.add(parentId);
     const parent: AuthorityRunSlice | undefined = runs.find(
       (candidate) => candidate.id === parentId,
     );
-    if (parent === undefined) break;
+    if (parent === undefined) {
+      chainBroken = true;
+      break;
+    }
     cursor = parent;
   }
-  return messages.find((candidate) => candidate.id === cursor?.userMessageId) ?? message;
+  const originating = chainBroken
+    ? undefined
+    : messages.find((candidate) => candidate.id === cursor?.userMessageId);
+  // Fail closed when a continuation cannot prove its originating user authority.
+  return (
+    originating ?? {
+      ...message,
+      createdBy: "system",
+      creationSource: "server",
+    }
+  );
 }
 
 /**
@@ -3285,6 +3302,7 @@ export const layer: Layer.Layer<
                       previousRunId: sameLiveBaseline ? previous.id : null,
                       allowRelativeNotes: continuous,
                     },
+                    attemptId: attempt.id,
                     providerThreadId: targetThread.id,
                     nativeThreadId: targetThread.nativeThreadRef?.nativeId ?? null,
                     model: run.modelSelection.model ?? null,

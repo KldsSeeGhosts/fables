@@ -4,6 +4,20 @@ const MAX_TRACKED_PROVIDER_THREADS = 512;
 
 export type CaptainBriefingPlanMode = "full" | "compact_refresh" | "delta";
 
+export interface CaptainBriefingPersistedState {
+  readonly runId?: string | undefined;
+  readonly hashes: ReadonlyMap<string, string>;
+  readonly reports: ReadonlySet<string> | undefined;
+  readonly hasBaseline: boolean;
+  readonly incomplete: boolean;
+  readonly retrySections: readonly string[];
+  readonly retryOpenLoops: boolean;
+  readonly usedTokens: number | null;
+  readonly offeredAt: string;
+  readonly compactionItemId: string | null;
+  readonly model?: string | null;
+}
+
 export interface CaptainBriefingDelivery {
   /** Only a completed predecessor on a still-loaded session can carry a relative update. */
   readonly continuity?: {
@@ -12,6 +26,8 @@ export interface CaptainBriefingDelivery {
     /** False when the predecessor was not completed so relative anchor diffs are skipped. */
     readonly allowRelativeNotes?: boolean;
   };
+  /** The active run attempt starting this turn, when invoked through ProviderTurnStartService. */
+  readonly attemptId?: string;
   /** The durable provider thread row; combined with the native session below for the ledger key. */
   readonly providerThreadId: string;
   /** The native conversation receiving this turn. A replacement session must not reuse the old briefing. */
@@ -20,12 +36,21 @@ export interface CaptainBriefingDelivery {
   readonly model?: string | null;
   /** Latest completed compaction persisted for this native session. */
   readonly latestCompletedCompactionAt?: string;
+  /** Turn item id of the latest completed compaction, used to disambiguate equal timestamps. */
+  readonly latestCompletedCompactionItemId?: string;
   /**
-   * Latest persisted accepted native turn timestamp for this native session when the in-memory
-   * ledger is cold (e.g. after server restart or on a legacy history). Empty string means a prior
-   * turn was delivered without a recorded timestamp.
+   * Latest persisted accepted native turn prompt-offer timestamp for this native session when no
+   * durable briefing delivery row exists (legacy history). Empty string means a prior turn was
+   * delivered without a recorded timestamp.
    */
   readonly priorBriefingDeliveredAt?: string;
+  /** Durable briefing delivery hydrated from SQLite for this native session. */
+  readonly persisted?: CaptainBriefingPersistedState;
+  /**
+   * True when the caller queried SQLite for persisted deliveries on this native session, so an
+   * absent persisted/legacy record overrides any stale in-memory entry (e.g. after dropped cut turns).
+   */
+  readonly authoritativePersistence?: boolean;
   /** The provider thread's last reported context size; a drop means it was compacted. */
   readonly usedTokens: number | null;
   /** The same session's context limits, for the context pressure note. */
@@ -41,7 +66,7 @@ export const captainBriefingLedgerKey = (
 
 type SectionHashes = ReadonlyMap<string, string>;
 
-interface SentBriefing {
+export interface SentBriefing {
   readonly runId: string | undefined;
   readonly hashes: SectionHashes;
   readonly notes: string | undefined;
@@ -53,6 +78,8 @@ interface SentBriefing {
   readonly turnsSince: number;
   readonly usedTokens: number | null;
   readonly deliveredAt: string;
+  readonly offeredAt: string;
+  readonly compactionItemId: string | null;
   readonly model?: string | null;
 }
 
@@ -88,11 +115,46 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
       const key = captainBriefingLedgerKey(delivery);
       const indivisible = typeof briefing === "string";
       const hashes = indivisible ? new Map([["briefing", briefing]]) : briefing;
-      const previous = sent.get(key);
+      const memoryPrevious = sent.get(key);
       const hasNativeSession = delivery.nativeThreadId != null;
-      const hasPersistedBaseline =
-        hasNativeSession && delivery.priorBriefingDeliveredAt !== undefined;
-      const hasBaseline = previous?.hasBaseline === true || hasPersistedBaseline;
+      const persisted = hasNativeSession ? delivery.persisted : undefined;
+      const memoryMatchesPersisted =
+        persisted !== undefined &&
+        memoryPrevious !== undefined &&
+        memoryPrevious.offeredAt === persisted.offeredAt &&
+        memoryPrevious.runId === persisted.runId;
+      const previous: SentBriefing | undefined =
+        persisted !== undefined
+          ? {
+              runId: persisted.runId,
+              hashes: persisted.hashes,
+              notes: memoryMatchesPersisted ? memoryPrevious.notes : undefined,
+              reports: persisted.reports,
+              hasBaseline: persisted.hasBaseline,
+              incomplete: persisted.incomplete,
+              retrySections: persisted.retrySections,
+              retryOpenLoops: persisted.retryOpenLoops,
+              turnsSince: memoryMatchesPersisted ? memoryPrevious.turnsSince : 0,
+              usedTokens: persisted.usedTokens,
+              deliveredAt: memoryMatchesPersisted
+                ? memoryPrevious.deliveredAt
+                : persisted.offeredAt,
+              offeredAt: persisted.offeredAt,
+              compactionItemId: persisted.compactionItemId,
+              ...(persisted.model === undefined ? {} : { model: persisted.model }),
+            }
+          : hasNativeSession && delivery.authoritativePersistence === true
+            ? undefined
+            : memoryPrevious;
+      const coldHydrated =
+        hasNativeSession &&
+        memoryPrevious === undefined &&
+        (persisted !== undefined || delivery.priorBriefingDeliveredAt !== undefined);
+      const hasLegacyBaseline =
+        hasNativeSession &&
+        persisted === undefined &&
+        delivery.priorBriefingDeliveredAt !== undefined;
+      const hasBaseline = previous?.hasBaseline === true || hasLegacyBaseline;
       // Require a material usage drop (>=20%) so minor per-turn prompt/attachment jitter never
       // false-triggers a compaction refresh; persisted compaction items still fire unconditionally.
       const compactedByUsage =
@@ -110,7 +172,12 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
           ? undefined
           : timestampMillis(delivery.latestCompletedCompactionAt);
       const compactedByTurnItem =
-        compactedAt !== undefined && (deliveredAt === undefined || compactedAt > deliveredAt);
+        compactedAt !== undefined &&
+        (deliveredAt === undefined ||
+          compactedAt > deliveredAt ||
+          (compactedAt === deliveredAt &&
+            delivery.latestCompletedCompactionItemId !== undefined &&
+            previous?.compactionItemId !== delivery.latestCompletedCompactionItemId));
       const compacted = compactedByUsage || compactedByTurnItem;
       const modelChanged = previous !== undefined && previous.model !== delivery.model;
       const changed = new Set(previous?.retrySections);
@@ -140,6 +207,7 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
         : !hasBaseline
           ? "full"
           : previous === undefined ||
+              coldHydrated ||
               continuityBroken ||
               compacted ||
               modelChanged ||
@@ -148,18 +216,18 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
             : "delta";
       const full = mode === "full";
       const compactRefresh = mode === "compact_refresh";
-      const includeOpenLoops = compacted || previous?.retryOpenLoops === true;
+      const includeOpenLoops = compacted || compactRefresh || previous?.retryOpenLoops === true;
+      let committedEntry: SentBriefing | undefined;
       const commit = (
         offeredAt: string,
         complete = true,
         retrySections: readonly string[] = [],
-      ) => {
+      ): SentBriefing => {
         const reusable = complete || retrySections.length > 0;
         const nextRetrySections = reusable
           ? retrySections
           : [...new Set([...retrySections, ...changed])];
-        sent.delete(key);
-        sent.set(key, {
+        const entry: SentBriefing = {
           // A partial prompt may contain either version. Retry even if the edit is reverted.
           hashes: reusable ? hashes : new Map([...(previous?.hashes ?? []), ...hashes]),
           runId: delivery.continuity?.runId,
@@ -180,11 +248,32 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
             : (previous?.usedTokens ?? null),
           deliveredAt:
             (full || compactRefresh) && reusable ? offeredAt : (previous?.deliveredAt ?? offeredAt),
+          offeredAt,
+          compactionItemId: reusable
+            ? (delivery.latestCompletedCompactionItemId ?? previous?.compactionItemId ?? null)
+            : (previous?.compactionItemId ?? null),
           ...(delivery.model === undefined ? {} : { model: delivery.model }),
-        });
+        };
+        committedEntry = entry;
+        sent.delete(key);
+        sent.set(key, entry);
         if (sent.size > MAX_TRACKED_PROVIDER_THREADS) {
           sent.delete(sent.keys().next().value!);
         }
+        return entry;
+      };
+      const revoke = () => {
+        if (committedEntry === undefined || sent.get(key) !== committedEntry) return;
+        if (previous === undefined || !previous.hasBaseline) {
+          sent.delete(key);
+          return;
+        }
+        sent.set(key, {
+          ...previous,
+          notes: undefined,
+          retrySections: [...new Set([...previous.retrySections, ...changed])],
+          retryOpenLoops: previous.retryOpenLoops || includeOpenLoops,
+        });
       };
       const previousNotes =
         mode !== "delta" || !hasNativeSession || delivery.continuity?.allowRelativeNotes === false
@@ -200,6 +289,7 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
         compacted,
         includeOpenLoops,
         commit,
+        revoke,
         previousNotes,
         previousReports,
       };

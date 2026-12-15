@@ -212,7 +212,7 @@ describe("makeCaptainBriefingLedger", () => {
       mode: "compact_refresh",
       full: false,
       compacted: false,
-      includeOpenLoops: false,
+      includeOpenLoops: true,
     });
     expect([...postRestart.changed]).toEqual([]);
 
@@ -242,5 +242,134 @@ describe("makeCaptainBriefingLedger", () => {
       return plan.full;
     });
     expect(plans).toEqual([true, false, false, true, false, false]);
+  });
+
+  it("hydrates durable section/report hashes on cold restart and detects equal-timestamp compactions by item id", () => {
+    const ledger = makeCaptainBriefingLedger();
+    const persisted = {
+      hashes: new Map([
+        ["core", "h-core"],
+        ["NOTES.md", "h-notes-1"],
+        ["AGENTS.md", "h-agents-1"],
+      ]),
+      reports: new Set(["r-already-sent"]),
+      hasBaseline: true,
+      incomplete: false,
+      retrySections: [],
+      retryOpenLoops: false,
+      usedTokens: 20_000,
+      offeredAt: "2026-11-24T12:05:00.000Z",
+      compactionItemId: null,
+      model: "gpt-5.4",
+    };
+    const equalTsCompaction = ledger.plan(
+      {
+        ...turn("a", 22_000),
+        nativeThreadId: "native-eq",
+        model: "gpt-5.4",
+        persisted,
+        authoritativePersistence: true,
+        latestCompletedCompactionAt: "2026-11-24T12:05:00.000Z",
+        latestCompletedCompactionItemId: "compact-eq-1",
+      },
+      new Map([
+        ["core", "h-core"],
+        ["NOTES.md", "h-notes-2"],
+      ]),
+      "notes v2",
+      new Set(["r-already-sent", "r-inflight"]),
+    );
+    expect(equalTsCompaction).toMatchObject({
+      mode: "compact_refresh",
+      full: false,
+      compacted: true,
+      includeOpenLoops: true,
+    });
+    expect([...equalTsCompaction.changed].sort()).toEqual(["AGENTS.md", "NOTES.md"]);
+    expect([...(equalTsCompaction.previousReports ?? [])]).toEqual(["r-already-sent"]);
+    equalTsCompaction.commit("2026-11-24T12:05:00.000Z");
+
+    // Same timestamp and same compaction item id must NOT re-trigger compaction.
+    const sameItemNext = ledger.plan(
+      {
+        ...turn("a", 23_000),
+        nativeThreadId: "native-eq",
+        model: "gpt-5.4",
+        latestCompletedCompactionAt: "2026-11-24T12:05:00.000Z",
+        latestCompletedCompactionItemId: "compact-eq-1",
+      },
+      new Map([
+        ["core", "h-core"],
+        ["NOTES.md", "h-notes-2"],
+      ]),
+      "notes v2",
+      new Set(["r-already-sent", "r-inflight"]),
+    );
+    expect(sameItemNext).toMatchObject({
+      mode: "delta",
+      compacted: false,
+      includeOpenLoops: false,
+    });
+    expect([...sameItemNext.changed]).toEqual([]);
+
+    // Distinct compaction item id at the exact same timestamp DOES trigger compaction.
+    const secondEqualTsItem = ledger.plan(
+      {
+        ...turn("a", 24_000),
+        nativeThreadId: "native-eq",
+        model: "gpt-5.4",
+        latestCompletedCompactionAt: "2026-11-24T12:05:00.000Z",
+        latestCompletedCompactionItemId: "compact-eq-2",
+      },
+      new Map([
+        ["core", "h-core"],
+        ["NOTES.md", "h-notes-2"],
+      ]),
+    );
+    expect(secondEqualTsItem).toMatchObject({
+      mode: "compact_refresh",
+      compacted: true,
+      includeOpenLoops: true,
+    });
+  });
+
+  it("restores prior hashes on revoke, clears relative notes anchors, and drops stale memory when authoritative persistence is empty", () => {
+    const ledger = makeCaptainBriefingLedger();
+    const delivery = { ...turn("a", 10_000), nativeThreadId: "native-revoke" };
+    // Revoking Turn 1 removes the baseline completely.
+    const droppedFirst = ledger.plan(delivery, new Map([["NOTES.md", "h1"]]), "notes-1");
+    droppedFirst.commit("2026-11-24T12:00:00.000Z");
+    droppedFirst.revoke();
+    const retryFirst = ledger.plan(delivery, new Map([["NOTES.md", "h1"]]), "notes-1");
+    expect(retryFirst.mode).toBe("full");
+    retryFirst.commit("2026-11-24T12:00:01.000Z");
+
+    // Revoking Turn 2 preserves Turn 1 hashes/reports but clears relative NOTES anchors and queues retry.
+    const droppedSecond = ledger.plan(
+      delivery,
+      new Map([["NOTES.md", "h2"]]),
+      "notes-2",
+      new Set(["r-dropped"]),
+    );
+    droppedSecond.commit("2026-11-24T12:00:02.000Z");
+    droppedSecond.revoke();
+    const retrySecond = ledger.plan(
+      delivery,
+      new Map([["NOTES.md", "h2"]]),
+      "notes-2",
+      new Set(["r-dropped"]),
+    );
+    expect(retrySecond.mode).toBe("delta");
+    expect([...retrySecond.changed]).toEqual(["NOTES.md"]);
+    expect(retrySecond.previousNotes).toBeUndefined();
+    expect(retrySecond.previousReports?.has("r-dropped")).toBeFalsy();
+
+    // When authoritative persistence reports no valid durable/legacy row, stale memory is discarded.
+    const invalidated = ledger.plan(
+      { ...delivery, authoritativePersistence: true },
+      new Map([["NOTES.md", "h2"]]),
+      "notes-2",
+    );
+    expect(invalidated.mode).toBe("full");
   });
 });
