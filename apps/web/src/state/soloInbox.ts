@@ -24,7 +24,7 @@ export function useFocusSolo(parent: ScopedThreadRef) {
   return useAtomSet(soloFocus(JSON.stringify([parent.environmentId, parent.threadId])));
 }
 
-export function soloSource(item: CaptainInboxItem & { sourceThreadId?: ThreadId | null }) {
+function soloSource(item: CaptainInboxItem & { sourceThreadId?: ThreadId | null }) {
   return item.sourceThreadId;
 }
 

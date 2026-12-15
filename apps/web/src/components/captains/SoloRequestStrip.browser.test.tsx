@@ -17,8 +17,12 @@ import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
 import { act, render } from "../../../test/render";
+import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
+import { useSoloInbox } from "../../state/soloInbox";
+import { useReviewSolo } from "./useReviewSolo";
 
-const { approve, answer, openLinked, relay } = vi.hoisted(() => ({
+const { approve, answer, openLinked, relay, dispatchCommand } = vi.hoisted(() => ({
+  dispatchCommand: vi.fn(),
   relay: vi.fn(),
   approve: vi.fn(),
   answer: vi.fn(),
@@ -46,11 +50,21 @@ vi.mock("../../state/entities", () => ({
       checkpoints: [
         {
           id: "checkpoint",
+          scopeId: "root",
           threadId: worker.threadId,
           runId: "nightly",
           status: "ready",
           appRunOrdinal: 2,
           files: ["manifest"],
+        },
+        {
+          id: "other",
+          scopeId: "root",
+          threadId: worker.threadId,
+          runId: "unrelated",
+          status: "ready",
+          appRunOrdinal: 3,
+          files: ["secret"],
         },
       ],
     },
@@ -63,6 +77,7 @@ vi.mock("../../state/linkedThreadView", () => ({
 vi.mock("../../state/orchestration", () => ({
   orchestrationEnvironment: {
     v2: {
+      dispatchCommand,
       pendingRequests: () => requests,
       linkedPendingRequests: () => requests,
     },
@@ -155,6 +170,7 @@ const snapshot: Snapshot = {
         {
           id: "target",
           header: "Release",
+          allowCustomAnswer: true,
           question: "Which release should I prepare?",
           options: [{ label: "Nightly", value: "nightly", description: "Prepare a nightly build" }],
         },
@@ -250,7 +266,28 @@ it("groups two Solos, retains the parent scroll and draft, and only offers the m
   await review.nth(1).click();
   await expect.element(screen.getByText("No changes available")).toBeVisible();
   await review.first().click();
-  await expect.element(screen.getByText("/release/nightly")).toBeVisible();
+  const diff = screen.getByRole("button", { name: "/release/nightly #2" });
+  await expect.element(diff).toBeVisible();
+  await expect.element(screen.getByText("/release/nightly #3")).not.toBeInTheDocument();
+  const before = lane.scrollTop;
+  await diff.click();
+  const panels = useRightPanelStore.getState().byThreadKey;
+  expect(selectThreadRightPanelState(panels, parent).surfaces).toContainEqual(
+    expect.objectContaining({
+      kind: "diff",
+      checkpoint: expect.objectContaining({
+        ...worker,
+        checkpointId: "checkpoint",
+        scopeId: "root",
+        runId: "nightly",
+        fromTurnCount: 1,
+        toTurnCount: 2,
+      }),
+    }),
+  );
+  expect(selectThreadRightPanelState(panels, worker).isOpen).toBe(false);
+  expect(lane.scrollTop).toBe(before);
+  await expect.element(composer).toHaveValue("Review these together");
 });
 
 it("answers the Solo's approval and question from the parent and follows server resolution", async () => {
@@ -373,10 +410,92 @@ it("keeps both drafts when a host-only Solo changes its question and rejects a s
   await submit.click();
   expect(relay).toHaveBeenLastCalledWith({
     environmentId: parent.environmentId,
-    input: { ...revised, answers: { target: "Nightly\n\nUse staging" } },
+    input: { ...revised, answers: { target: "nightly\n\nUse staging" } },
   });
   await act(() =>
     registry.set(requests, AsyncResult.success({ ...live, runtimeRequests: [], decisions: [] })),
   );
-  await expect.element(screen.getByText("Answered: Nightly")).toBeVisible();
+  await expect.element(screen.getByText("Answered: Nightly Use staging")).toBeVisible();
+});
+
+function InboxReview({ open }: { open: Parameters<typeof useReviewSolo>[2] }) {
+  const [entry] = useSoloInbox(assignments, []);
+  return entry ? <Review entry={entry} open={open} /> : null;
+}
+
+function Review({
+  entry,
+  open,
+}: {
+  entry: Parameters<typeof useReviewSolo>[0];
+  open: Parameters<typeof useReviewSolo>[2];
+}) {
+  const review = useReviewSolo(entry, ThreadId.make("wrong-primary"), open);
+  return <button onClick={review}>Review</button>;
+}
+
+it("focuses one source row from inbox and dock, locks a direct answer and restores the server receipt", async () => {
+  const registry = AtomRegistry.make();
+  const target = { ...worker, runId: null, requestId: questionId, revision: "a".repeat(64) };
+  const request = snapshot.runtimeRequests[0]!;
+  registry.set(
+    requests,
+    AsyncResult.success({ ...snapshot, runtimeRequests: [request], decisions: [target] }),
+  );
+  const reply = Promise.withResolvers<ReturnType<typeof AsyncResult.success<void>>>();
+  dispatchCommand.mockReset().mockReturnValue(reply.promise);
+  const open = vi.fn();
+  await using screen = await render(
+    <RegistryContext.Provider value={registry}>
+      <InboxReview open={open} />
+      <SoloRequestStrip
+        parent={{ ...parent, threadId: ThreadId.make("wrong-primary") }}
+        captainId={captainId}
+        inline
+      />
+      <SoloRequestStrip parent={parent} captainId={captainId} inline belongs={() => false} />
+      <SoloRequestStrip parent={parent} captainId={captainId} inline />
+      <SoloRequestStrip parent={parent} captainId={captainId} dock />
+    </RegistryContext.Provider>,
+  );
+  expect(screen.getByRole("region", { name: "Solo requests" }).elements()).toHaveLength(1);
+  await screen.getByRole("button", { name: "Review" }).click();
+  expect(open).toHaveBeenCalledWith(parent, null);
+  await expect.element(screen.getByRole("article")).toHaveFocus();
+  await screen.getByRole("button", { name: /Release checks.*Which release/ }).click();
+  await expect.element(screen.getByRole("article")).toHaveFocus();
+  await screen.getByRole("button", { name: "Nightly" }).click();
+  const send = screen.getByRole("button", { name: "Send answer" }).element() as HTMLButtonElement;
+  await act(() => {
+    send.click();
+    send.click();
+  });
+  expect(dispatchCommand).toHaveBeenCalledTimes(1);
+  await act(() => reply.resolve(AsyncResult.success(undefined)));
+  const resolved: Snapshot = {
+    ...snapshot,
+    runtimeRequests: [],
+    recentAnswers: [
+      {
+        request: {
+          ...request,
+          status: "resolved",
+          answers: { target: "Other client" },
+          resolvedAt: newer,
+        },
+        itemId: TurnItemId.make("question"),
+        runId: null,
+      },
+    ],
+  };
+  await act(() => registry.set(requests, AsyncResult.success(resolved)));
+  await expect.element(screen.getByText("Answered: Other client")).toBeVisible();
+  const reload = AtomRegistry.make();
+  reload.set(requests, AsyncResult.success({ ...resolved, turnItems: [] }));
+  await screen.rerender(
+    <RegistryContext.Provider value={reload}>
+      <SoloRequestStrip parent={parent} captainId={captainId} inline />
+    </RegistryContext.Provider>,
+  );
+  await expect.element(screen.getByText("Answered: Other client")).toBeVisible();
 });
