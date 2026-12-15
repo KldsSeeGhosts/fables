@@ -38,7 +38,8 @@ interface SentBriefing {
   readonly retryOpenLoops: boolean;
   readonly turnsSince: number;
   readonly usedTokens: number | null;
-  readonly deliveredAt: string;
+  readonly coveredThrough: string;
+  readonly unpairedSignal: "usage" | "item" | undefined;
   readonly model?: string | null;
 }
 
@@ -74,15 +75,22 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
         previous?.usedTokens != null &&
         delivery.usedTokens !== null &&
         delivery.usedTokens < previous.usedTokens;
-      const deliveredAt =
-        previous?.deliveredAt === undefined ? undefined : timestampMillis(previous.deliveredAt);
+      const coveredThrough = previous && timestampMillis(previous.coveredThrough);
       const compactedAt =
         delivery.latestCompletedCompactionAt === undefined
           ? undefined
           : timestampMillis(delivery.latestCompletedCompactionAt);
       const compactedByTurnItem =
-        compactedAt !== undefined && (deliveredAt === undefined || compactedAt > deliveredAt);
-      const compacted = compactedByUsage || compactedByTurnItem;
+        compactedAt !== undefined && (coveredThrough === undefined || compactedAt > coveredThrough);
+      // Usage and the completed item can arrive a turn apart. Pair only opposite, lone
+      // signals across adjacent accepted prompts. A repeated signal is a new compaction.
+      const loneSignal =
+        compactedByUsage === compactedByTurnItem ? undefined : compactedByUsage ? "usage" : "item";
+      const paired =
+        loneSignal !== undefined &&
+        previous?.unpairedSignal !== undefined &&
+        loneSignal !== previous.unpairedSignal;
+      const compacted = !paired && (compactedByUsage || compactedByTurnItem);
       const modelChanged = previous !== undefined && previous.model !== delivery.model;
       const changed = new Set(previous?.retrySections);
       for (const [name, hash] of hashes) {
@@ -123,7 +131,11 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
           usedTokens: reusable
             ? (delivery.usedTokens ?? previous?.usedTokens ?? null)
             : (previous?.usedTokens ?? null),
-          deliveredAt: full && reusable ? offeredAt : (previous?.deliveredAt ?? offeredAt),
+          coveredThrough:
+            reusable && (full || compactedByTurnItem)
+              ? offeredAt
+              : (previous?.coveredThrough ?? offeredAt),
+          unpairedSignal: reusable && compacted ? loneSignal : undefined,
           ...(delivery.model === undefined ? {} : { model: delivery.model }),
         });
         if (sent.size > MAX_TRACKED_PROVIDER_THREADS) {
