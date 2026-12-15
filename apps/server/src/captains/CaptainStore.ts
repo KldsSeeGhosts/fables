@@ -144,29 +144,6 @@ export interface CaptainBriefingDeliveryRecord {
   readonly usedTokens: number | null;
 }
 
-export type CaptainPersistedBriefing =
-  | {
-      readonly kind: "durable";
-      readonly deliveryKey: string;
-      readonly attemptId: string | null;
-      readonly runId: string | undefined;
-      readonly offeredAt: string;
-      readonly mode: "full" | "compact_refresh" | "delta";
-      readonly hasBaseline: boolean;
-      readonly incomplete: boolean;
-      readonly retryOpenLoops: boolean;
-      readonly hashes: ReadonlyMap<string, string>;
-      readonly retrySections: ReadonlyArray<string>;
-      readonly reports: ReadonlySet<string> | undefined;
-      readonly compactionItemId: string | null;
-      readonly model: string | null | undefined;
-      readonly usedTokens: number | null;
-    }
-  | {
-      readonly kind: "legacy";
-      readonly offeredAt: string;
-    };
-
 const StringHashMapJson = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
 const StringArrayJson = Schema.fromJsonString(Schema.Array(Schema.String));
 const decodeStringHashMap = Schema.decodeSync(StringHashMapJson);
@@ -1403,15 +1380,9 @@ const make = Effect.gen(function* () {
       threadId: ThreadId,
       providerThreadId: ProviderThreadId,
       nativeThreadId: string,
-      options?: {
-        readonly scope?: CaptainBriefingScope;
-        readonly excludeAttemptId?: string;
-        readonly onlyWithoutDurableDelivery?: boolean;
-      },
+      scope: CaptainBriefingScope,
+      excludeAttemptId: string | null,
     ) {
-      const scope = options?.scope ?? "captain";
-      const excludeAttemptId = options?.excludeAttemptId ?? null;
-      const onlyWithoutDurableDelivery = options?.onlyWithoutDurableDelivery === true ? 1 : 0;
       const [row] = yield* sql<{ readonly offeredAt: string }>`
         SELECT COALESCE(
           json_extract(attempt.payload_json, '$.startedAt'),
@@ -1456,7 +1427,6 @@ const make = Effect.gen(function* () {
             SELECT 1 FROM captain_briefing_deliveries AS d
             WHERE d.attempt_id = attempt.attempt_id
               AND d.scope = ${scope}
-              AND (${onlyWithoutDurableDelivery} = 1 OR d.status = 'revoked')
           )
           AND (
             json_extract(attempt.payload_json, '$.captainContextDiagnostics.transportOutcome') = 'delivered'
@@ -1533,8 +1503,6 @@ const make = Effect.gen(function* () {
         )
       `;
       const [row] = yield* sql<{
-        readonly deliveryKey: string;
-        readonly attemptId: string | null;
         readonly runId: string | null;
         readonly offeredAt: string;
         readonly mode: "full" | "compact_refresh" | "delta";
@@ -1549,8 +1517,6 @@ const make = Effect.gen(function* () {
         readonly usedTokens: number | null;
       }>`
         SELECT
-          d.delivery_key AS deliveryKey,
-          d.attempt_id AS attemptId,
           d.run_id AS runId,
           d.offered_at AS offeredAt,
           d.mode,
@@ -1594,24 +1560,16 @@ const make = Effect.gen(function* () {
               input.threadId,
               input.providerThreadId,
               input.nativeThreadId,
-              {
-                scope: input.scope,
-                onlyWithoutDurableDelivery: true,
-                ...(input.excludeAttemptId === undefined
-                  ? {}
-                  : { excludeAttemptId: input.excludeAttemptId }),
-              },
+              input.scope,
+              excludeAttemptId,
             );
             hasBaseline = legacy !== undefined;
           }
         }
         return {
-          kind: "durable",
-          deliveryKey: row.deliveryKey,
-          attemptId: row.attemptId,
+          kind: "durable" as const,
           runId: row.runId ?? undefined,
           offeredAt: row.offeredAt,
-          mode: row.mode,
           hasBaseline,
           incomplete: row.incomplete === 1,
           retryOpenLoops: row.retryOpenLoops === 1,
@@ -1622,24 +1580,20 @@ const make = Effect.gen(function* () {
               ? undefined
               : new Set(parseStringArray(row.reportHashesJson)),
           compactionItemId: row.compactionItemId,
-          model: row.model ?? undefined,
+          ...(row.model === null ? {} : { model: row.model }),
           usedTokens: row.usedTokens,
-        } satisfies CaptainPersistedBriefing;
+        };
       }
       const legacyOfferedAt = yield* latestDeliveredNativeTurnAt(
         input.threadId,
         input.providerThreadId,
         input.nativeThreadId,
-        {
-          scope: input.scope,
-          ...(input.excludeAttemptId === undefined
-            ? {}
-            : { excludeAttemptId: input.excludeAttemptId }),
-        },
+        input.scope,
+        excludeAttemptId,
       );
       return legacyOfferedAt === undefined
         ? undefined
-        : ({ kind: "legacy", offeredAt: legacyOfferedAt } satisfies CaptainPersistedBriefing);
+        : { kind: "legacy" as const, offeredAt: legacyOfferedAt };
     },
     Effect.catch(captainUnavailable),
   );
@@ -2697,7 +2651,6 @@ const make = Effect.gen(function* () {
     save,
     latestCompletedCompaction: readOnReader(latestCompletedCompaction),
     latestCompletedCompactionAt: readOnReader(latestCompletedCompactionAt),
-    latestDeliveredNativeTurnAt: readOnReader(latestDeliveredNativeTurnAt),
     latestBriefingDelivery: readOnReader(latestBriefingDelivery),
     recordBriefingDelivery,
     revokeBriefingDelivery,

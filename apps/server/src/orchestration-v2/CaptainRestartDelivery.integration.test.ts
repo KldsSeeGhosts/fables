@@ -279,8 +279,8 @@ describe("Captain cold-restart delivery integration (ProviderTurnStartService + 
           assert.include(captured1.text, "Initial note: staging freeze active.");
           assert.include(captured1.text, "Pre-turn audit already seen.");
 
-          // Timestamp strictly between Turn 1 offer and Turn 1 completion.
-          const inflightAt = DateTime.formatIso(yield* DateTime.now);
+          // A delayed report can have the same completion time as one already offered.
+          const inflightAt = preTurnAt;
           yield* sql`
             INSERT INTO orchestration_v2_projection_subagents (
               subagent_id, thread_id, parent_node_id, provider, origin, status,
@@ -560,7 +560,7 @@ describe("Captain cold-restart delivery integration (ProviderTurnStartService + 
             providerThreadId,
             nativeThreadId,
             scope: "captain",
-            offeredAt: "2026-11-24T12:00:01.000Z",
+            offeredAt: "2026-11-24T12:00:00.000Z",
             mode: "delta",
             hasBaseline: true,
             incomplete: false,
@@ -572,6 +572,13 @@ describe("Captain cold-restart delivery integration (ProviderTurnStartService + 
             model: "gpt-5.4",
             usedTokens: 1_100,
           });
+          const latest = yield* store.latestBriefingDelivery({
+            threadId,
+            providerThreadId,
+            nativeThreadId,
+            scope: "captain",
+          });
+          assert.equal(latest?.kind === "durable" && latest.runId, "run-2");
           yield* store.revokeBriefingDelivery({
             deliveryKey: "attempt:att-full-revoked:native-edge-1:captain",
           });
@@ -710,6 +717,10 @@ describe("Captain cold-restart delivery integration (ProviderTurnStartService + 
             });
           assert.deepEqual(yield* lookup(legacyNative), legacyResolved);
           assert.isUndefined(yield* lookup("unrelated-native-session"));
+          // A retry can switch native sessions without changing the original attempt id.
+          yield* sql`UPDATE captain_briefing_deliveries SET attempt_id = 'att-leg'
+            WHERE attempt_id = 'att-overlap-delta'`;
+          assert.isUndefined(yield* lookup(legacyNative));
           yield* sql`UPDATE orchestration_v2_projection_threads SET deleted_at = ${now}
             WHERE thread_id = ${threadId}`;
           assert.isUndefined(yield* lookup(legacyNative));

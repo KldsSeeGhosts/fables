@@ -1312,42 +1312,21 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
       delivery.nativeThreadId != null &&
       delivery.persisted === undefined &&
       delivery.priorBriefingDeliveredAt === undefined;
-    let persistedLookupSucceeded = false;
-    const persistedBriefing = shouldQueryPersisted
-      ? yield* store.value
-          .latestBriefingDelivery({
+    const lookup = shouldQueryPersisted
+      ? yield* Effect.result(
+          store.value.latestBriefingDelivery({
             threadId,
             providerThreadId: ProviderThreadId.make(delivery.providerThreadId),
-            nativeThreadId: delivery.nativeThreadId!,
+            nativeThreadId: delivery.nativeThreadId,
             scope,
             ...(delivery.attemptId === undefined ? {} : { excludeAttemptId: delivery.attemptId }),
-          })
-          .pipe(
-            Effect.tap(() =>
-              Effect.sync(() => {
-                persistedLookupSucceeded = true;
-              }),
-            ),
-            Effect.orElseSucceed(() => undefined),
-          )
+          }),
+        )
       : undefined;
+    const persistedLookupSucceeded = lookup !== undefined && Result.isSuccess(lookup);
+    const persistedBriefing = persistedLookupSucceeded ? lookup.success : undefined;
     const persisted =
-      delivery.persisted ??
-      (persistedBriefing?.kind === "durable"
-        ? {
-            runId: persistedBriefing.runId,
-            hashes: persistedBriefing.hashes,
-            reports: persistedBriefing.reports,
-            hasBaseline: persistedBriefing.hasBaseline,
-            incomplete: persistedBriefing.incomplete,
-            retrySections: persistedBriefing.retrySections,
-            retryOpenLoops: persistedBriefing.retryOpenLoops,
-            usedTokens: persistedBriefing.usedTokens,
-            offeredAt: persistedBriefing.offeredAt,
-            compactionItemId: persistedBriefing.compactionItemId,
-            ...(persistedBriefing.model === undefined ? {} : { model: persistedBriefing.model }),
-          }
-        : undefined);
+      delivery.persisted ?? (persistedBriefing?.kind === "durable" ? persistedBriefing : undefined);
     const priorBriefingDeliveredAt =
       delivery.priorBriefingDeliveredAt ??
       (persistedBriefing?.kind === "legacy" ? persistedBriefing.offeredAt : undefined);
@@ -1364,6 +1343,69 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
       ...(persistedLookupSucceeded ? { authoritativePersistence: true } : {}),
     };
   });
+
+  const trackDelivery = (
+    threadId: ThreadId,
+    scope: CaptainStore.CaptainBriefingScope,
+    delivery: CaptainBriefingDelivery | undefined,
+    plan: ReturnType<typeof briefings.plan> | undefined,
+    offeredAt: string,
+    complete = true,
+    retrySections: readonly string[] = [],
+  ) => {
+    if (plan === undefined || delivery === undefined || Option.isNone(store)) return NO_CONTEXT;
+    const key =
+      delivery.nativeThreadId != null || delivery.attemptId !== undefined
+        ? makeBriefingDeliveryKey(delivery, offeredAt, scope)
+        : undefined;
+    let revoked = false;
+    return {
+      delivered: Effect.gen(function* () {
+        if (revoked) return;
+        const committed = plan.commit(offeredAt, complete, retrySections);
+        if (key === undefined) return;
+        yield* store.value
+          .recordBriefingDelivery({
+            deliveryKey: key,
+            attemptId: delivery.attemptId ?? null,
+            runId: committed.runId ?? null,
+            threadId,
+            providerThreadId: delivery.providerThreadId,
+            nativeThreadId: delivery.nativeThreadId ?? "",
+            scope,
+            offeredAt,
+            mode: plan.mode,
+            hasBaseline: committed.hasBaseline,
+            incomplete: committed.incomplete,
+            retryOpenLoops: committed.retryOpenLoops,
+            sectionHashes: Object.fromEntries(committed.hashes),
+            retrySections: committed.retrySections,
+            reportHashes: committed.reports === undefined ? null : [...committed.reports],
+            compactionItemId: committed.compactionItemId,
+            model: committed.model ?? null,
+            usedTokens: committed.usedTokens,
+          })
+          .pipe(
+            Effect.catch((cause) =>
+              Effect.logWarning("Could not record briefing delivery.", { scope, cause }),
+            ),
+          );
+      }),
+      revoke: Effect.gen(function* () {
+        if (revoked) return;
+        revoked = true;
+        plan.revoke();
+        if (key === undefined) return;
+        yield* store.value
+          .revokeBriefingDelivery({ deliveryKey: key })
+          .pipe(
+            Effect.catch((cause) =>
+              Effect.logWarning("Could not revoke briefing delivery.", { scope, cause }),
+            ),
+          );
+      }),
+    };
+  };
 
   // A delegated child gets the Captain's crew rules only, never its private profile or memories.
   const readCrewContext = Effect.fn("CaptainService.crewContext")(function* (
@@ -1416,72 +1458,11 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
           ? ""
           : unchangedCrewRules(captain)
         : rules.text;
-    const deliveryKey =
-      deliveryWithCompaction === undefined
-        ? undefined
-        : makeBriefingDeliveryKey(deliveryWithCompaction, offeredAtIso, "crew");
-    const canPersistDelivery =
-      deliveryWithCompaction !== undefined &&
-      deliveryKey !== undefined &&
-      (deliveryWithCompaction.nativeThreadId != null ||
-        deliveryWithCompaction.attemptId !== undefined);
-    let revoked = false;
+    const tracked = trackDelivery(threadId, "crew", deliveryWithCompaction, plan, offeredAtIso);
     return {
       text,
-      delivered:
-        plan === undefined || (!unchanged && !compactRefresh && !rules.complete)
-          ? Effect.void
-          : Effect.gen(function* () {
-              if (revoked) return;
-              const committed = yield* Effect.sync(() => plan.commit(offeredAtIso));
-              if (canPersistDelivery) {
-                yield* store.value
-                  .recordBriefingDelivery({
-                    deliveryKey,
-                    attemptId: deliveryWithCompaction.attemptId ?? null,
-                    runId: deliveryWithCompaction.continuity?.runId ?? null,
-                    threadId,
-                    providerThreadId: deliveryWithCompaction.providerThreadId,
-                    nativeThreadId: deliveryWithCompaction.nativeThreadId ?? "",
-                    scope: "crew",
-                    offeredAt: offeredAtIso,
-                    mode: plan.mode,
-                    hasBaseline: committed.hasBaseline,
-                    incomplete: committed.incomplete,
-                    retryOpenLoops: committed.retryOpenLoops,
-                    sectionHashes: Object.fromEntries(committed.hashes),
-                    retrySections: committed.retrySections,
-                    reportHashes: null,
-                    compactionItemId: committed.compactionItemId,
-                    model: committed.model ?? null,
-                    usedTokens: committed.usedTokens,
-                  })
-                  .pipe(
-                    Effect.catch((cause) =>
-                      Effect.logWarning("Could not record crew briefing delivery.", { cause }),
-                    ),
-                  );
-              }
-            }),
-      revoke:
-        plan === undefined
-          ? Effect.void
-          : Effect.gen(function* () {
-              if (revoked) return;
-              revoked = true;
-              yield* Effect.sync(() => {
-                plan.revoke();
-              });
-              if (canPersistDelivery) {
-                yield* store.value
-                  .revokeBriefingDelivery({ deliveryKey })
-                  .pipe(
-                    Effect.catch((cause) =>
-                      Effect.logWarning("Could not revoke crew briefing delivery.", { cause }),
-                    ),
-                  );
-              }
-            }),
+      delivered: unchanged || compactRefresh || rules.complete ? tracked.delivered : Effect.void,
+      revoke: tracked.revoke,
     };
   });
 
@@ -1797,14 +1778,15 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
     let routeDeliveryReversal:
       | Effect.Success<ReturnType<typeof markChorusRoutesDelivered>>
       | undefined;
-    const deliveryKey =
-      deliveryWithMeta === undefined
-        ? undefined
-        : makeBriefingDeliveryKey(deliveryWithMeta, offeredAtIso, "captain");
-    const canPersistDelivery =
-      deliveryWithMeta !== undefined &&
-      deliveryKey !== undefined &&
-      (deliveryWithMeta.nativeThreadId != null || deliveryWithMeta.attemptId !== undefined);
+    const tracked = trackDelivery(
+      threadId,
+      "captain",
+      deliveryWithMeta,
+      plan,
+      offeredAtIso,
+      complete,
+      retrySections,
+    );
     let revoked = false;
     return {
       text: formatted.text,
@@ -1819,37 +1801,7 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
           ? Effect.void
           : Effect.gen(function* () {
               if (revoked) return;
-              const committed = yield* Effect.sync(() =>
-                plan.commit(offeredAtIso, complete, retrySections),
-              );
-              if (canPersistDelivery) {
-                yield* store.value
-                  .recordBriefingDelivery({
-                    deliveryKey,
-                    attemptId: deliveryWithMeta.attemptId ?? null,
-                    runId: deliveryWithMeta.continuity?.runId ?? null,
-                    threadId,
-                    providerThreadId: deliveryWithMeta.providerThreadId,
-                    nativeThreadId: deliveryWithMeta.nativeThreadId ?? "",
-                    scope: "captain",
-                    offeredAt: offeredAtIso,
-                    mode: plan.mode,
-                    hasBaseline: committed.hasBaseline,
-                    incomplete: committed.incomplete,
-                    retryOpenLoops: committed.retryOpenLoops,
-                    sectionHashes: Object.fromEntries(committed.hashes),
-                    retrySections: committed.retrySections,
-                    reportHashes: committed.reports === undefined ? null : [...committed.reports],
-                    compactionItemId: committed.compactionItemId,
-                    model: committed.model ?? null,
-                    usedTokens: committed.usedTokens,
-                  })
-                  .pipe(
-                    Effect.catch((cause) =>
-                      Effect.logWarning("Could not record Captain briefing delivery.", { cause }),
-                    ),
-                  );
-              }
+              yield* tracked.delivered;
               if (deliveredRouteUpdates) {
                 // A crash before acknowledgement can replay an accepted routed result.
                 routeDeliveryReversal = yield* markChorusRoutesDelivered(
@@ -1864,18 +1816,7 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
           : Effect.gen(function* () {
               if (revoked) return;
               revoked = true;
-              yield* Effect.sync(() => {
-                plan.revoke();
-              });
-              if (canPersistDelivery) {
-                yield* store.value
-                  .revokeBriefingDelivery({ deliveryKey })
-                  .pipe(
-                    Effect.catch((cause) =>
-                      Effect.logWarning("Could not revoke Captain briefing delivery.", { cause }),
-                    ),
-                  );
-              }
+              yield* tracked.revoke;
               if (routeDeliveryReversal === undefined) return;
               yield* store.value
                 .revokeChorusRoutesDelivered(routeDeliveryReversal)
