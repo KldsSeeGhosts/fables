@@ -158,6 +158,7 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
     // Fresh, so the peer never shares a toolkit or MCP server with the
     // environment that links to it in the same test.
     yield* HttpRouter.serve(layerRoutes, { disableListenLog: true, disableLogger: true }).pipe(
+      Layer.provide(layerEnvironment),
       Layer.provide(Layer.succeedContext(authContext)),
       Layer.fresh,
       Layer.build,

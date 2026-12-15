@@ -317,6 +317,8 @@ import {
   OrchestrationV2CommandOutputError,
   OrchestrationV2GetThreadProjectionError,
   OrchestrationV2RpcSchemas,
+  SoloDecisionInput,
+  SoloDecisionResult,
   OrchestrationV2ThreadHistoryPage,
   OrchestrationV2ThreadHandoff,
   OrchestrationV2ThreadLaunchError,
@@ -659,6 +661,7 @@ export const WS_METHODS = {
   peerLinksAnswerRequest: "peerLinks.answerRequest",
   peerLinksSubscribeThread: "peerLinks.subscribeThread",
   peerLinksSubscribePendingRequests: "peerLinks.subscribePendingRequests",
+  peerLinksAnswerSolo: "peerLinks.answerSolo",
   peerLinksThreadHistoryPage: "peerLinks.threadHistoryPage",
   peerLinksThreadItem: "peerLinks.threadItem",
   peerLinksPairClient: "peerLinks.pairClient",
@@ -1152,6 +1155,11 @@ const WsPeerLinksUnlinkRpc = Rpc.make(WS_METHODS.peerLinksUnlink, {
 });
 
 /** A linked environment's thread, as its own thread subscription streams it. */
+const WsPeerLinksAnswerSoloRpc = Rpc.make(WS_METHODS.peerLinksAnswerSolo, {
+  payload: SoloDecisionInput,
+  success: SoloDecisionResult,
+  error: Schema.Union([PeerLinkThreadReadError, EnvironmentAuthorizationError]),
+});
 const WsPeerLinksSubscribePendingRequestsRpc = Rpc.make(
   WS_METHODS.peerLinksSubscribePendingRequests,
   {
@@ -3002,6 +3010,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsPeerLinksAnswerRequestRpc,
   WsPeerLinksSubscribeThreadRpc,
   WsPeerLinksSubscribePendingRequestsRpc,
+  WsPeerLinksAnswerSoloRpc,
   WsPeerLinksThreadHistoryPageRpc,
   WsPeerLinksThreadItemRpc,
   WsPeerLinksPairClientRpc,

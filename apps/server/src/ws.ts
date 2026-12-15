@@ -3795,6 +3795,11 @@ export const layerWsRpc = (
         [WS_METHODS.peerLinksUnlink]: ({ environmentId }) => peerLinks.unlink(environmentId),
         [WS_METHODS.peerLinksSubscribePendingRequests]: (input) =>
           peerThreadRelay.pendingRequests(input),
+        [WS_METHODS.peerLinksAnswerSolo]: (input) =>
+          peerThreadRelay.answerSolo(
+            input,
+            currentSession.scopes.includes(AuthSourceControlWriteScope),
+          ),
         [WS_METHODS.peerLinksSubscribeThread]: (input) => peerThreadRelay.subscribe(input),
         [WS_METHODS.peerLinksThreadHistoryPage]: (input) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(

@@ -1,6 +1,9 @@
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import {
   EnvironmentId,
+  RunId,
+  RuntimeRequestId,
+  type SoloDecisionTarget,
   EventId,
   type OrchestrationV2StoredEvent,
   OrchestrationV2ThreadStreamItem,
@@ -43,7 +46,11 @@ import { descriptorOf, layerLinkingEnvironment, linkTo, servePeer } from "./Peer
 import * as PeerThreadRelay from "./PeerThreadRelay.ts";
 
 const laptop = descriptorOf("environment-laptop", "Laptop");
-const box = descriptorOf("environment-box", "Box", { linkThreadStream: true });
+const box = descriptorOf("environment-box", "Box", {
+  linkThreadStream: true,
+  linkSoloDecisions: true,
+});
+const boxRoutes = LinkThreadHttp.layer;
 const boxThread = ThreadId.make("thread:box");
 const boxItem = TurnItemId.make("item:box");
 const input = { environmentId: box.environmentId, threadId: boxThread };
@@ -81,7 +88,7 @@ const serveBox = Effect.gen(function* () {
       Effect.succeed({ snapshotSequence: 7, items: [], hasMoreHistory: false, nextCursor: cursor }),
     getTurnItem: () => Effect.succeed({ item: null }),
   });
-  const peer = yield* servePeer(box, Layer.empty, LinkThreadHttp.layer).pipe(
+  const peer = yield* servePeer(box, Layer.empty, boxRoutes).pipe(
     Effect.provide(
       Layer.merge(threads, Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({})),
     ),
@@ -117,6 +124,85 @@ const makeLaptop = Effect.gen(function* () {
 
 const encodeStreamItem = Schema.encodeSync(
   Schema.fromJsonString(Schema.toCodecJson(OrchestrationV2ThreadStreamItem)),
+);
+
+it.effect(
+  "relays exact decisions for two Solos, rejects stale and duplicate answers and fences other links",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const second = ThreadId.make("thread:second");
+        const target = (threadId: ThreadId, id: string): SoloDecisionTarget => ({
+          environmentId: box.environmentId,
+          threadId,
+          requestId: RuntimeRequestId.make(id),
+          runId: RunId.make(`run:${threadId}`),
+          revision: "a".repeat(64),
+        });
+        const selected = target(second, "two");
+        let pending = [target(boxThread, "one"), target(second, "one"), selected];
+        let sessionId = "";
+        const sent: unknown[] = [];
+        const threads = Layer.mock(ThreadManagement.ThreadManagementService)({
+          getThreadShell: (id) =>
+            Effect.succeed({
+              ...boxShell,
+              id,
+              delegatedFrom: {
+                environmentId: laptop.environmentId,
+                threadId: ThreadId.make("duet"),
+                title: "Duet",
+              },
+              linkOrigin: { sessionId, access: "full-access", label: "Laptop" },
+            }),
+          watchPendingRequests: (id) =>
+            Stream.sync(() => ({
+              model: "test",
+              turnItems: [],
+              runtimeRequests: [],
+              decisions: pending.filter((row) => row.threadId === id),
+            })),
+          dispatch: (command) =>
+            Effect.sync(() => {
+              sent.push(command);
+              pending = pending.filter((row) => row !== selected);
+              return { sequence: 1, storedEvents: [] };
+            }),
+        });
+        const b = yield* servePeer(box, Layer.empty, boxRoutes).pipe(
+          Effect.provide(
+            Layer.merge(threads, Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({})),
+          ),
+        );
+        const a = yield* makeLaptop;
+        yield* linkTo(a.links, b, "full-access");
+        sessionId = (yield* b.linkedSessions)[0]!.sessionId;
+        const read = (threadId: ThreadId) =>
+          a.relay.pendingRequests({ ...input, threadId }).pipe(Stream.runHead);
+        expect(yield* read(boxThread)).toMatchObject({ value: { decisions: [pending[0]] } });
+        expect(yield* read(second)).toMatchObject({ value: { decisions: pending.slice(1) } });
+        const answer = { ...selected, decision: "accept" as const };
+        expect(yield* a.relay.answerSolo({ ...answer, revision: "b".repeat(64) }, false)).toEqual({
+          status: "changed",
+          current: selected,
+        });
+        expect(sent).toHaveLength(0);
+        expect(yield* a.relay.answerSolo(answer, false)).toMatchObject({ status: "accepted" });
+        expect(yield* a.relay.answerSolo(answer, false)).toMatchObject({ status: "unavailable" });
+        expect(sent).toEqual([
+          expect.objectContaining({
+            threadId: second,
+            requestId: selected.requestId,
+            expectedRevision: selected.revision,
+          }),
+        ]);
+        expect(yield* read(second)).toMatchObject({ value: { decisions: [pending[1]] } });
+        sessionId = "revoked";
+        expect(yield* a.relay.answerSolo(answer, false).pipe(Effect.flip)).toMatchObject({
+          reason: "rejected",
+        });
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
 it.effect("relays a linked thread's snapshot and live items, and stops when the client does", () =>
@@ -358,7 +444,7 @@ it.effect(
         const b = yield* servePeer(
           box,
           Layer.empty,
-          Layer.mergeAll(LinkThreadHttp.layer, ServerHttp.layerHttpCompression, recordUrls),
+          Layer.mergeAll(boxRoutes, ServerHttp.layerHttpCompression, recordUrls),
         ).pipe(
           Effect.provide(
             Layer.merge(threads, Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({})),

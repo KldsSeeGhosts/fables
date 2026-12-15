@@ -13,6 +13,8 @@ import {
   type PeerLinkThreadInput,
   type PeerLinkThreadItemInput,
   PeerLinkThreadReadError,
+  type SoloDecisionInput,
+  SoloDecisionResult,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -56,6 +58,10 @@ export class PeerThreadRelay extends Context.Service<
       typeof OrchestrationV2RpcSchemas.subscribePendingRequests.output.Type,
       PeerLinkThreadReadError
     >;
+    readonly answerSolo: (
+      input: SoloDecisionInput,
+      sourceControlWrite: boolean,
+    ) => Effect.Effect<SoloDecisionResult, PeerLinkThreadReadError>;
     /** The turns before a snapshot's window, as the owner's client pages them. */
     readonly historyPage: (
       input: PeerLinkThreadHistoryInput,
@@ -145,6 +151,7 @@ const make = Effect.gen(function* () {
     input: PeerLinkThreadInput,
     route: string,
     params: Record<string, string>,
+    answer?: { input: SoloDecisionInput; sourceControlWrite: boolean },
   ): Effect.fn.Return<
     {
       readonly label: string;
@@ -187,13 +194,22 @@ const make = Effect.gen(function* () {
     if (resolved.capabilities.linkThreadStream !== true) {
       return yield* fromStatus(404, undefined, label);
     }
+    if (answer && resolved.capabilities.linkSoloDecisions !== true) {
+      return yield* new PeerLinkThreadReadError({
+        reason: "incompatible",
+        label,
+        message: `Update ${label} to answer linked Solo requests.`,
+      });
+    }
     const timeout = PeerLinks.probeTimeout(resolved.url);
     const query = new URLSearchParams({ thread: input.threadId, ...params });
+    const url = `${resolved.url}${route}?${query}`;
+    const request = answer
+      ? HttpClientRequest.post(url).pipe(HttpClientRequest.bodyJsonUnsafe(answer))
+      : HttpClientRequest.get(url);
     const response = yield* HttpClient.withScope(httpClient)
       .execute(
-        HttpClientRequest.get(`${resolved.url}${route}?${query}`).pipe(
-          HttpClientRequest.setHeaders({ authorization: `Bearer ${resolved.token}` }),
-        ),
+        request.pipe(HttpClientRequest.setHeaders({ authorization: `Bearer ${resolved.token}` })),
       )
       .pipe(
         // Bounds the headers only: an open stream stays quiet for as long as the thread does.
@@ -274,6 +290,12 @@ const make = Effect.gen(function* () {
     );
 
   return PeerThreadRelay.of({
+    answerSolo: Effect.fn("PeerThreadRelay.answerSolo")((input, sourceControlWrite) =>
+      readJson(
+        open(input, PEER_LINK_THREAD_PENDING_REQUESTS_ROUTE, {}, { input, sourceControlWrite }),
+        Schema.decodeUnknownEffect(SoloDecisionResult),
+      ),
+    ),
     subscribe: (input) =>
       readStream(
         input,

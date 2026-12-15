@@ -1,4 +1,7 @@
 import {
+  CommandId,
+  SoloDecisionInput,
+  type SoloDecisionResult,
   OrchestrationV2GetTurnItemResult,
   OrchestrationV2RpcSchemas,
   PEER_LINK_THREAD_PENDING_REQUESTS_ROUTE,
@@ -11,6 +14,7 @@ import {
   TurnItemId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -20,6 +24,8 @@ import * as Stream from "effect/Stream";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
+import { CanApproveSourceControl } from "../orchestration-v2/Orchestrator.ts";
 import { eventStreamResponse } from "../eventStreamResponse.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
@@ -73,6 +79,13 @@ const admitLink = Effect.gen(function* () {
   }
   return {
     threadId: shell.value.id,
+    mayAnswer:
+      client.value.access === "full-access" &&
+      client.value.peerEnvironmentId !== undefined &&
+      shell.value.delegatedFrom?.environmentId === client.value.peerEnvironmentId &&
+      shell.value.linkOrigin?.sessionId === client.value.sessionId &&
+      shell.value.linkOrigin.access === "full-access" &&
+      !shell.value.linkOrigin.adopted,
     params,
     linkExpiresAt: client.value.linkExpiresAt,
     /** Completes once the link's session no longer admits it. */
@@ -133,14 +146,89 @@ const pendingRequestsRoute = HttpRouter.add(
     const admitted = yield* admitLink;
     if (HttpServerResponse.isHttpServerResponse(admitted)) return admitted;
     const threads = yield* ThreadManagement.ThreadManagementService;
+    const environmentId = yield* (yield* ServerEnvironment).getEnvironmentId;
     return withLinkExpiry(
       eventStreamResponse(
-        threads.watchPendingRequests(admitted.threadId).pipe(
+        threads.watchPendingRequests(admitted.threadId, environmentId).pipe(
+          Stream.map((snapshot) =>
+            admitted.mayAnswer ? snapshot : { ...snapshot, decisions: [] },
+          ),
           Stream.catchCause(() => Stream.empty),
           Stream.interruptWhen(admitted.revoked),
         ),
         encodePendingRequests,
       ),
+      admitted.linkExpiresAt,
+    );
+  }),
+);
+
+const decodeAnswer = Schema.decodeUnknownEffect(
+  Schema.Struct({
+    input: SoloDecisionInput,
+    sourceControlWrite: Schema.Boolean,
+  }),
+);
+const decisionResponse = (result: SoloDecisionResult) =>
+  HttpServerResponse.jsonUnsafe(result, { headers: NO_STORE });
+
+const answerRoute = HttpRouter.add(
+  "POST",
+  PEER_LINK_THREAD_PENDING_REQUESTS_ROUTE,
+  Effect.gen(function* () {
+    const admitted = yield* admitLink;
+    if (HttpServerResponse.isHttpServerResponse(admitted)) return admitted;
+    if (!admitted.mayAnswer) return refusal(403, "not_delegating_link");
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const body = yield* request.json.pipe(Effect.flatMap(decodeAnswer), Effect.option);
+    if (body._tag === "None") return refusal(400, "invalid_request");
+    const { input, sourceControlWrite } = body.value;
+    const environmentId = yield* (yield* ServerEnvironment).getEnvironmentId;
+    if (input.environmentId !== environmentId || input.threadId !== admitted.threadId)
+      return refusal(403, "wrong_target");
+    const threads = yield* ThreadManagement.ThreadManagementService;
+    const inspect = threads.watchPendingRequests(input.threadId, environmentId).pipe(
+      Stream.runHead,
+      Effect.map((snapshot): SoloDecisionResult | null => {
+        if (snapshot._tag === "None") return { status: "unavailable", current: null };
+        const current = snapshot.value.decisions?.find(
+          (target) => target.requestId === input.requestId,
+        );
+        if (!current)
+          return {
+            status: snapshot.value.recentAnswers?.some(
+              ({ request }) => request.id === input.requestId,
+            )
+              ? "resolved"
+              : "unavailable",
+            current: null,
+          };
+        return current.revision === input.revision && current.runId === input.runId
+          ? null
+          : { status: "changed", current };
+      }),
+      Effect.orElseSucceed(() => ({ status: "unavailable", current: null }) as const),
+    );
+    const stale = yield* inspect;
+    if (stale) return decisionResponse(stale);
+    const sent = yield* threads
+      .dispatch({
+        type: "runtime-request.respond",
+        commandId: CommandId.make(`solo:${SecureRandom.uuidV4Unsafe()}`),
+        threadId: input.threadId,
+        requestId: input.requestId,
+        expectedRevision: input.revision,
+        createdBy: "user",
+        creationSource: "server",
+        decision: input.decision,
+        answers: input.answers,
+        feedback: input.feedback,
+      })
+      .pipe(Effect.provideService(CanApproveSourceControl, sourceControlWrite), Effect.option);
+    if (sent._tag === "None")
+      return decisionResponse((yield* inspect) ?? { status: "unavailable", current: null });
+    return withLinkExpiry(
+      decisionResponse({ status: "accepted", current: null }),
       admitted.linkExpiresAt,
     );
   }),
@@ -190,4 +278,10 @@ const itemRoute = HttpRouter.add(
 );
 
 /** What an environment serves of its threads to the environments linked to it. */
-export const layer = Layer.mergeAll(streamRoute, pendingRequestsRoute, historyRoute, itemRoute);
+export const layer = Layer.mergeAll(
+  streamRoute,
+  pendingRequestsRoute,
+  answerRoute,
+  historyRoute,
+  itemRoute,
+);
