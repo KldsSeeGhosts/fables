@@ -41,7 +41,10 @@ export function useLinkedThreadOpener(
       }
     | undefined,
   title: string | null,
-  options?: { readonly offerLinkedPanel?: boolean },
+  options?: { readonly offerLinkedPanel?: boolean } & Pick<
+    LinkedThreadTarget,
+    "decisionTarget" | "requestId"
+  >,
 ): {
   readonly mode: Exclude<LinkedThreadOpen, "unavailable">;
   readonly panelTarget?: LinkedThreadTarget;
@@ -64,6 +67,8 @@ export function useLinkedThreadOpener(
   });
   const mode = resolved === "direct" ? "direct" : "linked";
   const target = {
+    ...(options?.decisionTarget ? { decisionTarget: options.decisionTarget } : {}),
+    ...(options?.requestId ? { requestId: options.requestId } : {}),
     viaEnvironmentId,
     environmentId: thread.environmentId,
     threadId: thread.threadId,
@@ -88,6 +93,7 @@ export function useLinkedThreadOpener(
       void navigate({
         to: "/$environmentId/$threadId",
         params: buildThreadRouteParams(scopeThreadRef(thread.environmentId, thread.threadId)),
+        search: options?.requestId ? { request: options.requestId } : {},
       });
     },
   };
@@ -275,6 +281,7 @@ export function useConnectLinkedEnvironment(
       void navigate({
         to: "/$environmentId/$threadId",
         params: buildThreadRouteParams(scopeThreadRef(surface.environmentId, surface.threadId)),
+        search: surface.requestId ? { request: surface.requestId } : {},
         // The read-only page has nothing left to go back to.
         replace: panelRef === null,
       });

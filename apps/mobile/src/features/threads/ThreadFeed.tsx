@@ -243,6 +243,7 @@ import {
   themeColorWithContrast,
 } from "../../lib/mobileTheme";
 import { DuetConversationFileCard } from "../captains/DuetConversationFileCard";
+import { DuetJob } from "../captains/DuetJob";
 import {
   extractDuetConversationFiles,
   type DuetConversationFile,
@@ -482,7 +483,7 @@ function nowTimestampMs(): number {
 }
 
 export interface ThreadFeedProps {
-  readonly duet?: Pick<Captain, "id" | "name"> | null;
+  readonly duet?: (Pick<Captain, "id" | "name"> & Partial<Pick<Captain, "kind">>) | null;
   readonly duetDockQuestion?: string | null;
   readonly childThreadInputs?: ThreadFeedDisplay["childThreadInputs"];
   readonly onOpenAgents?: (() => void) | undefined;
@@ -4797,15 +4798,18 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     historyLoading,
   ]);
   const failedRunIds = failedFeedRunIds(props.feed, props.latestRun);
-  const terminalAssistantMessageIds = useMemo(() => {
+  const { terminalAssistantMessageIds, jobAnchors } = useMemo(() => {
+    const jobAnchors = new Map<RunId, string>();
     const terminalIdsByTurn = new Map<RunId, string>();
     for (const entry of props.feed) {
-      if (entry.type === "message" && entry.message.role === "assistant" && entry.message.runId) {
-        terminalIdsByTurn.set(entry.message.runId, entry.message.id);
-      }
+      if (entry.type !== "message" || !entry.message.runId) continue;
+      const { runId, role, id } = entry.message;
+      if (role === "assistant") terminalIdsByTurn.set(runId, id);
+      if (duetLayout && (role === "assistant" || (role === "user" && !jobAnchors.has(runId))))
+        jobAnchors.set(runId, id);
     }
-    return new Set(terminalIdsByTurn.values());
-  }, [props.feed]);
+    return { terminalAssistantMessageIds: new Set(terminalIdsByTurn.values()), jobAnchors };
+  }, [props.feed, duetLayout]);
   // An interrupted run unfolds; a run that is no longer latest folds back.
   const [previousLatestRun, setPreviousLatestRun] = useState(props.latestRun);
   if (previousLatestRun !== props.latestRun) {
@@ -5200,6 +5204,17 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             workspaceRoot: props.workspaceRoot,
             workflowOpening,
           })}
+          {props.duet &&
+          props.duet.kind !== "chorus" &&
+          info.item.type === "message" &&
+          info.item.message.runId &&
+          jobAnchors.get(info.item.message.runId) === info.item.message.id ? (
+            <DuetJob
+              parent={scopeThreadRef(props.environmentId, props.threadId)}
+              captainId={props.duet.id}
+              runId={info.item.message.runId}
+            />
+          ) : null}
           {props.worktreeSetup && info.index === setupAnchorIndex ? (
             <WorktreeSetupCard
               key={props.threadId}

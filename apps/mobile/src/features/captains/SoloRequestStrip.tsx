@@ -1,5 +1,26 @@
-import { useAtomValue } from "@effect/atom-react";
-import { type CaptainId, type ScopedThreadRef } from "@t3tools/contracts";
+import { useAtom, useAtomValue, RegistryContext } from "@effect/atom-react";
+import { Atom } from "effect/reactivity";
+import * as Cause from "effect/Cause";
+import {
+  CommandId,
+  type SoloDecisionInput,
+  type SoloDecisionTarget,
+  type CaptainId,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
+import type { LinkedThreadTarget } from "@t3tools/client-runtime/linked-thread";
+import { uuidv4 } from "../../lib/uuid";
+import { peerLinkEnvironment } from "../../state/peerLinks";
+import { use, useMemo } from "react";
+import {
+  soloDecision,
+  soloApprovalAllowed,
+  receiptLines,
+  type SoloReceipt,
+  type Drafts,
+  decisionState,
+} from "./soloDecision";
+import { createSoloRequestCardsAtom } from "@t3tools/client-runtime/state/solo-requests";
 import {
   buildPendingUserInputAnswers,
   isPendingUserInputOptionSelected,
@@ -8,21 +29,18 @@ import {
   togglePendingUserInputOptionSelection,
 } from "@t3tools/client-runtime/state/pending-user-input";
 import {
+  soloFailure,
   getSoloRequestCardsAtom,
   SOLO_REQUEST_KIND_LABEL,
   type SoloRequestCard,
 } from "@t3tools/client-runtime/state/solo-requests";
 import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import {
   approvalTextParts,
   seedUserInputDraftAnswers,
   type ThreadPendingUserInput,
 } from "@t3tools/client-runtime/state/thread-requests";
-import { T, useGT, useMessages, plural, part as gtPart } from "gt-react-native";
-import { useRef, useState } from "react";
+import { useGT, useMessages, plural, part as gtPart } from "gt-react-native";
+import { useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import Animated, { useAnimatedStyle, type DerivedValue } from "react-native-reanimated";
 
@@ -39,16 +57,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useOpenDuetNeedsYouEntry } from "./DuetNeedsYouSection";
 import { useCaptainAssignmentsAtom } from "./useCaptainsDirectory";
 
-export function SoloRequestStrip({
-  parent,
-  captainId,
-  maxHeight,
-}: {
-  readonly parent: ScopedThreadRef;
-  readonly captainId: CaptainId;
-  readonly maxHeight: DerivedValue<number>;
-}) {
-  const gt = useGT();
+export function useDuetRequests(parent: ScopedThreadRef, captainId: CaptainId) {
   const { environmentId } = parent;
   const assignments = useCaptainAssignmentsAtom();
   const cardsAtom = getSoloRequestCardsAtom({
@@ -61,7 +70,22 @@ export function SoloRequestStrip({
     pendingRequests: orchestrationEnvironment.v2.pendingRequests,
     linkedPendingRequests: orchestrationEnvironment.v2.linkedPendingRequests,
   });
-  const cards = useAtomValue(cardsAtom);
+  return useAtomValue(cardsAtom);
+}
+
+export function SoloRequestStrip({
+  parent,
+  captainId,
+  chorus,
+  maxHeight,
+}: {
+  readonly parent: ScopedThreadRef;
+  readonly captainId: CaptainId;
+  readonly chorus?: boolean;
+  readonly maxHeight: DerivedValue<number>;
+}) {
+  const gt = useGT();
+  const cards = useDuetRequests(parent, captainId);
   const heightStyle = useAnimatedStyle(() => ({ maxHeight: Math.min(330, maxHeight.value / 2) }));
   if (cards.length === 0) return null;
   return (
@@ -83,7 +107,13 @@ export function SoloRequestStrip({
                 {gt`Couldn't load requests from ${{ name: card.title }}.`}
               </AppText>
             ) : (
-              <SoloRequest key={key} captainId={captainId} parent={parent} card={card} />
+              <SoloRequest
+                key={key}
+                captainId={captainId}
+                parent={parent}
+                card={card}
+                inline={!!chorus}
+              />
             );
           })}
         </View>
@@ -92,14 +122,93 @@ export function SoloRequestStrip({
   );
 }
 
-function SoloRequest({
+export function SoloAnswer({ receipt }: { receipt: SoloReceipt }) {
+  const gt = useGT();
+  const decisions = {
+    accept: gt`Allow once`,
+    acceptForSession: gt`Allow session`,
+    acceptAlways: gt`Allow`,
+    decline: gt({ context: "verb, rejects the approval request" })`Decline`,
+    cancel: gt`Cancel`,
+  };
+  return receiptLines(receipt).map(({ id, prompt, choice, decision }) => (
+    <View key={id}>
+      <AppText className="text-sm text-foreground">
+        {prompt || gt`This request is unavailable.`}
+      </AppText>
+      <AppText className="font-t3-medium text-sm text-foreground-muted">
+        {choice || (decision ? decisions[decision] : gt`Already answered`)}
+      </AppText>
+    </View>
+  ));
+}
+
+export function LinkedSoloDecision({ target }: { target: LinkedThreadTarget }) {
+  const gt = useGT();
+  const { viaEnvironmentId, environmentId, threadId, requestId, decisionTarget, title, label } =
+    target;
+  const source = useMemo(
+    () =>
+      createSoloRequestCardsAtom({
+        targets: Atom.make([
+          {
+            thread: { environmentId, threadId },
+            viaEnvironmentId,
+            title: title ?? label,
+            request: null,
+            model: null,
+          },
+        ]),
+        viaEnvironmentId,
+        connectionPhase: environmentPresentations.connectionPhaseAtom,
+        pendingRequests: orchestrationEnvironment.v2.pendingRequests,
+        linkedPendingRequests: orchestrationEnvironment.v2.linkedPendingRequests,
+      }),
+    [environmentId, threadId, viaEnvironmentId, title, label],
+  );
+  const cards = useAtomValue(source);
+  const snapshot = useAtomValue(
+    orchestrationEnvironment.v2.linkedPendingRequests({
+      environmentId: viaEnvironmentId,
+      input: { environmentId, threadId },
+    }),
+  );
+  const card = cards.find((c) => c.request?.id === requestId);
+  const answered =
+    snapshot._tag === "Success" &&
+    snapshot.value.recentAnswers?.find(
+      (a) => a.request.id === requestId && (!decisionTarget || a.runId === decisionTarget.runId),
+    );
+  if (answered) return <SoloAnswer receipt={answered} />;
+  if (!card?.request)
+    return (
+      <AppText className="text-sm text-foreground-muted">
+        {snapshot._tag === "Initial" ? gt`Loading request…` : gt`This request is unavailable.`}
+      </AppText>
+    );
+  return (
+    <SoloRequest
+      key={JSON.stringify([environmentId, threadId, requestId, decisionTarget?.revision])}
+      parent={{ environmentId: viaEnvironmentId, threadId }}
+      card={card}
+      initial={decisionTarget}
+      inline
+    />
+  );
+}
+
+export function SoloRequest({
   parent,
   captainId,
   card,
+  initial,
+  inline = false,
 }: {
   readonly parent: ScopedThreadRef;
-  readonly captainId: CaptainId;
+  readonly captainId?: CaptainId;
   readonly card: SoloRequestCard;
+  readonly initial?: SoloDecisionTarget | undefined;
+  readonly inline?: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -110,54 +219,97 @@ function SoloRequest({
   const provider = config?.providers.find(
     (entry) => entry.instanceId === shell?.modelSelection.instanceId,
   );
+  const stateAtom = decisionState(parent.environmentId, thread, request.id);
+  const [state, setState] = useAtom(stateAtom);
+  const registry = use(RegistryContext);
+  const [firstTarget, setFirstTarget] = useState(initial ?? card.decisionTarget);
+  if (!firstTarget && card.decisionTarget) setFirstTarget(card.decisionTarget);
+  const opened = state.opened ?? firstTarget;
   const open = useOpenDuetNeedsYouEntry(
-    {
-      kind: request.kind === "user_input" ? "input" : "approval",
-      key: request.id,
-      environmentId: parent.environmentId,
-      captainId,
-      threadRef: thread,
-      requestId: request.id,
-      title: card.title,
-      updatedAt: request.createdAt,
-      createdAt: request.createdAt,
-    },
+    captainId
+      ? {
+          kind: request.kind === "user_input" ? "input" : "approval",
+          key: request.id,
+          environmentId: parent.environmentId,
+          captainId,
+          threadRef: thread,
+          requestId: request.id,
+          title: card.title,
+          updatedAt: request.createdAt,
+          createdAt: request.createdAt,
+          ...(card.decisionTarget ? { decisionTarget: card.decisionTarget } : {}),
+        }
+      : undefined,
     parent.environmentId,
     false,
     true,
   );
-  const hasPermission = useAtomValue(
-    threadEnvironment.respondToRequestPermissionAtom(thread.environmentId),
+  const via = parent.environmentId;
+  const relayConfig = useEnvironmentServerConfig(via);
+  const permission = useAtomValue(
+    card.linked
+      ? peerLinkEnvironment.answerSolo.permissionAtom(via)
+      : threadEnvironment.respondToRequestPermissionAtom(thread.environmentId),
   );
-  const approve = useAtomCommand(threadEnvironment.respondToApproval, { reportFailure: false });
-  const answer = useAtomCommand(threadEnvironment.respondToUserInput, { reportFailure: false });
-  const responseLocked = useRef(false);
-  const [responseStatus, setResponseStatus] = useState<"idle" | "sending" | "sent">("idle");
-  const [error, setError] = useState<string | null>(null);
-  const input = { threadId: thread.threadId, requestId: request.id };
-  const send = async (run: () => ReturnType<typeof approve>) => {
-    if (!hasPermission || responseLocked.current) return;
-    responseLocked.current = true;
-    setResponseStatus("sending");
-    setError(null);
-    const result = await run();
-    if (result._tag === "Success") {
-      setResponseStatus("sent");
-    } else {
-      responseLocked.current = false;
-      setResponseStatus("idle");
-      if (!isAtomCommandInterrupted(result)) {
-        const failure = squashAtomCommandFailure(result);
-        setError(failure instanceof Error ? failure.message : gt`Couldn't send the response.`);
-      }
-    }
-    return result;
+  const hasPermission =
+    permission &&
+    (!card.linked || relayConfig?.environment.capabilities.linkSoloDecisions === true);
+  const relay = useAtomCommand(peerLinkEnvironment.answerSolo, { reportFailure: false });
+  const dispatch = useAtomCommand(orchestrationEnvironment.v2.dispatchCommand, {
+    reportFailure: false,
+  });
+  const responseStatus = state.status ?? "idle";
+  const { changed, available, review, sendTarget } = soloDecision(
+    card,
+    state,
+    firstTarget,
+    hasPermission,
+  );
+  const send = async (
+    response: Pick<SoloDecisionInput, "decision" | "answers"> | { decision: "acceptForSession" },
+    choice: string,
+  ) => {
+    if (!opened || !sendTarget || registry.get(stateAtom) !== state) return;
+    const linkedResponse = response.decision === "acceptForSession" ? null : response;
+    if (card.linked && !linkedResponse) return;
+    setState({ ...state, opened, status: "sending", choice });
+    const result =
+      card.linked && linkedResponse
+        ? await relay({ environmentId: via, input: { ...opened, ...linkedResponse } })
+        : await dispatch({
+            environmentId: thread.environmentId,
+            input: {
+              type: "runtime-request.respond",
+              commandId: CommandId.make(uuidv4()),
+              threadId: thread.threadId,
+              requestId: request.id,
+              expectedRevision: opened.revision,
+              ...response,
+            },
+          });
+    const failure = result._tag === "Failure" ? Cause.squash<unknown>(result.cause) : null;
+    const status =
+      result._tag !== "Success"
+        ? soloFailure(failure, card.linked)
+        : "status" in result.value
+          ? result.value.status
+          : "accepted";
+    const peerLabel =
+      status === "incompatible" &&
+      failure &&
+      typeof failure === "object" &&
+      "label" in failure &&
+      typeof failure.label === "string"
+        ? failure.label
+        : undefined;
+    registry.set(stateAtom, {
+      ...state,
+      opened,
+      status,
+      choice,
+      ...(peerLabel ? { peerLabel } : {}),
+    });
   };
-  const available =
-    !card.linked &&
-    (card.state === "approval"
-      ? card.approval.responseCapability === "live"
-      : card.state === "question" && card.question.responseCapability !== "not_resumable");
   const options =
     card.state === "approval"
       ? (card.approval.options ?? [
@@ -169,6 +321,24 @@ function SoloRequest({
           },
         ])
       : [];
+  if (!inline)
+    return (
+      <DuetRequestPill
+        tone="ghost"
+        compact
+        label={[
+          gt`Needs you`,
+          card.title,
+          card.state === "question"
+            ? card.question.questions[0]?.header
+            : m(SOLO_REQUEST_KIND_LABEL[request.kind]),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+        onPress={() => open?.()}
+        disabled={!open}
+      />
+    );
   const warning =
     card.state === "approval"
       ? card.approval.options?.find((option) => option.warning)?.warning
@@ -207,14 +377,9 @@ function SoloRequest({
               ? gt`${{ name: card.title }} wants to run a command`
               : gt`${{ name: card.title }} · ${{ request: m(SOLO_REQUEST_KIND_LABEL[request.kind]) }}`}
         </AppText>
-        <DuetRequestPill
-          tone="ghost"
-          compact
-          label={gt`Open Solo`}
-          accessibilityLabel={gt`Open Solo ${{ name: card.title }}`}
-          onPress={() => open?.()}
-          disabled={!open}
-        />
+        {open ? (
+          <DuetRequestPill tone="ghost" compact label={gt`Open Solo`} onPress={open} />
+        ) : null}
       </View>
       {card.state === "approval" ? (
         <>
@@ -228,81 +393,66 @@ function SoloRequest({
           ) : null}
           {available && hasPermission ? (
             <View className="mt-1 flex-row flex-wrap gap-1.5">
-              {options.map(({ decision, label }) => (
-                <DuetRequestPill
-                  key={decision}
-                  label={label}
-                  tone={
-                    decision === "accept" ? "primary" : decision === "decline" ? "ghost" : "soft"
-                  }
-                  end={decision === "decline"}
-                  disabled={responseStatus !== "idle"}
-                  onPress={() =>
-                    void send(() =>
-                      approve({
-                        environmentId: thread.environmentId,
-                        input: { ...input, decision },
-                      }),
-                    )
-                  }
-                />
-              ))}
+              {options.map(({ decision, label }) =>
+                soloApprovalAllowed(decision, card.linked) ? (
+                  <DuetRequestPill
+                    key={decision}
+                    label={label}
+                    tone={decision === "accept" ? "primary" : "ghost"}
+                    disabled={responseStatus !== "idle" || changed}
+                    onPress={() => void send({ decision }, label)}
+                  />
+                ) : null,
+              )}
             </View>
           ) : null}
         </>
       ) : card.state === "question" ? (
         <QuestionFields
           question={card.question}
-          disabled={responseStatus !== "idle" || !available || !hasPermission}
-          canAnswer={available && hasPermission}
+          disabled={responseStatus !== "idle" || !available || !hasPermission || changed}
+          canAnswer={hasPermission || !!state.drafts}
+          saved={state.drafts}
+          save={(drafts) => setState({ ...state, ...(opened ? { opened } : {}), drafts })}
           onSubmit={(answers) =>
-            void send(() =>
-              answer({
-                environmentId: thread.environmentId,
-                input: { ...input, answers },
-              }),
+            void send(
+              { answers },
+              receiptLines({ questions: card.question.questions, request: { answers } })
+                .map((line) => line.choice)
+                .join("\n"),
             )
           }
         />
       ) : null}
-      {card.linked ||
-      card.state === "unavailable" ||
-      card.state === "loading" ||
-      !available ||
-      !hasPermission ? (
-        <AppText
-          accessibilityLiveRegion="polite"
-          className="font-sans text-xs text-foreground-muted"
-        >
-          {card.state === "loading" ? (
-            <T>Loading request…</T>
-          ) : card.state === "unavailable" ? (
-            <T>Couldn't load this request. Open Solo to view it.</T>
-          ) : card.linked ? (
-            <T>Connect to the Solo's machine to reply.</T>
-          ) : !available ? (
-            <T>The provider process for this request is no longer available.</T>
-          ) : (
-            <T>This connection cannot respond to this request.</T>
-          )}
+      {changed || state.status === "unavailable" || state.status === "incompatible" ? (
+        <AppText className="text-sm text-warning-foreground">
+          {changed
+            ? gt`This request changed. Review it before answering.`
+            : state.status === "incompatible"
+              ? gt`Update T3 Code on ${{ environment: state.peerLabel ?? thread.environmentId }}`
+              : gt`Couldn't send the response.`}
         </AppText>
       ) : null}
-      {responseStatus === "sent" ? (
-        <AppText
-          accessibilityLiveRegion="polite"
-          className="font-sans text-xs text-foreground-muted"
-        >
-          <T>Response sent. Waiting for the Solo.</T>
+      {review ? (
+        <DuetRequestPill
+          label={changed ? gt`Review request` : gt`Retry`}
+          tone="soft"
+          onPress={() => setState(review)}
+        />
+      ) : null}
+      {state.status === "denied" ? (
+        <AppText className="text-sm text-warning-foreground">{gt`This connection cannot respond to this request.`}</AppText>
+      ) : !hasPermission || (!available && !changed) || state.status === "incompatible" ? (
+        <AppText className="text-sm text-foreground-muted">
+          {card.linked
+            ? gt`Connect to the Solo's machine to reply.`
+            : gt`This connection cannot respond to this request.`}
         </AppText>
       ) : null}
-      {error ? (
-        <AppText
-          accessibilityRole="alert"
-          accessibilityLiveRegion="polite"
-          className="font-sans text-xs text-danger-foreground"
-        >
-          {error}
-        </AppText>
+      {responseStatus === "accepted" ? (
+        <AppText>{state.choice}</AppText>
+      ) : responseStatus === "resolved" ? (
+        <AppText>{gt`Already answered`}</AppText>
       ) : null}
     </DuetRequestCard>
   );
@@ -370,11 +520,15 @@ function RequestText({
 }
 
 function QuestionFields({
+  saved,
+  save,
   question,
   disabled,
   canAnswer,
   onSubmit,
 }: {
+  readonly saved: Drafts | undefined;
+  readonly save: (drafts: Drafts) => void;
   readonly question: ThreadPendingUserInput;
   readonly disabled: boolean;
   readonly canAnswer: boolean;
@@ -384,7 +538,8 @@ function QuestionFields({
 }) {
   const gt = useGT();
   const tokens = useDuetTokens();
-  const [drafts, setDrafts] = useState(() => seedUserInputDraftAnswers(question.questions, {}));
+  const drafts = seedUserInputDraftAnswers(question.questions, saved ?? {});
+  const setDrafts = (update: (current: Drafts) => Drafts) => save(update(drafts));
   const answers = buildPendingUserInputAnswers(question.questions, drafts);
   const submit = () => {
     if (answers !== null) onSubmit(answers);

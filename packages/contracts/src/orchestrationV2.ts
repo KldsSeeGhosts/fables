@@ -1594,6 +1594,34 @@ export const OrchestrationV2RuntimeRequest = Schema.Struct({
 });
 export type OrchestrationV2RuntimeRequest = typeof OrchestrationV2RuntimeRequest.Type;
 
+export const SoloDecisionTarget = Schema.Struct({
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  requestId: RuntimeRequestId,
+  runId: Schema.NullOr(RunId),
+  revision: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
+});
+export type SoloDecisionTarget = typeof SoloDecisionTarget.Type;
+
+export const SoloDecisionInput = Schema.Struct({
+  ...SoloDecisionTarget.fields,
+  decision: Schema.optionalKey(Schema.Literals(["accept", "decline", "cancel"])),
+  answers: Schema.optionalKey(ProviderUserInputAnswers),
+  feedback: Schema.optionalKey(TrimmedNonEmptyString),
+});
+export type SoloDecisionInput = typeof SoloDecisionInput.Type;
+export const SoloDecisionRefusal = Schema.Literals([
+  "denied",
+  "changed",
+  "resolved",
+  "unavailable",
+]);
+export const SoloDecisionResult = Schema.Struct({
+  status: Schema.Literals(["accepted", "changed", "resolved", "unavailable"]),
+  current: Schema.NullOr(SoloDecisionTarget),
+});
+export type SoloDecisionResult = typeof SoloDecisionResult.Type;
+
 /** Live questions a running provider turn waits on. A message steered into that turn never reaches them. */
 export function liveQuestionRequestIds(projection: {
   readonly runtimeRequests: ReadonlyArray<OrchestrationV2RuntimeRequest>;
@@ -3983,6 +4011,7 @@ export const OrchestrationV2Command = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("runtime-request.respond"),
+    expectedRevision: Schema.optionalKey(SoloDecisionTarget.fields.revision),
     commandId: CommandId,
     threadId: ThreadId,
     requestId: RuntimeRequestId,
@@ -4916,6 +4945,7 @@ export type OrchestrationV2ThreadStreamItem = typeof OrchestrationV2ThreadStream
 export class OrchestrationV2DispatchCommandError extends Schema.TaggedError<OrchestrationV2DispatchCommandError>()(
   "OrchestrationV2DispatchCommandError",
   {
+    soloRefusal: Schema.optional(SoloDecisionRefusal),
     commandId: CommandId,
     commandType: Schema.String,
     message: Schema.String,
@@ -5324,6 +5354,29 @@ export const OrchestrationV2RpcSchemas = {
     input: Schema.Struct({ threadId: ThreadId }),
     output: Schema.Struct({
       model: Schema.String,
+      decisions: Schema.optionalKey(Schema.Array(SoloDecisionTarget)),
+      recentAnswers: Schema.optionalKey(
+        Schema.Array(
+          Schema.Struct({
+            request: OrchestrationV2RuntimeRequest,
+            itemId: TurnItemId,
+            runId: Schema.NullOr(RunId),
+            questions: Schema.optionalKey(
+              Schema.Array(
+                Schema.Struct({
+                  id: Schema.String,
+                  question: Schema.String,
+                  options: Schema.Array(
+                    Schema.Struct({ label: Schema.String, value: Schema.optional(Schema.String) }),
+                  ),
+                }),
+              ),
+            ),
+            prompt: Schema.optional(Schema.String),
+            decisionLabel: Schema.optional(Schema.String),
+          }),
+        ),
+      ),
       runtimeRequests: Schema.Array(OrchestrationV2RuntimeRequest),
       turnItems: Schema.Array(OrchestrationV2TurnItem),
     }),

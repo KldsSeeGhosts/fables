@@ -16,6 +16,13 @@ import {
 } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { Atom } from "effect/reactivity";
+import {
+  createSoloRequestCardsAtom,
+  selectInboxSoloTargets,
+  soloInboxItems,
+} from "@t3tools/client-runtime/state/solo-requests";
+import { environmentPresentations } from "../../state/presentation";
+import { orchestrationEnvironment } from "../../state/orchestration";
 import { useContext, useEffect, useMemo } from "react";
 
 import { useEnvironmentServerConfig } from "../../state/entities";
@@ -117,6 +124,27 @@ export function useCaptainAssignmentsAtom(enabled = true) {
  */
 export function useCaptainAssignments(enabled = true): CaptainAssignmentIndex | null {
   return useAtomValue(useCaptainAssignmentsAtom(enabled));
+}
+
+export function useSoloInbox(index: CaptainAssignmentIndex | null) {
+  const inbox = useMemo(() => {
+    const sources = Array.from(index?.byEnvironment.keys() ?? [], (viaEnvironmentId) =>
+      createSoloRequestCardsAtom({
+        targets: Atom.make(selectInboxSoloTargets(index, viaEnvironmentId)),
+        viaEnvironmentId,
+        connectionPhase: environmentPresentations.connectionPhaseAtom,
+        pendingRequests: orchestrationEnvironment.v2.pendingRequests,
+        linkedPendingRequests: orchestrationEnvironment.v2.linkedPendingRequests,
+      }),
+    );
+    return Atom.make((get) =>
+      soloInboxItems(
+        sources.flatMap((source) => get(source)),
+        index,
+      ),
+    );
+  }, [index]);
+  return useAtomValue(inbox);
 }
 
 function useLiveFleetChorus() {

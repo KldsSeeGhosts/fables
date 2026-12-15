@@ -2845,6 +2845,8 @@ export const layerWsRpc = (
                     if (cause._tag === "EnvironmentAuthorizationError") return cause;
                     const detail = userFacingDispatchErrorMessage(cause);
                     return new OrchestrationV2DispatchCommandError({
+                      soloRefusal:
+                        cause._tag === "OrchestratorDispatchError" ? cause.soloRefusal : undefined,
                       commandId: command.commandId,
                       commandType: command.type,
                       message: detail ?? "Failed to dispatch orchestration V2 command",
@@ -3281,7 +3283,11 @@ export const layerWsRpc = (
             ),
           ),
         [ORCHESTRATION_V2_WS_METHODS.subscribePendingRequests]: ({ threadId }) =>
-          threadManagement.watchPendingRequests(threadId).pipe(
+          Stream.unwrap(
+            serverEnvironment.getEnvironmentId.pipe(
+              Effect.map((id) => threadManagement.watchPendingRequests(threadId, id)),
+            ),
+          ).pipe(
             Stream.mapError(
               (cause) =>
                 new OrchestrationV2GetThreadProjectionError({
@@ -3791,6 +3797,11 @@ export const layerWsRpc = (
         [WS_METHODS.peerLinksUnlink]: ({ environmentId }) => peerLinks.unlink(environmentId),
         [WS_METHODS.peerLinksSubscribePendingRequests]: (input) =>
           peerThreadRelay.pendingRequests(input),
+        [WS_METHODS.peerLinksAnswerSolo]: (input) =>
+          peerThreadRelay.answerSolo(
+            input,
+            currentSession.scopes.includes(AuthSourceControlWriteScope),
+          ),
         [WS_METHODS.peerLinksSubscribeThread]: (input) => peerThreadRelay.subscribe(input),
         [WS_METHODS.peerLinksThreadHistoryPage]: (input) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(

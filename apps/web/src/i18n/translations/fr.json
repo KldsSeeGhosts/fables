@@ -25648,5 +25648,16 @@
   "8a7fde7c3ead39fc": "Guide de revue prêt",
   "6d7f7e9d1c304fbf": "Échec du guide de revue",
   "3c0251c48f1b09b1": "Ouvrir le guide",
-  "f105ebba00bd4f07": "Impossible de démarrer un guide de revue"
+  "f105ebba00bd4f07": "Impossible de démarrer un guide de revue",
+  "739ddc8af3f10901": "Prêt pour la revue",
+  "88cc1e5fac774d6d": "Aucune modification disponible",
+  "43c1de0750832200": ["Réponse : ", ["answer"]],
+  "2da5e6358c8ce374": "La demande a changé. Vérifiez-la avant de renvoyer votre réponse.",
+  "950e5d05544470e3": "Demande indisponible. Votre brouillon est enregistré.",
+  "ad803ebd9ea19a41": "Note facultative",
+  "14b65b222493ea40": "Vérifier la mise à jour",
+  "bb83060b761c8f25": "Always allow",
+  "67b5784d378d7faf": "Request resolved",
+  "9c5752d0fa592e9f": "Permission denied. Open Solo to check access. Your draft is saved.",
+  "8d6c0c519720fdd1": "Couldn't send the response. Your draft is saved."
 }

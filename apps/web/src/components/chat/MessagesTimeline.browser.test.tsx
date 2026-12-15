@@ -6,6 +6,7 @@ import { AudioPreview } from "../files/AudioPreview";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 import { RegistryContext } from "@effect/atom-react";
 import {
+  CaptainId,
   ComposerContextId,
   EnvironmentId,
   MessageId,
@@ -269,6 +270,71 @@ function renderTimeline(entries: ReadonlyArray<Entry>, props: Partial<TimelinePr
     <MessagesTimeline {...baseProps()} timelineEntries={entries as Entry[]} {...props} />,
   );
 }
+
+it("reveals an unmounted Solo job when its decision is requested", async () => {
+  const props = baseProps();
+  const parent = { environmentId: ENVIRONMENT_ID, threadId: ThreadId.make("duet") };
+  const captainId = CaptainId.make("release");
+  const threadId = ThreadId.make("solo");
+  const sourceRunId = RunId.make("release-job");
+  const entries = Array.from({ length: 80 }, (_, index) =>
+    index === 10
+      ? message("Prepare the release", { role: "assistant", runId: sourceRunId }, "anchor")
+      : message("Conversation history. ".repeat(40), {}, `history-${index}`),
+  );
+  const timeline: NonNullable<TimelineProps["soloTimeline"]> = {
+    parent,
+    captainId,
+    agents: undefined,
+    focus: null,
+    rows: [
+      {
+        id: "task:solo",
+        cardKey: "solo",
+        assignmentId: threadId,
+        threadId,
+        captainId,
+        environmentId: ENVIRONMENT_ID,
+        ownerEnvironmentId: ENVIRONMENT_ID,
+        sourceThreadId: parent.threadId,
+        sourceRunId,
+        runId: null,
+        receiptKey: null,
+        destinationProjection: false,
+        title: "Nightly review",
+        delivery: "destination_accepted",
+        execution: "running",
+        settlement: "none",
+        statusAvailable: true,
+        pendingRequest: null,
+        updatedAt: CREATED_AT,
+      },
+    ],
+  };
+  await using screen = await renderTimeline(entries, { ...props, soloTimeline: timeline });
+  await vi.waitFor(() => {
+    expect(props.listRef.current?.getScrollableNode()?.scrollTop).toBeGreaterThan(5000);
+    expect(screen.text()).not.toContain("Nightly review");
+  });
+  const focus = {
+    target: {
+      environmentId: ENVIRONMENT_ID,
+      threadId,
+      runId: null,
+      requestId: RuntimeRequestId.make("release"),
+      revision: "a".repeat(64),
+    },
+  };
+  await screen.rerender(
+    <MessagesTimeline {...props} timelineEntries={entries} soloTimeline={{ ...timeline, focus }} />,
+  );
+  await vi.waitFor(() => {
+    const row = screen.button(/Nightly review/).getBoundingClientRect();
+    const lane = props.listRef.current!.getScrollableNode()!.getBoundingClientRect();
+    expect(row.top).toBeGreaterThanOrEqual(lane.top);
+    expect(row.bottom).toBeLessThanOrEqual(lane.bottom);
+  });
+});
 
 async function click(element: HTMLElement) {
   await act(async () => element.click());

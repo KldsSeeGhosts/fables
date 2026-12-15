@@ -84,7 +84,7 @@ import {
 } from "../../state/captainActivity";
 import { useProjects } from "../../state/entities";
 import { useEnvironment } from "../../state/environments";
-import { useLinkedThreadOpener } from "../../state/linkedThreadView";
+import { useReviewSolo } from "./useReviewSolo";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { RelativeTime } from "../RelativeTime";
@@ -1206,21 +1206,13 @@ function DuetRequestButton({
   children: ReactNode;
 }) {
   const gt = useGT();
-  const remote = item.environmentId !== item.threadRef.environmentId;
-  const linked = useLinkedThreadOpener(
-    scopeThreadRef(item.environmentId, captain.primaryThreadId),
-    remote ? { ...item.threadRef, label: item.title } : undefined,
-    item.title,
-  );
+  const review = useReviewSolo(item, captain.primaryThreadId, onOpen);
   return (
     <button
       type="button"
       data-duet-open-request={item.kind}
       aria-label={gt`Open the oldest request for ${{ name: captain.name }}`}
-      onClick={() => {
-        if (linked?.mode === "linked") linked.open("main");
-        else onOpen(item.threadRef, item.requestId);
-      }}
+      onClick={review}
       className={cn(
         "cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
         className,

@@ -3,6 +3,7 @@ import {
   AuthAccessWriteScope,
   AuthMcpClientAccess,
   AuthOrchestrationOperateScope,
+  AuthSourceControlWriteScope,
   AuthAdministrativeClientScopes,
   AuthStandardClientScopes,
   type AuthAccessTokenResult,
@@ -100,6 +101,7 @@ const RENEWABLE_SESSION_WINDOW = Duration.days(30);
 const PAIRING_LINK_SUBJECT = "one-time-token";
 
 export interface McpClientSession {
+  readonly canApproveSourceControl?: boolean;
   readonly sessionId: AuthSessionId;
   readonly label: string;
   readonly access: AuthMcpClientAccess;
@@ -1718,6 +1720,7 @@ export const make = Effect.gen(function* () {
           }
           const client = {
             sessionId: session.sessionId,
+            canApproveSourceControl: session.scopes.includes(AuthSourceControlWriteScope),
             label: session.client.label ?? "MCP client",
             access: session.scopes.includes(AuthOrchestrationOperateScope)
               ? (session.runtimeModeCeiling ?? "approval-required")

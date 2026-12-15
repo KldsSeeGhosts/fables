@@ -560,6 +560,7 @@ export interface ProjectionRecordFilter {
   /** Only the provider turn whose token usage was updated last. */
   readonly latestProviderTurnUsageOnly?: true;
   readonly runtimeRequestStatuses?: ReadonlyArray<OrchestrationV2RuntimeRequest["status"]>;
+  readonly recentRuntimeRequests?: number;
   readonly contextTransferStatuses?: ReadonlyArray<OrchestrationV2ContextTransfer["status"]>;
   readonly subagentIds?: ReadonlyArray<NodeId>;
   readonly subagentRunIds?: ReadonlyArray<RunId>;
@@ -5730,7 +5731,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             FROM orchestration_v2_projection_runtime_requests
             WHERE thread_id = ${threadId}
               ${filter?.runtimeRequestStatuses === undefined ? sql`` : sql`AND status IN (SELECT value FROM json_each(${encodeIdList(filter.runtimeRequestStatuses)}))`}
-            ORDER BY created_at ASC, runtime_request_id ASC
+            ${
+              filter?.recentRuntimeRequests === undefined
+                ? sql`ORDER BY created_at ASC, runtime_request_id ASC`
+                : sql`ORDER BY created_at DESC, runtime_request_id DESC LIMIT ${filter.recentRuntimeRequests}`
+            }
           `
               : sql<PayloadRow>`
             SELECT payload_json FROM orchestration_v2_projection_runtime_requests

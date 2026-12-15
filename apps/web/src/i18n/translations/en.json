@@ -25259,5 +25259,16 @@
   "8a7fde7c3ead39fc": "Review guide ready",
   "6d7f7e9d1c304fbf": "Review guide failed",
   "3c0251c48f1b09b1": "Open guide",
-  "f105ebba00bd4f07": "Could not start a review guide"
+  "f105ebba00bd4f07": "Could not start a review guide",
+  "739ddc8af3f10901": "Ready to review",
+  "88cc1e5fac774d6d": "No changes available",
+  "43c1de0750832200": ["Answered: ", ["answer"]],
+  "2da5e6358c8ce374": "Request updated. Review it before sending again.",
+  "950e5d05544470e3": "Request unavailable. Your draft is saved.",
+  "ad803ebd9ea19a41": "Optional note",
+  "14b65b222493ea40": "Review update",
+  "bb83060b761c8f25": "Always allow",
+  "67b5784d378d7faf": "Request resolved",
+  "9c5752d0fa592e9f": "Permission denied. Open Solo to check access. Your draft is saved.",
+  "8d6c0c519720fdd1": "Couldn't send the response. Your draft is saved."
 }

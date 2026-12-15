@@ -11,9 +11,12 @@ import {
   type FleetChorusStatus,
   type EnvironmentId,
   type OrchestrationV2Subagent,
+  type OrchestrationV2Checkpoint,
+  type OrchestrationV2ThreadShell,
   type RuntimeRequestId,
   type ScheduledTask,
   type ScopedThreadRef,
+  type SoloDecisionTarget,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -242,6 +245,76 @@ export const assignmentEvidenceAvailability = (evidence: { readonly content?: st
 
 export type CaptainAssignmentIndex = ReturnType<typeof indexCaptainAssignments>;
 export type CaptainAssignmentCard = CaptainAssignmentSummary & { readonly cardKey: string };
+
+export function soloJobGroups(assignments: ReadonlyArray<CaptainAssignmentCard>) {
+  const jobs = new Map<string, CaptainAssignmentCard[]>();
+  for (const assignment of assignments) {
+    if (!assignment.id.startsWith("task:") && !assignment.id.startsWith("solo:")) continue;
+    const key = JSON.stringify([
+      assignment.ownerEnvironmentId,
+      assignment.captainId,
+      assignment.sourceThreadId,
+      assignment.sourceRunId ?? null,
+      assignment.sourceRunId ? null : assignment.cardKey,
+    ]);
+    const group = jobs.get(key);
+    if (group) group.push(assignment);
+    else jobs.set(key, [assignment]);
+  }
+  return jobs;
+}
+
+export function soloReviewTargets(
+  assignment: CaptainAssignmentSummary,
+  worker: {
+    readonly environmentId: EnvironmentId;
+    readonly thread: Pick<OrchestrationV2ThreadShell, "id" | "worktreePath" | "pullRequests">;
+    readonly checkpoints: ReadonlyArray<OrchestrationV2Checkpoint>;
+  } | null,
+) {
+  const { environmentId, threadId, runId, linkedResult } = assignment;
+  const exact =
+    worker?.environmentId === environmentId && worker.thread.id === threadId ? worker : null;
+  const record =
+    linkedResult && linkedResult.environmentId === environmentId && linkedResult.runId === runId
+      ? linkedResult
+      : null;
+  const diffs =
+    exact?.checkpoints.flatMap((checkpoint) => {
+      if (
+        !threadId ||
+        !runId ||
+        !exact.thread.worktreePath ||
+        checkpoint.threadId !== threadId ||
+        checkpoint.runId !== runId ||
+        checkpoint.status !== "ready" ||
+        checkpoint.conversationOnly ||
+        checkpoint.appRunOrdinal === null ||
+        checkpoint.files.length === 0
+      )
+        return [];
+      return [
+        {
+          environmentId,
+          threadId,
+          runId,
+          checkpointId: checkpoint.id,
+          scopeId: checkpoint.scopeId,
+          worktreePath: exact.thread.worktreePath,
+          fromTurnCount: checkpoint.appRunOrdinal - 1,
+          toTurnCount: checkpoint.appRunOrdinal,
+        },
+      ];
+    }) ?? [];
+  return {
+    diffs,
+    threadPullRequests: exact?.thread.pullRequests ?? [],
+    tests: record?.tests ?? null,
+    testsOmitted: record?.testsOmitted ?? null,
+    review: record?.review ?? null,
+    settlement: assignment.settlement,
+  };
+}
 export type CaptainAssignmentState = ReturnType<typeof captainAssignmentState>;
 
 type CaptainAssignmentSource = {
@@ -621,17 +694,20 @@ function newAssignmentInboxItems(
   index: CaptainAssignmentIndex,
   includeLocal = false,
 ) {
-  const seen = new Set(existing.map((item) => threadKey(item.threadRef)));
+  const seen = new Set(
+    existing.map((item) => JSON.stringify([threadKey(item.threadRef), item.requestId])),
+  );
   const items: CaptainInboxItem[] = [];
   for (const { assignment, threadId, request } of assignmentRequests(index, includeLocal)) {
     const threadRef = scopeThreadRef(assignment.environmentId, threadId);
-    const key = threadKey(threadRef);
+    const key = JSON.stringify([threadKey(threadRef), request.id]);
     if (seen.has(key)) continue;
     seen.add(key);
     items.push({
       kind: request.kind === "user_input" ? "input" : "approval",
       environmentId: assignment.ownerEnvironmentId,
       captainId: assignment.captainId,
+      ...(assignment.sourceThreadId ? { sourceThreadId: assignment.sourceThreadId } : {}),
       threadRef,
       requestId: request.id,
       title: assignment.title,
@@ -1138,6 +1214,8 @@ export function withoutStoredChoruses<T extends Pick<Captain, "kind">>(captains:
 }
 
 export interface CaptainInboxItem {
+  readonly sourceThreadId?: ThreadId;
+  readonly decisionTarget?: SoloDecisionTarget;
   readonly kind: "approval" | "input" | "subagent-request";
   readonly environmentId: EnvironmentId;
   readonly captainId: CaptainId;

@@ -12,8 +12,10 @@ export type DuetNeedsYouEntry =
       readonly environmentId: EnvironmentId;
       readonly captainId: CaptainId;
       readonly threadRef: ScopedThreadRef;
+      readonly sourceThreadId?: ScopedThreadRef["threadId"];
       /** The request to show first in the thread, when known. */
       readonly requestId: string | null;
+      readonly decisionTarget?: NonNullable<CaptainInboxItem["decisionTarget"]>;
       readonly createdAt?: string;
       readonly updatedAt: string;
     }
@@ -36,16 +38,24 @@ export function duetNeedsYouQueue(
   reviews: ReadonlyArray<CaptainAssignmentCard>,
   limit: number,
 ): { readonly entries: ReadonlyArray<DuetNeedsYouEntry>; readonly total: number } {
-  const requests: DuetNeedsYouEntry[] = inbox.flatMap((item) =>
+  const unique = new Map(
+    inbox.map((item) => [
+      JSON.stringify([item.threadRef.environmentId, item.threadRef.threadId, item.requestId]),
+      item,
+    ]),
+  );
+  const requests: DuetNeedsYouEntry[] = Array.from(unique.values()).flatMap((item) =>
     item.kind === "approval" || item.kind === "input"
       ? [
           {
             kind: item.kind,
-            key: `${item.kind}:${item.threadRef.environmentId}:${item.threadRef.threadId}`,
+            key: `${item.kind}:${item.threadRef.environmentId}:${item.threadRef.threadId}:${item.requestId}`,
+            ...(item.decisionTarget ? { decisionTarget: item.decisionTarget } : {}),
             title: item.title,
             environmentId: item.environmentId,
             captainId: item.captainId,
             threadRef: item.threadRef,
+            ...(item.sourceThreadId ? { sourceThreadId: item.sourceThreadId } : {}),
             requestId: item.requestId,
             ...(item.createdAt === undefined ? {} : { createdAt: item.createdAt }),
             updatedAt: item.updatedAt,

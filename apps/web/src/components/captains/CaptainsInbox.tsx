@@ -70,7 +70,8 @@ import {
 import { cn } from "../../lib/utils";
 import { MorningBriefs } from "./MorningBriefs";
 import "./CaptainsInbox.css";
-import { useLinkedThreadOpener } from "../../state/linkedThreadView";
+import { useSoloInbox } from "../../state/soloInbox";
+import { useReviewSolo } from "./useReviewSolo";
 import { useConnectedEnvironmentIds } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -196,18 +197,7 @@ function CaptainInboxCard({
   onReview: (threadRef: ScopedThreadRef, request: string | null) => void;
 }) {
   const gt = useGT();
-  // A worker on another machine opens like a Tasks row: in place when reachable, else read
-  // through the Duet host's link, where it offers to connect.
-  const remote = item.environmentId !== item.threadRef.environmentId && captain !== undefined;
-  const linked = useLinkedThreadOpener(
-    scopeThreadRef(item.environmentId, captain?.primaryThreadId ?? item.threadRef.threadId),
-    remote ? { ...item.threadRef, label: item.title } : undefined,
-    item.title,
-  );
-  const review = () => {
-    if (linked?.mode === "linked") linked.open("main");
-    else onReview(item.threadRef, item.requestId);
-  };
+  const review = useReviewSolo(item, captain?.primaryThreadId, onReview);
   const [icon, label] =
     item.kind === "approval"
       ? [<ShieldAlertIcon key="icon" />, gt`Approval requested`]
@@ -562,9 +552,12 @@ export function CaptainsInbox({
   );
   const duetNavigation = useDuetNavigation();
   const shellItems = captainInboxItems(environments, shells);
-  const items = withCaptainAssignmentInboxItems(
-    duetNavigation ? shellItems.filter(({ kind }) => kind !== "subagent-request") : shellItems,
+  const items = useSoloInbox(
     assignments,
+    withCaptainAssignmentInboxItems(
+      duetNavigation ? shellItems.filter(({ kind }) => kind !== "subagent-request") : shellItems,
+      assignments,
+    ),
   );
   const reviews = duetNavigation ? captainResultsAwaitingReview(assignments) : [];
   const attentionCount = items.length + reviews.length;

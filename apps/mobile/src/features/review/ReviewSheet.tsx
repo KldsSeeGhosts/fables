@@ -481,11 +481,12 @@ function ReviewFileNavigator({ files, sectionId, onSelectFile, ref }: ReviewFile
 }
 
 type ReviewSheetProps = StaticScreenProps<{
+  readonly solo?: import("./useReviewSections").SoloReview;
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
 }>;
 
-export function ReviewSheet(props: ReviewSheetProps) {
+export function ReviewSheet(props: ReviewSheetProps & { readonly onClose?: () => void }) {
   const gt = useGT();
   const reduceMotion = useReduceMotionEnabled();
   const { nativeReviewDiffStyle } = useAppearanceCodeSurface();
@@ -512,6 +513,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
     selectSection,
     isSelectedSectionPending,
   } = useReviewSections({
+    solo: props.route.params.solo,
     enabled: isEnvironmentReady,
     environmentId,
     threadId,
@@ -715,6 +717,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
     void retryEnvironment(environmentId);
   };
   const handleReturnToThread = () => {
+    if (props.onClose) return props.onClose();
     if (navigation.canGoBack()) {
       navigation.goBack();
       return;
@@ -812,7 +815,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
 
   return (
     <>
-      {showChangedFilesPane ? (
+      {showChangedFilesPane && !props.onClose ? (
         <Inspector
           revealKey={`${environmentId}:${threadId}`}
           content={{ active: "changes", panes: [{ key: "changes", render: renderInspector }] }}
@@ -828,7 +831,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
         sectionMenu={sectionMenu}
         selectedSection={selectedSection}
         showSectionToolbar={showSectionToolbar}
-        showChangedFilesToggle={showChangedFilesToggle}
+        showChangedFilesToggle={showChangedFilesToggle && !props.onClose}
         selectedRepositoryKey={selectedRepository?.key ?? null}
         onSelectRepository={handleSelectRepository}
         fileFilter={fileFilter}
