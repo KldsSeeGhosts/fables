@@ -2385,11 +2385,37 @@ const make = Effect.gen(function* () {
                         ];
                   }),
                   recentAnswers: resolved.flatMap((request) => {
-                    const item = sources.find(
+                    const matches = sources.filter(
                       (source) =>
-                        source.requestId === request.id && source.nodeId === request.nodeId,
+                        source.requestId === request.id &&
+                        source.nodeId === request.nodeId &&
+                        (source.type === "user_input_request"
+                          ? request.kind === "user_input"
+                          : source.requestKind === request.kind),
                     );
-                    return item ? [{ request, itemId: item.id, runId: item.runId }] : [];
+                    const item = matches[0];
+                    if (!item || matches.length !== 1) return [];
+                    return [
+                      {
+                        request,
+                        itemId: item.id,
+                        runId: item.runId,
+                        ...(item.type === "user_input_request"
+                          ? {
+                              questions: item.questions.map(({ id, question, options }) => ({
+                                id,
+                                question,
+                                options: options.map(({ label, value }) => ({ label, value })),
+                              })),
+                            }
+                          : {
+                              prompt: item.prompt ?? item.reason,
+                              decisionLabel: item.options?.find(
+                                (option) => option.decision === request.decision,
+                              )?.label,
+                            }),
+                      },
+                    ];
                   }),
                   turnItems: [
                     ...pendingItems.map(projectTurnItemForDetail),

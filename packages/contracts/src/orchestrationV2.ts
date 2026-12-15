@@ -5354,6 +5354,19 @@ export const OrchestrationV2RpcSchemas = {
             request: OrchestrationV2RuntimeRequest,
             itemId: TurnItemId,
             runId: Schema.NullOr(RunId),
+            questions: Schema.optionalKey(
+              Schema.Array(
+                Schema.Struct({
+                  id: Schema.String,
+                  question: Schema.String,
+                  options: Schema.Array(
+                    Schema.Struct({ label: Schema.String, value: Schema.optional(Schema.String) }),
+                  ),
+                }),
+              ),
+            ),
+            prompt: Schema.optional(Schema.String),
+            decisionLabel: Schema.optional(Schema.String),
           }),
         ),
       ),
