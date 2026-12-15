@@ -131,7 +131,7 @@ export function SoloAnswer({ receipt }: { receipt: SoloReceipt }) {
   const decisions = {
     accept: gt`Allow once`,
     acceptForSession: gt`Allow session`,
-    acceptAlways: gt`Always allow`,
+    acceptAlways: gt`Allow`,
     decline: gt({ context: "verb, rejects the approval request" })`Decline`,
     cancel: gt`Cancel`,
   };

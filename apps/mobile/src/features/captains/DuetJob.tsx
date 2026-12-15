@@ -16,7 +16,15 @@ import type {
 } from "@t3tools/contracts";
 import type { Atom, AsyncResult } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
+import { useState } from "react";
+import { InlineReviewDiff } from "../review/ReviewCommentCard";
 import { Pressable, View } from "react-native";
+import type { LinkedThreadTarget } from "@t3tools/client-runtime/linked-thread";
+import { useLinkedThreadView } from "../../state/linkedThread";
+import { linkedSoloEvidence, exactSoloDiff, type SoloPatch } from "./soloEvidence";
+import { turnItemDetailRevision } from "@t3tools/client-runtime/work-log/item-detail";
+import { peerLinkEnvironment } from "../../state/peerLinks";
+import { useEnvironmentQuery } from "../../state/query";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useQuietThreadShell } from "../../state/entities";
 import { useEnvironmentPresentation } from "../../state/presentation";
@@ -100,7 +108,9 @@ function SoloRow({
   const state = captainAssignmentState(row);
   const review = soloReviewTargets(
     row,
-    shell ? { environmentId: shell.environmentId, thread: shell, checkpoints: [] } : null,
+    shell && !target?.linked
+      ? { environmentId: shell.environmentId, thread: shell, checkpoints: [] }
+      : null,
   );
   const status = requests.some((c) => c.request)
     ? gt`Needs you`
@@ -173,6 +183,14 @@ function SoloRow({
       {review.review ? (
         <Text className="text-xs text-foreground-muted">{review.review}</Text>
       ) : null}
+      {target?.linked && runId && row.execution === "completed" ? (
+        <LinkedReview
+          row={row}
+          target={{ ...target.linked, environmentId, threadId: target.threadId, title: row.title }}
+        />
+      ) : shell?.worktreePath ? (
+        <Text className="font-mono text-xs text-foreground-muted">{shell.worktreePath}</Text>
+      ) : null}
       <View className="flex-row flex-wrap gap-1">
         {shell?.worktreePath && runId && row.execution === "completed" && !target?.linked ? (
           <DuetRequestPill compact label={gt`Review diff`} onPress={showDiff} />
@@ -186,6 +204,89 @@ function SoloRow({
           />
         ))}
       </View>
+    </View>
+  );
+}
+
+function LinkedReview({ row, target }: { row: CaptainAssignmentCard; target: LinkedThreadTarget }) {
+  const gt = useGT();
+  const [expanded, setExpanded] = useState(false);
+  const { view, error } = useLinkedThreadView(target, expanded);
+  const openPR = useNavigateToPullRequest();
+  const projection = view?.thread.projection;
+  const evidence =
+    expanded && !error && projection ? linkedSoloEvidence(row, target, projection) : null;
+  const result = row.linkedResult;
+  const branch =
+    result?.environmentId === row.environmentId && result.runId === row.runId
+      ? result.branch
+      : null;
+  return (
+    <View className="items-start gap-1">
+      {branch || evidence?.worktreePath ? (
+        <Text className="font-mono text-xs text-foreground-muted">
+          {[branch, evidence?.worktreePath].filter(Boolean).join(" · ")}
+        </Text>
+      ) : null}
+      <DuetRequestPill
+        compact
+        label={expanded ? gt`Show less` : gt`Review changes`}
+        onPress={() => setExpanded(!expanded)}
+      />
+      {evidence?.pullRequests.map((pr) => (
+        <DuetRequestPill
+          key={pr.url}
+          compact
+          label={`${pr.repository} #${pr.number}`}
+          onPress={() => void openPR(pr.url, null)}
+        />
+      ))}
+      {evidence?.patches.map((patch) => (
+        <LinkedPatch key={patch.id} target={target} patch={patch} />
+      ))}
+      {expanded && !evidence?.patches.length && !evidence?.pullRequests.length ? (
+        <Text className="text-xs text-foreground-muted">
+          {!projection && !error ? gt`Loading…` : gt`Diff unavailable`}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function LinkedPatch({ target, patch }: { target: LinkedThreadTarget; patch: SoloPatch }) {
+  const gt = useGT();
+  const [open, setOpen] = useState(false);
+  const detail = useEnvironmentQuery(
+    open && !patch.diffStr
+      ? peerLinkEnvironment.threadItem({
+          environmentId: target.viaEnvironmentId,
+          input: {
+            environmentId: target.environmentId,
+            threadId: target.threadId,
+            itemId: patch.id,
+            revision: turnItemDetailRevision(patch),
+          },
+        })
+      : null,
+  );
+  const diff = patch.diffStr ?? exactSoloDiff(patch, detail.data?.item ?? null);
+  return (
+    <View className="w-full">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(!open)}
+        className="min-h-11 justify-center"
+      >
+        <Text className="font-mono text-xs text-primary-text">{patch.fileName}</Text>
+      </Pressable>
+      {open && diff ? (
+        <InlineReviewDiff diff={diff} itemId={patch.id} />
+      ) : open ? (
+        <Text className="text-xs text-foreground-muted">
+          {detail.isPending ? gt`Loading…` : gt`Diff unavailable`}
+        </Text>
+      ) : null}
     </View>
   );
 }

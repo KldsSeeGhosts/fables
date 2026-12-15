@@ -15,6 +15,59 @@ import {
 } from "./soloDecision";
 import type { SoloRequestCard } from "@t3tools/client-runtime/state/solo-requests";
 import { RunId } from "@t3tools/contracts";
+import { linkedSoloEvidence, exactSoloDiff, type SoloPatch } from "./soloEvidence";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+
+it("only opens the linked Solo's own changes and verified pull request", () => {
+  const target = { environmentId: EnvironmentId.make("box"), threadId: ThreadId.make("worker") };
+  const runId = RunId.make("assigned");
+  const patch = {
+    type: "file_change",
+    id: "file",
+    nodeId: "node",
+    runId,
+    fileName: "a.ts",
+  } as SoloPatch;
+  const item = { sourceThreadId: target.threadId, sourceItemId: patch.id, item: patch };
+  const pr = {
+    host: "github.com",
+    repository: "org/repo",
+    number: 5,
+    url: "https://github.com/org/repo/pull/5",
+    source: "created",
+    snapshot: { headBranch: "topic" },
+  };
+  const projection = {
+    thread: {
+      id: target.threadId,
+      branch: "topic",
+      worktreePath: "/work/topic",
+      pullRequests: [
+        pr,
+        { ...pr, number: 6 },
+        { ...pr, snapshot: { headBranch: "other" } },
+        { ...pr, source: "stack-dismissed" },
+      ],
+    },
+    runs: [{ id: runId, ordinal: 1, threadId: target.threadId }],
+    visibleTurnItems: [
+      item,
+      { ...item, sourceThreadId: "sibling" },
+      { ...item, item: { ...patch, runId: "later" } },
+    ],
+  } as unknown as OrchestrationV2ThreadProjection;
+  const row = { ...target, runId };
+  expect(linkedSoloEvidence(row, target, projection)).toMatchObject({
+    patches: [patch],
+    pullRequests: [pr],
+    worktreePath: "/work/topic",
+  });
+  expect(linkedSoloEvidence({ ...row, runId: RunId.make("other") }, target, projection)).toBeNull();
+  expect(linkedSoloEvidence(row, { ...target, environmentId: home }, projection)).toBeNull();
+  const detail = { ...patch, diffStr: "+exact" };
+  expect(exactSoloDiff(patch, detail)).toBe("+exact");
+  expect(exactSoloDiff(patch, { ...detail, runId: RunId.make("later") })).toBeUndefined();
+});
 
 it("reconstructs question and answer pairs from another client's receipt without a draft", () => {
   const request = { answers: { detail: "Custom", os: ["lnx", "mac"] } };

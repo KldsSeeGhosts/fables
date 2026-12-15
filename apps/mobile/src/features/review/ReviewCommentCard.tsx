@@ -28,6 +28,36 @@ import { buildReviewParsedDiff } from "./reviewModel";
 import { reviewCommentSectionText, type ReviewInlineComment } from "./reviewCommentSelection";
 import { useMarkdownCodeHighlight } from "../threads/markdownCodeHighlightState";
 
+export function InlineReviewDiff({ diff, itemId }: { diff: string; itemId: string }) {
+  const messages = useMessages();
+  const { nativeReviewDiffStyle: style } = useAppearanceCodeSurface();
+  const { themeAppearance, themeId } = useAppearancePreferences();
+  const theme = createNativeReviewDiffTheme(themeAppearance, themeId, useUniwindTheme());
+  const [NativeDiff] = useState(() => resolveNativeReviewDiffView());
+  const { rows } = buildNativeReviewDiffData(buildReviewParsedDiff(diff, itemId, messages));
+  if (!NativeDiff || !rows.some((row) => row.kind === "line"))
+    return (
+      <ScrollView nestedScrollEnabled style={{ maxHeight: 280 }}>
+        <Text selectable className="font-mono text-xs text-foreground-secondary">
+          {diff}
+        </Text>
+      </ScrollView>
+    );
+  return (
+    <NativeDiff
+      style={{
+        height: Math.min(360, rows.length * style.rowHeight + style.fileHeaderVerticalMargin),
+      }}
+      appearanceScheme={themeAppearance}
+      contentWidth={NATIVE_REVIEW_DIFF_CONTENT_WIDTH}
+      rowHeight={style.rowHeight}
+      rowsJson={JSON.stringify(rows)}
+      styleJson={JSON.stringify(style)}
+      themeJson={JSON.stringify(theme)}
+    />
+  );
+}
+
 export interface ReviewCommentColors {
   readonly background: ColorValue;
   readonly border: ColorValue;
