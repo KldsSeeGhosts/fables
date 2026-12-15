@@ -6,7 +6,13 @@ import { CaptainId, EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/c
 import { describe, expect, it } from "vite-plus/test";
 
 import { duetNeedsYouQueue } from "./duetNavigation";
-import { matchesSoloRun, receiptLines, soloDecision } from "./soloDecision";
+import {
+  matchesSoloRun,
+  receiptLines,
+  soloDecision,
+  soloFailure,
+  soloApprovalAllowed,
+} from "./soloDecision";
 import type { SoloRequestCard } from "@t3tools/client-runtime/state/solo-requests";
 import { RunId } from "@t3tools/contracts";
 
@@ -76,10 +82,27 @@ it("keeps a revised Linux answer but requires review before resending to the exa
     },
   };
   const revised = soloDecision(card, { opened, drafts, status: "changed" }, opened, true);
+  const stale = soloFailure(
+    {
+      detail:
+        "The request or its available choices changed. Review the current request before answering.",
+    },
+    false,
+  );
+  expect(stale).toBe("changed");
+  expect(
+    soloDecision(card, { opened: current, drafts, status: stale }, current, true).review,
+  ).toBeNull();
+  expect(soloFailure({ reason: "incompatible" }, true)).toBe("incompatible");
+  expect(soloFailure({ message: "untrusted peer text" }, true)).toBe("unavailable");
+  expect(soloApprovalAllowed("acceptForSession", false)).toBe(true);
+  expect(soloApprovalAllowed("acceptForSession", true)).toBe(false);
+  expect(soloApprovalAllowed("acceptAlways", false)).toBe(false);
   expect(revised.sendTarget).toBeNull();
   expect(revised.review).toEqual({ opened: current, drafts });
   const retry = soloDecision(card, { ...revised.review, status: "unavailable" }, opened, true);
   expect(retry.sendTarget).toBeNull();
+  expect(retry.changed).toBe(false);
   expect(retry.review?.drafts).toEqual(drafts);
   expect(soloDecision(card, retry.review!, opened, false).sendTarget).toBeNull();
   expect(soloDecision(card, retry.review!, opened, true).sendTarget).toEqual(current);

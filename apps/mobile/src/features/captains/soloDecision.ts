@@ -5,6 +5,7 @@ import {
 } from "@t3tools/client-runtime/state/solo-requests";
 import type {
   OrchestrationV2RpcSchemas,
+  ProviderApprovalDecision,
   SoloDecisionResult,
   SoloDecisionTarget,
 } from "@t3tools/contracts";
@@ -50,9 +51,34 @@ export type Drafts = Record<string, PendingUserInputDraftAnswer>;
 export type DecisionState = {
   opened?: SoloDecisionTarget;
   drafts?: Drafts;
-  status?: "sending" | SoloDecisionResult["status"];
+  status?: "sending" | "incompatible" | SoloDecisionResult["status"];
   choice?: string;
 };
+
+export function soloFailure(error: unknown, linked: boolean) {
+  if (typeof error === "object" && error !== null) {
+    if (linked && "reason" in error && error.reason === "incompatible") return "incompatible";
+    const stale =
+      "The request or its available choices changed. Review the current request before answering.";
+    if (
+      !linked &&
+      [
+        "message" in error && error.message,
+        "detail" in error && error.detail,
+        "cause" in error && error.cause,
+      ].some((text) => typeof text === "string" && text.includes(stale))
+    )
+      return "changed";
+  }
+  return "unavailable";
+}
+
+export function soloApprovalAllowed(
+  decision: ProviderApprovalDecision,
+  linked: boolean,
+): decision is Exclude<ProviderApprovalDecision, "acceptAlways"> {
+  return decision !== "acceptAlways" && (!linked || decision !== "acceptForSession");
+}
 
 export function soloDecision(
   card: SoloRequestCard,
@@ -62,15 +88,14 @@ export function soloDecision(
 ) {
   const opened = state.opened ?? initial;
   const match = opened ? matchSoloDecision([card], opened) : null;
-  const changed =
-    match?.status === "changed" || state.status === "changed" || state.status === "unavailable";
+  const changed = match?.status === "changed" || state.status === "changed";
   const available =
     match?.status === "current" &&
     (card.state === "approval"
       ? card.approval.responseCapability === "live"
       : card.state === "question" && card.question.responseCapability !== "not_resumable");
   const review =
-    changed &&
+    (changed || state.status === "unavailable" || state.status === "incompatible") &&
     permitted &&
     card.decisionTarget &&
     state.status !== "sending" &&
