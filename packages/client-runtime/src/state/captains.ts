@@ -707,6 +707,7 @@ function newAssignmentInboxItems(
       kind: request.kind === "user_input" ? "input" : "approval",
       environmentId: assignment.ownerEnvironmentId,
       captainId: assignment.captainId,
+      ...(assignment.sourceThreadId ? { sourceThreadId: assignment.sourceThreadId } : {}),
       threadRef,
       requestId: request.id,
       title: assignment.title,
@@ -1213,6 +1214,7 @@ export function withoutStoredChoruses<T extends Pick<Captain, "kind">>(captains:
 }
 
 export interface CaptainInboxItem {
+  readonly sourceThreadId?: ThreadId;
   readonly decisionTarget?: SoloDecisionTarget;
   readonly kind: "approval" | "input" | "subagent-request";
   readonly environmentId: EnvironmentId;

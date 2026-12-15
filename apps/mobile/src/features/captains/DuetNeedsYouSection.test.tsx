@@ -132,6 +132,12 @@ it("opens a worker reachable only through the Duet host as a linked read", async
   expect(state.selectDetail).not.toHaveBeenCalledWith(
     expect.objectContaining({ params: expect.objectContaining({ threadId: "Patch" }) }),
   );
+  const sourceThreadId = ThreadId.make("earlier-duet");
+  await using source = await mount({
+    entries: [{ ...request("Patch", studio, "studio-approval"), sourceThreadId, decisionTarget }],
+  });
+  await source.press("Patch");
+  expect(state.openFromSheet).toHaveBeenCalledWith(home, sourceThreadId, null);
 });
 
 it("can open an unpaired worker before link names load", async () => {

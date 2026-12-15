@@ -117,6 +117,7 @@ it("shares exact host-only inbox decisions and opens only the named Solo's check
   const live = AtomRegistry.make().get(cards);
   const inbox = soloInboxItems(live);
   expect(inbox).toHaveLength(4);
+  expect(inbox.every((item) => item.sourceThreadId === parent.threadId)).toBe(true);
   expect(
     inbox.find((item) => item.threadRef.threadId === worker.threadId && item.requestId === "two")
       ?.decisionTarget,

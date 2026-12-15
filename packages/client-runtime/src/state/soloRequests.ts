@@ -29,6 +29,7 @@ type RequestSummary = {
 };
 
 interface SoloRequestTarget {
+  readonly sourceThreadId?: ScopedThreadRef["threadId"];
   readonly captainId?: CaptainId;
   readonly viaEnvironmentId?: EnvironmentId;
   readonly thread: ScopedThreadRef;
@@ -90,6 +91,7 @@ export function selectSoloRequestTargets(input: {
     targets.set(threadKey(thread), {
       captainId,
       viaEnvironmentId: parent.environmentId,
+      ...(parent.threadId ? { sourceThreadId: parent.threadId } : {}),
       thread,
       title: child.title,
       model: child.modelSelection.model,
@@ -106,7 +108,8 @@ export function selectSoloRequestTargets(input: {
     if (
       assignment.sourceThreadId == null ||
       (parent.threadId !== undefined && assignment.sourceThreadId !== parent.threadId) ||
-      assignment.environmentId === parent.environmentId ||
+      (assignment.environmentId === parent.environmentId &&
+        (parent.threadId !== undefined || request === null)) ||
       threadId === null ||
       assignment.delivery !== "destination_accepted" ||
       assignment.id.includes("scratch:") ||
@@ -125,6 +128,7 @@ export function selectSoloRequestTargets(input: {
     targets.set(key, {
       captainId,
       viaEnvironmentId: parent.environmentId,
+      sourceThreadId: assignment.sourceThreadId,
       thread: ref,
       title: assignment.title,
       model: null,
@@ -170,6 +174,7 @@ export function soloInboxItems(
         kind: card.request.kind === "user_input" ? "input" : "approval",
         environmentId: card.viaEnvironmentId,
         captainId: card.captainId,
+        ...(card.sourceThreadId ? { sourceThreadId: card.sourceThreadId } : {}),
         threadRef: card.thread,
         requestId: card.request.id,
         title: card.title,

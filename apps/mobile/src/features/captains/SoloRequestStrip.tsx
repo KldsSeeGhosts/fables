@@ -19,7 +19,7 @@ import {
   receiptLines,
   type SoloReceipt,
   type Drafts,
-  type DecisionState,
+  decisionState,
 } from "./soloDecision";
 import { createSoloRequestCardsAtom } from "@t3tools/client-runtime/state/solo-requests";
 import {
@@ -122,10 +122,6 @@ export function SoloRequestStrip({
   );
 }
 
-const decisionState = Atom.family((key: string) =>
-  Atom.make<DecisionState>({}).pipe(Atom.setIdleTTL("30 minutes"), Atom.withLabel(key)),
-);
-
 export function SoloAnswer({ receipt }: { receipt: SoloReceipt }) {
   const gt = useGT();
   const decisions = {
@@ -223,9 +219,7 @@ export function SoloRequest({
   const provider = config?.providers.find(
     (entry) => entry.instanceId === shell?.modelSelection.instanceId,
   );
-  const stateAtom = decisionState(
-    JSON.stringify([parent.environmentId, thread.environmentId, thread.threadId, request.id]),
-  );
+  const stateAtom = decisionState(parent.environmentId, thread, request.id);
   const [state, setState] = useAtom(stateAtom);
   const registry = use(RegistryContext);
   const [firstTarget, setFirstTarget] = useState(initial ?? card.decisionTarget);

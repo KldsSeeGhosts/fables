@@ -12,6 +12,7 @@ export type DuetNeedsYouEntry =
       readonly environmentId: EnvironmentId;
       readonly captainId: CaptainId;
       readonly threadRef: ScopedThreadRef;
+      readonly sourceThreadId?: ScopedThreadRef["threadId"];
       /** The request to show first in the thread, when known. */
       readonly requestId: string | null;
       readonly decisionTarget?: NonNullable<CaptainInboxItem["decisionTarget"]>;
@@ -54,6 +55,7 @@ export function duetNeedsYouQueue(
             environmentId: item.environmentId,
             captainId: item.captainId,
             threadRef: item.threadRef,
+            ...(item.sourceThreadId ? { sourceThreadId: item.sourceThreadId } : {}),
             requestId: item.requestId,
             ...(item.createdAt === undefined ? {} : { createdAt: item.createdAt }),
             updatedAt: item.updatedAt,

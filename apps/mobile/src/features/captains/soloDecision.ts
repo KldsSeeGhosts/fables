@@ -1,3 +1,4 @@
+import { Atom } from "effect/reactivity";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import {
   matchSoloDecision,
@@ -55,6 +56,18 @@ export type DecisionState = {
   choice?: string;
   peerLabel?: string;
 };
+
+const decisions = Atom.family((key: string) =>
+  Atom.make<DecisionState>({}).pipe(Atom.setIdleTTL("30 minutes"), Atom.withLabel(key)),
+);
+
+export function decisionState(
+  via: string,
+  thread: Pick<SoloDecisionTarget, "environmentId" | "threadId">,
+  requestId: string,
+) {
+  return decisions(JSON.stringify([via, thread.environmentId, thread.threadId, requestId]));
+}
 
 export function soloFailure(error: unknown, linked: boolean) {
   if (typeof error === "object" && error !== null) {

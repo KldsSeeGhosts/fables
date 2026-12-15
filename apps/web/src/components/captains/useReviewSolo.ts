@@ -4,7 +4,7 @@ import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { useFocusSolo } from "../../state/soloInbox";
 
 export function useReviewSolo(
-  item: CaptainInboxItem & { sourceThreadId?: ThreadId | null },
+  item: CaptainInboxItem,
   primaryThreadId: ThreadId | undefined,
   open: (thread: ScopedThreadRef, request: string | null) => void,
 ) {
