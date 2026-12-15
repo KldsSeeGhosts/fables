@@ -8,16 +8,13 @@ import {
 } from "@t3tools/client-runtime/state/captains";
 import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import type { CaptainId, ScopedThreadRef, OrchestrationV2Subagent } from "@t3tools/contracts";
-import { useNavigate } from "@tanstack/react-router";
 import { T, useMessages } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
-import { useDiffPanelStore } from "../../diffPanelStore";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { useQuietThreadProjection } from "../../state/entities";
 import { useEnvironment } from "../../state/environments";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
-import { buildThreadRouteParams } from "../../threadRoutes";
 import { SoloMoon } from "../chat/SoloMoon";
 import { ContentButton, InlineButton } from "../ui/button";
 import { useCaptainAssignments } from "./captainsDirectory";
@@ -220,15 +217,13 @@ function SoloReview({
   worker: ScopedThreadRef;
 }) {
   const detail = useQuietThreadProjection(worker);
-  const navigate = useNavigate();
   if (!detail) return <T>Loading…</T>;
   const targets = soloReviewTargets(row, {
     environmentId: detail.environmentId,
     thread: detail.projection.thread,
     checkpoints: detail.projection.checkpoints,
   });
-  const diff = targets.diffs[0];
-  if (!diff && !targets.threadPullRequests.length)
+  if (!targets.diffs.length && !targets.threadPullRequests.length)
     return (
       <p>
         <T>No changes available</T>
@@ -236,20 +231,14 @@ function SoloReview({
     );
   return (
     <div className="flex flex-wrap gap-2">
-      {diff && (
+      {targets.diffs.map((diff) => (
         <InlineButton
-          onClick={() => {
-            useDiffPanelStore.getState().selectTurn(worker, diff.runId);
-            useRightPanelStore.getState().open(worker, "diff");
-            void navigate({
-              to: "/$environmentId/$threadId",
-              params: buildThreadRouteParams(worker),
-            });
-          }}
+          key={diff.checkpointId}
+          onClick={() => useRightPanelStore.getState().openSoloDiff(parent, diff)}
         >
-          {diff.worktreePath}
+          {diff.worktreePath} #{diff.toTurnCount}
         </InlineButton>
-      )}
+      ))}
       {targets.threadPullRequests.map((pr) => (
         <InlineButton
           key={pr.url}
