@@ -183,13 +183,14 @@ function MediaBarButton({
 
 function MediaThumbnail({ item }: { item: ExpandedImageItem }) {
   const [failed, setFailed] = useState(false);
-  if (item.type === "video" || item.src === null || failed) {
+  const src = item.thumbnailSrc ?? item.src;
+  if (item.type === "video" || src === null || failed) {
     const Icon = item.type === "video" ? VideoIcon : ImageIcon;
     return <Icon aria-hidden="true" className="size-3.5 text-dim-foreground" />;
   }
   return (
     <img
-      src={item.src}
+      src={src}
       alt=""
       aria-hidden="true"
       draggable={false}
@@ -296,7 +297,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
   const runByteAction = useMediaByteAction(actionsSource);
 
   const exitEdit = () => {
-    // Commit saving: false before focusing so the draw button is enabled in the DOM.
+    // Commit the exit before focusing so the hidden header and its draw button show again.
     flushSync(() => {
       setEditing(false);
       setEditStatus({ dirty: false, saving: false });
@@ -330,7 +331,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
       event.stopPropagation();
       return;
     }
-    if (preview.images.length <= 1) return;
+    if (imageCount <= 1) return;
     if (event.key === "ArrowLeft") {
       event.preventDefault();
       event.stopPropagation();

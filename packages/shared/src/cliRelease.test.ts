@@ -8,11 +8,17 @@ import {
   cliReleaseDownloadBaseUrl,
   cliReleaseIndexPageUrl,
   crossesReleaseTrack,
+  desktopDownloadPage,
   newestCliReleaseVersion,
   parseChecksums,
 } from "./cliRelease.ts";
 
 describe("cliRelease", () => {
+  it("opens Fables releases for manual desktop downloads", () => {
+    expect(desktopDownloadPage("latest")).toBe("https://github.com/KldsSeeGhosts/fables/releases");
+    expect(desktopDownloadPage("nightly")).toBe("https://github.com/KldsSeeGhosts/fables/releases");
+  });
+
   it("resolves download URLs under the tagged release, honoring a mirror", () => {
     expect(cliReleaseDownloadBaseUrl("1.2.3")).toBe(
       "https://github.com/KldsSeeGhosts/fables/releases/download/v1.2.3",

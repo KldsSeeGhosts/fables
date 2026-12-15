@@ -383,10 +383,7 @@ import { NativeChildWorkDialog } from "./chat/NativeChildWorkDialog";
 import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { pendingApprovalSlotLabel } from "./chat/MessagesTimeline.logic";
-import {
-  resolveDuetDockedComposerFadeHeight,
-  resolveScrollToEndClearance,
-} from "./composerFooterLayout";
+import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader, type HiddenTerminalChip } from "./chat/ChatHeader";
 import { useSideChat } from "./chat/useSideChat";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
@@ -1836,6 +1833,11 @@ export default function ChatView(props: ChatViewProps) {
     setThreadError,
     focusRequestId,
   });
+  const questionProvider = activePendingUserInput
+    ? serverProjection?.runtimeRequests.find(
+        (request) => request.id === activePendingUserInput.requestId,
+      )?.nativeRequestRef?.driver
+    : undefined;
   const [heldApprovalRequestIds, setHeldApprovalRequestIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -2891,23 +2893,12 @@ export default function ChatView(props: ChatViewProps) {
         currentGitBranch: gitStatusQuery.data?.refName ?? null,
       })
     : null;
-  const hasDuetComposerFade = duetShell && duetComposerDesktop && !heroLayout;
   const publishComposerOverlayHeight = (height: number) => {
     const nextHeight = Math.ceil(height);
     if (nextHeight <= 0) return;
-    let timelineInset = nextHeight;
-    if (hasDuetComposerFade) {
-      const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-      timelineInset = Math.ceil(
-        resolveDuetDockedComposerFadeHeight(
-          height,
-          Number.isFinite(rootFontSize) ? rootFontSize : 16,
-        ),
-      );
-    }
-    if (composerTimelineInsetRef.current !== timelineInset) {
-      composerTimelineInsetRef.current = timelineInset;
-      setComposerTimelineInset(timelineInset);
+    if (composerTimelineInsetRef.current !== nextHeight) {
+      composerTimelineInsetRef.current = nextHeight;
+      setComposerTimelineInset(nextHeight);
     }
     // Reserve the expanded composer height for the terminal drawer and empty placeholder.
     // Keep it while the mobile strip collapses, but allow growth from approvals or tasks.
@@ -2968,7 +2959,6 @@ export default function ChatView(props: ChatViewProps) {
   }, [
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A mode change can alter the inset even when the overlay keeps its size.
     composerMounted,
-    hasDuetComposerFade,
     heroLayout,
     composerOverlayElement,
     publishComposerOverlayHeightStable,
@@ -3052,6 +3042,8 @@ export default function ChatView(props: ChatViewProps) {
     supportsPullRequests,
     pullRequestsSurfaceAvailable: linkedItemsSurfaceAvailable,
     subagentsSurfaceAvailable,
+    gitCwd,
+    activeProjectCwd,
     onDiffPanelOpen,
   });
   const {
@@ -4786,6 +4778,7 @@ export default function ChatView(props: ChatViewProps) {
                               pendingApprovals={pendingApprovals}
                               onHeldRequestIdsChange={onHeldRequestIdsChange}
                               pendingUserInputs={pendingUserInputs}
+                              questionProvider={questionProvider}
                               activePendingIsResponding={activePendingIsResponding}
                               respondingRequestIds={respondingRequestIds}
                               workspaceFileDragActive={isWorkspaceFileDragActive}
@@ -4965,7 +4958,7 @@ export default function ChatView(props: ChatViewProps) {
               ) : null}
             </div>
 
-            {canOperatePreview && activeThreadRef && activeEnvironmentServerBrowser && !embedded ? (
+            {canOperatePreview && activeThreadRef && activeEnvironmentServerBrowser ? (
               <PreviewSessionSync threadRef={activeThreadRef} />
             ) : null}
             {activeThreadRef && shownPreviewMiniPlayer && !embedded ? (

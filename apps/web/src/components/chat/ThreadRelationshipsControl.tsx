@@ -85,6 +85,7 @@ import {
   HistoryIcon,
   MessageSquareDashedIcon,
   MessagesSquareIcon,
+  PanelRightIcon,
   PlusIcon,
   SquareIcon,
   UnplugIcon,
@@ -137,6 +138,7 @@ import {
   resolvePanelSubagentStopTarget,
 } from "./threadSubagentsPanel.logic";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
+import { useStableCallback } from "../../hooks/useStableCallback";
 import { useNowAfter } from "../../hooks/useDeadline";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { openSoloHistory } from "./threadDetailsTab";
@@ -147,12 +149,20 @@ import { useDuetSolos } from "../captains/useDuetSolos";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
+import { textDirection } from "~/textDirection";
 import { duetSoloTokens } from "./duetDetailsSolo.logic";
 import { ThreadDetailsStopButton } from "./ThreadDetailsStopButton";
 import { useSubagentStop } from "./useSubagentStop";
 import { formatRelativeElapsed } from "../../timestampFormat";
 import { useOwnerWindow } from "../../lib/ownerWindow";
+import { requestWorkspaceFocus } from "../../lib/workspaceFocus";
 import { openSideThread, resolveThreadOpenRoute } from "../../lib/sideChatPane";
+import {
+  rightPanelHostRef,
+  selectThreadRightPanelState,
+  useRightPanelStore,
+  withoutConversationSurfaces,
+} from "../../rightPanelStore";
 
 import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
@@ -449,7 +459,9 @@ function relationshipThreadTitle(input: {
 function LineageTooltipContent(props: { readonly title: string; readonly hint: ReactNode }) {
   return (
     <>
-      <span className="block text-meta">{props.title}</span>
+      <span className="block text-meta" dir={textDirection(props.title)}>
+        {props.title}
+      </span>
       <span className="block text-muted-foreground">{props.hint}</span>
     </>
   );
@@ -1210,6 +1222,12 @@ function useThreadLineage(props: {
     { id: "active", label: null, rows: activeRows },
     { id: "previous", label: gt`Previous agents`, rows: previousRows },
   ];
+  const hasSubagents =
+    active.length > 0 ||
+    previous.length > 0 ||
+    remoteActive.length > 0 ||
+    remotePrevious.length > 0 ||
+    projected.length > 0;
   const unlinkedRunningCount =
     projection?.subagents.filter(
       (agent) =>
@@ -1346,6 +1364,8 @@ function useThreadLineage(props: {
     previousExpanded,
     setExpandedPreviousKey,
     threadScopeKey,
+    view,
+    hasSubagents,
     graph,
     projects,
     providers,
@@ -1415,6 +1435,8 @@ export function ThreadRelationshipsPanel(props: {
     previousExpanded,
     setExpandedPreviousKey,
     threadScopeKey,
+    view,
+    hasSubagents,
     graph,
     projects,
     providers,
@@ -1452,6 +1474,29 @@ export function ThreadRelationshipsPanel(props: {
   } = useThreadLineage(props);
   const gt = useGT();
   const m = useMessages();
+  const subagentsOpen = useRightPanelStore((state) => {
+    const stored = selectThreadRightPanelState(state.byThreadKey, rightPanelHostRef(ref));
+    const panel = view !== window ? withoutConversationSurfaces(stored) : stored;
+    return panel.isOpen && panel.activeSurfaceId === "subagents";
+  });
+  const toggleSubagents = () => {
+    const panels = useRightPanelStore.getState();
+    if (subagentsOpen) {
+      panels.setMaximized(rightPanelHostRef(ref), false);
+      panels.close(ref);
+      // Closing the panel can remount this button in the inline details card.
+      requestWorkspaceFocus(
+        {
+          area: "details",
+          selector: '[data-thread-details-panel="inline"] [data-lineage-subagents]',
+        },
+        view.document,
+      );
+    } else {
+      panels.open(ref, "subagents");
+    }
+  };
+  const onToggleSubagents = useStableCallback(toggleSubagents);
 
   const duetParent = duetId !== undefined;
   const soloTrigger = useDuetThreadTriggers(ref);
@@ -1657,7 +1702,12 @@ export function ThreadRelationshipsPanel(props: {
         )}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="min-w-0 flex-1 truncate text-label leading-4">{threadTitle}</span>
+            <span
+              className="min-w-0 flex-1 truncate text-label leading-4"
+              dir={textDirection(threadTitle)}
+            >
+              {threadTitle}
+            </span>
             {childFailed || running ? (
               <span className={`${THREAD_DETAILS_PANEL_META_CLASS} ${trailingVisibilityClass}`}>
                 {childFailed ? (
@@ -1872,32 +1922,57 @@ export function ThreadRelationshipsPanel(props: {
               : undefined
           }
           action={
-            canDetach || duetParent ? (
-              <Menu>
-                <MenuTrigger
-                  render={<ThreadDetailsControl part="icon" aria-label={gt`Lineage actions`} />}
-                >
-                  <EllipsisIcon />
-                </MenuTrigger>
-                <MenuPopup align="end">
-                  {duetParent ? (
-                    <MenuItem onClick={() => openSoloHistory(ref)}>
-                      <HistoryIcon />
-                      <MenuItemLabel>
-                        <T>View Solo history</T>
-                      </MenuItemLabel>
-                    </MenuItem>
-                  ) : null}
-                  {canDetach ? (
-                    <MenuItem disabled={busyAction !== null} onClick={() => void detach()}>
-                      <UnplugIcon />
-                      <MenuItemLabel>
-                        <T>Disconnect agent session</T>
-                      </MenuItemLabel>
-                    </MenuItem>
-                  ) : null}
-                </MenuPopup>
-              </Menu>
+            hasSubagents || canDetach || duetParent ? (
+              <div className="flex items-center gap-0.5">
+                {hasSubagents ? (
+                  <SharedTooltipTrigger
+                    render={
+                      <ThreadDetailsControl
+                        size="icon-xs"
+                        variant="ghost"
+                        part="icon"
+                        data-lineage-subagents
+                        aria-label={
+                          subagentsOpen ? gt`Close right panel` : gt`Open subagents in panel`
+                        }
+                        aria-expanded={subagentsOpen}
+                        onClick={onToggleSubagents}
+                      />
+                    }
+                    label={subagentsOpen ? gt`Close right panel` : gt`Open subagents in panel`}
+                    side="left"
+                  >
+                    <PanelRightIcon className="size-3.5" />
+                  </SharedTooltipTrigger>
+                ) : null}
+                {canDetach || duetParent ? (
+                  <Menu>
+                    <MenuTrigger
+                      render={<ThreadDetailsControl part="icon" aria-label={gt`Lineage actions`} />}
+                    >
+                      <EllipsisIcon />
+                    </MenuTrigger>
+                    <MenuPopup align="end">
+                      {duetParent ? (
+                        <MenuItem onClick={() => openSoloHistory(ref)}>
+                          <HistoryIcon />
+                          <MenuItemLabel>
+                            <T>View Solo history</T>
+                          </MenuItemLabel>
+                        </MenuItem>
+                      ) : null}
+                      {canDetach ? (
+                        <MenuItem disabled={busyAction !== null} onClick={() => void detach()}>
+                          <UnplugIcon />
+                          <MenuItemLabel>
+                            <T>Disconnect agent session</T>
+                          </MenuItemLabel>
+                        </MenuItem>
+                      ) : null}
+                    </MenuPopup>
+                  </Menu>
+                ) : null}
+              </div>
             ) : undefined
           }
           data-thread-relationships-panel

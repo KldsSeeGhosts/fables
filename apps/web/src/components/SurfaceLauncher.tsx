@@ -38,6 +38,7 @@ import { observeResize } from "~/lib/observeResize";
 import { isElementOfAnyWindow, useOwnerWindow } from "~/lib/ownerWindow";
 import { openLayerMatches } from "~/lib/openLayers";
 import { surfaceShortcutKey } from "~/lib/surfaceShortcutKey";
+import { textDirection } from "~/textDirection";
 import { registerCommands } from "~/shortcuts/dispatcher";
 
 import {
@@ -253,7 +254,9 @@ export function SurfaceMenuItems(props: {
           <MenuSubPopup className="max-w-56">
             {props.browserProfiles.map((profile) => (
               <MenuItem key={profile.id} onClick={() => props.onAddBrowserInProfile(profile.id)}>
-                <span className="min-w-0 truncate">{profile.name}</span>
+                <span className="min-w-0 truncate" dir={textDirection(profile.name)}>
+                  {profile.name}
+                </span>
               </MenuItem>
             ))}
           </MenuSubPopup>
@@ -452,7 +455,9 @@ function BrowserProfileChooser(props: {
       <MenuPopup align="end" side="bottom" sideOffset={6} className="max-w-56">
         {props.browserProfiles.map((profile) => (
           <MenuItem key={profile.id} onClick={() => props.onAddBrowserInProfile(profile.id)}>
-            <span className="min-w-0 truncate">{profile.name}</span>
+            <span className="min-w-0 truncate" dir={textDirection(profile.name)}>
+              {profile.name}
+            </span>
           </MenuItem>
         ))}
       </MenuPopup>

@@ -151,7 +151,10 @@ it.each(["typed answer", "selected option"])("submits a Duet $0 explicitly", asy
         respondingRequestIds={[]}
         answers={{ question: draft }}
         questionIndex={0}
-        onToggleOption={(_id, value) => setDraft({ selectedOptionValues: [value] })}
+        onToggleOption={(_id, value) => {
+          setDraft({ selectedOptionValues: [value] });
+          return true;
+        }}
         onDismiss={vi.fn()}
         onWriteAnswer={vi.fn()}
         primaryAction={{

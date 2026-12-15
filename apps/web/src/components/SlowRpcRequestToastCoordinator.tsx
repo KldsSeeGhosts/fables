@@ -31,13 +31,15 @@ function formatStartedAt(startedAt: string, timestampFormat: TimestampFormat): s
   );
 }
 
-function SlowRequestDetails({ requests }: { requests: ReadonlyArray<SlowRpcAckRequest> }) {
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const { environments } = useEnvironments();
-  const environmentLabels = new Map<string, string>(
-    environments.map((environment) => [environment.environmentId, environment.label]),
-  );
-
+export function SlowRequestDetailsList({
+  requests,
+  environmentLabels,
+  timestampFormat,
+}: {
+  requests: ReadonlyArray<SlowRpcAckRequest>;
+  environmentLabels: ReadonlyMap<string, string>;
+  timestampFormat: TimestampFormat;
+}) {
   return (
     <ul className="space-y-2.5 text-meta text-muted-foreground">
       {requests.map((request) => {
@@ -62,6 +64,22 @@ function SlowRequestDetails({ requests }: { requests: ReadonlyArray<SlowRpcAckRe
         );
       })}
     </ul>
+  );
+}
+
+function SlowRequestDetails({ requests }: { requests: ReadonlyArray<SlowRpcAckRequest> }) {
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const { environments } = useEnvironments();
+  const environmentLabels = new Map<string, string>(
+    environments.map((environment) => [environment.environmentId, environment.label]),
+  );
+
+  return (
+    <SlowRequestDetailsList
+      requests={requests}
+      environmentLabels={environmentLabels}
+      timestampFormat={timestampFormat}
+    />
   );
 }
 

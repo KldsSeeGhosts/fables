@@ -433,6 +433,8 @@ describe("CommandPalette open intents", () => {
 
     const option = page.getByRole("option", { name: /Scratchpad investigation/ });
     await expect.element(option).toBeVisible();
-    await expect.element(option.getByText("Remote")).toBeVisible();
+    // The row's environment and branch details sit in its tooltip.
+    await userEvent.hover(option);
+    await expect.element(page.getByText("Remote", { exact: true })).toBeVisible();
   });
 });

@@ -698,25 +698,34 @@ function antigravityWindowGroup(window: Pick<ServerProviderUsageWindow, "id" | "
   readonly rank: number;
   readonly key: string;
 } {
-  const separator = window.label.indexOf(" · ");
-  const labelGroup = separator > 0 ? window.label.slice(0, separator).trim().toLowerCase() : null;
-  const idPrefix = window.id.match(/^(.+)-[^-]+$/)?.[1]?.toLowerCase() ?? null;
+  // Older servers separate the family with a dot. The primary family now omits its name.
+  const label = window.label.trim().toLowerCase();
+  const labelGroup = label.match(/^(.+?)(?: · .+| session| weekly)$/)?.[1]?.trim();
+  const idPrefix = window.id.match(/^(.+)-[^-]+$/)?.[1]?.toLowerCase();
   const key =
-    (labelGroup !== "antigravity" ? labelGroup : null) ?? idPrefix ?? window.id.toLowerCase();
-  if (
-    idPrefix === "gemini" ||
-    idPrefix?.startsWith("gemini-") ||
-    labelGroup?.startsWith("gemini")
-  ) {
-    return { rank: 0, key };
+    idPrefix ?? (labelGroup !== "antigravity" ? labelGroup : null) ?? window.id.toLowerCase();
+  // A family-bearing id outranks the label heuristics: hub sources re-id windows by
+  // family while serving the primary family's bare session and weekly labels for all of them.
+  if (idPrefix === "gemini" || idPrefix?.startsWith("gemini-")) {
+    return { rank: 0, key: idPrefix };
+  }
+  if (idPrefix === "3p" || idPrefix?.startsWith("3p-")) {
+    return { rank: 1, key: idPrefix };
   }
   if (
-    idPrefix === "3p" ||
-    idPrefix?.startsWith("3p-") ||
+    label === "session" ||
+    label === "weekly" ||
+    label.startsWith("gemini ") ||
+    labelGroup?.startsWith("gemini")
+  ) {
+    return { rank: 0, key: idPrefix ?? "gemini" };
+  }
+  if (
+    label.startsWith("claude and gpt ") ||
     labelGroup?.includes("claude") ||
     labelGroup?.includes("gpt")
   ) {
-    return { rank: 1, key };
+    return { rank: 1, key: idPrefix ?? "3p" };
   }
   return { rank: 2, key };
 }

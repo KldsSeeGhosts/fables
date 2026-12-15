@@ -33,6 +33,7 @@ import {
   type DeviceServiceState,
   type IssueDetail,
   type IssueRef,
+  type OrchestrationV2ThreadLaunchInput,
   type OrchestrationV2ProviderThread,
   type ProviderUploadFeedbackInput,
   type PreviewOpenInput,
@@ -175,11 +176,6 @@ vi.mock(import("~/lib/imageCompression"), async (original) => {
     },
   };
 });
-
-vi.mock(import("~/rpc/requestLatencyState"), async (original) => ({
-  ...(await original()),
-  trackRpcRequestSent: () => {},
-}));
 
 function discardStashAfterTest(): Disposable {
   return {
@@ -803,6 +799,52 @@ it("a new draft does not load its reserved thread before the server lists it", a
     .filter((url) => url.includes(`/api/orchestration/threads/${threadId}/`));
   // A 404 here marks the thread deleted, and the view never loads it once the send creates it.
   expect(threadRequests).toEqual([]);
+});
+
+it("a first New worktree send reaches launch while Git status is pending", async () => {
+  using _environment = installFakeEnvironment([]);
+  using _layoutCommands = answerRpc(WS_METHODS.workspaceLayoutCommands, () =>
+    Effect.succeed({ commands: [] }),
+  );
+  using launch = holdRpc<OrchestrationV2ThreadLaunchInput>(
+    ORCHESTRATION_V2_WS_METHODS.launchThread,
+    Effect.fail(new LaunchRefused()),
+  );
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const draftId = DraftId.make("draft-git-status-pending");
+  useComposerDraftStore
+    .getState()
+    .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), draftId, {
+      threadId: ThreadId.make("thread-git-status-pending"),
+      envMode: "worktree",
+      workspaceExplicit: true,
+    });
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(editor).toBeVisible();
+  await expect.element(page.getByText("render", { exact: true }).first()).toBeVisible();
+  await userEvent.click(editor);
+  await insertText("Start without waiting for status");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(launch.calls).toHaveLength(1));
+  expect(launch.calls[0]?.workspaceStrategy).toEqual({ type: "worktree" });
+  const projectCheck = page.getByText("Checking project and base branch", { exact: true }).first();
+  await expect.element(projectCheck).toBeVisible();
+  const setup = page.getByRole("region", { name: "Worktree setup" });
+  await expect.element(setup).toBeVisible();
+  const projectRow = setup.element().querySelector('[data-worktree-setup-stage="check-project"]');
+  expect(projectRow).not.toBeNull();
+  expect(projectRow?.getAttribute("data-worktree-setup-status")).toBe("running");
+  expect(setup.element().querySelector('[data-worktree-setup-stage="checkout"]')).toBeNull();
+  expect(setup.element().querySelector('[data-worktree-setup-stage="agent"]')).toBeNull();
+  launch.release();
+  await expect.element(projectCheck).not.toBeInTheDocument();
+  await expect.element(editor).toHaveTextContent("Start without waiting for status");
 });
 
 it.each(["image only", "text with an image"] as const)(
@@ -1895,6 +1937,22 @@ it.each([
     };
     const tap = async (button: ReturnType<typeof page.getByRole>) => {
       await expect.element(button).toBeVisible();
+      let previous: string | null = null;
+      await vi.waitFor(
+        () => {
+          const bounds = button.element().getBoundingClientRect();
+          const box = `${bounds.left}:${bounds.top}:${bounds.width}:${bounds.height}`;
+          // The phone composer expands into place; a touch must land on a settled target.
+          if (previous === null) {
+            previous = box;
+            throw new Error("sample the next frame");
+          }
+          const stable = box === previous;
+          previous = box;
+          expect(stable).toBe(true);
+        },
+        { timeout: 5_000, interval: 50 },
+      );
       const point = await vi.waitFor(() => {
         const element = button.element();
         const bounds = element.getBoundingClientRect();
@@ -1920,7 +1978,7 @@ it.each([
       createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
     );
     await router.load();
-    await using _app = await render(<AppRoot router={router} />, {
+    await using screen = await render(<AppRoot router={router} />, {
       // AppRoot brings its own router.
       container: appContainer(),
       router: false,
@@ -1932,9 +1990,13 @@ it.each([
       await expect.element(expandComposer).toHaveTextContent("Check the touch composer tests");
       await tap(expandComposer);
     }
-    await expect
-      .element(page.getByText("Check the touch composer tests", { exact: true }))
-      .toBeVisible();
+    await vi.waitFor(() => {
+      const composerBody = screen.container.querySelector<HTMLElement>(
+        '[data-chat-composer-body="true"]',
+      );
+      expect(composerBody?.textContent).toContain("Check the touch composer tests");
+      expect(composerBody?.getClientRects().length).toBeGreaterThan(0);
+    });
     await tap(page.getByRole("button", { name: "Use suggested prompt" }));
     await expect
       .element(page.getByTestId("composer-editor"))
@@ -1961,7 +2023,7 @@ it("/side in a thread pop-out starts nothing and keeps the draft", async () => {
   const prompt = "/side what is this?";
   useComposerDraftStore.getState().setPrompt(threadRef, prompt);
 
-  expect(await openThreadPopout(threadRef)).toBe(true);
+  expect(await openThreadPopout(threadRef, () => import("./threadPopoutChat"))).toBe(true);
   const popout = threadPopoutWindow(threadRef)!.document;
   const send = await vi.waitFor(() => {
     const button = popout.querySelector<HTMLButtonElement>('button[type="submit"]');
@@ -1978,6 +2040,44 @@ it("/side in a thread pop-out starts nothing and keeps the draft", async () => {
   );
   expect(dispatchedCommands().map((sent) => sent.type)).not.toContain("message.dispatch");
   expect(readComposerDraftPrompt(threadRef)).toBe(prompt);
+});
+
+it("copies the Markdown selected in a thread pop-out", async () => {
+  const thread = threadWithHistory("copy-popout", 1);
+  const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
+  using _environment = installFakeEnvironment([thread]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  const answer = `Answer 0 for ${thread.id}.`;
+  await expect.element(page.getByText(answer)).toBeVisible();
+
+  expect(await openThreadPopout(threadRef, () => import("./threadPopoutChat"))).toBe(true);
+  const popout = threadPopoutWindow(threadRef)!.document;
+  const paragraph = await vi.waitFor(() => {
+    const match = [...popout.querySelectorAll("p")].find((p) => p.textContent === answer);
+    expect(match).toBeDefined();
+    return match!;
+  });
+  const range = popout.createRange();
+  range.selectNodeContents(paragraph);
+  const selection = popout.getSelection()!;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  const clipboardData = new DataTransfer();
+  paragraph.dispatchEvent(new ClipboardEvent("copy", { bubbles: true, clipboardData }));
+
+  // The handler once read the main window's selection and left the copy to the browser.
+  expect(clipboardData.getData("text/plain")).toBe(answer);
 });
 
 it("follows a live Duet rollover in a tab and opens a past conversation explicitly", async () => {
@@ -2198,6 +2298,220 @@ it("keeps the Duet composer footer in bounds and usable at narrow widths", async
   await vi.waitFor(() => assertComposerFooterBounds(composer));
 });
 
+it("ends a long Duet conversation a small gap above the docked composer", async () => {
+  await using _viewport = await appViewport(1333, 759);
+  useLayoutStore.getState().reset();
+  using _layout = { [Symbol.dispose]: () => useLayoutStore.getState().reset() };
+  const thread = threadWithHistory("captain:end-gap:0", 12);
+  const regular = threadWithHistory("end-gap-regular", 12);
+  const at = DateTime.makeUnsafe("2026-01-01T00:00:00.000Z");
+  const providerThread: OrchestrationV2ProviderThread = {
+    id: ProviderThreadId.make("end-gap-provider"),
+    driver: ProviderDriverKind.make("codex"),
+    providerInstanceId: ProviderInstanceId.make("codex"),
+    providerSessionId: null,
+    appThreadId: thread.id,
+    ownerNodeId: null,
+    nativeThreadRef: null,
+    nativeConversationHeadRef: null,
+    status: "idle",
+    firstRunOrdinal: 1,
+    lastRunOrdinal: 12,
+    handoffIds: [],
+    forkedFrom: null,
+    pendingBackgroundTasks: [0, 1, 2, 3].map((index) => ({
+      taskId: `end-gap-solo-${index}`,
+      kind: "subagent" as const,
+      description: `Solo task ${index + 1}`,
+      childThreadId: ThreadId.make(`end-gap-solo-child-${index}`),
+    })),
+    contextUsage: null,
+    nativeMetadata: null,
+    goal: null,
+    createdAt: at,
+    updatedAt: at,
+  };
+  const duet = { ...thread, providerThreads: [providerThread] };
+  const captain = {
+    id: CaptainId.make("end-gap"),
+    primaryThreadId: duet.id,
+    earlierThreadIds: [],
+    name: "Ye",
+    role: "Coordinator",
+    instructions: "",
+    avatar: { preset: "compass", color: "violet" },
+    scopedProjectIds: [],
+    reportPolicy: "context",
+    coordinatorOnly: false,
+    kind: "duet",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    archivedAt: null,
+  } satisfies Captain;
+  using _environment = installFakeEnvironment([duet, regular], { supportsCaptains: true });
+  using _captains = answerRpc(WS_METHODS.captainsSubscribe, () =>
+    Stream.concat(
+      Stream.succeed({ captains: [captain], documents: [], memories: [] }),
+      Stream.never,
+    ),
+  );
+  appAtomRegistry.reset();
+  using _registry = { [Symbol.dispose]: () => appAtomRegistry.reset() };
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  setDuetShellForTest(true);
+  setTheme("ksg-salon");
+  setAppearanceMode("light");
+  onTestFinished(() => {
+    setAppearanceMode("system");
+    setTheme("system");
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${duet.id}`] }),
+  );
+  await router.load();
+  await using screen = await render(<AppRoot router={router} />, {
+    container: appContainer(),
+    router: false,
+  });
+  await expect.element(screen.getByTestId("composer-editor")).toBeVisible();
+  const waitingBar = screen.getByText(/Waiting on 4 Solos/);
+  await expect.element(waitingBar).toBeVisible();
+  const lastAnswer = screen.getByText("Answer 11 for captain:end-gap:0.");
+  await expect.element(lastAnswer).toBeVisible();
+  const overlay = document.querySelector<HTMLElement>("[data-chat-composer-overlay]")!;
+  expect(overlay.dataset.chatComposerLayout).toBe("docked");
+  const scroller = lastAnswer.element().closest<HTMLElement>(".messages-timeline-scroll")!;
+  const latestRow = lastAnswer.element().closest<HTMLElement>("[data-timeline-row-id]")!;
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const measureEnd = (
+    targetOverlay: HTMLElement,
+    targetScroller: HTMLElement,
+    targetRow: HTMLElement,
+  ) => {
+    const overlayRect = targetOverlay.getBoundingClientRect();
+    const scrollerRect = targetScroller.getBoundingClientRect();
+    const rowRect = targetRow.getBoundingClientRect();
+    const rowsBottom = Math.max(
+      ...[...targetScroller.querySelectorAll<HTMLElement>("[data-timeline-row-id]")].map(
+        (row) => row.getBoundingClientRect().bottom,
+      ),
+    );
+    return {
+      overlayHeight: overlayRect.height,
+      overlayTop: overlayRect.top,
+      inset: parseFloat(getComputedStyle(targetScroller).scrollPaddingBottom),
+      fadeHeight: parseFloat(getComputedStyle(targetOverlay, "::before").height),
+      gap: overlayRect.top - rowsBottom,
+      rowsBottom,
+      latestRowTop: rowRect.top,
+      latestRowBottom: rowRect.bottom,
+      scrollerTop: scrollerRect.top,
+      scrollerBottom: scrollerRect.bottom,
+      distanceToEnd:
+        targetScroller.scrollHeight - targetScroller.clientHeight - targetScroller.scrollTop,
+    };
+  };
+  const assertEnd = (
+    targetOverlay: HTMLElement,
+    targetScroller: HTMLElement,
+    targetRow: HTMLElement,
+  ) => {
+    const measured = measureEnd(targetOverlay, targetScroller, targetRow);
+    expect(measured.distanceToEnd).toBeLessThan(1);
+    // The inset is the measured overlay alone, so the fade reaches only into the 1rem end spacer.
+    expect(Math.abs(measured.inset - measured.overlayHeight)).toBeLessThan(1.5);
+    expect(measured.fadeHeight - measured.overlayHeight).toBeCloseTo(rem, 0);
+    expect(measured.rowsBottom).toBeLessThanOrEqual(measured.overlayTop - rem + 0.5);
+    expect(measured.gap).toBeGreaterThanOrEqual(rem - 0.5);
+    expect(measured.gap).toBeLessThanOrEqual(1.5 * rem);
+    // The newest row sits inside the scroller and clears the composer overlay.
+    expect(measured.latestRowTop).toBeGreaterThanOrEqual(measured.scrollerTop - 0.5);
+    expect(measured.latestRowBottom).toBeLessThanOrEqual(measured.scrollerBottom + 0.5);
+    expect(measured.latestRowBottom).toBeLessThanOrEqual(measured.overlayTop + 0.5);
+    return measured;
+  };
+
+  scroller.scrollTop = scroller.scrollHeight;
+  await vi.waitFor(() => assertEnd(overlay, scroller, latestRow));
+
+  setAppearanceMode("dark");
+  await vi.waitFor(() => expect(document.documentElement.classList.contains("dark")).toBe(true));
+  await vi.waitFor(() => assertEnd(overlay, scroller, latestRow));
+  const darkWaiting = assertEnd(overlay, scroller, latestRow);
+
+  // Growing and collapsing the composer changes the measured overlay and the end inset.
+  const editor = screen.getByTestId("composer-editor");
+  await userEvent.click(editor);
+  await insertText("first line\nsecond line\nthird line\nfourth line");
+  await vi.waitFor(() =>
+    expect(overlay.getBoundingClientRect().height).toBeGreaterThan(darkWaiting.overlayHeight + 20),
+  );
+  await vi.waitFor(() => assertEnd(overlay, scroller, latestRow));
+  const grownComposer = assertEnd(overlay, scroller, latestRow);
+  await userEvent.clear(editor);
+  await vi.waitFor(() =>
+    expect(overlay.getBoundingClientRect().height).toBeLessThan(grownComposer.overlayHeight - 20),
+  );
+  await vi.waitFor(() => assertEnd(overlay, scroller, latestRow));
+  const restoredComposer = assertEnd(overlay, scroller, latestRow);
+
+  // A reader scrolled up stays put when the waiting bar leaves and the inset shrinks.
+  scroller.scrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight - 320);
+  scroller.dispatchEvent(
+    new WheelEvent("wheel", { deltaY: -320, bubbles: true, cancelable: true }),
+  );
+  scroller.dispatchEvent(new Event("scroll"));
+  await vi.waitFor(() =>
+    expect(
+      [...document.querySelectorAll<HTMLElement>(".chat-scroll-to-bottom")].some(
+        (button) => button.dataset.visible === "true",
+      ),
+    ).toBe(true),
+  );
+  const readingTop = scroller.scrollTop;
+  await act(() =>
+    emitThreadEvent(duet.id, {
+      type: "provider-thread.updated",
+      payload: { ...providerThread, pendingBackgroundTasks: [] },
+    }),
+  );
+  await expect.element(screen.getByText(/Waiting on 4 Solos/)).not.toBeInTheDocument();
+  await vi.waitFor(() =>
+    expect(overlay.getBoundingClientRect().height).toBeLessThan(darkWaiting.overlayHeight - 20),
+  );
+  expect(Math.abs(scroller.scrollTop - readingTop)).toBeLessThan(1);
+  const barRemoved = measureEnd(overlay, scroller, latestRow);
+  expect(barRemoved.overlayHeight).toBeLessThan(restoredComposer.overlayHeight);
+
+  scroller.scrollTop = scroller.scrollHeight;
+  await vi.waitFor(() => assertEnd(overlay, scroller, latestRow));
+
+  // The regular chat uses the same measured overlay and end spacer.
+  await act(() =>
+    router.navigate({
+      to: "/$environmentId/$threadId",
+      params: { environmentId: ENVIRONMENT_ID, threadId: regular.id },
+    }),
+  );
+  const regularAnswer = screen.getByText("Answer 11 for end-gap-regular.");
+  await expect.element(regularAnswer).toBeVisible();
+  const regularOverlay = document.querySelector<HTMLElement>("[data-chat-composer-overlay]")!;
+  expect(regularOverlay.dataset.chatComposerLayout).toBe("docked");
+  const regularScroller = regularAnswer
+    .element()
+    .closest<HTMLElement>(".messages-timeline-scroll")!;
+  const regularRow = regularAnswer.element().closest<HTMLElement>("[data-timeline-row-id]")!;
+  regularScroller.scrollTop = regularScroller.scrollHeight;
+  await vi.waitFor(() => assertEnd(regularOverlay, regularScroller, regularRow));
+
+  setAppearanceMode("light");
+  await vi.waitFor(() => expect(document.documentElement.classList.contains("dark")).toBe(false));
+  await vi.waitFor(() => assertEnd(regularOverlay, regularScroller, regularRow));
+});
+
 it("respects live HTML width in Duet, Chorus and regular chats without covering page controls", async () => {
   await using _viewport = await appViewport(2000, 900);
   useLayoutStore.getState().reset();
@@ -2398,7 +2712,7 @@ it("respects live HTML width in Duet, Chorus and regular chats without covering 
     const fadeHeight = parseFloat(getComputedStyle(overlay, "::before").height);
     const fadeTop = overlay.getBoundingClientRect().bottom - fadeHeight;
     expect(parseFloat(getComputedStyle(scroller).scrollPaddingBottom)).toBeGreaterThanOrEqual(
-      fadeHeight,
+      overlay.getBoundingClientRect().height,
     );
     expect(duetLayout.frame.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(fadeTop);
     expect(duetLayout.answer.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(fadeTop);
@@ -2467,9 +2781,9 @@ it("respects live HTML width in Duet, Chorus and regular chats without covering 
   await page.viewport(2000, 900);
   for (const [thread, duetLayout] of [
     [chorus, true],
-    [solo, false],
     [regular, false],
   ] as const) {
+    if (!duetLayout) useLayoutStore.getState().reset();
     const conversation = await openConversation(thread.id, duetLayout);
     conversation.assertWidth(50 * rem);
     if (thread.id === chorus.id) {

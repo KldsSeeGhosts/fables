@@ -479,16 +479,16 @@ html:root[data-app-shell="duet"] {
     color: var(--duet-ready-text);
   }
 
-  /* In the conversation the composer floats over a static canvas fade. The
-     fade stays outside the measured composer card, so growth still moves the
-     timeline inset rather than covering the last message. */
+  /* In the conversation the composer floats over a static canvas fade. It
+     reaches only into the timeline's 1rem end spacer, so the measured overlay
+     alone sets the end inset and the newest row is never faded. */
   [data-chat-composer-overlay][data-chat-composer-layout="docked"]::before {
     content: "";
     position: absolute;
     inset-inline: 0;
     bottom: 0;
     z-index: 0;
-    height: calc(100% + 4.5rem);
+    height: calc(100% + 1rem);
     pointer-events: none;
     background: linear-gradient(
       to bottom,

@@ -594,32 +594,27 @@ export function ThreadDetailsPrRow({
                 <ThreadDetailsControl
                   part="heading"
                   aria-label={openAriaLabel}
+                  onPointerEnter={preloadPullRequestDetailPanel}
+                  onFocus={preloadPullRequestDetailPanel}
                   onClick={onOpen}
                   onAuxClick={onOpen}
                   onPointerDown={onPress}
                 />
               }
             >
-              <span className="truncate text-meta text-foreground">
-                #{number} {detail.title}
+              <span className="flex min-w-0 items-center gap-1 text-meta text-foreground">
+                <span className="shrink-0 tabular-nums">#{number}</span>
+                <span className="truncate" dir={textDirection(detail.title)}>
+                  {detail.title}
+                </span>
               </span>
             </SharedTooltipTrigger>
             {showChecks && checksRollup !== null ? (
               <PullRequestChecksPopover
                 checksState={checksRollup}
                 checks={detail.checks}
-                label={
-                  <span
-                    className={cn(
-                      "truncate text-caption",
-                      checksRollup === "failing"
-                        ? "text-error-foreground"
-                        : "text-muted-foreground",
-                    )}
-                  >
-                    {describePullRequestChecks(detail.checks, m)[0]}
-                  </span>
-                }
+                variant="summary"
+                render={<ThreadDetailsControl part="checks" />}
               />
             ) : null}
           </div>

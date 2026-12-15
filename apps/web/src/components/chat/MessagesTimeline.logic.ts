@@ -43,6 +43,7 @@ import {
   formatZenLivePreview,
   type ZenLivePreview,
   workEntryHiddenByToolCallVisibility,
+  workEntryIsFoldableTrailingActivity,
 } from "@t3tools/client-runtime/work-log/presentation";
 import {
   deriveRevertTurnCountByUserMessageId,
@@ -1615,6 +1616,40 @@ function deriveFoldRetainedAssistantEntryIds(
   return retained;
 }
 
+function deriveStandaloneTrailingWorkEntryIds(input: {
+  turnGroups: ReturnType<typeof groupTimelineEntriesByTurn>;
+  terminalAssistantMessageIds: ReadonlySet<string>;
+  unfoldedRunIds: ReadonlySet<RunId>;
+  runlessWorkActive: boolean;
+}): ReadonlySet<string> {
+  const standaloneIds = new Set<string>();
+  for (const [runId, group] of input.turnGroups.groupsByRunId) {
+    if (
+      input.unfoldedRunIds.has(runId) ||
+      (input.runlessWorkActive && runId === input.turnGroups.runlessKey) ||
+      turnGroupIsStreaming(group)
+    ) {
+      continue;
+    }
+    const terminalEntryIndex = group.entries.findLastIndex(
+      (entry) =>
+        entry.kind === "message" && input.terminalAssistantMessageIds.has(entry.message.id),
+    );
+    if (terminalEntryIndex < 0) continue;
+    for (let index = terminalEntryIndex + 1; index < group.entries.length; index += 1) {
+      const entry = group.entries[index]!;
+      if (
+        entry.kind === "work" &&
+        !timelineEntryIsCompaction(entry) &&
+        !workEntryIsFoldableTrailingActivity(entry.entry)
+      ) {
+        standaloneIds.add(entry.id);
+      }
+    }
+  }
+  return standaloneIds;
+}
+
 /** Wakes that keep their own response: the one still answering, and a latest run that did not complete. */
 function separateSubagentWakeRunIds(
   latestRun: TimelineLatestRun | null,
@@ -2210,7 +2245,7 @@ function gatherOpenFoldWork(
 
 function attachTrailingToolGroupsToAssistant(
   rows: ReadonlyArray<MessagesTimelineRow>,
-): MessagesTimelineRow[] {
+): ReadonlyArray<MessagesTimelineRow> {
   const messageRowsWithoutMeta = new Set<string>();
   const metaRowsAfterIndex = new Map<
     number,
@@ -2287,6 +2322,8 @@ function attachTrailingToolGroupsToAssistant(
     });
   }
 
+  if (metaRowsAfterIndex.size === 0) return rows;
+
   const result: MessagesTimelineRow[] = [];
   for (const [index, row] of rows.entries()) {
     if (row.kind === "message" && messageRowsWithoutMeta.has(row.id)) {
@@ -2318,6 +2355,8 @@ function withoutSubagentDelegationRows(entries: ReadonlyArray<TimelineEntry>) {
     children.add(item.subagentId);
     childrenByRun.set(item.runId, children);
   }
+  if (childrenByRun.size === 0) return entries;
+
   return entries.filter((entry) => {
     if (entry.kind !== "work" || workEntryDisplayIndicatesToolFailure(entry.entry)) return true;
     const item = entry.entry.projectedItem?.item ?? entry.entry.structuredPayload;
@@ -2763,7 +2802,6 @@ export function deriveMessagesTimelineRows(
             durationRowForBareReply: input.toolCallVisibility !== "hideAll",
             resolve,
           });
-  const timelineEntryById = new Map(timelineEntries.map((entry) => [entry.id, entry]));
   const turnFoldExpanded = (fold: TurnFold) =>
     (input.expandedRunIds?.has(fold.runId) ?? false) !== turnFoldStartsOpen(fold.ending);
   const { entries: rowEntries, foldsByAnchorEntryId } = gatherOpenFoldWork(
@@ -2771,6 +2809,19 @@ export function deriveMessagesTimelineRows(
     turnFolds.values(),
     turnFoldExpanded,
   );
+  const standaloneTrailingWorkEntryIds =
+    turnGroups === null
+      ? new Set<string>()
+      : deriveStandaloneTrailingWorkEntryIds({
+          turnGroups,
+          terminalAssistantMessageIds,
+          unfoldedRunIds: activeVisualResponseRunIds,
+          runlessWorkActive,
+        });
+  const timelineEntryById = new Map<string, TimelineEntry>();
+  if (foldsByAnchorEntryId.size > 0 || supersededFoldsByAnchorEntryId.size > 0) {
+    for (const entry of timelineEntries) timelineEntryById.set(entry.id, entry);
+  }
   const collapsedEntryIds = new Set(turnGroups?.completedWakeIds);
   const collapsedFoldMemberIds = new Set<string>();
   for (const fold of foldsByAnchorEntryId.values()) {
@@ -3301,11 +3352,13 @@ export function deriveMessagesTimelineRows(
       }
       const groupedEntries = [timelineEntry.entry];
       let cursor = index + 1;
-      while (cursor < rowEntries.length) {
+      const firstStandalone = standaloneTrailingWorkEntryIds.has(timelineEntry.id);
+      while (!firstStandalone && cursor < rowEntries.length) {
         const nextEntry = rowEntries[cursor];
         if (
           !nextEntry ||
           nextEntry.kind !== "work" ||
+          standaloneTrailingWorkEntryIds.has(nextEntry.id) ||
           isHiddenDeferredTurnAnchor(nextEntry.entry) ||
           nextEntry.entry.sourceActivityKind === "context-compaction" ||
           (nextEntry.entry.itemType === "error" &&
@@ -3848,13 +3901,7 @@ function attachCreatedThreadSummaries(
   timelineEntries: ReadonlyArray<TimelineEntry>,
   collapsedFoldMemberIds: ReadonlySet<string>,
 ): MessagesTimelineRow[] {
-  const terminalIndexes = new Map<RunId, number>();
   const createdByRun = new Map<RunId, Array<Extract<MessagesTimelineRow, { kind: "event" }>>>();
-  for (const [index, row] of rows.entries()) {
-    if (row.kind === "message" && row.showAssistantMeta && row.message.runId) {
-      terminalIndexes.set(row.message.runId, index);
-    }
-  }
   for (const entry of timelineEntries) {
     const projectedItem =
       entry.kind === "work"
@@ -3867,6 +3914,14 @@ function attachCreatedThreadSummaries(
       const entries = createdByRun.get(runId) ?? [];
       entries.push({ kind: "event", id: entry.id, createdAt: entry.createdAt, projectedItem });
       createdByRun.set(runId, entries);
+    }
+  }
+  if (createdByRun.size === 0) return rows;
+
+  const terminalIndexes = new Map<RunId, number>();
+  for (const [index, row] of rows.entries()) {
+    if (row.kind === "message" && row.showAssistantMeta && row.message.runId) {
+      terminalIndexes.set(row.message.runId, index);
     }
   }
   return rows.flatMap((row, index): MessagesTimelineRow[] => {

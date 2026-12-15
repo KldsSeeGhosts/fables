@@ -22,6 +22,7 @@ const state = vi.hoisted(() => ({
   effects: [] as string[],
   latestRun: null as { readonly status: string; readonly completedAt: string | null } | null,
   completed: deferred<void>(),
+  startThread: vi.fn(async () => recordEffect("draft")),
   show: vi.fn<
     (
       items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>>,
@@ -130,7 +131,7 @@ vi.mock("./useCopyToClipboard", () => ({
   useCopyToClipboard: () => ({ copyToClipboard: () => recordEffect("copy") }),
 }));
 vi.mock("./useHandleNewThread", () => ({
-  useNewThreadHandler: () => async () => recordEffect("draft"),
+  useNewThreadHandler: () => state.startThread,
 }));
 vi.mock("./useSettings", () => ({
   useClientSettings: (select: (settings: unknown) => unknown) =>
@@ -186,6 +187,7 @@ beforeEach(() => {
   state.effects = [];
   state.latestRun = null;
   state.completed = deferred<void>();
+  state.startThread.mockClear();
   state.show.mockReset().mockResolvedValue(null);
 });
 
@@ -199,6 +201,24 @@ describe("thread menu permissions", () => {
     choice.resolve(action);
     await state.completed.promise;
     expect(state.effects).toEqual([]);
+  });
+});
+
+describe("thread menu new thread on branch", () => {
+  it("starts on the thread's branch and worktree", async () => {
+    state.granted.add("secondary");
+    state.show.mockResolvedValue("new-thread-on-branch");
+    createMenu().openMenu(position);
+    await state.completed.promise;
+    expect(state.startThread).toHaveBeenCalledWith(
+      { environmentId: target.environmentId, projectId: "project" },
+      {
+        branch: "main",
+        worktreePath: null,
+        envMode: "local",
+        startFromOrigin: false,
+      },
+    );
   });
 });
 

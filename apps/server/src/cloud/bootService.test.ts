@@ -22,6 +22,7 @@ import * as ProcessRunner from "../processRunner.ts";
 import { serviceLauncherLockPath } from "../serviceLauncher.ts";
 import * as BootService from "./bootService.ts";
 import { pinnedRuntimePaths } from "./pinnedRuntime.ts";
+import { runServicePreflight } from "./servicePreflight.ts";
 import { RESTORE_OOMD_WATCH_SCRIPT } from "./userManagerOom.ts";
 import {
   decodeServiceUnit,
@@ -238,8 +239,14 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
                   "/etc/systemd/user",
                 ],
               })
-            : input.args[0] === "--version"
-              ? `t3 v${/versions[\\/]([^\\/]+)[\\/]/.exec(input.command)?.[1] ?? "1.2.3"}\n`
+            : input.args[0] === "__service-preflight"
+              ? JSON.stringify(
+                  runServicePreflight({
+                    version: /versions[\\/]([^\\/]+)[\\/]/.exec(input.command)?.[1] ?? "1.2.3",
+                    databasePath: input.args[2]!,
+                    launcherProtocol: Number(input.args[4]),
+                  }),
+                )
               : input.command === SCHTASKS && input.args.includes("/XML")
                 ? control.task?.enabled === false
                   ? disabledServiceTask(control.task.xml)
@@ -360,6 +367,25 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
 });
 
 it.layer(NodeServices.layer)("boot service install", (it) => {
+  it.effect("refuses an incompatible runtime before stopping or replacing the service", () =>
+    Effect.gen(function* () {
+      const { service, fs, baseDir, statePath, markersAtStop } = yield* makeHarness();
+      yield* service.install();
+      const state = yield* fs.readFileString(statePath);
+      const path = yield* Path.Path;
+      const db = new NodeSqlite.DatabaseSync(path.join(baseDir, "userdata", "statev2.sqlite"));
+      db.exec(
+        "CREATE TABLE effect_sql_migrations (migration_id INTEGER PRIMARY KEY, name TEXT); INSERT INTO effect_sql_migrations VALUES (9999, 'FutureLayout')",
+      );
+      db.close();
+
+      const failure = yield* Effect.flip(service.install({ allowDowngrade: true }));
+      expect(failure.message).toContain("FutureLayout");
+      expect(markersAtStop).toEqual([]);
+      expect(yield* fs.readFileString(statePath)).toBe(state);
+    }),
+  );
+
   it.effect(
     "fails before installing files or validating a runtime when lingering needs an administrator",
     () =>
@@ -380,7 +406,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         expect(error.message).toContain("last login session ends");
         expect(yield* fs.exists(before.unitPath)).toBe(false);
         expect(yield* fs.exists(statePath)).toBe(false);
-        expect(commands.some((command) => command.includes("--version"))).toBe(false);
+        expect(commands.some((command) => command.includes("__service-preflight"))).toBe(false);
         expect(
           commands.some(
             (command) => command.includes("daemon-reload") || command.includes("restart"),
@@ -737,7 +763,14 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         const originalUnit = yield* fs.readFileString(unitPath);
         const dbPath = path.join(baseDir, "userdata", "statev2.sqlite");
         yield* fs.makeDirectory(path.dirname(dbPath), { recursive: true });
-        yield* fs.writeFileString(dbPath, "previous database");
+        // The staged runtime preflight reads this database before the install validates the
+        // cancelled layout, so it must be a real SQLite database with a readable history.
+        yield* Effect.sync(() => {
+          const db = new NodeSqlite.DatabaseSync(dbPath);
+          db.exec("CREATE TABLE previous_content (value TEXT)");
+          db.close();
+        });
+        const databaseBefore = yield* fs.readFile(dbPath);
         yield* Effect.promise(() => NodeFSP.link(dbPath, `${dbPath}-shm`));
         const cancelled = JSON.stringify({
           protocol: SERVICE_LAUNCHER_PROTOCOL,
@@ -759,7 +792,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         );
         expect(yield* fs.readFileString(statePath)).toBe(cancelled);
         expect(yield* fs.readFileString(unitPath)).toBe(originalUnit);
-        expect(yield* fs.readFileString(dbPath)).toBe("previous database");
+        expect(yield* fs.readFile(dbPath)).toEqual(databaseBefore);
 
         yield* fs.remove(`${dbPath}-shm`);
         yield* newer.install({ start });

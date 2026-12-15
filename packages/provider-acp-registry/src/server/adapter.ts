@@ -481,9 +481,6 @@ export interface AcpAgentDriverDefinition<Settings> {
 const makeAcpAgentAdapterV2Driver = <Settings>(
   definition: AcpAgentDriverDefinition<Settings>,
 ): ProviderAdapterDriver<Settings, AcpRegistryAdapterV2DriverEnv> => ({
-  driverKind: definition.profile?.driverKind ?? ACP_REGISTRY_PROVIDER,
-  configSchema: definition.configSchema,
-  defaultConfig: definition.defaultConfig,
   create: Effect.fn("AcpRegistryAdapterV2Driver.create")(
     function* (input: ProviderAdapterDriverCreateInput<Settings>) {
       const hostEnvironment = yield* HostProcess.Environment;

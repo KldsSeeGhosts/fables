@@ -26,6 +26,8 @@ import type { EditedImage, ImageAnnotationTarget } from "./ImageAnnotationOverla
 
 export interface ExpandedImageItem {
   src: string | null;
+  /** A cheap image for the gallery strip; the slide keeps `src` for its full-size download. */
+  thumbnailSrc?: string | null;
   name: string;
   mimeType?: string;
   type?: "video";
