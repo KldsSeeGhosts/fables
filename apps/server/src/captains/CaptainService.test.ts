@@ -1435,13 +1435,12 @@ it.effect(
         const secondNativeCrew = yield* readContext(crewThread, nativeCrewDelivery);
         assert.equal(secondNativeCrew.text, "");
         yield* secondNativeCrew.delivered;
-        // Persisted compaction on the Solo thread sends a compact refresh pointer instead of replaying CREW.md.
         const compactedCrew = yield* readContext(crewThread, {
           ...nativeCrewDelivery,
           latestCompletedCompactionAt: "2099-01-01T00:00:00.000Z",
         });
-        assert.include(compactedCrew.text, "Solo rules still apply.");
-        assert.include(compactedCrew.text, "captain_document_read");
+        assert.include(compactedCrew.text, "Run the tests before reporting.");
+        assert.notInclude(compactedCrew.text, "captain_document_read");
         assert.notInclude(compactedCrew.text, "keep a progress note in your worktree");
         yield* compactedCrew.delivered;
         // Editing CREW.md re-sends updated crew rules immediately on the next native turn.
@@ -2759,7 +2758,7 @@ it.effect(
         assert.include(postCompact1.text, "Verify checkout fix");
         assert.include(postCompact1.text, "Which certificate?");
         assert.notInclude(postCompact1.text, "Duet profile:");
-        assert.notInclude(postCompact1.text, "Respect workspace permissions");
+        assert.include(postCompact1.text, "Respect workspace permissions");
         assert.notInclude(postCompact1.text, "Decision: keep Cedar.");
         assert.notInclude(postCompact1.text, "Context check:");
         assert.isBelow(Buffer.byteLength(postCompact1.text, "utf8"), 800);
@@ -2794,7 +2793,7 @@ it.effect(
         assert.include(restarted.text, "Session continued.");
         assert.include(restarted.text, "Read-only:");
         assert.notInclude(restarted.text, "Duet profile:");
-        assert.notInclude(restarted.text, "Respect workspace permissions");
+        assert.include(restarted.text, "Respect workspace permissions");
         assert.notInclude(restarted.text, "Old pre-restart report body.");
         assert.include(restarted.text, "Verify checkout fix");
         assert.include(restarted.text, "Which certificate?");
