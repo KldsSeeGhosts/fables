@@ -178,6 +178,7 @@ import Migration0162 from "./Migrations/162_ScheduledTaskGateScript.ts";
 import Migration0163 from "./Migrations/163_DuetInlineEditsStandard.ts";
 import Migration0164 from "./Migrations/164_DropUnusedNodeAndTurnItemIndexes.ts";
 import Migration0165 from "./Migrations/165_EffectClaimIndex.ts";
+import Migration0166 from "./Migrations/166_CaptainBriefingDeliveries.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -346,6 +347,7 @@ const migrationEntries = [
   // Upstream migrations 136/137 move behind shipped KSG migration 163.
   [164, "DropUnusedNodeAndTurnItemIndexes", Migration0164],
   [165, "EffectClaimIndex", Migration0165],
+  [166, "CaptainBriefingDeliveries", Migration0166],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

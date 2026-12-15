@@ -116,6 +116,57 @@ const assistantExcerpt = (text: string | null) => {
 const captainWithExcerpt = (captain: Captain, excerpt: string | undefined): Captain =>
   excerpt === undefined ? captain : { ...captain, lastAssistantExcerpt: excerpt };
 
+export type CaptainBriefingScope = "captain" | "crew";
+
+export interface CaptainLatestCompaction {
+  readonly itemId: string;
+  readonly completedAt: string;
+}
+
+export interface CaptainBriefingDeliveryRecord {
+  readonly deliveryKey: string;
+  readonly attemptId: string | null;
+  readonly runId: string | null;
+  readonly threadId: ThreadId;
+  readonly providerThreadId: string;
+  readonly nativeThreadId: string;
+  readonly scope: CaptainBriefingScope;
+  readonly offeredAt: string;
+  readonly mode: "full" | "compact_refresh" | "delta";
+  readonly hasBaseline: boolean;
+  readonly incomplete: boolean;
+  readonly retryOpenLoops: boolean;
+  readonly sectionHashes: Readonly<Record<string, string>>;
+  readonly retrySections: ReadonlyArray<string>;
+  readonly reportHashes: ReadonlyArray<string> | null;
+  readonly compactionItemId: string | null;
+  readonly model: string | null;
+  readonly usedTokens: number | null;
+}
+
+const StringHashMapJson = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
+const StringArrayJson = Schema.fromJsonString(Schema.Array(Schema.String));
+const decodeStringHashMap = Schema.decodeSync(StringHashMapJson);
+const decodeStringArray = Schema.decodeSync(StringArrayJson);
+
+const parseStringHashMap = (json: string): ReadonlyMap<string, string> => {
+  try {
+    return new Map(Object.entries(decodeStringHashMap(json)));
+  } catch {
+    return new Map();
+  }
+};
+
+const parseStringArray = (json: string): ReadonlyArray<string> => {
+  try {
+    return decodeStringArray(json);
+  } catch {
+    return [];
+  }
+};
+
+const encodeStringHashMap = Schema.encodeEffect(StringHashMapJson);
+
 const decodeFleetCapabilities = Schema.decodeUnknownEffect(
   Schema.fromJsonString(FleetExecutionCapabilities),
 );
@@ -1289,10 +1340,15 @@ const make = Effect.gen(function* () {
     ),
   );
 
-  const latestCompletedCompactionAt = Effect.fn("CaptainStore.latestCompletedCompactionAt")(
-    function* (threadId: ThreadId, providerThreadId: ProviderThreadId, nativeThreadId?: string) {
-      const [row] = yield* sql<{ readonly completedAt: string }>`
-        SELECT COALESCE(json_extract(item.payload_json, '$.completedAt'), item.updated_at) AS completedAt
+  const latestCompletedCompaction = Effect.fn("CaptainStore.latestCompletedCompaction")(function* (
+    threadId: ThreadId,
+    providerThreadId: ProviderThreadId,
+    nativeThreadId?: string,
+  ) {
+    const [row] = yield* sql<{ readonly itemId: string; readonly completedAt: string }>`
+        SELECT
+          item.turn_item_id AS itemId,
+          COALESCE(json_extract(item.payload_json, '$.completedAt'), item.updated_at) AS completedAt
         FROM orchestration_v2_projection_turn_items AS item
         LEFT JOIN orchestration_v2_projection_provider_turns AS provider_turn
           ON provider_turn.provider_turn_id = item.provider_turn_id
@@ -1307,9 +1363,319 @@ const make = Effect.gen(function* () {
               json_extract(attempt.payload_json, '$.nativeThreadId')
             ) = ${nativeThreadId ?? null}
           )
-        ORDER BY completedAt DESC LIMIT 1
+        ORDER BY completedAt DESC, item.turn_item_id DESC LIMIT 1
       `;
-      return row?.completedAt;
+    return row;
+  }, Effect.catch(captainUnavailable));
+
+  const latestCompletedCompactionAt = Effect.fn("CaptainStore.latestCompletedCompactionAt")(
+    function* (threadId: ThreadId, providerThreadId: ProviderThreadId, nativeThreadId?: string) {
+      const latest = yield* latestCompletedCompaction(threadId, providerThreadId, nativeThreadId);
+      return latest?.completedAt;
+    },
+  );
+
+  const latestDeliveredNativeTurnAt = Effect.fn("CaptainStore.latestDeliveredNativeTurnAt")(
+    function* (
+      threadId: ThreadId,
+      providerThreadId: ProviderThreadId,
+      nativeThreadId: string,
+      scope: CaptainBriefingScope,
+      excludeAttemptId: string | null,
+    ) {
+      const [row] = yield* sql<{ readonly offeredAt: string }>`
+        SELECT COALESCE(
+          json_extract(attempt.payload_json, '$.startedAt'),
+          provider_turn.started_at,
+          run.requested_at,
+          ''
+        ) AS offeredAt
+        FROM orchestration_v2_projection_run_attempts AS attempt
+        LEFT JOIN orchestration_v2_projection_provider_turns AS provider_turn
+          ON provider_turn.provider_turn_id = attempt.provider_turn_id
+        LEFT JOIN orchestration_v2_projection_runs AS run
+          ON run.run_id = attempt.run_id
+        LEFT JOIN orchestration_v2_projection_messages AS message
+          ON message.message_id = json_extract(run.payload_json, '$.userMessageId')
+        WHERE attempt.thread_id = ${threadId}
+          AND attempt.provider_thread_id = ${providerThreadId}
+          AND NOT EXISTS (
+            SELECT 1 FROM orchestration_v2_projection_threads
+            WHERE thread_id = ${threadId} AND deleted_at IS NOT NULL
+          )
+          AND attempt.status IN ('completed', 'interrupted', 'failed', 'cancelled', 'running')
+          AND (${excludeAttemptId} IS NULL OR attempt.attempt_id <> ${excludeAttemptId})
+          AND COALESCE(
+            json_extract(provider_turn.payload_json, '$.nativeThreadRef.nativeId'),
+            json_extract(attempt.payload_json, '$.nativeThreadId'),
+            (
+              SELECT json_extract(pt.payload_json, '$.nativeThreadRef.nativeId')
+              FROM orchestration_v2_projection_provider_turns AS pt
+              WHERE pt.run_attempt_id = attempt.attempt_id
+                AND json_extract(pt.payload_json, '$.nativeThreadRef.nativeId') IS NOT NULL
+              ORDER BY pt.ordinal DESC
+              LIMIT 1
+            )
+          ) = ${nativeThreadId}
+          AND COALESCE(json_extract(provider_turn.payload_json, '$.promptDropped'), 0) = 0
+          AND NOT EXISTS (
+            SELECT 1 FROM orchestration_v2_projection_provider_turns AS pt
+            WHERE pt.run_attempt_id = attempt.attempt_id
+              AND COALESCE(json_extract(pt.payload_json, '$.promptDropped'), 0) = 1
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM captain_briefing_deliveries AS d
+            WHERE d.attempt_id = attempt.attempt_id
+              AND d.scope = ${scope}
+          )
+          AND (
+            json_extract(attempt.payload_json, '$.captainContextDiagnostics.transportOutcome') = 'delivered'
+            OR (
+              json_extract(attempt.payload_json, '$.captainContextDiagnostics') IS NULL
+              AND (
+                attempt.provider_turn_id IS NOT NULL
+                OR EXISTS (
+                  SELECT 1 FROM orchestration_v2_projection_provider_turns AS pt
+                  WHERE pt.run_attempt_id = attempt.attempt_id
+                    AND COALESCE(json_extract(pt.payload_json, '$.promptDropped'), 0) = 0
+                )
+              )
+              AND COALESCE(TRIM(json_extract(message.payload_json, '$.text')), '') NOT LIKE '/%'
+            )
+          )
+        ORDER BY offeredAt DESC, COALESCE(run.ordinal, 0) DESC, attempt.attempt_ordinal DESC, attempt.attempt_id DESC
+        LIMIT 1
+      `;
+      return row?.offeredAt;
+    },
+    Effect.catch(captainUnavailable),
+  );
+
+  const latestBriefingDelivery = Effect.fn("CaptainStore.latestBriefingDelivery")(
+    function* (input: {
+      readonly threadId: ThreadId;
+      readonly providerThreadId: ProviderThreadId;
+      readonly nativeThreadId: string;
+      readonly scope: CaptainBriefingScope;
+      readonly excludeAttemptId?: string;
+    }) {
+      const excludeAttemptId = input.excludeAttemptId ?? null;
+      const validDurableWhere = sql`
+        d.thread_id = ${input.threadId}
+        AND d.provider_thread_id = ${input.providerThreadId}
+        AND d.scope = ${input.scope}
+        AND d.status = 'delivered'
+        AND (${excludeAttemptId} IS NULL OR d.attempt_id IS NULL OR d.attempt_id <> ${excludeAttemptId})
+        AND COALESCE(
+          NULLIF(d.native_thread_id, ''),
+          json_extract(provider_turn.payload_json, '$.nativeThreadRef.nativeId'),
+          json_extract(attempt.payload_json, '$.nativeThreadId'),
+          CASE
+            WHEN d.attempt_id IS NULL THEN NULL
+            ELSE (
+              SELECT json_extract(pt.payload_json, '$.nativeThreadRef.nativeId')
+              FROM orchestration_v2_projection_provider_turns AS pt
+              WHERE pt.run_attempt_id = d.attempt_id
+                AND json_extract(pt.payload_json, '$.nativeThreadRef.nativeId') IS NOT NULL
+              ORDER BY pt.ordinal DESC
+              LIMIT 1
+            )
+          END
+        ) = ${input.nativeThreadId}
+        AND COALESCE(json_extract(provider_turn.payload_json, '$.promptDropped'), 0) = 0
+        AND (
+          d.attempt_id IS NULL
+          OR NOT EXISTS (
+            SELECT 1 FROM orchestration_v2_projection_provider_turns AS pt
+            WHERE pt.run_attempt_id = d.attempt_id
+              AND COALESCE(json_extract(pt.payload_json, '$.promptDropped'), 0) = 1
+          )
+        )
+        AND (
+          attempt.attempt_id IS NULL
+          OR (
+            attempt.status IN ('completed', 'interrupted', 'failed', 'cancelled', 'running')
+            AND COALESCE(
+              json_extract(attempt.payload_json, '$.captainContextDiagnostics.transportOutcome'),
+              'delivered'
+            ) = 'delivered'
+          )
+        )
+      `;
+      const [row] = yield* sql<{
+        readonly runId: string | null;
+        readonly offeredAt: string;
+        readonly mode: "full" | "compact_refresh" | "delta";
+        readonly hasBaseline: number;
+        readonly incomplete: number;
+        readonly retryOpenLoops: number;
+        readonly sectionHashesJson: string;
+        readonly retrySectionsJson: string;
+        readonly reportHashesJson: string | null;
+        readonly compactionItemId: string | null;
+        readonly model: string | null;
+        readonly usedTokens: number | null;
+      }>`
+        SELECT
+          d.run_id AS runId,
+          d.offered_at AS offeredAt,
+          d.mode,
+          d.has_baseline AS hasBaseline,
+          d.incomplete,
+          d.retry_open_loops AS retryOpenLoops,
+          d.section_hashes_json AS sectionHashesJson,
+          d.retry_sections_json AS retrySectionsJson,
+          d.report_hashes_json AS reportHashesJson,
+          d.compaction_item_id AS compactionItemId,
+          d.model,
+          d.used_tokens AS usedTokens
+        FROM captain_briefing_deliveries AS d
+        LEFT JOIN orchestration_v2_projection_run_attempts AS attempt
+          ON attempt.attempt_id = d.attempt_id
+        LEFT JOIN orchestration_v2_projection_provider_turns AS provider_turn
+          ON provider_turn.provider_turn_id = attempt.provider_turn_id
+        WHERE ${validDurableWhere}
+        ORDER BY d.offered_at DESC, d.seq DESC
+        LIMIT 1
+      `;
+      if (row !== undefined) {
+        let hasBaseline = row.hasBaseline === 1;
+        // If an overlapping delta landed before an earlier full baseline was revoked or dropped,
+        // verify a valid full delivery (or legacy delivered turn) still backs this session.
+        if (hasBaseline && row.mode !== "full") {
+          const [fullBaseline] = yield* sql`
+            SELECT 1
+            FROM captain_briefing_deliveries AS d
+            LEFT JOIN orchestration_v2_projection_run_attempts AS attempt
+              ON attempt.attempt_id = d.attempt_id
+            LEFT JOIN orchestration_v2_projection_provider_turns AS provider_turn
+              ON provider_turn.provider_turn_id = attempt.provider_turn_id
+            WHERE ${validDurableWhere}
+              AND d.mode = 'full'
+              AND d.has_baseline = 1
+            LIMIT 1
+          `;
+          if (fullBaseline === undefined) {
+            const legacy = yield* latestDeliveredNativeTurnAt(
+              input.threadId,
+              input.providerThreadId,
+              input.nativeThreadId,
+              input.scope,
+              excludeAttemptId,
+            );
+            hasBaseline = legacy !== undefined;
+          }
+        }
+        return {
+          kind: "durable" as const,
+          runId: row.runId ?? undefined,
+          offeredAt: row.offeredAt,
+          hasBaseline,
+          incomplete: row.incomplete === 1,
+          retryOpenLoops: row.retryOpenLoops === 1,
+          hashes: parseStringHashMap(row.sectionHashesJson),
+          retrySections: parseStringArray(row.retrySectionsJson),
+          reports:
+            row.reportHashesJson === null
+              ? undefined
+              : new Set(parseStringArray(row.reportHashesJson)),
+          compactionItemId: row.compactionItemId,
+          ...(row.model === null ? {} : { model: row.model }),
+          usedTokens: row.usedTokens,
+        };
+      }
+      const legacyOfferedAt = yield* latestDeliveredNativeTurnAt(
+        input.threadId,
+        input.providerThreadId,
+        input.nativeThreadId,
+        input.scope,
+        excludeAttemptId,
+      );
+      return legacyOfferedAt === undefined
+        ? undefined
+        : { kind: "legacy" as const, offeredAt: legacyOfferedAt };
+    },
+    Effect.catch(captainUnavailable),
+  );
+
+  const recordBriefingDelivery = Effect.fn("CaptainStore.recordBriefingDelivery")(function* (
+    record: CaptainBriefingDeliveryRecord,
+  ) {
+    const sectionHashesJson = yield* encodeStringHashMap(record.sectionHashes);
+    const retrySectionsJson = yield* encodeStringArray(record.retrySections);
+    const reportHashesJson =
+      record.reportHashes === null ? null : yield* encodeStringArray(record.reportHashes);
+    yield* sql`
+        INSERT INTO captain_briefing_deliveries (
+          delivery_key,
+          attempt_id,
+          run_id,
+          thread_id,
+          provider_thread_id,
+          native_thread_id,
+          scope,
+          offered_at,
+          status,
+          mode,
+          has_baseline,
+          incomplete,
+          retry_open_loops,
+          section_hashes_json,
+          retry_sections_json,
+          report_hashes_json,
+          compaction_item_id,
+          model,
+          used_tokens
+        ) SELECT
+          ${record.deliveryKey},
+          ${record.attemptId},
+          ${record.runId},
+          ${record.threadId},
+          ${record.providerThreadId},
+          ${record.nativeThreadId},
+          ${record.scope},
+          ${record.offeredAt},
+          'delivered',
+          ${record.mode},
+          ${record.hasBaseline ? 1 : 0},
+          ${record.incomplete ? 1 : 0},
+          ${record.retryOpenLoops ? 1 : 0},
+          ${sectionHashesJson},
+          ${retrySectionsJson},
+          ${reportHashesJson},
+          ${record.compactionItemId},
+          ${record.model},
+          ${record.usedTokens}
+        WHERE NOT EXISTS (
+          SELECT 1 FROM orchestration_v2_projection_threads
+          WHERE thread_id = ${record.threadId} AND deleted_at IS NOT NULL
+        )
+        ON CONFLICT(delivery_key) DO UPDATE SET
+          attempt_id = excluded.attempt_id,
+          run_id = excluded.run_id,
+          native_thread_id = excluded.native_thread_id,
+          offered_at = excluded.offered_at,
+          status = 'delivered',
+          mode = excluded.mode,
+          has_baseline = excluded.has_baseline,
+          incomplete = excluded.incomplete,
+          retry_open_loops = excluded.retry_open_loops,
+          section_hashes_json = excluded.section_hashes_json,
+          retry_sections_json = excluded.retry_sections_json,
+          report_hashes_json = excluded.report_hashes_json,
+          compaction_item_id = excluded.compaction_item_id,
+          model = excluded.model,
+          used_tokens = excluded.used_tokens
+      `;
+  }, Effect.catch(captainUnavailable));
+
+  const revokeBriefingDelivery = Effect.fn("CaptainStore.revokeBriefingDelivery")(
+    function* (input: { readonly deliveryKey: string }) {
+      yield* sql`
+        UPDATE captain_briefing_deliveries
+        SET status = 'revoked'
+        WHERE delivery_key = ${input.deliveryKey}
+      `;
     },
     Effect.catch(captainUnavailable),
   );
@@ -1378,6 +1744,9 @@ const make = Effect.gen(function* () {
           }
           yield* sql`
             DELETE FROM captain_rollover_resends WHERE thread_id IN (${conversations})
+          `;
+          yield* sql`
+            DELETE FROM captain_briefing_deliveries WHERE thread_id IN (${conversations})
           `;
           yield* sql`DELETE FROM captain_handoffs WHERE captain_id = ${id}`;
           yield* sql`DELETE FROM captains WHERE id = ${id}`;
@@ -2280,7 +2649,11 @@ const make = Effect.gen(function* () {
     markChorusRoutesDelivered,
     revokeChorusRoutesDelivered,
     save,
+    latestCompletedCompaction: readOnReader(latestCompletedCompaction),
     latestCompletedCompactionAt: readOnReader(latestCompletedCompactionAt),
+    latestBriefingDelivery: readOnReader(latestBriefingDelivery),
+    recordBriefingDelivery,
+    revokeBriefingDelivery,
     saveHandoffIntent,
     readCaptainHandoff: readOnReader(readCaptainHandoff),
     hasUnresolvedCaptainHandoff: readOnReader(hasUnresolvedCaptainHandoff),

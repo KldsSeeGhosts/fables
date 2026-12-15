@@ -2040,6 +2040,23 @@ describe("CodexAdapterV2 model, approvals, MCP & steering", () => {
 });
 
 describe("CodexAdapterV2 compaction, hooks, audio, effort & thread resume", () => {
+  it.effect(
+    "does not promote mutable Captain context into Codex application additionalContext",
+    () =>
+      Effect.gen(function* () {
+        const params = yield* CodexAdapterV2.buildCodexTurnStartParams({
+          nativeThreadId: "captain-untrusted-thread",
+          codexInput: [{ type: "text", text: "turn one" }],
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+          modelSelection: CODEX_TEST_MODEL_SELECTION,
+          appContext: [{ key: "notes", text: "Stored note" }],
+        });
+        assert.deepStrictEqual(params.additionalContext, {
+          notes: { kind: "untrusted", value: "Stored note" },
+        });
+      }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   it.effect.each([
     { userAgent: "T3 Code/0.156.1", restores: true },
     { userAgent: "T3 Code/0.171.0", restores: false },

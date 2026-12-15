@@ -39,6 +39,7 @@ const nightlyMigrations = [
   [163, "DuetInlineEditsStandard"],
   [164, "DropUnusedNodeAndTurnItemIndexes"],
   [165, "EffectClaimIndex"],
+  [166, "CaptainBriefingDeliveries"],
 ] as const;
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
