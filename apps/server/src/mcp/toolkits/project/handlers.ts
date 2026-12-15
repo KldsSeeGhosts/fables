@@ -1142,7 +1142,8 @@ const preflightDuetSolo = Effect.fn("ProjectMcp.preflightDuetSolo")(function* (
     ],
     { concurrency: "unbounded" },
   );
-  return { projectId: project.id, ...load };
+  const journal = yield* DuetSoloJournal.DuetSoloJournal;
+  return { projectId: project.id, ...load, assignments: yield* journal.placementLoad };
 });
 
 const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
@@ -1237,6 +1238,16 @@ const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
 });
 
 export const layerDuetSolo = McpToolAccess.toLayer(DuetSoloToolkit, {
+  duet_solo_claim: McpToolAccess.startsThreads(
+    (input: typeof DuetSoloToolkit.tools.duet_solo_claim.parametersSchema.Type) => input,
+    Effect.fn("ProjectMcp.claimDuetSolo")(function* (input) {
+      const sender = soloSender(yield* McpInvocationContext.McpInvocationContext);
+      if (sender === undefined) return yield* soloDenied;
+      const journal = yield* DuetSoloJournal.DuetSoloJournal;
+      return yield* journal.claimPlacement(sender, input.token, input.expected);
+    }),
+    "stamped",
+  ),
   duet_solo_preflight: McpToolAccess.startsThreads(
     (input: typeof DuetSoloToolkit.tools.duet_solo_preflight.parametersSchema.Type) => input,
     preflightDuetSolo,

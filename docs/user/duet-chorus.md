@@ -46,7 +46,9 @@ Ask the Duet that owns the project to delegate a Solo to the linked machine. Reg
 
 Ask for worktree isolation to give the Solo a separate checkout at the Duet's source commit. You can also require an exact commit. If the linked machine doesn't have that commit, fetch it there before retrying. The link's access level still limits the Solo. Its task belongs to the Duet conversation that started it, including after the Duet starts a new conversation.
 
-To let a scoped Duet choose a linked machine for new worktree Solos, enable [Load balancing](./remote-access.md) on the web or desktop client where you send the request. Each new turn uses that client's machine preferences, including when Chorus routes the request to the Duet. With balancing off, unpinned Solos stay local. Naming a machine overrides automatic selection. Changing the setting does not move running work.
+A Duet can place a new worktree Solo on a linked machine that has a matching checkout, the exact source commit and the requested provider and model. It compares host load and work already assigned. Naming a machine overrides automatic selection. Shared checkouts stay local.
+
+Enable [Load balancing](./remote-access.md) on web or desktop to send your machine preferences with each turn. Without preferences, the Duet gives each eligible machine normal weight. If only the local checkout has an unpublished commit, the Solo stays local. The Duet does not push commits to make a machine eligible.
 
 Fables only places a Solo automatically on a linked machine if it can verify the same repository, base commit, provider instance, model, options and execution modes there. Work that names additional repositories or needs a custom worktree layout stays local unless you explicitly choose a host. Use structured requirements when the work needs a particular machine or SDK. If a launch is unconfirmed, retry with the original request ID and arguments so Fables checks the same host.
 

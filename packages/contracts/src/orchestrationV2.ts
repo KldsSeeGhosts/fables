@@ -928,7 +928,7 @@ export type OrchestrationV2RunOutput = typeof OrchestrationV2RunOutput.Type;
 
 export const OrchestrationV2Run = Schema.Struct({
   id: RunId,
-  /** The initiating client's opt-in for this Duet turn. An empty map means Normal everywhere. */
+  /** Optional host preferences for this Duet turn. Unspecified hosts have Normal weight. */
   soloLoadBalancingWeights: Schema.optional(LoadBalancingWeights),
   threadId: ThreadId,
   ordinal: PositiveInt,

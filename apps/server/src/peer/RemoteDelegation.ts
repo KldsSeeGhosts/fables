@@ -134,8 +134,8 @@ const localSoloCommandId = (threadId: ThreadId, key: string) =>
   );
 const soloRequestLock = (captain: Captain, key: string) => `request:${captain.id}:${key}`;
 
-// Use the draft balancer's idle-core × available-memory score. Pressure and recent
-// assignments matter here because peers can accept several requests between samples.
+const GiB = 1024 ** 3;
+
 function placementScore(
   load: Omit<SoloPreflight, "projectId">,
   elapsedMs: number,
@@ -151,13 +151,22 @@ function placementScore(
   )
     return null;
   const memory = load.availableMemoryBytes / load.totalMemoryBytes;
-  if (load.cpuUtilization >= 0.95 || memory <= 0.05 || load.pressure === "severe") return 0;
+  const disk = load.diskFreeBytes;
+  if (
+    load.cpuUtilization >= 0.95 ||
+    memory <= 0.05 ||
+    load.availableMemoryBytes < GiB ||
+    (disk != null && disk < 2 * GiB) ||
+    load.pressure === "severe"
+  )
+    return 0;
   return (
     (weight *
-      load.cpuCount *
+      Math.sqrt(load.cpuCount) *
       (1 - load.cpuUtilization) *
-      Math.min(1, memory) *
-      (load.pressure === "elevated" ? 0.5 : 1)) /
+      Math.min(1, memory * 2, load.availableMemoryBytes / (8 * GiB)) *
+      (disk == null ? 1 : Math.min(1, disk / (16 * GiB))) *
+      (load.pressure === "elevated" ? 0.2 : 1)) /
     (1 + 2 * pending)
   );
 }
@@ -292,7 +301,7 @@ const make = Effect.gen(function* () {
   const hereId = yield* serverEnvironment.getEnvironmentId;
   // Followers live as long as this service, so shutting down stops them.
   const followers = yield* Scope.Scope;
-  const reservations = new Map<CommandId, { environmentId: EnvironmentId; expiresAt: number }>();
+  const legacyReservations = new Map<string, { environmentId: EnvironmentId; expiresAt: number }>();
 
   // One follower runs per open task and holds what it read across a wait of
   // up to FOLLOW_WAIT_MS, so it reads its own task, never the parent's whole
@@ -932,11 +941,8 @@ const make = Effect.gen(function* () {
             return { taskId: derive.delegatedTaskNode({ commandId }), remote: false };
           }
         }
-        // A retry must consult both receipts even if the client has since switched balancing off.
-        const { weights } = placement;
         const prepared = yield* restore(placement.prepare(localCommandId));
-        if (weights === undefined) return { taskId: yield* prepared.local, remote: false };
-        const weight = (id: EnvironmentId) => weights[id] ?? 50;
+        const weight = (id: EnvironmentId) => placement.weights?.[id] ?? 50;
         const { remote } = prepared;
         const localEligible = prepared.localEligible && weight(hereId) > 0;
         const local =
@@ -951,7 +957,12 @@ const make = Effect.gen(function* () {
             : prepared.local;
         if (remote === undefined || links.disabled !== undefined || Option.isNone(captainStore))
           return { taskId: yield* local, remote: false };
-        const candidates = yield* links.names().pipe(Effect.orElseSucceed(() => []));
+        const candidates = yield* restore(
+          links.names().pipe(
+            Effect.timeout("1 second"),
+            Effect.orElseSucceed(() => []),
+          ),
+        );
         if (candidates.length === 0) return { taskId: yield* local, remote: false };
         const owner = yield* restore(
           captainStore.value.reconcileFleetProjects(hereId).pipe(
@@ -1062,101 +1073,150 @@ const make = Effect.gen(function* () {
           ),
         );
 
-        const now = yield* Clock.currentTimeMillis;
-        const counts = new Map<EnvironmentId, number>();
-        for (const [id, reservation] of reservations) {
-          if (reservation.expiresAt <= now) reservations.delete(id);
-          else
-            counts.set(reservation.environmentId, (counts.get(reservation.environmentId) ?? 0) + 1);
+        const hosts = peers
+          .filter((peer) => peer !== null)
+          .map((peer) => ({
+            ...peer,
+            assignments: peer.load.assignments,
+          }));
+        if (localLoad !== null && localEligible) {
+          hosts.unshift({
+            environmentId: hereId,
+            alwaysOn: localAlwaysOn,
+            load: { ...localLoad, projectId },
+            assignments: yield* soloJournal.placementLoad,
+          });
         }
-        const score = (environmentId: EnvironmentId, load: Omit<SoloPreflight, "projectId">) =>
-          placementScore(
-            load,
-            now - probeStartedAt,
-            counts.get(environmentId) ?? 0,
-            weight(environmentId),
+        const token = yield* random.uuidV4();
+        const sender = { environmentId: hereId, threadId: scope.thread.threadId };
+        const deadline = (yield* Clock.currentTimeMillis) + 3000;
+        // A losing claimant re-scores against the destination's new count, never
+        // replays a launch. Only a successful claim can create a durable intent.
+        for (let attempt = 0; attempt < 12; attempt++) {
+          const now = yield* Clock.currentTimeMillis;
+          if (now >= deadline) break;
+          const legacyCounts = new Map<EnvironmentId, number>();
+          for (const [id, reservation] of legacyReservations) {
+            if (reservation.expiresAt <= now) legacyReservations.delete(id);
+            else
+              legacyCounts.set(
+                reservation.environmentId,
+                (legacyCounts.get(reservation.environmentId) ?? 0) + 1,
+              );
+          }
+          const score = (host: (typeof hosts)[number]) =>
+            (placementScore(
+              host.load,
+              now - probeStartedAt,
+              host.assignments ?? legacyCounts.get(host.environmentId) ?? 0,
+              weight(host.environmentId),
+            ) ?? 0) * (host.alwaysOn === false ? 0.5 : 1);
+          const winner = hosts.toSorted(
+            (a, b) =>
+              score(b) - score(a) ||
+              Number(b.environmentId === hereId) - Number(a.environmentId === hereId) ||
+              a.environmentId.localeCompare(b.environmentId),
+          )[0];
+          if (winner === undefined || score(winner) <= 0) break;
+          const { environmentId, assignments } = winner;
+          const claim = (expected: number | null) =>
+            environmentId === hereId
+              ? soloJournal.claimPlacement(sender, token, expected)
+              : forwarding.call(
+                  { ...scope, duetSoloProjectId: projectId },
+                  DuetSoloToolkit.tools.duet_solo_claim,
+                  environmentId,
+                  {
+                    token,
+                    expected,
+                    runtimeMode: remote.runtimeMode,
+                    interactionMode: remote.interactionMode,
+                  },
+                );
+          const release = claim(null).pipe(
+            Effect.interruptible,
+            Effect.timeout(1000),
+            Effect.ignore,
           );
-        const localScore = localLoad === null ? null : score(hereId, localLoad);
-        // As in the draft balancer, a host that stays online (alwaysOn !== false)
-        // beats a higher score from one that often leaves; within a tier the
-        // higher score wins and a tie keeps local. No positive local score
-        // (absent, stale or saturated) leaves the best positive peer to win.
-        const localPositive =
-          localEligible && localScore !== null && localScore > 0 ? localScore : null;
-        const localStays = localAlwaysOn !== false;
-        const peerCandidates = peers.flatMap((candidate) => {
-          if (candidate === null) return [];
-          const value = score(candidate.environmentId, candidate.load);
-          return value === null || value <= 0
-            ? []
-            : [{ ...candidate, value, stays: candidate.alwaysOn !== false }];
-        });
-        const beating =
-          localPositive === null
-            ? peerCandidates
-            : peerCandidates.filter(
-                (candidate) =>
-                  (candidate.stays && !localStays) ||
-                  (candidate.stays === localStays && candidate.value > localPositive),
-              );
-        const winner = beating.toSorted(
-          (a, b) =>
-            Number(b.stays) - Number(a.stays) ||
-            b.value - a.value ||
-            a.environmentId.localeCompare(b.environmentId),
-        )[0];
-        const environmentId = winner?.environmentId ?? hereId;
-        const commandId =
-          winner === undefined
-            ? localCommandId
-            : CommandId.make(
-                `command:mcp:${encodeURIComponent(scope.thread.threadId)}:duet-solo:${encodeURIComponent(environmentId)}:${encodeURIComponent(key)}`,
-              );
-        if (winner !== undefined || localEligible) {
-          reservations.set(commandId, { environmentId, expiresAt: now + 20_000 });
-        }
-        yield* Effect.annotateCurrentSpan({
-          "solo.environmentId": environmentId,
-          "solo.placement":
-            winner === undefined ? (localEligible ? "local" : "no_eligible_host") : "linked",
-        });
-        if (winner === undefined) return { taskId: yield* local, remote: false };
-        const args = yield* decodeDuetSoloLaunchArguments({
-          ...preflight,
-          title: input.title ?? placement.parentTitle,
-          message: taskPrompt({
-            ...input,
-            task: `${formatCaptainCrewRules(captain, "")}\n\n${input.task}`,
-          }),
-          isolation: "worktree",
-          verifiedProjectId: winner.load.projectId,
-        }).pipe(
-          Effect.mapError(
-            () =>
-              // oxlint-disable-next-line t3code/require-error-cause -- MCP wire failure with no cause field; agents receive only this safe detail
-              new OrchestratorMcpFailure({
-                code: "invalid_request",
-                message: "The linked Solo launch arguments exceed the supported limits.",
+          if (assignments === undefined) {
+            legacyReservations.set(token, { environmentId, expiresAt: now + 20_000 });
+          } else {
+            const result = yield* restore(
+              claim(assignments).pipe(Effect.timeout(Math.min(1200, deadline - now))),
+            ).pipe(
+              Effect.onError(() => release),
+              Effect.orElseSucceed(() => null),
+            );
+            if (result === null) {
+              hosts.splice(hosts.indexOf(winner), 1);
+              continue;
+            }
+            if (!result.accepted) {
+              winner.assignments = result.load;
+              continue;
+            }
+          }
+          return yield* Effect.gen(function* () {
+            yield* Effect.annotateCurrentSpan({
+              "solo.environmentId": environmentId,
+              "solo.placement": environmentId === hereId ? "local" : "linked",
+            });
+            if (environmentId === hereId) return { taskId: yield* local, remote: false };
+            const commandId = CommandId.make(
+              `command:mcp:${encodeURIComponent(scope.thread.threadId)}:duet-solo:${encodeURIComponent(environmentId)}:${encodeURIComponent(key)}`,
+            );
+            const args = yield* decodeDuetSoloLaunchArguments({
+              ...preflight,
+              title: input.title ?? placement.parentTitle,
+              message: taskPrompt({
+                ...input,
+                task: `${formatCaptainCrewRules(captain, "")}\n\n${input.task}`,
               }),
-          ),
-        );
-        return {
-          ...(yield* restore(
-            sendSolo(
-              scope,
-              {
-                ...placement,
-                commandId,
-                environmentId,
-                fingerprint,
-                title: input.title,
-                completionWake: input.mode === "wait" ? "settled_only" : "always",
-              },
-              args,
-            ),
-          )),
-          remote: true,
-        };
+              isolation: "worktree",
+              verifiedProjectId: winner.load.projectId,
+            }).pipe(
+              Effect.mapError(
+                () =>
+                  // oxlint-disable-next-line t3code/require-error-cause -- MCP wire failure with no cause field; agents receive only this safe detail
+                  new OrchestratorMcpFailure({
+                    code: "invalid_request",
+                    message: "The linked Solo launch arguments exceed the supported limits.",
+                  }),
+              ),
+            );
+            return {
+              ...(yield* restore(
+                sendSolo(
+                  scope,
+                  {
+                    ...placement,
+                    commandId,
+                    environmentId,
+                    fingerprint,
+                    title: input.title,
+                    completionWake: input.mode === "wait" ? "settled_only" : "always",
+                  },
+                  args,
+                ),
+              )),
+              remote: true,
+            };
+          }).pipe(
+            Effect.onExit((exit) => {
+              if (assignments === undefined) {
+                legacyReservations.delete(token);
+                if (exit._tag === "Success")
+                  legacyReservations.set(exit.value.taskId, {
+                    environmentId,
+                    expiresAt: now + 20_000,
+                  });
+                return Effect.void;
+              }
+              return release;
+            }),
+          );
+        }
+        return { taskId: yield* local, remote: false };
       }),
     );
   });
@@ -2246,6 +2306,7 @@ const make = Effect.gen(function* () {
         });
       }
       const { reason } = input;
+      legacyReservations.delete(task.id);
       const there = followScope(scope.thread, remote);
       // A later cancel stops what started there since; a retry of this one, nothing new.
       const key = `cancel:${encodeURIComponent(scope.requestNamespace)}:${

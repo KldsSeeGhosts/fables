@@ -9,6 +9,7 @@ import {
   ProjectId,
   RunId,
 } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -73,6 +74,47 @@ const make = Effect.gen(function* () {
   const locks = yield* RcMap.make({ lookup: (_: string) => Semaphore.make(1) });
   const withLock = <A, E, R>(key: string, effect: Effect.Effect<A, E, R>) =>
     Effect.scoped(RcMap.get(locks, key).pipe(Effect.flatMap((lock) => lock.withPermit(effect))));
+
+  // Count work where it executes. Source-side remote task projections would count it twice.
+  const leases = new Map<string, number>();
+  const placementLoad = Effect.gen(function* () {
+    const [row] = yield* sql<{ active: number }>`
+      SELECT count(DISTINCT run.thread_id) AS active
+      FROM orchestration_v2_projection_runs run
+      WHERE run.status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
+        AND (json_extract(run.payload_json, '$.delegatedTaskId') IS NOT NULL
+          OR EXISTS (SELECT 1 FROM orchestration_v2_projection_subagents task
+            WHERE task.child_thread_id = run.thread_id AND task.origin = 'app_owned')
+          OR EXISTS (SELECT 1 FROM duet_solo_launch_receipts receipt
+            WHERE receipt.command_id = run.thread_id))
+    `;
+    const now = yield* Clock.currentTimeMillis;
+    for (const [key, expiry] of leases) if (expiry <= now) leases.delete(key);
+    return (row?.active ?? 0) + leases.size;
+  }).pipe(Effect.mapError(storageFailure));
+
+  const claimPlacement = Effect.fn("DuetSoloJournal.claimPlacement")(function* (
+    sender: Pick<OrchestrationV2LinkedSender, "environmentId" | "threadId">,
+    token: string,
+    expected: number | null,
+  ) {
+    const key = `${encodeURIComponent(sender.environmentId)}:${encodeURIComponent(sender.threadId)}:${token}`;
+    return yield* withLock(
+      "placement",
+      Effect.gen(function* () {
+        if (expected === null) {
+          leases.delete(key);
+          return { accepted: false, load: 0 };
+        }
+        const load = yield* placementLoad;
+        if (leases.has(key)) return { accepted: true, load };
+        if (load > expected) return { accepted: false, load };
+        // Outlive the sender's 30s launch timeout, but recover from a disconnected sender.
+        leases.set(key, (yield* Clock.currentTimeMillis) + 35_000);
+        return { accepted: true, load: load + 1 };
+      }),
+    );
+  });
 
   const outgoing = sql`
     SELECT command_id AS commandId, fingerprint,
@@ -232,6 +274,8 @@ const make = Effect.gen(function* () {
   );
 
   return {
+    placementLoad,
+    claimPlacement,
     withLock,
     findIntent,
     saveIntent,
