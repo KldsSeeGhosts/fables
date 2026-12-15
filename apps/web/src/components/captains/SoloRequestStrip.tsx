@@ -102,7 +102,18 @@ export function SoloRequestStrip({
     pendingRequests: orchestrationEnvironment.v2.pendingRequests,
     linkedPendingRequests: orchestrationEnvironment.v2.linkedPendingRequests,
   });
-  const cards = useAtomValue(cardsAtom);
+  const index = useAtomValue(assignments);
+  const sources = index?.byEnvironment.get(parent.environmentId)?.get(captainId);
+  const inParent = (thread: ScopedThreadRef) =>
+    (thread.environmentId === parent.environmentId ||
+      sources?.some(
+        (row) =>
+          row.sourceThreadId === parent.threadId &&
+          row.environmentId === thread.environmentId &&
+          row.threadId === thread.threadId,
+      )) &&
+    (!belongs || belongs(thread));
+  const cards = useAtomValue(cardsAtom).filter((card) => inParent(card.thread));
   const parentKey = JSON.stringify([parent.environmentId, parent.threadId]);
   const [saved, setSaved] = useAtom(savedDecisions(parentKey));
   const focus = useAtomValue(soloFocus(parentKey));
@@ -114,9 +125,11 @@ export function SoloRequestStrip({
     ]),
   );
   for (const [key, entry] of Object.entries(saved)) {
+    if (!inParent(entry.card.thread)) continue;
     if (!rows.get(key)?.request || !("decisionTarget" in (rows.get(key) ?? {})))
       rows.set(key, entry.card);
   }
+  if (dock && !cards.some((card) => card.request && card.decisionTarget)) return null;
   if (dock)
     return (
       <div className="flex max-h-24 flex-col overflow-auto">
@@ -151,7 +164,6 @@ export function SoloRequestStrip({
       )}
     >
       {Array.from(rows.values(), (card) => {
-        if (belongs && !belongs(card.thread)) return null;
         const key = JSON.stringify([
           card.thread.environmentId,
           card.thread.threadId,

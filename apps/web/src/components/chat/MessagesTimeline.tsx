@@ -2328,6 +2328,16 @@ const ConversationTimeline = memo(function ConversationTimeline({
       row.threadId === soloTimeline.focus?.target.threadId,
   )?.sourceRunId;
   const focusRow = focusedRun ? soloAnchors.get(focusedRun) : undefined;
+  const revealSolo = useStableCallback(() => {
+    navigateTimeline();
+    const index = rows.findIndex((row) => row.id === focusRow);
+    if (index >= 0)
+      void listRef.current?.scrollToIndex({ index, animated: false, viewPosition: 0.5 });
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mount the requested row in LegendList before the card takes DOM focus
+  useLayoutEffect(() => {
+    if (soloTimeline?.focus && focusRow) revealSolo();
+  }, [soloTimeline?.focus, focusRow, revealSolo]);
   const renderItem = ({ item, index }: { item: MessagesTimelineRow; index: number }) => (
     <TimelineRowCtx value={sharedState}>
       {gapControls(item.id)}
@@ -2375,7 +2385,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const firstMessageRow = rows.find(isMessageRow);
   const lastMessageRow = rows.findLast(isMessageRow);
   const alwaysRenderKeys = [
-    ...(focusRow ? [focusRow] : []),
     ...(firstMessageRow ? [firstMessageRow.id] : []),
     ...(lastMessageRow && lastMessageRow !== firstMessageRow ? [lastMessageRow.id] : []),
     ...pendingApprovalRowIds,

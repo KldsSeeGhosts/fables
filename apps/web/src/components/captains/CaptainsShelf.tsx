@@ -85,7 +85,7 @@ import {
 import { useProjects } from "../../state/entities";
 import { useEnvironment } from "../../state/environments";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
-import { useFocusSolo } from "../../state/soloInbox";
+import { soloSource, useFocusSolo } from "../../state/soloInbox";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { RelativeTime } from "../RelativeTime";
@@ -1208,10 +1208,11 @@ function DuetRequestButton({
 }) {
   const gt = useGT();
   const remote = item.environmentId !== item.threadRef.environmentId;
-  const parent = scopeThreadRef(item.environmentId, captain.primaryThreadId);
+  const source = soloSource(item);
+  const parent = scopeThreadRef(item.environmentId, source ?? captain.primaryThreadId);
   const focus = useFocusSolo(parent);
   const linked = useLinkedThreadOpener(
-    scopeThreadRef(item.environmentId, captain.primaryThreadId),
+    parent,
     remote ? { ...item.threadRef, label: item.title } : undefined,
     item.title,
   );
@@ -1221,7 +1222,7 @@ function DuetRequestButton({
       data-duet-open-request={item.kind}
       aria-label={gt`Open the oldest request for ${{ name: captain.name }}`}
       onClick={() => {
-        if (item.decisionTarget) {
+        if (source && item.decisionTarget) {
           focus({ target: item.decisionTarget });
           onOpen(parent);
         } else if (linked?.mode === "linked") linked.open("main");
