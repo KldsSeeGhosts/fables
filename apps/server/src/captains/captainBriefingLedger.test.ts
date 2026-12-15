@@ -238,7 +238,7 @@ describe("makeCaptainBriefingLedger", () => {
       mode: "compact_refresh",
       full: false,
       compacted: false,
-      includeOpenLoops: false,
+      includeOpenLoops: true,
     });
     expect([...postRestart.changed]).toEqual([]);
 

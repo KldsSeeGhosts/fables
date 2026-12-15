@@ -1597,6 +1597,7 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
               Effect.provideService(SqlClient.SqlClient, sql.value),
               Effect.orElseSucceed(() => ({ activeTasks: [], pendingRequests: [] })),
             ),
+            plan.compacted,
           )
         : "";
     const pressure =

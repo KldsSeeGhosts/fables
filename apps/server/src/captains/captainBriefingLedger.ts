@@ -148,7 +148,7 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
             : "delta";
       const full = mode === "full";
       const compactRefresh = mode === "compact_refresh";
-      const includeOpenLoops = compacted || previous?.retryOpenLoops === true;
+      const includeOpenLoops = compactRefresh || compacted || previous?.retryOpenLoops === true;
       const commit = (
         offeredAt: string,
         complete = true,

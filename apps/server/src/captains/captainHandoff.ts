@@ -143,11 +143,13 @@ export const formatCaptainHandoff = (facts: CaptainHandoffFacts) =>
     resetReason: facts.resetReason,
   });
 
-export const formatCaptainCompactionOpenLoops = (facts: CaptainOpenLoops) =>
+export const formatCaptainCompactionOpenLoops = (facts: CaptainOpenLoops, compacted = true) =>
   facts.activeTasks.length === 0 && facts.pendingRequests.length === 0
     ? ""
     : formatLoopSection({
-        heading: "## This conversation was just compacted: open loops",
+        heading: compacted
+          ? "## This conversation was just compacted: open loops"
+          : "## Open loops",
         facts,
         omittedLine: OPEN_LOOPS_OMITTED_LINE,
       });

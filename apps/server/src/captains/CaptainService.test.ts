@@ -2732,6 +2732,18 @@ it.effect(
             '2026-11-24T11:55:00.000Z', ${JSON.stringify({ title: "Old review", result: "Old pre-restart report body." })})
         `;
 
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_runtime_requests (
+            runtime_request_id, thread_id, node_id, kind, status, created_at, payload_json
+          ) VALUES ('decision-1', 'thread-child-1', 'node', 'user_input', 'pending', ${compactedAt}, '{}')
+        `;
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_turn_items (
+            turn_item_id, thread_id, ordinal, type, status, updated_at, payload_json
+          ) VALUES ('decision-item', 'thread-child-1', 1, 'user_input_request', 'pending', ${compactedAt},
+            ${JSON.stringify({ requestId: "decision-1", questions: [{ question: "Which certificate?" }] })})
+        `;
+
         // First resumed turn after compaction: compact refresh (open loops + permissions + pointers), zero full replay.
         yield* TestClock.adjust("1 second");
         const postCompact1 = yield* readContext(thread, { ...delivery, usedTokens: 25_000 });
@@ -2739,6 +2751,7 @@ it.effect(
         assert.include(postCompact1.text, "Read-only:");
         assert.include(postCompact1.text, "This conversation was just compacted: open loops");
         assert.include(postCompact1.text, "Verify checkout fix");
+        assert.include(postCompact1.text, "Which certificate?");
         assert.notInclude(postCompact1.text, "Duet profile:");
         assert.notInclude(postCompact1.text, "Respect workspace permissions");
         assert.notInclude(postCompact1.text, "Decision: keep Cedar.");
@@ -2769,7 +2782,14 @@ it.effect(
         assert.notInclude(restarted.text, "Duet profile:");
         assert.notInclude(restarted.text, "Respect workspace permissions");
         assert.notInclude(restarted.text, "Old pre-restart report body.");
-        assert.isBelow(Buffer.byteLength(restarted.text, "utf8"), 500);
+        assert.include(restarted.text, "Verify checkout fix");
+        assert.include(restarted.text, "Which certificate?");
+        assert.notInclude(restarted.text, "just compacted");
+        assert.isBelow(Buffer.byteLength(restarted.text, "utf8"), 800);
+        yield* restarted.revoke;
+        const retry = yield* readAfterRestart(thread, delivery);
+        assert.include(retry.text, "Which certificate?");
+        assert.include(retry.text, "Read-only:");
 
         // Legacy native history without captainContextDiagnostics is also detected via persisted user turns.
         const legacyNative = "native-legacy-no-diag";
@@ -2806,7 +2826,8 @@ it.effect(
         });
         assert.include(legacyTurn.text, "Session continued.");
         assert.notInclude(legacyTurn.text, "Duet profile:");
-        assert.isBelow(Buffer.byteLength(legacyTurn.text, "utf8"), 500);
+        assert.include(legacyTurn.text, "Which certificate?");
+        assert.isBelow(Buffer.byteLength(legacyTurn.text, "utf8"), 800);
 
         // Delegated Solo crew rules: full once, compact refresh on compaction.
         const soloThread = {
