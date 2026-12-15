@@ -52,7 +52,7 @@ import {
   StoredOrchestrationThreadSnapshot,
 } from "../platform/orchestrationCache.ts";
 import * as RpcSession from "../rpc/session.ts";
-import { v2Now, v2Projection, v2ThreadId } from "./orchestrationV2TestFixtures.ts";
+import { v2MessageRow, v2Now, v2Projection, v2ThreadId } from "./orchestrationV2TestFixtures.ts";
 import { onThreadRequestsResolved, type ThreadRequestsResolved } from "./threadRequests.ts";
 import { MAX_AUTO_CONTINUE_HISTORY_PAGES } from "./threadHistoryMerge.ts";
 import * as ThreadHistoryController from "./threadHistoryController.ts";
@@ -520,6 +520,64 @@ describe("EnvironmentThreads", () => {
         expect(yield* Ref.get(h.loaderCalls)).toBe(1);
         expect(yield* SubscriptionRef.get(h.subscriptionCount)).toBe(1);
       }),
+  );
+
+  it.effect("restores a decoded full cache with queued inputs without rescanning rows", () =>
+    Effect.gen(function* () {
+      const queuedRows = Array.from({ length: 64 }, (_, position) => {
+        const row = v2MessageRow(`queued-input-${position}`, position);
+        if (row.item.type !== "user_message") throw new Error("Expected a user message");
+        const item = {
+          ...row.item,
+          threadId: THREAD_ID,
+          inputIntent: "queued_turn" as const,
+          text: `queued input ${position}`,
+        };
+        return { row, item };
+      });
+      const projection: OrchestrationV2ThreadProjection = {
+        ...BASE_PROJECTION,
+        turnItems: queuedRows.map(({ item }) => ({ ...item })),
+        visibleTurnItems: queuedRows.map(({ row, item }, position) => ({
+          ...row,
+          position,
+          visibility: "local" as const,
+          sourceThreadId: THREAD_ID,
+          sourceItemId: item.id,
+          item: { ...item },
+        })),
+      };
+      const schema = Schema.fromJsonString(StoredOrchestrationThreadSnapshot);
+      const encoded = yield* Schema.encodeEffect(schema)({
+        schemaVersion: ORCHESTRATION_THREAD_CACHE_SCHEMA_VERSION,
+        environmentId: TARGET.environmentId,
+        threadId: THREAD_ID,
+        snapshot: { snapshotSequence: CACHED_SNAPSHOT_SEQUENCE, projection },
+      });
+      const decoded = yield* Schema.decodeEffect(schema)(encoded);
+      let reads = 0;
+      const cachedProjection: OrchestrationV2ThreadProjection = {
+        ...decoded.snapshot.projection,
+        visibleTurnItems: decoded.snapshot.projection.visibleTurnItems.map((row) => ({
+          ...row,
+          get sourceItemId() {
+            reads++;
+            return row.sourceItemId;
+          },
+        })),
+      };
+      const cachedRows = cachedProjection.visibleTurnItems;
+      const h = yield* makeHarness({
+        loadCached: Effect.succeedSome({ ...decoded.snapshot, projection: cachedProjection }),
+        completionMarker: true,
+      });
+      yield* Queue.offer(h.inputs, synchronized());
+      const state = yield* awaitThreadState(h.observed, (value) => value.status === "live");
+      expect(reads).toBeLessThanOrEqual(queuedRows.length);
+      expect(Option.getOrThrow(state.data).visibleTurnItems).toBe(cachedRows);
+      expect(yield* Ref.get(h.loaderCalls)).toBe(0);
+      expect(yield* Ref.get(h.lastSubscribeAfterSequence)).toBe(CACHED_SNAPSHOT_SEQUENCE);
+    }),
   );
 
   it.effect("does not resume past a canceled event whose data was not applied", () =>
