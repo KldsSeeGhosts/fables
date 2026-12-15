@@ -14,7 +14,6 @@ import { peerLinkEnvironment } from "../../state/peerLinks";
 import { use, useMemo } from "react";
 import {
   soloDecision,
-  soloFailure,
   soloApprovalAllowed,
   receiptLines,
   type SoloReceipt,
@@ -30,6 +29,7 @@ import {
   togglePendingUserInputOptionSelection,
 } from "@t3tools/client-runtime/state/pending-user-input";
 import {
+  soloFailure,
   getSoloRequestCardsAtom,
   SOLO_REQUEST_KIND_LABEL,
   type SoloRequestCard,
@@ -440,7 +440,9 @@ export function SoloRequest({
           onPress={() => setState(review)}
         />
       ) : null}
-      {!hasPermission || (!available && !changed) || state.status === "incompatible" ? (
+      {state.status === "denied" ? (
+        <AppText className="text-sm text-warning-foreground">{gt`This connection cannot respond to this request.`}</AppText>
+      ) : !hasPermission || (!available && !changed) || state.status === "incompatible" ? (
         <AppText className="text-sm text-foreground-muted">
           {card.linked
             ? gt`Connect to the Solo's machine to reply.`

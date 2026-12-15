@@ -231,6 +231,7 @@ it.effect(
         });
         expect(yield* a.relay.answerSolo(answer, true).pipe(Effect.flip)).toMatchObject({
           reason: "rejected",
+          soloRefusal: "denied",
           message: expect.stringContaining("source-control:write"),
         });
         workerWrite = true;

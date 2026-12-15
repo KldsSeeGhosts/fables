@@ -52,7 +52,7 @@ export type Drafts = Record<string, PendingUserInputDraftAnswer>;
 export type DecisionState = {
   opened?: SoloDecisionTarget;
   drafts?: Drafts;
-  status?: "sending" | "incompatible" | SoloDecisionResult["status"];
+  status?: "sending" | "denied" | "incompatible" | SoloDecisionResult["status"];
   choice?: string;
   peerLabel?: string;
 };
@@ -67,24 +67,6 @@ export function decisionState(
   requestId: string,
 ) {
   return decisions(JSON.stringify([via, thread.environmentId, thread.threadId, requestId]));
-}
-
-export function soloFailure(error: unknown, linked: boolean) {
-  if (typeof error === "object" && error !== null) {
-    if (linked && "reason" in error && error.reason === "incompatible") return "incompatible";
-    const stale =
-      "The request or its available choices changed. Review the current request before answering.";
-    if (
-      !linked &&
-      [
-        "message" in error && error.message,
-        "detail" in error && error.detail,
-        "cause" in error && error.cause,
-      ].some((text) => typeof text === "string" && text.includes(stale))
-    )
-      return "changed";
-  }
-  return "unavailable";
 }
 
 export function soloApprovalAllowed(
@@ -109,7 +91,10 @@ export function soloDecision(
       ? card.approval.responseCapability === "live"
       : card.state === "question" && card.question.responseCapability !== "not_resumable");
   const review =
-    (changed || state.status === "unavailable" || state.status === "incompatible") &&
+    (changed ||
+      state.status === "denied" ||
+      state.status === "unavailable" ||
+      state.status === "incompatible") &&
     permitted &&
     card.decisionTarget &&
     state.status !== "sending" &&

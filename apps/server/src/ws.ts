@@ -2845,6 +2845,8 @@ export const layerWsRpc = (
                     if (cause._tag === "EnvironmentAuthorizationError") return cause;
                     const detail = userFacingDispatchErrorMessage(cause);
                     return new OrchestrationV2DispatchCommandError({
+                      soloRefusal:
+                        cause._tag === "OrchestratorDispatchError" ? cause.soloRefusal : undefined,
                       commandId: command.commandId,
                       commandType: command.type,
                       message: detail ?? "Failed to dispatch orchestration V2 command",

@@ -240,7 +240,12 @@ const make = Effect.gen(function* () {
       const code = Option.getOrUndefined(refusal)?.error;
       const message = answer && answerRefusal(response.status, code, label);
       const failure = message
-        ? new PeerLinkThreadReadError({ reason: "rejected", label, message })
+        ? new PeerLinkThreadReadError({
+            reason: "rejected",
+            label,
+            message,
+            soloRefusal: response.status === 403 ? "denied" : "unavailable",
+          })
         : fromStatus(response.status, code, label);
       // A refusal is still an answer: the link reached the peer, except where it was turned away.
       yield* links.recordOutcome(input.environmentId, {

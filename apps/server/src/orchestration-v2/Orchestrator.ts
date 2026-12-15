@@ -15,7 +15,7 @@ import {
   runRanAfter,
   usageLimitBlockedRun,
 } from "@t3tools/shared/orchestrationV2ThreadError";
-import { threadIssueKeysEqual } from "@t3tools/contracts";
+import { SoloDecisionRefusal, threadIssueKeysEqual } from "@t3tools/contracts";
 import { canonicalizeGitCafePullRequestUrl } from "@t3tools/source-control-definitions/registry";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
 import {
@@ -278,6 +278,7 @@ export const CanApproveSourceControl = Context.Reference<boolean>(
 export class OrchestratorDispatchError extends Schema.TaggedError<OrchestratorDispatchError>()(
   "OrchestratorDispatchError",
   {
+    soloRefusal: Schema.optional(SoloDecisionRefusal),
     commandId: CommandId,
     commandType: Schema.String,
     cause: Schema.optional(Schema.Defect()),
@@ -12972,16 +12973,34 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         const shell = yield* projectionStore
           .getThreadShell(command.threadId)
           .pipe(mapDispatchError(command));
+        if (runtimeRequest?.status === "resolved") {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            soloRefusal: "resolved",
+            cause: `Runtime request ${command.requestId} is resolved.`,
+          });
+        }
         if (
           !shell ||
           shell.deletedAt !== null ||
           shell.archivedAt !== null ||
           !runtimeRequest ||
+          runtimeRequest.status !== "pending" ||
           !item ||
           !context.node ||
           item.runId !== context.node.runId ||
           (runtimeRequest.responseCapability.type === "live" &&
-            (item.runId === null || item.runId !== shell.activeRunId)) ||
+            (item.runId === null || item.runId !== shell.activeRunId))
+        ) {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            soloRefusal: "unavailable",
+            cause: "This request is unavailable.",
+          });
+        }
+        if (
           soloRevision(shell, runtimeRequest, item) !== command.expectedRevision ||
           (item.type === "user_input_request"
             ? runtimeRequest.kind !== "user_input" ||
@@ -13001,6 +13020,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           return yield* new OrchestratorDispatchError({
             commandId: command.commandId,
             commandType: command.type,
+            soloRefusal: "changed",
             cause:
               "The request or its available choices changed. Review the current request before answering.",
           });
@@ -13094,6 +13114,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
+          soloRefusal: "denied",
           cause: SOURCE_CONTROL_APPROVAL_DENIED,
         });
       }

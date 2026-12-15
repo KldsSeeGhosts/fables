@@ -1610,6 +1610,12 @@ export const SoloDecisionInput = Schema.Struct({
   feedback: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type SoloDecisionInput = typeof SoloDecisionInput.Type;
+export const SoloDecisionRefusal = Schema.Literals([
+  "denied",
+  "changed",
+  "resolved",
+  "unavailable",
+]);
 export const SoloDecisionResult = Schema.Struct({
   status: Schema.Literals(["accepted", "changed", "resolved", "unavailable"]),
   current: Schema.NullOr(SoloDecisionTarget),
@@ -4939,6 +4945,7 @@ export type OrchestrationV2ThreadStreamItem = typeof OrchestrationV2ThreadStream
 export class OrchestrationV2DispatchCommandError extends Schema.TaggedError<OrchestrationV2DispatchCommandError>()(
   "OrchestrationV2DispatchCommandError",
   {
+    soloRefusal: Schema.optional(SoloDecisionRefusal),
     commandId: CommandId,
     commandType: Schema.String,
     message: Schema.String,

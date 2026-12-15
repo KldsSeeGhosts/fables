@@ -6,14 +6,8 @@ import { CaptainId, EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/c
 import { describe, expect, it } from "vite-plus/test";
 
 import { duetNeedsYouQueue } from "./duetNavigation";
-import {
-  matchesSoloRun,
-  receiptLines,
-  soloDecision,
-  soloFailure,
-  soloApprovalAllowed,
-} from "./soloDecision";
-import type { SoloRequestCard } from "@t3tools/client-runtime/state/solo-requests";
+import { matchesSoloRun, receiptLines, soloDecision, soloApprovalAllowed } from "./soloDecision";
+import { soloFailure, type SoloRequestCard } from "@t3tools/client-runtime/state/solo-requests";
 import { RunId } from "@t3tools/contracts";
 import { linkedSoloEvidence, exactSoloDiff, type SoloPatch } from "./soloEvidence";
 import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts";
@@ -146,6 +140,8 @@ it("keeps a revised Linux answer but requires review before resending to the exa
   expect(
     soloDecision(card, { opened: current, drafts, status: stale }, current, true).review,
   ).toBeNull();
+  expect(soloFailure({ soloRefusal: "denied" }, true)).toBe("denied");
+  expect(soloFailure({ soloRefusal: "resolved" }, false)).toBe("resolved");
   expect(soloFailure({ reason: "incompatible" }, true)).toBe("incompatible");
   expect(soloFailure({ message: "untrusted peer text" }, true)).toBe("unavailable");
   expect(soloApprovalAllowed("acceptForSession", false)).toBe(true);

@@ -23,6 +23,7 @@ import {
 import {
   getSoloRequestCardsAtom,
   matchSoloDecision,
+  soloFailure,
   type SoloRequestCardsAtom,
   SOLO_REQUEST_KIND_LABEL,
   type SoloRequestCard,
@@ -422,16 +423,11 @@ function SoloDecision({
       else save({ card, review: true, status: "unavailable" });
     } else {
       const failure = isAtomCommandInterrupted(result) ? null : squashAtomCommandFailure(result);
-      const message = failure instanceof Error ? failure.message : "";
-      if (/already resolved|already answered/i.test(message)) save({ card, status: "resolved" });
-      else if (/choices changed|request changed/i.test(message))
+      const status = soloFailure(failure, card.linked);
+      if (status === "resolved") save({ card, status });
+      else if (status === "changed")
         save({ card, review: true, rejectedRevision: opened.revision });
-      else
-        save({
-          card,
-          review: true,
-          status: /permission|denied|forbidden/i.test(message) ? "denied" : "failed",
-        });
+      else save({ card, review: true, status: status === "incompatible" ? "failed" : status });
     }
     lock.current = false;
   };

@@ -387,3 +387,33 @@ export function getSoloRequestCardsAtom<E, F>(input: {
   }
   return atom;
 }
+export function soloFailure(error: unknown, linked: boolean) {
+  if (typeof error !== "object" || error === null) return "unavailable";
+  if ("soloRefusal" in error) {
+    const status = error.soloRefusal;
+    if (
+      status === "changed" ||
+      status === "resolved" ||
+      status === "denied" ||
+      status === "unavailable"
+    )
+      return status;
+  }
+  if ("_tag" in error && error._tag === "EnvironmentAuthorizationError") return "denied";
+  if (linked && "reason" in error && error.reason === "incompatible") return "incompatible";
+  // Older direct servers provided only the dispatch detail.
+  if (
+    !linked &&
+    [
+      "message" in error && error.message,
+      "detail" in error && error.detail,
+      "cause" in error && error.cause,
+    ].some(
+      (text) =>
+        text ===
+        "The request or its available choices changed. Review the current request before answering.",
+    )
+  )
+    return "changed";
+  return "unavailable";
+}
